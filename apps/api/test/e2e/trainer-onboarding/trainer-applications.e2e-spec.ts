@@ -95,19 +95,29 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
     }
   }, 20_000);
 
-  it('requires a session on all three endpoints', async () => {
-    const get = await request(app.getHttpServer()).get('/trainer-applications/me');
-    const post = await request(app.getHttpServer())
-      .post('/trainer-applications')
-      .send({ applicantNote: note });
-    const patch = await request(app.getHttpServer())
-      .patch('/trainer-applications/me')
-      .send({ applicantNote: updatedNote });
-
-    expect([get.status, post.status, patch.status]).toEqual([401, 401, 401]);
-    expect(get.headers['cache-control']).toContain('no-store');
-    await request(app.getHttpServer()).get('/v1/trainer-applications/me').expect(401);
-    expect(post.headers['cache-control']).toContain('no-store');
+  it('requires authentication and a trusted cookie origin for both write URI forms', async () => {
+    const http = request(app.getHttpServer());
+    const body = { applicantNote: note };
+    for (const prefix of ['', '/v1']) {
+      await http
+        .get(prefix + '/trainer-applications/me')
+        .expect('Cache-Control', 'no-store')
+        .expect(401);
+      for (const [method, path] of [
+        ['post', '/trainer-applications'],
+        ['patch', '/trainer-applications/me'],
+      ] as const) {
+        await http[method](prefix + path)
+          .send(body)
+          .expect('Cache-Control', 'no-store')
+          .expect(401);
+        await http[method](prefix + path)
+          .set('Cookie', cookieFor('owner'))
+          .set('Origin', 'https://untrusted.example.test')
+          .send(body)
+          .expect(401);
+      }
+    }
   });
 
   it('returns null when the authenticated athlete has no application', async () => {
@@ -149,9 +159,14 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
   });
 
   it('creates a pending applicant-only row and returns no sensitive metadata', async () => {
-    const post = await request(app.getHttpServer())
-      .post('/trainer-applications')
-      .set('Cookie', cookieFor('owner'))
+    const http = request(app.getHttpServer());
+    const issued = await http
+      .post('/auth/token')
+      .send({ email: users[0]!.email, password })
+      .expect(200);
+    const post = await http
+      .post('/v1/trainer-applications')
+      .set('Authorization', 'Bearer ' + String(issued.body.accessToken))
       .send({ applicantNote: '  ' + note + '  ' });
 
     expect(post.status).toBe(201);
@@ -192,8 +207,16 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
       application: null,
     });
     await http.get('/v2/trainer-applications/me').set('Cookie', ownerCookie).expect(404);
-    await http.patch(path).set('Cookie', ownerCookie).expect(404);
-    await http.post('/v1/trainer-applications').set('Cookie', ownerCookie).expect(404);
+    await http
+      .patch('/v2/trainer-applications/me')
+      .set('Cookie', ownerCookie)
+      .send({ applicantNote: updatedNote })
+      .expect(404);
+    await http
+      .post('/v2/trainer-applications')
+      .set('Cookie', ownerCookie)
+      .send({ applicantNote: note })
+      .expect(404);
   });
 
   it('prevents a second open application and edits only owner pending notes', async () => {
@@ -204,7 +227,7 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
     expect(duplicate.status).toBe(409);
 
     const edit = await request(app.getHttpServer())
-      .patch('/trainer-applications/me')
+      .patch('/v1/trainer-applications/me')
       .set('Cookie', cookieFor('owner'))
       .send({ applicantNote: updatedNote });
     expect(edit.status).toBe(200);
@@ -216,17 +239,22 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
       { applicantNote: note, reviewerId: users[4]?.id },
     ]) {
       const invalid = await request(app.getHttpServer())
-        .patch('/trainer-applications/me')
+        .patch('/v1/trainer-applications/me')
         .set('Cookie', cookieFor('owner'))
         .send(body);
       expect(invalid.status).toBe(400);
     }
 
     const other = await request(app.getHttpServer())
-      .patch('/trainer-applications/me')
+      .patch('/v1/trainer-applications/me')
       .set('Cookie', cookieFor('other'))
       .send({ applicantNote: note });
     expect(other.status).toBe(409);
+    const saved = await request(app.getHttpServer())
+      .get('/trainer-applications/me')
+      .set('Cookie', cookieFor('owner'))
+      .expect(200);
+    expect(saved.body.application).toEqual(edit.body);
   });
 
   it('permits a single concurrent reapplication after rejection', async () => {
@@ -249,7 +277,7 @@ describe('Trainer applications (HTTP + PostgreSQL)', () => {
         .set('Cookie', cookieFor('owner'))
         .send({ applicantNote: note }),
       request(app.getHttpServer())
-        .post('/trainer-applications')
+        .post('/v1/trainer-applications')
         .set('Cookie', cookieFor('owner'))
         .send({ applicantNote: updatedNote }),
     ]);
