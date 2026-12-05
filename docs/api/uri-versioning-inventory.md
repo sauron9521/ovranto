@@ -158,6 +158,20 @@ of assignments, revocation of exercise access and creation of private exercise
 copies. The existing transaction commits those effects together. Clients keep
 using their existing write URLs and retry behavior.
 
+## Trainer application and review writes
+
+Submitting and editing an application, and approving, rejecting or revoking
+it, support both URI forms. All seven trainer onboarding operations have
+`/v1` counterparts. Applicant writes remain scoped to the authenticated
+account. Moderation writes keep the Admin session, origin and current
+permission checks.
+
+The PostgreSQL suites exercise a single pending application across mixed-URI
+submissions. They also verify that competing decisions commit one result and
+one event, and that matching retries through the other URI preserve the
+recorded review or revocation timestamp. Clients keep their existing write
+URLs and retry behavior.
+
 ## First implementation slice
 
 For VC02, review one read-only pilot routed through the same Nest handler

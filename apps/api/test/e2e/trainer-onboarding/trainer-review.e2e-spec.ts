@@ -111,25 +111,33 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
   }, 20_000);
 
   it('denies anonymous, regular admins and applicants from the review queue and decisions', async () => {
-    const endpoint = url(pendingId, 'approve');
+    const http = request(app.getHttpServer());
+    const reason = { reason: 'Verified qualifications' };
     for (const key of ['plain-admin', 'athlete', 'trainer']) {
-      const listing = await request(app.getHttpServer())
+      await http
         .get('/admin/trainer-applications')
-        .set('Cookie', asUser(key));
-      expect(listing.status).toBe(key === 'plain-admin' ? 403 : 401);
-
-      const mutation = await request(app.getHttpServer())
-        .post(endpoint)
         .set('Cookie', asUser(key))
-        .send({ reason: 'Verified qualifications' });
-      expect(mutation.status).toBe(key === 'plain-admin' ? 403 : 401);
+        .expect(key === 'plain-admin' ? 403 : 401);
     }
 
-    const anon = await request(app.getHttpServer()).post(endpoint).send({
-      reason: 'Verified qualifications',
-    });
-    expect(anon.status).toBe(401);
-    expect(anon.headers['cache-control']).toContain('no-store');
+    for (const action of ['approve', 'reject', 'revoke']) {
+      const endpoint = url(pendingId, action);
+      for (const uri of [endpoint, '/v1' + endpoint]) {
+        await http.post(uri).send(reason).expect('Cache-Control', 'no-store').expect(401);
+        for (const key of ['plain-admin', 'athlete', 'trainer']) {
+          await http
+            .post(uri)
+            .set('Cookie', asUser(key))
+            .send(reason)
+            .expect(key === 'plain-admin' ? 403 : 401);
+        }
+      }
+      await http
+        .post('/v2' + endpoint)
+        .set('Cookie', asUser('operator'))
+        .send(reason)
+        .expect(404);
+    }
     expect(
       await prisma.outboxEvent.count({
         where: { eventKey: `trainer-application:${pendingId}:trainer.application.reviewed:v1` },
@@ -157,11 +165,13 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .get('/admin/trainer-applications')
       .set('Cookie', cookie!);
     expect(queue.status).toBe(401);
-    const denied = await request(app.getHttpServer())
-      .post(url(pendingId, 'approve'))
-      .set('Cookie', cookie!)
-      .send({ reason: 'Valid credentials but wrong session purpose' });
-    expect(denied.status).toBe(401);
+    for (const prefix of ['', '/v1']) {
+      await request(app.getHttpServer())
+        .post(prefix + url(pendingId, 'approve'))
+        .set('Cookie', cookie!)
+        .send({ reason: 'Valid credentials but wrong session purpose' })
+        .expect(401);
+    }
     const state = await prisma.trainerApplication.findUniqueOrThrow({ where: { id: pendingId } });
     expect(state.status).toBe('PENDING');
   });
@@ -183,14 +193,19 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
     const versionedQueue = await request(app.getHttpServer())
       .get('/v1/admin/trainer-applications')
       .set('Authorization', authorization);
-    const approval = await request(app.getHttpServer())
-      .post(url(pendingId, 'approve'))
-      .set('Authorization', authorization)
-      .send({ reason: 'Verified qualifications and paperwork' });
-
-    for (const response of [queue, versionedQueue, approval]) {
+    for (const response of [queue, versionedQueue]) {
       expect(response.status).toBe(401);
       expect(response.headers['cache-control']).toContain('no-store');
+    }
+    for (const prefix of ['', '/v1']) {
+      for (const action of ['approve', 'reject', 'revoke']) {
+        await request(app.getHttpServer())
+          .post(prefix + url(pendingId, action))
+          .set('Authorization', authorization)
+          .send({ reason: 'Verified qualifications and paperwork' })
+          .expect('Cache-Control', 'no-store')
+          .expect(401);
+      }
     }
     const persisted = await prisma.trainerApplication.findUniqueOrThrow({
       where: { id: pendingId },
@@ -208,12 +223,14 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .set('Cookie', cookie);
     expect(queue.status).toBe(403);
 
-    const decision = await request(app.getHttpServer())
-      .post(url(pendingId, 'approve'))
-      .set('Origin', origin)
-      .set('Cookie', cookie)
-      .send({ reason: 'Unexpected foreign origin' });
-    expect([401, 403]).toContain(decision.status);
+    for (const prefix of ['', '/v1']) {
+      const decision = await request(app.getHttpServer())
+        .post(prefix + url(pendingId, 'approve'))
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .send({ reason: 'Unexpected foreign origin' });
+      expect([401, 403]).toContain(decision.status);
+    }
     expect(
       (await prisma.trainerApplication.findUniqueOrThrow({ where: { id: pendingId } })).status,
     ).toBe('PENDING');
@@ -250,10 +267,6 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .set('Origin', 'https://untrusted-admin-origin.invalid')
       .expect(403);
     await http.get(`/v2${path}`).set('Cookie', cookie).expect(404);
-    await http
-      .post(`/v1${url(pendingId, 'approve')}`)
-      .set('Cookie', cookie)
-      .expect(404);
   });
 
   it('rejects unexpected fields, missing reason and invalid IDs', async () => {
@@ -265,7 +278,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       { reason: 'Verified qualifications', userId: users[2] },
     ]) {
       const response = await request(app.getHttpServer())
-        .post(url(pendingId, 'approve'))
+        .post('/v1' + url(pendingId, 'approve'))
         .set('Cookie', asUser('operator'))
         .send(payload);
       expect(response.status).toBe(400);
@@ -280,7 +293,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
   it('rejects a request and persists reviewer/time without creating trainer capabilities', async () => {
     const reason = 'No valid training certificates provided';
     const response = await request(app.getHttpServer())
-      .post(url(pendingId, 'reject'))
+      .post('/v1' + url(pendingId, 'reject'))
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(response.status).toBe(200);
@@ -296,7 +309,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(again.status).toBe(200);
-    expect(again.body.reviewedAt).toBe(response.body.reviewedAt);
+    expect(again.body).toEqual(response.body);
     expect(
       await prisma.outboxEvent.count({
         where: { eventKey: `trainer-application:${pendingId}:trainer.application.reviewed:v1` },
@@ -316,7 +329,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
     const reason = 'Identity and coaching credentials verified';
 
     const response = await request(app.getHttpServer())
-      .post(url(secondId, 'approve'))
+      .post('/v1' + url(secondId, 'approve'))
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(response.status).toBe(200);
@@ -341,7 +354,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(repeat.status).toBe(200);
-    expect(repeat.body.reviewedAt).toBe(response.body.reviewedAt);
+    expect(repeat.body).toEqual(response.body);
 
     const mutatedReason = await request(app.getHttpServer())
       .post(url(secondId, 'approve'))
@@ -359,7 +372,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
   it('revokes both application and capability in one audited decision', async () => {
     const reason = 'Verified violation of trainer community standards';
     const response = await request(app.getHttpServer())
-      .post(url(secondId, 'revoke'))
+      .post('/v1' + url(secondId, 'revoke'))
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(response.status).toBe(200);
@@ -381,7 +394,12 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .set('Cookie', asUser('operator'))
       .send({ reason });
     expect(retry.status).toBe(200);
-    expect(retry.body.revokedAt).toBe(response.body.revokedAt);
+    expect(retry.body).toEqual(response.body);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { eventKey: `trainer-application:${secondId}:trainer.application.revoked:v1` },
+      }),
+    ).toBe(1);
     const mismatch = await request(app.getHttpServer())
       .post(url(secondId, 'revoke'))
       .set('Cookie', asUser('operator'))
@@ -406,7 +424,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
     ]);
   });
 
-  it('allows only one competing decision and keeps the application and trainer profile consistent', async () => {
+  it('allows only one competing decision across URI forms and keeps the trainer profile consistent', async () => {
     const apply = await request(app.getHttpServer())
       .post('/trainer-applications')
       .set('Cookie', asUser('other'))
@@ -419,7 +437,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
         .set('Cookie', asUser('operator'))
         .send({ reason: 'Verified concurrent approval' }),
       request(app.getHttpServer())
-        .post(url(id, 'reject'))
+        .post('/v1' + url(id, 'reject'))
         .set('Cookie', asUser('operator'))
         .send({ reason: 'Verified concurrent rejection' }),
     ]);
@@ -444,7 +462,7 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
     await prisma.user.update({ where: { id: operatorId }, data: { role: 'ATHLETE' } });
     try {
       const result = await request(app.getHttpServer())
-        .post(url(secondId, 'approve'))
+        .post('/v1' + url(secondId, 'approve'))
         .set('Cookie', asUser('operator'))
         .send({ reason: 'Attempts to use revoked admin status' });
       expect(result.status).toBe(403);

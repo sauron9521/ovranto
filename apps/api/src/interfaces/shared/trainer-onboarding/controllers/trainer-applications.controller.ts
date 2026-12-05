@@ -44,6 +44,8 @@ export class TrainerApplicationsController {
   }
 
   @Post()
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerApplicationsController_submit', summary: undefined })
   @RateLimit('auth')
   @ApiCreatedResponse({ schema: trainerApplicationOwnResponseSchema })
   submit(
@@ -54,6 +56,8 @@ export class TrainerApplicationsController {
   }
 
   @Patch('me')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerApplicationsController_updateMine', summary: undefined })
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationOwnResponseSchema })
   updateMine(

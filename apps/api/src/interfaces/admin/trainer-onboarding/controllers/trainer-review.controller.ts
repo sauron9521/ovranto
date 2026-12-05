@@ -52,6 +52,8 @@ export class TrainerReviewController {
   }
 
   @Post(':id/approve')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerReviewController_approve', summary: undefined })
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
@@ -64,6 +66,8 @@ export class TrainerReviewController {
   }
 
   @Post(':id/reject')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerReviewController_reject', summary: undefined })
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
@@ -76,6 +80,8 @@ export class TrainerReviewController {
   }
 
   @Post(':id/revoke')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerReviewController_revoke', summary: undefined })
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
