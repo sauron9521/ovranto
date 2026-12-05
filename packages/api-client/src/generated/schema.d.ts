@@ -116,6 +116,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/admin-login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_adminSignIn_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/admin-session': {
     parameters: {
       query?: never;
@@ -164,6 +180,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/admin-sessions/revoke-all': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SessionsController_revokeAdminSessions_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/admin-sign-out': {
     parameters: {
       query?: never;
@@ -174,6 +206,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SessionsController_adminSignOut'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/admin-sign-out': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SessionsController_adminSignOut_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -676,6 +724,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/email/verification': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['EmailVerificationController_resend_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/sessions': {
     parameters: {
       query?: never;
@@ -724,6 +788,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/sessions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['SessionsController_revoke_v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/sign-out-everywhere': {
     parameters: {
       query?: never;
@@ -734,6 +814,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SessionsController_signOutEverywhere'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/sign-out-everywhere': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SessionsController_signOutEverywhere_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1396,6 +1492,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/password-reset/forgot': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['PasswordResetController_forgot_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/password-reset/reset': {
     parameters: {
       query?: never;
@@ -1406,6 +1518,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['PasswordResetController_reset'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/password-reset/reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['PasswordResetController_reset_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1428,6 +1556,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TokensController_issue_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/token/refresh': {
     parameters: {
       query?: never;
@@ -1438,6 +1582,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TokensController_refresh'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/token/refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TokensController_refresh_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1460,6 +1620,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/token/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TokensController_revoke_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/email/verify': {
     parameters: {
       query?: never;
@@ -1470,6 +1646,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['EmailVerificationController_verifyEmail'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/email/verify': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['EmailVerificationController_verifyEmail_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1492,6 +1684,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/register': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_signUp_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/login': {
     parameters: {
       query?: never;
@@ -1508,6 +1716,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/auth/login': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_signIn_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/sign-out': {
     parameters: {
       query?: never;
@@ -1518,6 +1742,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SessionsController_signOut'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/auth/sign-out': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SessionsController_signOut_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3031,6 +3271,35 @@ export interface operations {
       };
     };
   };
+  AuthController_adminSignIn_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            mfaRequired: boolean;
+          };
+        };
+      };
+    };
+  };
   SessionsController_adminSession: {
     parameters: {
       query?: never;
@@ -3096,7 +3365,41 @@ export interface operations {
       };
     };
   };
+  SessionsController_revokeAdminSessions_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   SessionsController_adminSignOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SessionsController_adminSignOut_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -4569,6 +4872,24 @@ export interface operations {
       };
     };
   };
+  EmailVerificationController_resend_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification email request accepted; no response body. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   SessionsController_list: {
     parameters: {
       query?: never;
@@ -4644,7 +4965,43 @@ export interface operations {
       };
     };
   };
+  SessionsController_revoke_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   SessionsController_signOutEverywhere: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SessionsController_signOutEverywhere_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -9173,7 +9530,60 @@ export interface operations {
       };
     };
   };
+  PasswordResetController_forgot_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          email: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Password reset request accepted; no response body. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   PasswordResetController_reset: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          token: string;
+          password: string & string;
+        };
+      };
+    };
+    responses: {
+      /** @description Password reset completed; reports session MFA state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            mfaRequired: boolean;
+          };
+        };
+      };
+    };
+  };
+  PasswordResetController_reset_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -9233,7 +9643,67 @@ export interface operations {
       };
     };
   };
+  TokensController_issue_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accessToken: string;
+            refreshToken: string;
+            expiresIn: number;
+          };
+        };
+      };
+    };
+  };
   TokensController_refresh: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          refreshToken: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accessToken: string;
+            refreshToken: string;
+            expiresIn: number;
+          };
+        };
+      };
+    };
+  };
+  TokensController_refresh_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -9285,7 +9755,60 @@ export interface operations {
       };
     };
   };
+  TokensController_revoke_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          refreshToken: string;
+        };
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   EmailVerificationController_verifyEmail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          token: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Verified email address. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: email */
+            email: string;
+            emailVerified: boolean;
+          };
+        };
+      };
+    };
+  };
+  EmailVerificationController_verifyEmail_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -9355,6 +9878,46 @@ export interface operations {
       };
     };
   };
+  AuthController_signUp_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          password: string & string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            emailVerified: boolean;
+            /** @enum {string} */
+            role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @enum {string} */
+            verificationEmailStatus: 'SUBMITTED' | 'RETRY_REQUIRED';
+          };
+        };
+      };
+    };
+  };
   AuthController_signIn: {
     parameters: {
       query?: never;
@@ -9384,7 +9947,53 @@ export interface operations {
       };
     };
   };
+  AuthController_signIn_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            mfaRequired: boolean;
+          };
+        };
+      };
+    };
+  };
   SessionsController_signOut: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SessionsController_signOut_v1: {
     parameters: {
       query?: never;
       header?: never;

@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { AuthenticationEvents, PasswordHasher, SessionService } from '@nestjs/authentication';
@@ -36,7 +37,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
 
   async function login(email: string, instance = app): Promise<string> {
     const response = await request(instance.getHttpServer())
-      .post('/auth/login')
+      .post('/v1/auth/login')
       .send({ email, password })
       .expect(200);
 
@@ -72,6 +73,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
       .compile();
     const instance = moduleRef.createNestApplication();
     try {
+      enableUriVersioning(instance);
       await instance.init();
       return instance;
     } catch (error) {
@@ -217,14 +219,14 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
       .set('Cookie', otherCookie)
       .expect(404);
     await request(app.getHttpServer())
-      .delete(`/auth/sessions/${otherId}`)
+      .delete(`/v1/auth/sessions/${otherId}`)
       .set('Cookie', firstCookie)
       .expect(404);
 
     await request(app.getHttpServer()).get('/users/me').set('Cookie', secondCookie).expect(200);
 
     await request(app.getHttpServer())
-      .delete(`/auth/sessions/${secondId}`)
+      .delete(`/v1/auth/sessions/${secondId}`)
       .set('Cookie', firstCookie)
       .expect(204);
 
@@ -412,7 +414,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
     expect(await listWithCookie(firstCookie)).toHaveLength(2);
 
     const signedOut = await request(app.getHttpServer())
-      .post('/auth/sign-out')
+      .post('/v1/auth/sign-out')
       .set('Cookie', firstCookie)
       .expect(204);
     expect(signedOut.headers['cache-control']).toBe('no-store');
@@ -498,7 +500,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
     expect(await listWithCookie(otherCookie)).toHaveLength(1);
 
     const response = await request(app.getHttpServer())
-      .post('/auth/sign-out-everywhere')
+      .post('/v1/auth/sign-out-everywhere')
       .set('Cookie', firstCookie)
       .expect(204);
     expect(response.headers['cache-control']).toBe('no-store');

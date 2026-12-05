@@ -6,6 +6,8 @@ import {
   HttpCode,
   Post,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   AuthNoStoreInterceptor,
@@ -27,6 +29,7 @@ export class EmailVerificationController {
     ttl: 60_000,
   })
   @Post('verify')
+  @Version([VERSION_NEUTRAL, '1'])
   @ApiOkResponse({
     description: 'Verified email address.',
     schema: emailVerificationResponseSchema,

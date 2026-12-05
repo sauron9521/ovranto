@@ -72,7 +72,7 @@ test('existing notification enum values remain readable', () => {
   }
 });
 
-test('canonical product GETs retain matching v1 routes and version-neutral health probes', () => {
+test('canonical product operations retain matching v1 routes and version-neutral health probes', () => {
   const operational = new Set(['/health/live', '/health/ready']);
   for (const path of operational) {
     assert.ok(openapi.paths[path]?.get, path);
@@ -80,12 +80,14 @@ test('canonical product GETs retain matching v1 routes and version-neutral healt
   }
 
   for (const [path, operations] of Object.entries(openapi.paths)) {
-    if (!operations.get || path.startsWith('/v1/') || operational.has(path)) continue;
-    assert.deepEqual(
-      openapi.paths['/v1' + path]?.get,
-      { ...operations.get, operationId: operations.get.operationId + '_v1' },
-      path,
-    );
+    if (path.startsWith('/v1/') || operational.has(path)) continue;
+    for (const [method, operation] of Object.entries(operations)) {
+      assert.deepEqual(
+        openapi.paths['/v1' + path]?.[method],
+        { ...operation, operationId: operation.operationId + '_v1' },
+        method + ' ' + path,
+      );
+    }
   }
 });
 
@@ -196,6 +198,21 @@ test('API03 versioned read routes preserve their legacy contracts', () => {
 
 test('API03 versioned writes preserve their legacy contracts', () => {
   for (const [path, method, id] of [
+    ['/auth/admin-login', 'post', 'AuthController_adminSignIn'],
+    ['/auth/admin-sessions/revoke-all', 'post', 'SessionsController_revokeAdminSessions'],
+    ['/auth/admin-sign-out', 'post', 'SessionsController_adminSignOut'],
+    ['/auth/email/verification', 'post', 'EmailVerificationController_resend'],
+    ['/auth/email/verify', 'post', 'EmailVerificationController_verifyEmail'],
+    ['/auth/login', 'post', 'AuthController_signIn'],
+    ['/auth/password-reset/forgot', 'post', 'PasswordResetController_forgot'],
+    ['/auth/password-reset/reset', 'post', 'PasswordResetController_reset'],
+    ['/auth/register', 'post', 'AuthController_signUp'],
+    ['/auth/sessions/{id}', 'delete', 'SessionsController_revoke'],
+    ['/auth/sign-out', 'post', 'SessionsController_signOut'],
+    ['/auth/sign-out-everywhere', 'post', 'SessionsController_signOutEverywhere'],
+    ['/auth/token', 'post', 'TokensController_issue'],
+    ['/auth/token/refresh', 'post', 'TokensController_refresh'],
+    ['/auth/token/revoke', 'post', 'TokensController_revoke'],
     ['/users/me', 'patch', 'UsersController_updateMe'],
     ['/users/me/avatar', 'post', 'UsersController_uploadAvatar'],
     ['/users/me/avatar', 'delete', 'UsersController_deleteAvatar'],

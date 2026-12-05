@@ -749,7 +749,7 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       { email: 'unknown@example.test', password },
       { email: athlete.email, password: 'invalid-password' },
     ]) {
-      const result = await request(app.getHttpServer()).post('/auth/admin-login').send(pair);
+      const result = await request(app.getHttpServer()).post('/v1/auth/admin-login').send(pair);
       expect(result.status).toBe(401);
       expect(result.headers['cache-control']).toContain('no-store');
       expect(JSON.stringify(result.body)).not.toContain(pair.email);
@@ -778,7 +778,7 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       .set('Origin', 'https://untrusted-admin-origin.invalid')
       .expect(403);
     await http.get('/v2/auth/admin-session').set('Cookie', cookies.operator!).expect(404);
-    await http.post('/v1/auth/admin-sign-out').set('Cookie', cookies.operator!).expect(404);
+    await http.post('/v2/auth/admin-sign-out').set('Cookie', cookies.operator!).expect(404);
   });
 
   it('refuses admin-purpose verification with only an operator bearer JWT', async () => {
@@ -1178,18 +1178,21 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       .send({ email: operator.email, password });
     expect(issued.status).toBe(200);
 
-    const revoke = () => request(app.getHttpServer()).post('/auth/admin-sessions/revoke-all');
-    expect((await revoke()).status).toBe(401);
-    expect((await revoke().set('Authorization', 'Bearer ' + issued.body.accessToken)).status).toBe(
-      401,
-    );
-    expect((await revoke().set('Cookie', regular.cookie)).status).toBe(401);
-    expect((await revoke().set('Cookie', cookies.athlete!)).status).toBe(401);
+    for (const path of ['/auth/admin-sessions/revoke-all', '/v1/auth/admin-sessions/revoke-all']) {
+      const revoke = () =>
+        request(app.getHttpServer()).post(path).expect('Cache-Control', 'no-store');
+      await revoke().expect(401);
+      await revoke()
+        .set('Authorization', 'Bearer ' + issued.body.accessToken)
+        .expect(401);
+      await revoke().set('Cookie', regular.cookie).expect(401);
+      await revoke().set('Cookie', cookies.athlete!).expect(401);
 
-    const crossOrigin = await revoke()
-      .set('Cookie', cookies.operator!)
-      .set('Origin', 'https://attacker.invalid');
-    expect([401, 403]).toContain(crossOrigin.status);
+      const crossOrigin = await revoke()
+        .set('Cookie', cookies.operator!)
+        .set('Origin', 'https://attacker.invalid');
+      expect([401, 403]).toContain(crossOrigin.status);
+    }
     expect(
       (
         await request(app.getHttpServer())
@@ -1271,8 +1274,15 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       (await request(app.getHttpServer()).get('/auth/admin-session').set('Cookie', admin.cookie))
         .status,
     ).toBe(401);
+    await request(app.getHttpServer())
+      .post('/v1/auth/admin-sign-out')
+      .set('Cookie', admin.cookie)
+      .set('Origin', 'https://untrusted-admin-origin.invalid')
+      .expect('Cache-Control', 'no-store')
+      .expect(403);
+    expect(await prisma.session.findUnique({ where: { id: admin.id } })).not.toBeNull();
     const end = await request(app.getHttpServer())
-      .post('/auth/admin-sign-out')
+      .post('/v1/auth/admin-sign-out')
       .set('Cookie', admin.cookie);
     expect(end.status).toBe(204);
     expect(await prisma.session.findUnique({ where: { id: admin.id } })).toBeNull();
@@ -1298,9 +1308,9 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
   it('revokes only caller admin sessions across devices, clears cookie and preserves all ordinary sessions', async () => {
     const actor = await seedAccount('revoke-actor', 'ADMIN');
     const first = cookies['revoke-actor']!;
-    const auth = (path: '/auth/login' | '/auth/admin-login') =>
+    const auth = (path: '/auth/login' | '/auth/admin-login' | '/v1/auth/admin-login') =>
       request(app.getHttpServer()).post(path).send({ email: actor.email, password });
-    const secondResponse = await auth('/auth/admin-login');
+    const secondResponse = await auth('/v1/auth/admin-login');
     const thirdResponse = await auth('/auth/admin-login');
     const regularResponse = await auth('/auth/login');
 
@@ -1326,7 +1336,7 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
     });
     expect(adminCount).toBe(3);
     const revoked = await request(app.getHttpServer())
-      .post('/auth/admin-sessions/revoke-all')
+      .post('/v1/auth/admin-sessions/revoke-all')
       .set('Cookie', second);
     expect(revoked.status).toBe(204);
     expect(revoked.headers['cache-control']).toContain('no-store');

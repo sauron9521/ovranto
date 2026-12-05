@@ -8,6 +8,8 @@ import {
   ServiceUnavailableException,
   UseGuards,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   AuthNoStoreInterceptor,
@@ -31,6 +33,7 @@ export class EmailVerificationResendController {
     ttl: 60_000,
   })
   @Post('verification')
+  @Version([VERSION_NEUTRAL, '1'])
   @ApiAcceptedResponse({ description: 'Verification email request accepted; no response body.' })
   @HttpCode(202)
   async resend(@CurrentUser() user: VerificationResendActor): Promise<void> {

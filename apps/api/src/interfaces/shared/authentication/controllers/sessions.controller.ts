@@ -55,6 +55,7 @@ export class SessionsController {
   // A user may revoke only their own sessions.
   @StableHttpOperation('SessionsController', 'revoke', 'Sessions')
   @Delete('sessions/:id')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async revoke(@CurrentUser('id') userId: string, @Param('id') id: string) {
     if (!(await this.sessionService.revoke(id, { userId }))) {
@@ -64,6 +65,7 @@ export class SessionsController {
 
   @StableHttpOperation('SessionsController', 'signOutEverywhere', 'Sessions')
   @Post('sign-out-everywhere')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async signOutEverywhere(@CurrentUser('id') userId: string): Promise<void> {
     await this.signInService.signOutEverywhere(userId);

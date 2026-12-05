@@ -8,6 +8,8 @@ import {
   Post,
   UnauthorizedException,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   AuthNoStoreInterceptor,
@@ -30,6 +32,7 @@ export class TokensController {
 
   @StableHttpOperation('TokensController', 'issue', 'Tokens', { limit: 3, ttl: 60_000 })
   @Post()
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(200)
   @ApiOkResponse({ schema: tokenPairResponseSchema })
   async issue(@Body({ schema: signInSchema }) body: SignInInput) {
@@ -46,6 +49,7 @@ export class TokensController {
 
   @StableHttpOperation('TokensController', 'refresh', 'Tokens', { limit: 20, ttl: 60_000 })
   @Post('refresh')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(200)
   @ApiOkResponse({ schema: tokenPairResponseSchema })
   refresh(@Body({ schema: refreshTokenSchema }) body: RefreshTokenInput) {
@@ -54,6 +58,7 @@ export class TokensController {
 
   @StableHttpOperation('TokensController', 'revoke', 'Tokens', { limit: 10, ttl: 60_000 })
   @Post('revoke')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async revoke(@Body({ schema: refreshTokenSchema }) body: RefreshTokenInput): Promise<void> {
     await this.tokenService.revoke(body.refreshToken);

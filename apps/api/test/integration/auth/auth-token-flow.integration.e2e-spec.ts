@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
@@ -38,7 +39,9 @@ let userId = '';
 let email: string;
 
 async function issueTokenPair(): Promise<TokenPair> {
-  const response = await request(app.getHttpServer()).post('/auth/token').send({ email, password });
+  const response = await request(app.getHttpServer())
+    .post('/v1/auth/token')
+    .send({ email, password });
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual(
@@ -76,6 +79,7 @@ describe('Auth token flow (HTTP + PostgreSQL)', () => {
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new StandardSchemaValidationPipe());
 
+    enableUriVersioning(app);
     await app.init();
 
     prisma = app.get(PrismaService);
@@ -195,7 +199,7 @@ describe('Auth token flow (HTTP + PostgreSQL)', () => {
     const tokens = await issueTokenPair();
 
     await request(app.getHttpServer())
-      .post('/auth/token/revoke')
+      .post('/v1/auth/token/revoke')
       .send({ refreshToken: tokens.refreshToken })
       .expect(204);
 
@@ -350,10 +354,8 @@ describe('Auth token flow (HTTP + PostgreSQL)', () => {
   it('does not issue two usable refresh-token successors when requests race', async () => {
     const initial = await issueTokenPair();
     const responses = await Promise.all(
-      Array.from({ length: 2 }, () =>
-        request(app.getHttpServer())
-          .post('/auth/token/refresh')
-          .send({ refreshToken: initial.refreshToken }),
+      ['/auth/token/refresh', '/v1/auth/token/refresh'].map((path) =>
+        request(app.getHttpServer()).post(path).send({ refreshToken: initial.refreshToken }),
       ),
     );
 

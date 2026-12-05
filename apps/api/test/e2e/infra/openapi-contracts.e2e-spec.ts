@@ -249,6 +249,8 @@ describe('OpenAPI / HTTP contract regression (PostgreSQL)', () => {
     expect(missing.sort()).toEqual([
       'post /auth/email/verification 202',
       'post /auth/password-reset/forgot 202',
+      'post /v1/auth/email/verification 202',
+      'post /v1/auth/password-reset/forgot 202',
     ]);
     const avatar = document.paths?.['/avatars/{key}']?.get?.responses?.['200']?.content;
     expect(Object.keys(avatar ?? {}).sort()).toEqual(['image/jpeg', 'image/png', 'image/webp']);

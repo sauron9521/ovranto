@@ -10,21 +10,29 @@ Registration, credential sign-in, session and token lifecycle, email verificatio
 
 ## HTTP surface
 
-| Method | Path                          | Purpose                               |
-| ------ | ----------------------------- | ------------------------------------- |
-| POST   | `/auth/register`              | Register and create a sign-in session |
-| POST   | `/auth/login`                 | Authenticate with credentials         |
-| POST   | `/auth/email/verify`          | Verify email token                    |
-| POST   | `/auth/email/verification`    | Request verification resend           |
-| POST   | `/auth/password-reset/forgot` | Request recovery                      |
-| POST   | `/auth/password-reset/reset`  | Complete password reset               |
-| GET    | `/auth/sessions`              | List active sessions                  |
-| DELETE | `/auth/sessions/:id`          | Revoke a session                      |
-| POST   | `/auth/sign-out`              | Sign out                              |
-| POST   | `/auth/sign-out-everywhere`   | Revoke all sessions                   |
-| POST   | `/auth/token`                 | Issue token                           |
-| POST   | `/auth/token/refresh`         | Refresh token                         |
-| POST   | `/auth/token/revoke`          | Revoke token                          |
+| Method | Path                              | Purpose                               |
+| ------ | --------------------------------- | ------------------------------------- |
+| POST   | `/auth/register`                  | Register and create a sign-in session |
+| POST   | `/auth/login`                     | Authenticate with credentials         |
+| POST   | `/auth/email/verify`              | Verify email token                    |
+| POST   | `/auth/email/verification`        | Request verification resend           |
+| POST   | `/auth/password-reset/forgot`     | Request recovery                      |
+| POST   | `/auth/password-reset/reset`      | Complete password reset               |
+| GET    | `/auth/sessions`                  | List active sessions                  |
+| DELETE | `/auth/sessions/:id`              | Revoke a session                      |
+| POST   | `/auth/sign-out`                  | Sign out                              |
+| POST   | `/auth/sign-out-everywhere`       | Revoke all sessions                   |
+| POST   | `/auth/token`                     | Issue token                           |
+| POST   | `/auth/token/refresh`             | Refresh token                         |
+| POST   | `/auth/token/revoke`              | Revoke token                          |
+| POST   | `/auth/admin-login`               | Start an Admin session                |
+| GET    | `/auth/admin-session`             | Verify the current Admin session      |
+| POST   | `/auth/admin-sign-out`            | End the current Admin session         |
+| POST   | `/auth/admin-sessions/revoke-all` | Revoke the caller's Admin sessions    |
+
+Each listed operation also supports a `/v1` prefix through the same handler,
+with the same authentication, throttling, and response policy.
+See the [URI versioning inventory](../uri-versioning-inventory.md#authentication-and-session-writes).
 
 Exact request/response bodies, authentication requirements and status codes are defined by controllers and generated OpenAPI; do not infer them from this overview.
 

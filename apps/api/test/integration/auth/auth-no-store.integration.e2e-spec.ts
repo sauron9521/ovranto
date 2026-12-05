@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -20,6 +21,7 @@ describe('Auth no-store before guards (AppModule + PostgreSQL)', () => {
     app = moduleRef.createNestApplication();
     // Mirror main.ts, which enables request validation during production boot.
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    enableUriVersioning(app);
     await app.init();
   }, 30_000);
 
@@ -34,13 +36,19 @@ describe('Auth no-store before guards (AppModule + PostgreSQL)', () => {
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
-  it('also protects invalid auth requests that fail validation', async () => {
-    const response = await request(app.getHttpServer())
-      .post('/auth/token/refresh')
-      .send({ refreshToken: '' });
+  it.each(['/auth/token/refresh', '/v1/auth/token/refresh'])(
+    'sets no-store when %s fails validation',
+    async (path) => {
+      await request(app.getHttpServer())
+        .post(path)
+        .send({ refreshToken: '' })
+        .expect('Cache-Control', 'no-store')
+        .expect(400);
+    },
+  );
 
-    expect(response.status).toBe(400);
-    expect(response.headers['cache-control']).toBe('no-store');
+  it('leaves unsupported major versions unregistered', async () => {
+    await request(app.getHttpServer()).post('/v2/auth/token/refresh').expect(404);
   });
 
   it('does not add no-store to unrelated health endpoints', async () => {
