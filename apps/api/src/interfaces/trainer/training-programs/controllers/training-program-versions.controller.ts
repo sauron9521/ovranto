@@ -86,6 +86,7 @@ export class TrainingProgramVersionsController {
   }
 
   @StableHttpOperation('TrainingProgramVersionsController', 'createNextDraft', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/drafts')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
   createNextDraft(
@@ -115,6 +116,7 @@ export class TrainingProgramVersionsController {
     'updateDraftVersion',
     'Training Programs',
   )
+  @Version([VERSION_NEUTRAL, '1'])
   @Patch(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   updateDraftVersion(
@@ -130,6 +132,7 @@ export class TrainingProgramVersionsController {
   }
 
   @StableHttpOperation('TrainingProgramVersionsController', 'publishVersion', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/:versionId/publish')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   @HttpCode(HttpStatus.OK)

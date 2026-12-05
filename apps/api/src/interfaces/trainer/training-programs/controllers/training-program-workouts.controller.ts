@@ -1,6 +1,15 @@
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Delete, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Param,
+  Patch,
+  Post,
+  Version,
+  VERSION_NEUTRAL,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -35,6 +44,7 @@ export class TrainingProgramWorkoutsController {
   // WORKOUTS INSIDE PROGRAM VERSION
 
   @StableHttpOperation('TrainingProgramWorkoutsController', 'createWorkout', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/:versionId/workouts')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
   createWorkout(
@@ -50,6 +60,7 @@ export class TrainingProgramWorkoutsController {
   }
 
   @StableHttpOperation('TrainingProgramWorkoutsController', 'updateWorkout', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Patch(':programId/versions/:versionId/workouts/:workoutId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   updateWorkout(
@@ -67,6 +78,7 @@ export class TrainingProgramWorkoutsController {
   }
 
   @StableHttpOperation('TrainingProgramWorkoutsController', 'deleteWorkout', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Delete(':programId/versions/:versionId/workouts/:workoutId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   deleteWorkout(

@@ -132,6 +132,19 @@ trainer visibility across URI forms. Re-granting through the other form
 uses the same relationship grant record. Repeating a revoke preserves its
 timestamp. Clients continue to use their existing write URLs.
 
+## Training program writes
+
+All 19 training program writes support both URI forms: program creation and
+archive, draft creation and edits, nested workout, exercise and set edits,
+publication, assignment, cancellation and completion. With the seven reads,
+all 26 training program operations have `/v1` counterparts.
+
+Both forms share the existing handlers, owner and participant checks,
+rate limits and PostgreSQL constraints. Drafts can be edited and reordered.
+Published versions stay immutable. Assignment commands still enforce the
+trainer or athlete side and the existing state transitions. Client write
+URLs and retry behavior follow the current compatibility policy.
+
 ## First implementation slice
 
 For VC02, review one read-only pilot routed through the same Nest handler

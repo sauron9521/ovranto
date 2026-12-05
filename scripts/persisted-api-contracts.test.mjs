@@ -238,6 +238,22 @@ test('API03 versioned writes preserve their legacy contracts', () => {
   }
 });
 
+test('all training program operations have matching v1 contracts', () => {
+  let operations = 0;
+  for (const [path, item] of Object.entries(openapi.paths)) {
+    if (path !== '/training-programs' && !path.startsWith('/training-programs/')) continue;
+    for (const [method, operation] of Object.entries(item)) {
+      assert.deepEqual(
+        openapi.paths['/v1' + path]?.[method],
+        { ...operation, operationId: operation.operationId + '_v1' },
+        method + ' ' + path,
+      );
+      operations++;
+    }
+  }
+  assert.equal(operations, 26);
+});
+
 test('all OpenAPI operations have distinct IDs', () => {
   const operations = Object.entries(openapi.paths).flatMap(([path, item]) =>
     Object.entries(item)

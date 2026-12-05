@@ -24,6 +24,7 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
   let emptyProgramId: string;
   let oneVersionProgramId: string;
   let largeProgramId: string;
+  let relationshipId: string;
 
   const publishedPath = (programId: string) => `/training-programs/${programId}/published-versions`;
 
@@ -60,7 +61,18 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
     const owner = await createSignedInUser('TRAINER');
     ownerCookie = owner.cookie;
     otherTrainerCookie = (await createSignedInUser('TRAINER')).cookie;
-    athleteCookie = (await createSignedInUser('ATHLETE')).cookie;
+    const athlete = await createSignedInUser('ATHLETE');
+    athleteCookie = athlete.cookie;
+    const relationship = await prisma.trainerAthleteRelationship.create({
+      data: {
+        trainerId: owner.id,
+        athleteId: athlete.id,
+        initiatedById: owner.id,
+        status: 'ACTIVE',
+      },
+      select: { id: true },
+    });
+    relationshipId = relationship.id;
 
     async function createProgram(publishedCount: number) {
       const { id } = await prisma.trainingProgram.create({
@@ -92,12 +104,21 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
   afterAll(async () => {
     try {
       if (programIds.length) {
+        await prisma.trainingProgramAssignment.deleteMany({
+          where: { version: { programId: { in: programIds } } },
+        });
         await prisma.trainingProgramVersion.deleteMany({
           where: { programId: { in: programIds } },
         });
         await prisma.trainingProgram.deleteMany({ where: { id: { in: programIds } } });
       }
-      if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      if (relationshipId) {
+        await prisma.trainerAthleteRelationship.deleteMany({ where: { id: relationshipId } });
+      }
+      if (userIds.length) {
+        await prisma.outboxEvent.deleteMany({ where: { actorUserId: { in: userIds } } });
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      }
     } finally {
       await app?.close();
     }
@@ -137,8 +158,174 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
       .set('Cookie', ownerCookie)
       .query({ limit: 0 })
       .expect(400);
-    await http.post('/v1/training-programs').set('Cookie', ownerCookie).expect(404);
+    await http.post('/v2/training-programs').set('Cookie', ownerCookie).expect(404);
   });
+
+  it.each([
+    { name: 'legacy', prefix: '', otherPrefix: '/v1' },
+    { name: 'v1', prefix: '/v1', otherPrefix: '' },
+  ])(
+    'edits, publishes, assigns and archives through the $name URIs',
+    async ({ prefix, otherPrefix }) => {
+      const http = request(app!.getHttpServer());
+      const base = '/training-programs';
+      const post = (path: string, body?: object) =>
+        http
+          .post(prefix + path)
+          .set('Cookie', ownerCookie)
+          .send(body);
+      const patch = (path: string, body: object) =>
+        http
+          .patch(prefix + path)
+          .set('Cookie', ownerCookie)
+          .send(body);
+      const remove = (path: string) => http.delete(prefix + path).set('Cookie', ownerCookie);
+      const createBody = { title: 'Four-week strength plan', durationWeeks: 4 };
+
+      await http
+        .post(prefix + base)
+        .send(createBody)
+        .expect(401);
+      await http
+        .post(prefix + base)
+        .set('Cookie', ownerCookie)
+        .set('Origin', 'https://untrusted.example.test')
+        .send(createBody)
+        .expect(401);
+      const { body: program } = await post(base, createBody)
+        .expect('Cache-Control', 'no-store')
+        .expect(201);
+      expect(program.status).toBe('DRAFT');
+      programIds.push(program.id);
+      const programPath = base + '/' + String(program.id);
+      const versionPath = programPath + '/versions/' + String(program.versions[0].id);
+
+      await http
+        .patch(prefix + versionPath)
+        .set('Cookie', otherTrainerCookie)
+        .send({ title: 'Foreign title' })
+        .expect(404);
+      expect(
+        (await patch(versionPath, { title: 'Updated strength plan' }).expect(200)).body.title,
+      ).toBe('Updated strength plan');
+      const workouts = versionPath + '/workouts';
+      const firstWorkout = (
+        await post(workouts, { title: 'Upper body', weekNumber: 1, dayNumber: 1 }).expect(201)
+      ).body.workouts[0];
+      const secondWorkout = (
+        await post(workouts, { title: 'Extra workout', weekNumber: 1, dayNumber: 2 }).expect(201)
+      ).body.workouts[1];
+      const workout = workouts + '/' + String(firstWorkout.id);
+      expect(
+        (await patch(workout, { title: 'Upper body and core' }).expect(200)).body.workouts[0].title,
+      ).toBe('Upper body and core');
+      expect(
+        (await remove(workouts + '/' + String(secondWorkout.id)).expect(200)).body.workouts,
+      ).toHaveLength(1);
+
+      const library = await prisma.exercise.findMany({
+        where: { source: 'GLOBAL', exerciseType: 'STRENGTH', isArchived: false },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+        take: 2,
+      });
+      expect(library).toHaveLength(2);
+      const exercises = workout + '/exercises';
+      const firstExercise = (await post(exercises, { exerciseId: library[0]!.id }).expect(201)).body
+        .workouts[0].exercises[0];
+      const extraExercise = (await post(exercises, { exerciseId: library[1]!.id }).expect(201)).body
+        .workouts[0].exercises[1];
+      const exercise = exercises + '/' + String(firstExercise.id);
+      const reordered = await patch(exercises + '/reorder', {
+        exerciseIds: [extraExercise.id, firstExercise.id],
+      }).expect(200);
+      expect(reordered.body.workouts[0].exercises).toMatchObject([
+        { id: extraExercise.id, sortOrder: 0 },
+        { id: firstExercise.id, sortOrder: 1 },
+      ]);
+      await remove(exercises + '/' + String(extraExercise.id)).expect(200);
+      const noted = await patch(exercise, { notes: 'Keep the movement controlled' }).expect(200);
+      expect(noted.body.workouts[0].exercises).toMatchObject([
+        { id: firstExercise.id, notes: 'Keep the movement controlled' },
+      ]);
+
+      const sets = exercise + '/sets';
+      const firstSet = (await post(sets, { plannedReps: 8 }).expect(201)).body.workouts[0]
+        .exercises[0].sets[0];
+      const extraSet = (await post(sets, { plannedReps: 6 }).expect(201)).body.workouts[0]
+        .exercises[0].sets[1];
+      const orderedSets = await patch(sets + '/reorder', {
+        setIds: [extraSet.id, firstSet.id],
+      }).expect(200);
+      expect(orderedSets.body.workouts[0].exercises[0].sets).toMatchObject([
+        { id: extraSet.id, setNumber: 1 },
+        { id: firstSet.id, setNumber: 2 },
+      ]);
+      await remove(sets + '/' + String(extraSet.id)).expect(200);
+      const edited = await patch(sets + '/' + String(firstSet.id), { plannedReps: 10 }).expect(200);
+      expect(edited.body.workouts[0].exercises[0].sets).toMatchObject([
+        { id: firstSet.id, setNumber: 2, plannedReps: 10 },
+      ]);
+      await http
+        .get(otherPrefix + versionPath)
+        .set('Cookie', ownerCookie)
+        .expect(200, edited.body);
+
+      const published = await post(versionPath + '/publish').expect(200);
+      expect(published.body.status).toBe('PUBLISHED');
+      await http
+        .patch(otherPrefix + versionPath)
+        .set('Cookie', ownerCookie)
+        .send({ title: 'Immutable version' })
+        .expect(409);
+      const drafts = programPath + '/versions/drafts';
+      const nextDraft = await post(drafts).expect(201);
+      expect(nextDraft.body).toMatchObject({
+        version: 2,
+        status: 'DRAFT',
+        workouts: [{ exercises: [{ sets: [{ plannedReps: 10 }] }] }],
+      });
+      await http
+        .post(otherPrefix + drafts)
+        .set('Cookie', ownerCookie)
+        .expect(409);
+
+      const assignments = versionPath + '/assignments';
+      const assign = () => post(assignments, { trainerAthleteId: relationshipId }).expect(201);
+      const active = await assign();
+      expect(active.body.status).toBe('ACTIVE');
+      const assignment = base + '/assignments/' + String(active.body.id);
+      await http
+        .post(otherPrefix + assignments)
+        .set('Cookie', ownerCookie)
+        .send({ trainerAthleteId: relationshipId })
+        .expect(409);
+      await post(assignment + '/complete').expect(403);
+      const complete = await http
+        .post(prefix + assignment + '/complete')
+        .set('Cookie', athleteCookie)
+        .expect(200);
+      expect(complete.body.status).toBe('COMPLETED');
+      await http
+        .post(otherPrefix + assignment + '/complete')
+        .set('Cookie', athleteCookie)
+        .expect(409);
+      await http
+        .get(otherPrefix + assignment)
+        .set('Cookie', athleteCookie)
+        .expect(200)
+        .expect(({ body }) => expect(body.status).toBe('COMPLETED'));
+
+      const secondAssignment = await assign();
+      const cancel = await post(
+        base + '/assignments/' + String(secondAssignment.body.id) + '/cancel',
+        { reason: 'Rescheduled' },
+      ).expect(200);
+      expect(cancel.body).toMatchObject({ status: 'CANCELLED', endReason: 'Rescheduled' });
+      expect((await remove(programPath).expect(200)).body.status).toBe('ARCHIVED');
+    },
+    30_000,
+  );
 
   it('returns empty and one-version terminal pages and excludes the current draft', async () => {
     const http = request(app!.getHttpServer());
