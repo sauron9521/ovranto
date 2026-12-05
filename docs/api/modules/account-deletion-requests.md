@@ -15,6 +15,9 @@ Both routes require existing cookie session or access-token authentication, use 
 
 The response is `{ request: { id, requestedAt, status: "REQUESTED" } }` after successful intake. The original receipt is preserved on a confirmed retry. Credentials and authenticator codes are not receipt fields or persisted in the request record. Consult the generated OpenAPI contract for exact shapes.
 
+Both methods are also available at `/v1/users/me/account-deletion-request`. The
+two URI forms share the same account quota and receipt.
+
 ## Ownership and transaction boundary
 
 During the staged MFA rollout, intake is password-only and available only to active accounts without a confirmed factor (including unconfirmed enrollment). A confirmed factor blocks intake irrespective of the Admin keyring or the globally disabled MFA verifier. A supplied TOTP does not authorize an enrolled account. Admin cookies, including verified or recovery sessions, are not ordinary API credentials. Ordinary enrolled-account intake remains unavailable until an Auth-owned, realm-bound fresh-proof flow is implemented and reviewed under [#948](https://github.com/sauron9521/gym-platform/issues/948). The repository locks the account row and rechecks active status, password hash and the authentication invalidation timestamp inside the write transaction. After acquiring the same owner lock used by factor activation, it also rechecks the password-only eligibility filter in a separate read. Concurrent password changes or suspension fail closed when the verified account snapshot is no longer valid. An upsert keyed by the account ID preserves one receipt, including its original timestamp, across duplicate submissions. A successful receipt is evidence of intake only, not completion of deletion.

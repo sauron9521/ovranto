@@ -529,7 +529,7 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    patch: operations['UsersController_updateMe_v1'];
     trace?: never;
   };
   '/users/me/preferences': {
@@ -639,6 +639,22 @@ export interface paths {
     put?: never;
     post: operations['UsersController_uploadAvatar'];
     delete: operations['UsersController_deleteAvatar'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/users/me/avatar': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['UsersController_uploadAvatar_v1'];
+    delete: operations['UsersController_deleteAvatar_v1'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1005,7 +1021,7 @@ export interface paths {
     };
     get: operations['AccountDeletionRequestsController_findOwn_v1'];
     put?: never;
-    post?: never;
+    post: operations['AccountDeletionRequestsController_submit_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4065,6 +4081,68 @@ export interface operations {
       };
     };
   };
+  UsersController_updateMe_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string | null;
+          firstName?: string | null;
+          lastName?: string | null;
+          displayName?: string | null;
+          /** Format: uri */
+          avatarUrl?: string | null;
+          timezone?: string;
+          /** Format: date */
+          birthday?: string | null;
+          height?: number | null;
+          weight?: number | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Authenticated account and nullable profile. Never includes credentials. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            emailVerified: boolean;
+            /** @enum {string} */
+            role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            /** @enum {string|null} */
+            preferredLocale: 'uk' | 'en' | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            profile: {
+              name?: string | null;
+              firstName?: string | null;
+              lastName?: string | null;
+              displayName?: string | null;
+              avatarUrl?: string | null;
+              timezone?: string;
+              /** Format: date */
+              birthday?: string | null;
+              height?: number | null;
+              weight?: number | null;
+            } | null;
+          };
+        };
+      };
+    };
+  };
   UsersController_updatePreferences: {
     parameters: {
       query?: never;
@@ -4401,6 +4479,57 @@ export interface operations {
     };
   };
   UsersController_deleteAvatar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Avatar removed; avatarUrl is null. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            avatarUrl: string | null;
+          };
+        };
+      };
+    };
+  };
+  UsersController_uploadAvatar_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          file: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Stored API-relative avatar URL. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            avatarUrl: string;
+          };
+        };
+      };
+    };
+  };
+  UsersController_deleteAvatar_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -5844,6 +5973,43 @@ export interface operations {
               /** Format: date-time */
               requestedAt: string;
             } | null;
+          };
+        };
+      };
+    };
+  };
+  AccountDeletionRequestsController_submit_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {boolean} */
+          confirm: true;
+          password: string;
+          totpCode?: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            request: {
+              /** Format: uuid */
+              id: string;
+              /** @enum {string} */
+              status: 'REQUESTED';
+              /** Format: date-time */
+              requestedAt: string;
+            };
           };
         };
       };

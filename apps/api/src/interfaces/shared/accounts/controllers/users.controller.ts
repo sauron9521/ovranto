@@ -149,6 +149,8 @@ export class UsersController {
   }
 
   @Patch('me')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'UsersController_updateMe', summary: undefined })
   @ApiOkResponse(accountResponse)
   updateMe(
     @CurrentUser() user: UserActor,
@@ -207,6 +209,8 @@ export class UsersController {
 
   /** Multipart field: file. Returns the versioned, API-relative avatar URL. */
   @Post('me/avatar')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'UsersController_uploadAvatar', summary: undefined })
   @ApiOkResponse({
     description: 'Stored API-relative avatar URL.',
     schema: avatarUploadResponseSchema,
@@ -236,6 +240,8 @@ export class UsersController {
   }
 
   @Delete('me/avatar')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'UsersController_deleteAvatar', summary: undefined })
   @ApiOkResponse({
     description: 'Avatar removed; avatarUrl is null.',
     schema: avatarDeleteResponseSchema,

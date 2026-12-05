@@ -196,6 +196,10 @@ test('API03 versioned read routes preserve their legacy contracts', () => {
 
 test('API03 versioned writes preserve their legacy contracts', () => {
   for (const [path, method, id] of [
+    ['/users/me', 'patch', 'UsersController_updateMe'],
+    ['/users/me/avatar', 'post', 'UsersController_uploadAvatar'],
+    ['/users/me/avatar', 'delete', 'UsersController_deleteAvatar'],
+    ['/users/me/account-deletion-request', 'post', 'AccountDeletionRequestsController_submit'],
     ['/admin/trainer-applications/{id}/approve', 'post', 'TrainerReviewController_approve'],
     ['/admin/trainer-applications/{id}/reject', 'post', 'TrainerReviewController_reject'],
     ['/admin/trainer-applications/{id}/revoke', 'post', 'TrainerReviewController_revoke'],

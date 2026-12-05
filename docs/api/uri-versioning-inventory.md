@@ -172,6 +172,18 @@ one event, and that matching retries through the other URI preserve the
 recorded review or revocation timestamp. Clients keep their existing write
 URLs and retry behavior.
 
+## Profile, avatar and account deletion request writes
+
+Both URI forms support profile edits, avatar upload and removal, and
+submission of an account deletion request. All operations under `/users/me`
+have `/v1` counterparts. Avatar uploads continue to return the current
+API-relative `/avatars/{key}` form, which both public read routes can serve.
+
+The request intake routes share the existing password confirmation,
+enrolled-account restriction, per-account quota and receipt upsert. Clients
+can retrieve the same owner receipt through either URI. The receipt records
+intake. Account deletion execution remains a separate workflow.
+
 ## First implementation slice
 
 For VC02, review one read-only pilot routed through the same Nest handler
