@@ -973,7 +973,7 @@ export interface paths {
     };
     get: operations['TrainerAthletesController_findMany_v1'];
     put?: never;
-    post?: never;
+    post: operations['TrainerAthletesController_create_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1028,6 +1028,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/trainer-athletes/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TrainerAthletesController_accept_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/trainer-athletes/{id}/decline': {
     parameters: {
       query?: never;
@@ -1038,6 +1054,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TrainerAthletesController_decline'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/trainer-athletes/{id}/decline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TrainerAthletesController_decline_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1060,6 +1092,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/trainer-athletes/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TrainerAthletesController_cancel_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/trainer-athletes/{id}/terminate': {
     parameters: {
       query?: never;
@@ -1070,6 +1118,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['TrainerAthletesController_terminate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/trainer-athletes/{id}/terminate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TrainerAthletesController_terminate_v1'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5832,6 +5896,82 @@ export interface operations {
       };
     };
   };
+  TrainerAthletesController_create_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          userId: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            /** Format: uuid */
+            initiatedById: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+            /** Format: date-time */
+            respondedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: uuid */
+            endedById: string | null;
+            endReason: string | null;
+            trainer: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            athlete: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            initiatedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            endedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+    };
+  };
   TrainerAthletesController_findOne: {
     parameters: {
       query?: never;
@@ -6141,7 +6281,149 @@ export interface operations {
       };
     };
   };
+  TrainerAthletesController_accept_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            /** Format: uuid */
+            initiatedById: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+            /** Format: date-time */
+            respondedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: uuid */
+            endedById: string | null;
+            endReason: string | null;
+            trainer: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            athlete: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            initiatedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            endedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+    };
+  };
   TrainerAthletesController_decline: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            /** Format: uuid */
+            initiatedById: string;
+            /** @enum {string} */
+            status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+            /** Format: date-time */
+            respondedAt: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: uuid */
+            endedById: string | null;
+            endReason: string | null;
+            trainer: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            athlete: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            initiatedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            };
+            endedBy: {
+              /** Format: uuid */
+              id: string;
+              email: string;
+              /** @enum {string} */
+              role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+    };
+  };
+  TrainerAthletesController_decline_v1: {
     parameters: {
       query?: never;
       header?: never;
@@ -6337,7 +6619,257 @@ export interface operations {
       };
     };
   };
+  TrainerAthletesController_cancel_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                trainerId: string;
+                /** Format: uuid */
+                athleteId: string;
+                /** Format: uuid */
+                initiatedById: string;
+                /** @enum {string} */
+                status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+                /** Format: date-time */
+                respondedAt: string | null;
+                /** Format: date-time */
+                endedAt: string | null;
+                /** Format: uuid */
+                endedById: string | null;
+                endReason: string | null;
+                trainer: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                athlete: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                initiatedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                endedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }
+            | {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                trainerId: string;
+                /** Format: uuid */
+                athleteId: string;
+                /** Format: uuid */
+                initiatedById: string;
+                /** @enum {string} */
+                status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+                /** Format: date-time */
+                respondedAt: string | null;
+                /** Format: date-time */
+                endedAt: string | null;
+                /** Format: uuid */
+                endedById: string | null;
+                endReason: string | null;
+                trainer: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                athlete: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                initiatedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                endedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              };
+        };
+      };
+    };
+  };
   TrainerAthletesController_terminate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          reason?: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                trainerId: string;
+                /** Format: uuid */
+                athleteId: string;
+                /** Format: uuid */
+                initiatedById: string;
+                /** @enum {string} */
+                status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+                /** Format: date-time */
+                respondedAt: string | null;
+                /** Format: date-time */
+                endedAt: string | null;
+                /** Format: uuid */
+                endedById: string | null;
+                endReason: string | null;
+                trainer: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                athlete: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                initiatedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                endedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  email: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }
+            | {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                trainerId: string;
+                /** Format: uuid */
+                athleteId: string;
+                /** Format: uuid */
+                initiatedById: string;
+                /** @enum {string} */
+                status: 'PENDING' | 'ACTIVE' | 'DECLINED' | 'CANCELLED' | 'TERMINATED';
+                /** Format: date-time */
+                respondedAt: string | null;
+                /** Format: date-time */
+                endedAt: string | null;
+                /** Format: uuid */
+                endedById: string | null;
+                endReason: string | null;
+                trainer: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                athlete: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                initiatedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                };
+                endedBy: {
+                  /** Format: uuid */
+                  id: string;
+                  /** @enum {string} */
+                  role: 'ATHLETE' | 'TRAINER' | 'ADMIN';
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              };
+        };
+      };
+    };
+  };
+  TrainerAthletesController_terminate_v1: {
     parameters: {
       query?: never;
       header?: never;

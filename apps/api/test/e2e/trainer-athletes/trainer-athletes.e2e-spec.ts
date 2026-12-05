@@ -897,7 +897,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
     it('should reject unexpected fields when creating a relationship', async () => {
       const response = await request(app!.getHttpServer())
-        .post('/trainer-athletes')
+        .post('/v1/trainer-athletes')
         .set('Cookie', trainerOneCookie)
         .send({
           userId: athleteOne.id,
@@ -949,7 +949,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
       try {
         const response = await request(app!.getHttpServer())
-          .post('/trainer-athletes')
+          .post('/v1/trainer-athletes')
           .set('Cookie', cookie)
           .send({ userId: athlete.id });
 
@@ -1181,12 +1181,18 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
     }, 30_000);
 
     it('should allow a trainer to initiate a relationship', async () => {
-      const response = await request(app!.getHttpServer())
-        .post('/trainer-athletes')
-        .set('Cookie', trainerOneCookie)
+      const http = request(app!.getHttpServer());
+      const token = await http
+        .post('/auth/token')
+        .send({ email: trainerOne.email, password })
+        .expect(200);
+      const response = await http
+        .post('/v1/trainer-athletes')
+        .set('Authorization', 'Bearer ' + String(token.body.accessToken))
         .send({
           userId: athleteOne.id,
-        });
+        })
+        .expect('Cache-Control', 'no-store');
 
       expect(response.status).toBe(201);
 
@@ -1406,16 +1412,40 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
     });
   });
 
-  it('keeps relationship writes on legacy URIs and rejects unsupported majors', async () => {
-    await request(app!.getHttpServer()).get('/v1/trainer-athletes').expect(401);
-    await request(app!.getHttpServer())
-      .get('/v2/trainer-athletes')
+  it('enforces authentication and participant boundaries for both write URI forms', async () => {
+    const http = request(app!.getHttpServer());
+    const path = '/trainer-athletes';
+    const detail = path + '/' + trainerInitiatedRelationshipId;
+    await http.get('/v1' + path).expect(401);
+    await http
+      .get('/v2' + path)
       .set('Cookie', trainerOneCookie)
       .expect(404);
-    await request(app!.getHttpServer())
-      .post('/v1/trainer-athletes')
-      .set('Cookie', trainerOneCookie)
-      .expect(404);
+    for (const [route, body] of [
+      [path, { userId: athleteOne.id }],
+      [detail + '/accept', {}],
+      [detail + '/decline', {}],
+      [detail + '/cancel', { reason: 'Unauthorized cancellation' }],
+      [detail + '/terminate', { reason: 'Unauthorized termination' }],
+    ] as const) {
+      for (const uri of [route, '/v1' + route]) {
+        await http.post(uri).send(body).expect('Cache-Control', 'no-store').expect(401);
+        await http
+          .post(uri)
+          .set('Cookie', trainerOneCookie)
+          .set('Origin', 'https://untrusted.example.test')
+          .send(body)
+          .expect(401);
+        if (route !== path) {
+          await http.post(uri).set('Cookie', outsiderCookie).send(body).expect(404);
+        }
+      }
+      await http
+        .post('/v2' + route)
+        .set('Cookie', trainerOneCookie)
+        .send(body)
+        .expect(404);
+    }
   });
 
   describe('GET /trainer-athletes/:id', () => {
@@ -1598,7 +1628,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
     it('should reject acceptance by the request initiator', async () => {
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${trainerInitiatedRelationshipId}/accept`)
+        .post(`/v1/trainer-athletes/${trainerInitiatedRelationshipId}/accept`)
         .set('Cookie', trainerOneCookie);
 
       expect(response.status).toBe(403);
@@ -1606,7 +1636,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
     it('should allow the recipient to accept the request', async () => {
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${trainerInitiatedRelationshipId}/accept`)
+        .post(`/v1/trainer-athletes/${trainerInitiatedRelationshipId}/accept`)
         .set('Cookie', athleteOneCookie);
 
       expect(response.status).toBe(200);
@@ -1617,6 +1647,21 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
       });
 
       expect(response.body.respondedAt).toBeTruthy();
+      const http = request(app!.getHttpServer());
+      const path = '/trainer-athletes/' + trainerInitiatedRelationshipId;
+      await http
+        .post(path + '/accept')
+        .set('Cookie', athleteOneCookie)
+        .expect(409);
+      const legacy = await http.get(path).set('Cookie', athleteOneCookie).expect(200);
+      await http
+        .get('/v1' + path)
+        .set('Cookie', athleteOneCookie)
+        .expect(200, legacy.body);
+      expect(legacy.body).toMatchObject({
+        status: 'ACTIVE',
+        respondedAt: response.body.respondedAt,
+      });
     });
 
     it('should reject a duplicate active relationship', async () => {
@@ -1651,7 +1696,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
       declinedRelationshipId = createResponse.body.id;
 
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${declinedRelationshipId}/decline`)
+        .post(`/v1/trainer-athletes/${declinedRelationshipId}/decline`)
         .set('Cookie', trainerTwoCookie);
 
       expect(response.status).toBe(200);
@@ -1702,7 +1747,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
         .mockImplementationOnce(async (command) => {
           // Let cancellation commit after decline preflight and before its conditional write.
           const cancelled = await request(app!.getHttpServer())
-            .post(`/trainer-athletes/${id}/cancel`)
+            .post(`/v1/trainer-athletes/${id}/cancel`)
             .set('Cookie', trainerOneCookie)
             .send({ reason: 'Plans changed' })
             .expect(200);
@@ -1737,7 +1782,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
     it('should reject cancellation by the request recipient', async () => {
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${athleteInitiatedRelationshipId}/cancel`)
+        .post(`/v1/trainer-athletes/${athleteInitiatedRelationshipId}/cancel`)
         .set('Cookie', trainerOneCookie)
         .send({
           reason: 'Should not be allowed',
@@ -1748,7 +1793,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
 
     it('should allow the initiator to cancel a pending request', async () => {
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${athleteInitiatedRelationshipId}/cancel`)
+        .post(`/v1/trainer-athletes/${athleteInitiatedRelationshipId}/cancel`)
         .set('Cookie', athleteTwoCookie)
         .send({
           reason: 'Changed my mind',
@@ -1789,7 +1834,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
   describe('Terminate active relationships', () => {
     it('should allow the trainer to terminate an active relationship', async () => {
       const response = await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${trainerInitiatedRelationshipId}/terminate`)
+        .post(`/v1/trainer-athletes/${trainerInitiatedRelationshipId}/terminate`)
         .set('Cookie', trainerOneCookie)
         .send({
           reason: 'Cooperation ended by trainer',

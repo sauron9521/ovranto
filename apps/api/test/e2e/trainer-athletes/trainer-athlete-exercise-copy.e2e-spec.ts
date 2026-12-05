@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
@@ -154,6 +155,7 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
 
     app = moduleRef.createNestApplication();
 
+    enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
 
     await app.init();
@@ -685,7 +687,7 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
 
     try {
       await request(app!.getHttpServer())
-        .post(`/trainer-athletes/${fixture.relationshipId}/terminate`)
+        .post(`/v1/trainer-athletes/${fixture.relationshipId}/terminate`)
         .set('Cookie', athleteCookie)
         .send({ reason: 'Failed termination' })
         .expect(500);
@@ -696,11 +698,11 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
     }
   });
 
-  it('allows exactly one concurrent termination to claim the relationship and copy exercises', async () => {
+  it('allows exactly one concurrent termination across URI forms to claim the relationship and copy exercises', async () => {
     const fixture = await createTerminationFixture();
-    const terminate = (reason: string) =>
+    const terminate = (prefix: string, reason: string) =>
       request(app!.getHttpServer())
-        .post(`/trainer-athletes/${fixture.relationshipId}/terminate`)
+        .post(`${prefix}/trainer-athletes/${fixture.relationshipId}/terminate`)
         .set('Cookie', athleteCookie)
         .send({ reason });
 
@@ -717,8 +719,8 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
           if (!holder) throw new Error('Could not lock the test relationship');
 
           pending = Promise.allSettled([
-            terminate('First termination'),
-            terminate('Second termination'),
+            terminate('', 'First termination'),
+            terminate('/v1', 'Second termination'),
           ]);
 
           // Hold the row until both requests reach the transaction's explicit relationship lock.

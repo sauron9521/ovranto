@@ -6201,6 +6201,190 @@
       }
     },
     "/v1/trainer-athletes": {
+      "post": {
+        "operationId": "TrainerAthletesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["userId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "athleteId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "initiatedById": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                    },
+                    "respondedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "endReason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trainer": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "athlete": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "initiatedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "endedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "trainerId",
+                    "athleteId",
+                    "initiatedById",
+                    "status",
+                    "respondedAt",
+                    "endedAt",
+                    "endedById",
+                    "endReason",
+                    "trainer",
+                    "athlete",
+                    "initiatedBy",
+                    "endedBy",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": ["Trainer & Athlete Relationships"]
+      },
       "get": {
         "operationId": "TrainerAthletesController_findMany_v1",
         "parameters": [
@@ -7376,9 +7560,365 @@
         "tags": ["Trainer & Athlete Relationships"]
       }
     },
+    "/v1/trainer-athletes/{id}/accept": {
+      "post": {
+        "operationId": "TrainerAthletesController_accept_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "athleteId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "initiatedById": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                    },
+                    "respondedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "endReason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trainer": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "athlete": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "initiatedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "endedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "trainerId",
+                    "athleteId",
+                    "initiatedById",
+                    "status",
+                    "respondedAt",
+                    "endedAt",
+                    "endedById",
+                    "endReason",
+                    "trainer",
+                    "athlete",
+                    "initiatedBy",
+                    "endedBy",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": ["Trainer & Athlete Relationships"]
+      }
+    },
     "/trainer-athletes/{id}/decline": {
       "post": {
         "operationId": "TrainerAthletesController_decline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "trainerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "athleteId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "initiatedById": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                    },
+                    "respondedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "endedById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "endReason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trainer": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "athlete": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "initiatedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false
+                    },
+                    "endedBy": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                        }
+                      },
+                      "required": ["id", "email", "role"],
+                      "additionalProperties": false,
+                      "nullable": true
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "trainerId",
+                    "athleteId",
+                    "initiatedById",
+                    "status",
+                    "respondedAt",
+                    "endedAt",
+                    "endedById",
+                    "endReason",
+                    "trainer",
+                    "athlete",
+                    "initiatedBy",
+                    "endedBy",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": ["Trainer & Athlete Relationships"]
+      }
+    },
+    "/v1/trainer-athletes/{id}/decline": {
+      "post": {
+        "operationId": "TrainerAthletesController_decline_v1",
         "parameters": [
           {
             "name": "id",
@@ -7885,9 +8425,671 @@
         "tags": ["Trainer & Athlete Relationships"]
       }
     },
+    "/v1/trainer-athletes/{id}/cancel": {
+      "post": {
+        "operationId": "TrainerAthletesController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "trainerId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "athleteId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "initiatedById": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                        },
+                        "respondedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedById": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "endReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "trainer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "athlete": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "initiatedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "endedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "trainerId",
+                        "athleteId",
+                        "initiatedById",
+                        "status",
+                        "respondedAt",
+                        "endedAt",
+                        "endedById",
+                        "endReason",
+                        "trainer",
+                        "athlete",
+                        "initiatedBy",
+                        "endedBy",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "trainerId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "athleteId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "initiatedById": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                        },
+                        "respondedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedById": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "endReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "trainer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "athlete": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "initiatedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "endedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "trainerId",
+                        "athleteId",
+                        "initiatedById",
+                        "status",
+                        "respondedAt",
+                        "endedAt",
+                        "endedById",
+                        "endReason",
+                        "trainer",
+                        "athlete",
+                        "initiatedBy",
+                        "endedBy",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": ["Trainer & Athlete Relationships"]
+      }
+    },
     "/trainer-athletes/{id}/terminate": {
       "post": {
         "operationId": "TrainerAthletesController_terminate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "trainerId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "athleteId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "initiatedById": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                        },
+                        "respondedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedById": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "endReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "trainer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "athlete": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "initiatedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false
+                        },
+                        "endedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "email", "role"],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "trainerId",
+                        "athleteId",
+                        "initiatedById",
+                        "status",
+                        "respondedAt",
+                        "endedAt",
+                        "endedById",
+                        "endReason",
+                        "trainer",
+                        "athlete",
+                        "initiatedBy",
+                        "endedBy",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "trainerId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "athleteId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "initiatedById": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["PENDING", "ACTIVE", "DECLINED", "CANCELLED", "TERMINATED"]
+                        },
+                        "respondedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "endedById": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        },
+                        "endReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "trainer": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "athlete": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "initiatedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false
+                        },
+                        "endedBy": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                            }
+                          },
+                          "required": ["id", "role"],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "trainerId",
+                        "athleteId",
+                        "initiatedById",
+                        "status",
+                        "respondedAt",
+                        "endedAt",
+                        "endedById",
+                        "endReason",
+                        "trainer",
+                        "athlete",
+                        "initiatedBy",
+                        "endedBy",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": ["Trainer & Athlete Relationships"]
+      }
+    },
+    "/v1/trainer-athletes/{id}/terminate": {
+      "post": {
+        "operationId": "TrainerAthletesController_terminate_v1",
         "parameters": [
           {
             "name": "id",
