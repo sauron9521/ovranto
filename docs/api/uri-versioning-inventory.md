@@ -145,6 +145,19 @@ Published versions stay immutable. Assignment commands still enforce the
 trainer or athlete side and the existing state transitions. Client write
 URLs and retry behavior follow the current compatibility policy.
 
+## Trainer–athlete relationship writes
+
+Creating, accepting, declining and cancelling invitations, and terminating
+active relationships, support both URI forms. All seven relationship operations
+have `/v1` counterparts. Both forms preserve initiator and recipient checks,
+live capability checks, response redaction and the existing errors for
+duplicate invitations and invalid transitions.
+
+PostgreSQL tests cover mixed-URI transitions and races, including termination
+of assignments, revocation of exercise access and creation of private exercise
+copies. The existing transaction commits those effects together. Clients keep
+using their existing write URLs and retry behavior.
+
 ## First implementation slice
 
 For VC02, review one read-only pilot routed through the same Nest handler

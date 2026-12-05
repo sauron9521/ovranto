@@ -196,7 +196,12 @@ export function createOpenApiDocument(app: INestApplication) {
     ['/trainer-applications/me', 'TrainerApplicationsController_findMine'],
     ['/users/me/account-deletion-request', 'AccountDeletionRequestsController_findOwn'],
     ['/trainer-athletes', 'TrainerAthletesController_findMany'],
+    ['/trainer-athletes', 'TrainerAthletesController_create', 'post'],
     ['/trainer-athletes/{id}', 'TrainerAthletesController_findOne'],
+    ['/trainer-athletes/{id}/accept', 'TrainerAthletesController_accept', 'post'],
+    ['/trainer-athletes/{id}/decline', 'TrainerAthletesController_decline', 'post'],
+    ['/trainer-athletes/{id}/cancel', 'TrainerAthletesController_cancel', 'post'],
+    ['/trainer-athletes/{id}/terminate', 'TrainerAthletesController_terminate', 'post'],
     ['/trainer-dashboard/overview', 'TrainerDashboardController_overview'],
     [
       '/trainer-dashboard/clients/{relationId}/progress',

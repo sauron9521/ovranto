@@ -48,6 +48,8 @@ export class TrainerAthletesController {
   constructor(private readonly trainerAthletesService: TrainerAthletesService) {}
 
   @Post()
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerAthletesController_create', summary: undefined })
   @ApiCreatedResponse({ schema: trainerAthleteResponseSchema })
   create(
     @CurrentUser() user: TrainerAthleteActor,
@@ -83,6 +85,8 @@ export class TrainerAthletesController {
   }
 
   @Post(':id/accept')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerAthletesController_accept', summary: undefined })
   @ApiOkResponse({ schema: trainerAthleteResponseSchema })
   @HttpCode(HttpStatus.OK)
   accept(
@@ -93,6 +97,8 @@ export class TrainerAthletesController {
   }
 
   @Post(':id/decline')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerAthletesController_decline', summary: undefined })
   @ApiOkResponse({ schema: trainerAthleteResponseSchema })
   @HttpCode(HttpStatus.OK)
   decline(
@@ -103,6 +109,8 @@ export class TrainerAthletesController {
   }
 
   @Post(':id/cancel')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerAthletesController_cancel', summary: undefined })
   @ApiOkResponse({ schema: trainerAthletePublicResponseSchema })
   @HttpCode(HttpStatus.OK)
   cancel(
@@ -115,6 +123,8 @@ export class TrainerAthletesController {
   }
 
   @Post(':id/terminate')
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'TrainerAthletesController_terminate', summary: undefined })
   @ApiOkResponse({ schema: trainerAthletePublicResponseSchema })
   @HttpCode(HttpStatus.OK)
   terminate(
