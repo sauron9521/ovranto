@@ -46,6 +46,7 @@ export class TrainingProgramsController {
   // PROGRAMS
 
   @StableHttpOperation('TrainingProgramsController', 'create', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Post()
   @ApiCreatedResponse({ schema: trainingProgramResponseSchema })
   create(
@@ -86,6 +87,7 @@ export class TrainingProgramsController {
   }
 
   @StableHttpOperation('TrainingProgramsController', 'archive', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
   @Delete(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
   archive(

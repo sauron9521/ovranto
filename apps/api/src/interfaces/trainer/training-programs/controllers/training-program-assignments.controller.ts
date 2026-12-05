@@ -1,6 +1,15 @@
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Version,
+  VERSION_NEUTRAL,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -36,6 +45,7 @@ export class TrainerTrainingProgramAssignmentsController {
     'cancelAssignment',
     'Training Programs',
   )
+  @Version([VERSION_NEUTRAL, '1'])
   @Post('assignments/:assignmentId/cancel')
   @ApiOkResponse({ schema: trainingAssignmentResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -56,6 +66,7 @@ export class TrainerTrainingProgramAssignmentsController {
     'assignVersionToAthlete',
     'Training Programs',
   )
+  @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/:versionId/assignments')
   @ApiCreatedResponse({ schema: trainingAssignmentResponseSchema })
   assignVersionToAthlete(
