@@ -184,11 +184,24 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     },
   );
 
-  it('keeps the profile update on its original URI', async () => {
-    await request(app.getHttpServer())
-      .patch('/v1/users/me')
-      .set('Cookie', athleteCookie)
-      .expect(404);
+  it('requires authentication and a trusted cookie origin for profile and avatar writes', async () => {
+    const http = request(app.getHttpServer());
+    for (const [method, path] of [
+      ['patch', '/users/me'],
+      ['post', '/users/me/avatar'],
+      ['delete', '/users/me/avatar'],
+    ] as const) {
+      for (const uri of [path, '/v1' + path]) {
+        await http[method](uri).expect('Cache-Control', 'no-store').expect(401);
+        await http[method](uri)
+          .set('Cookie', athleteCookie)
+          .set('Origin', 'https://untrusted.example.test')
+          .expect(401);
+      }
+      await http[method]('/v2' + path)
+        .set('Cookie', athleteCookie)
+        .expect(404);
+    }
   });
 
   it.each([
@@ -215,24 +228,28 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     const http = request(app.getHttpServer());
     const input = { password, confirm: true };
     const readOwn = () => http.get(path).set('Cookie', athleteCookie);
-    const submitOwn = () => http.post(path).set('Cookie', athleteCookie);
+    const submitOwn = (uri = path) => http.post(uri).set('Cookie', athleteCookie);
 
     await http.get(path).expect(401);
     await http.get(versionedPath).expect(401);
     await http.get(`/v2${path}`).set('Cookie', athleteCookie).expect(404);
-    await http.post(versionedPath).set('Cookie', athleteCookie).send(input).expect(404);
-    await http.post(path).send(input).expect(401);
+    await submitOwn('/v2' + path)
+      .send(input)
+      .expect(404);
     expect((await readOwn().expect('Cache-Control', 'no-store').expect(200)).body).toEqual({
       request: null,
     });
-    await submitOwn()
-      .send({ ...input, confirm: false })
-      .expect(400);
-    await submitOwn()
-      .send({ ...input, userId: otherId })
-      .expect(400);
-    await submitOwn().set('Origin', 'https://untrusted.example.test').send(input).expect(401);
-    await submitOwn()
+    for (const uri of [path, versionedPath]) {
+      await http.post(uri).send(input).expect(401);
+      await submitOwn(uri)
+        .send({ ...input, confirm: false })
+        .expect(400);
+      await submitOwn(uri)
+        .send({ ...input, userId: otherId })
+        .expect(400);
+      await submitOwn(uri).set('Origin', 'https://untrusted.example.test').send(input).expect(401);
+    }
+    await submitOwn(versionedPath)
       .send({ ...input, password: 'WrongPassword!' })
       .expect(403);
     expect(await prisma.accountDeletionRequest.count({ where: { userId: athleteId } })).toBe(0);
@@ -244,7 +261,11 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     const accessToken = tokens.body.accessToken as string;
     const [first, duplicate] = await Promise.all([
       submitOwn().send(input).expect('Cache-Control', 'no-store').expect(200),
-      http.post(path).set('Authorization', `Bearer ${accessToken}`).send(input).expect(200),
+      http
+        .post(versionedPath)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(input)
+        .expect(200),
     ]);
     const stored = await prisma.accountDeletionRequest.findUniqueOrThrow({
       where: { userId: athleteId },
@@ -281,6 +302,7 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     // Password confirmation is limited per owner even with the generic IP
     // throttler disabled in this suite. Receipt reads stay available.
     await submitOwn().send(input).expect(429);
+    await submitOwn(versionedPath).send(input).expect(429);
     await readOwn().expect(200);
     await http.get('/users/me').set('Cookie', athleteCookie).expect(200);
   });
@@ -623,7 +645,7 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
   it('updates all new profile fields without changing existing metrics', async () => {
     const url = 'https://cdn.example.com/avatars/athlete-1.webp';
     const response = await request(app.getHttpServer())
-      .patch('/users/me')
+      .patch('/v1/users/me')
       .set('Cookie', athleteCookie)
       .send({
         firstName: '  Anna ',
@@ -652,6 +674,10 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     expect(stored.displayName).toBe('Anna S.');
     expect(stored.firstName).toBe('Anna');
     expect(stored.lastName).toBe('Smith');
+    await request(app.getHttpServer())
+      .get('/users/me')
+      .set('Cookie', athleteCookie)
+      .expect(200, response.body);
   });
 
   it('preserves the legacy name PATCH contract and syncs displayName', async () => {
@@ -756,22 +782,24 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
     await http.get('/v2' + firstUrl).expect(404);
 
     const second = await request(app.getHttpServer())
-      .post('/users/me/avatar')
+      .post('/v1/users/me/avatar')
       .set('Cookie', athleteCookie)
       .attach('file', png, { filename: 'other.png', contentType: 'image/png' });
 
     expect(second.status).toBe(200);
+    expect(second.body.avatarUrl).toMatch(new RegExp('^/avatars/[0-9a-f-]+[.]png$'));
     expect(second.body.avatarUrl).not.toBe(firstUrl);
     await http.get(firstUrl).expect(404);
     await http.get('/v1' + firstUrl).expect(404);
     expect((await request(app.getHttpServer()).get(second.body.avatarUrl)).status).toBe(200);
 
     const removed = await request(app.getHttpServer())
-      .delete('/users/me/avatar')
+      .delete('/v1/users/me/avatar')
       .set('Cookie', athleteCookie);
 
     expect(removed.status).toBe(200);
     expect(removed.body).toEqual({ avatarUrl: null });
+    await http.delete('/users/me/avatar').set('Cookie', athleteCookie).expect(200, removed.body);
     await http.get(second.body.avatarUrl).expect(404);
     await http.get('/v1' + second.body.avatarUrl).expect(404);
 

@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { MfaService, PasswordHasher } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -39,6 +40,7 @@ describe('Account deletion confirmation during staged MFA rollout (HTTP + Postgr
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication();
+    enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = app.get(PrismaService);
@@ -83,6 +85,11 @@ describe('Account deletion confirmation during staged MFA rollout (HTTP + Postgr
     const staged = await enrollment.begin(principal, password);
     await http.get(path).set('Cookie', ordinary).expect(200);
     await http.post(path).set('Cookie', adminCookie).send(input).expect(401);
+    await http
+      .post('/v1' + path)
+      .set('Cookie', adminCookie)
+      .send(input)
+      .expect(401);
 
     expect(await enrollment.confirm(principal, codeAt(staged.secret))).not.toBeNull();
     expect(await prisma.mfaAuthenticator.findUniqueOrThrow({ where: { userId } })).toMatchObject({
@@ -111,10 +118,12 @@ describe('Account deletion confirmation during staged MFA rollout (HTTP + Postgr
     ).rejects.toMatchObject({ status: 403 });
     await expect(service.submit(userId, input)).rejects.toMatchObject({ status: 429 });
 
-    await http.get(path).set('Cookie', ordinary).expect(401);
-    await http.post(path).set('Cookie', ordinary).send(input).expect(401);
-    await http.get(path).set('Authorization', bearer).expect(401);
-    await http.post(path).set('Authorization', bearer).send(input).expect(401);
+    for (const uri of [path, '/v1' + path]) {
+      await http.get(uri).set('Cookie', ordinary).expect(401);
+      await http.post(uri).set('Cookie', ordinary).send(input).expect(401);
+      await http.get(uri).set('Authorization', bearer).expect(401);
+      await http.post(uri).set('Authorization', bearer).send(input).expect(401);
+    }
     await http.post('/auth/login').send({ email, password }).expect(401);
     expect(await prisma.accountDeletionRequest.count({ where: { userId } })).toBe(0);
     expect(

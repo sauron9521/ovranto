@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
 import { PasswordHasher } from '@nestjs/authentication';
@@ -20,6 +21,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
   const otherId = randomUUID();
   const password = 'Test-only deletion confirmation password!';
   const path = '/users/me/account-deletion-request';
+  const versionedPath = '/v1' + path;
   let prisma: PrismaService;
   let previousRedisUrl: string | undefined;
 
@@ -35,6 +37,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
       .compile();
     const app = module.createNestApplication();
     apps.push(app);
+    enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     return app;
@@ -90,7 +93,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
     return cookie;
   }
 
-  it('shares three confirmation attempts across replicas and credential types without blocking another owner', async () => {
+  it('shares the account quota across replicas, credentials and URI forms', async () => {
     const [first, second] = apps as [INestApplication, INestApplication];
     const cookie = await login(first, ownerId);
     const otherCookie = await login(second, otherId);
@@ -103,7 +106,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
     const responses = await Promise.all(
       Array.from({ length: 8 }, (_, index) => {
         const app = index % 2 === 0 ? first : second;
-        const probe = request(app.getHttpServer()).post(path);
+        const probe = request(app.getHttpServer()).post(index < 4 ? path : versionedPath);
         if (index % 4 < 2) probe.set('Cookie', cookie);
         else probe.set('Authorization', bearer);
         return probe.send({ confirm: true, password: 'Incorrect password!' });
@@ -117,7 +120,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
       const http = request(app.getHttpServer());
       await http.post(path).set('Cookie', cookie).send({ confirm: true, password }).expect(429);
       await http
-        .post(path)
+        .post(versionedPath)
         .set('Authorization', bearer)
         .send({ confirm: true, password })
         .expect(429);
@@ -128,7 +131,7 @@ redisDescribe('Account deletion quota (two real HTTP apps, PostgreSQL and Redis)
     expect(await prisma.accountDeletionRequest.count({ where: { userId: ownerId } })).toBe(0);
 
     const accepted = await request(second.getHttpServer())
-      .post(path)
+      .post(versionedPath)
       .set('Cookie', otherCookie)
       .send({ confirm: true, password })
       .expect(200);

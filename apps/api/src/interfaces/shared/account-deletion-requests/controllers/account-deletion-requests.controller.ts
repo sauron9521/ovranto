@@ -36,6 +36,8 @@ export class AccountDeletionRequestsController {
   }
 
   @Post()
+  @Version([VERSION_NEUTRAL, '1'])
+  @ApiOperation({ operationId: 'AccountDeletionRequestsController_submit', summary: undefined })
   @HttpCode(200)
   @RateLimit('auth')
   @ApiOkResponse({ schema: accountDeletionReceiptResponseSchema })
