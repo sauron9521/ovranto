@@ -1,3 +1,4 @@
+import type { CreateWorkoutFromSharedTemplateInput } from '../dto/create-workout-from-shared-template.dto.js';
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
@@ -6,7 +7,10 @@ import {
   ACCOUNT_CAPABILITIES_READER,
   type AccountCapabilitiesReader,
 } from '#core/accounts/public-api';
-import { readOwnedTemplateForWorkout } from '#core/workout-templates/public-api';
+import {
+  readOwnedTemplateForWorkout,
+  readReceivedTemplate,
+} from '#core/workout-templates/public-api';
 import type { CreateWorkoutFromTemplateInput } from '../dto/create-workout-from-template.dto.js';
 import type { WorkoutIdempotency } from '../utils/workout-idempotency.js';
 import { assertWorkoutAthlete, ownedWorkoutReadWhere } from '../policies/workout-access.policy.js';
@@ -177,6 +181,65 @@ export class WorkoutCreationRepository {
         },
         select: workoutSelect,
       });
+    });
+  }
+
+  async createFromSharedTemplate(
+    input: CreateWorkoutFromSharedTemplateInput & {
+      athleteId: string;
+      idempotency: WorkoutIdempotency;
+    },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      // Account lock is shared with manual creation and the recipient's own
+      // mutations. Other participant locks in the source reader are skip-locked.
+      assertWorkoutAthlete(
+        await this.accountCapabilities.getAccountCapabilitiesForWrite(tx, input.athleteId),
+      );
+      const replay = await tx.workout.findFirst({
+        where: { ...ownedWorkoutReadWhere(input.athleteId), idempotencyKey: input.idempotency.key },
+        select: { id: true, idempotencyFingerprint: true },
+      });
+      if (replay) {
+        if (replay.idempotencyFingerprint !== input.idempotency.fingerprint)
+          throw new ConflictException(
+            'Idempotency-Key was already used for a different workout request.',
+          );
+        return tx.workout.findFirstOrThrow({
+          where: { ...ownedWorkoutReadWhere(input.athleteId), id: replay.id },
+          select: workoutSelect,
+        });
+      }
+      const { receipt, template } = await readReceivedTemplate(
+        tx,
+        this.accountCapabilities,
+        input.athleteId,
+        input.shareId,
+        input.expectedRevision,
+      );
+      const workout = await tx.workout.create({
+        data: {
+          title: template.title,
+          notes: template.notes,
+          scheduledAt: input.scheduledAt ?? null,
+          idempotencyKey: input.idempotency.key,
+          idempotencyFingerprint: input.idempotency.fingerprint,
+          athlete: { connect: { id: input.athleteId } },
+          createdBy: { connect: { id: input.athleteId } },
+          exercises: {
+            create: template.exercises.map(({ id: _id, exerciseId, sets, ...exercise }) => ({
+              ...exercise,
+              exercise: { connect: { id: exerciseId } },
+              sets: { create: sets.map(({ id: _setId, ...set }) => set) },
+            })),
+          },
+        },
+        select: workoutSelect,
+      });
+      await tx.workoutTemplateApplication.create({
+        data: { workoutId: workout.id, shareId: receipt.id },
+      });
+      return workout;
     });
   }
 

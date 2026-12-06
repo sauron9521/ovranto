@@ -299,16 +299,72 @@ content access. Terminated relationships cannot carry grants into a
 new relationship ID. #288 acceptance remains a release gate; this
 increment does not authorize general cross-account content reads.
 
+## Recipient content and application (#304, increment 3)
+
+The recipient can read the exact reviewed prescription using
+`GET /v1/template-shares/:id/content` and create an independent planned
+Workout using `POST /v1/workouts/from-shared-template`. Both have neutral
+compatibility paths. Content exposes only shareId, revision, title, notes
+and ordered exercises/sets. Folder IDs, library positions and unrelated
+Trainer metadata are excluded. The owner-only template detail endpoint
+is unchanged.
+
+Application accepts shareId, expectedRevision and optional scheduledAt,
+with a required Idempotency-Key. The distinct from-shared-template
+fingerprint binds the exact intent. Existing keyed replay is scoped to
+the current eligible Workout owner; after revocation, replay can return
+that already created Workout but never new source content or a second
+Workout. Different intent under the same key returns 409.
+
+Both operations use one recipient-only source reader inside their
+transaction. It rechecks both current ordinary participant capabilities,
+the active exact relationship, source ownership, active state, full
+revision, bounded complete prescription, catalog eligibility and
+unrevoked receipt. It holds participant Account locks, sorted exercise
+share locks, exact relationship share lock and receipt share lock through
+commit. Application first serializes the recipient's existing Workout
+idempotency check using the ordinary Account write lock; counterpart and
+resource locks fail closed using SKIP LOCKED. Inaccessible, stale,
+foreign, archived, ended or contested shares all return the same 404.
+No broader catalog or template mutation authority is granted.
+
+Temporary account or Trainer capability loss and temporary catalog
+unavailability deny access. Restoring eligibility can resume an
+unrevoked grant only if its exact relationship is still active and its
+exact reviewed revision remains current. Explicit revocation, source
+mutation and relationship replacement cannot revive old grants. This
+matches current eligibility semantics rather than introducing permanent
+revocation on moderation or catalog changes.
+
+Application copies the saved title, notes, ordered exercise snapshots and
+planned targets with fresh Workout and child IDs. It records a minimal
+WorkoutTemplateApplication audit in the same transaction (Workout ID,
+share ID, appliedAt). The referenced immutable receipt identifies the
+reviewed revision and both parties. No prescription, token or retry key
+is stored in the audit. There is no foreign key from the audit to Workout,
+so future history deletion need not destroy the audit or be blocked by
+it. The receipt remains restricted from hard deletion. There is no new
+public audit query or failed-read audit in this increment. Existing
+Workout history remains readable by its owner and independent of source
+changes; starting a previously planned Workout still obeys the existing
+catalog and relationship rules (including for Trainer custom exercises).
+
+Migration is additive. Client interfaces, permission acceptance #288,
+and staging acceptance remain separate. The original #304 was already
+marked closed before this increment; this change implements its residual
+recipient read/application and successful-application audit scope, not
+release approval.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
 2. #302: owner-scoped CRUD, bounded reads, clone, reorder, archive.
 3. #303: atomic application to Workout with independent snapshots and the
    existing idempotency key/fingerprint semantics.
-4. #304: relationship-scoped persistence/policy and grant/revoke metadata API;
-   recipient read/application and application audit follow.
+4. #304: relationship-scoped persistence/policy, grant/revoke metadata API,
+   recipient read/application and successful-application audit.
 5. #366: Trainer UI using the shared contracts; Athlete clients reuse them.
 
 Changing a template must never change saved Workout history. The sharing
-API manages receipts but adds no cross-account content authorization. Migration is
+API manages receipts and grants narrow recipient access to the reviewed prescription. Migration is
 forward-only and additive; review on staging before production deployment.

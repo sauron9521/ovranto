@@ -147,7 +147,8 @@ test('external routes, operation IDs, authentication realms and retry headers st
       assert.ok(header, name);
       assert.equal(
         header.required,
-        path === '/workouts/from-template' && name === 'Idempotency-Key',
+        ['/workouts/from-template', '/workouts/from-shared-template'].includes(path) &&
+          name === 'Idempotency-Key',
       );
     }
   }
@@ -260,6 +261,7 @@ test('API03 versioned writes preserve their legacy contracts', () => {
     ['/workouts', 'post', 'WorkoutsController_create'],
     ['/workouts/from-program', 'post', 'WorkoutsController_createFromProgram'],
     ['/workouts/from-template', 'post', 'WorkoutsController_createFromTemplate'],
+    ['/workouts/from-shared-template', 'post', 'WorkoutsController_createFromSharedTemplate'],
     ['/workouts/{id}', 'patch', 'WorkoutsController_update'],
     ['/workouts/{id}/start', 'post', 'WorkoutsController_start'],
     ['/workouts/{id}/sets/{setId}', 'patch', 'WorkoutsController_updateSet'],
@@ -493,7 +495,7 @@ test('template application requires an exact revision and a retry key', () => {
   assert.ok(operation.responses['201']);
 });
 
-test('template share metadata routes are private and revision-pinned without content access', () => {
+test('template share metadata routes remain private and revision-pinned', () => {
   for (const [path, method, id] of [
     ['/template-shares', 'get', 'list'],
     ['/template-shares', 'post', 'grant'],
@@ -525,5 +527,25 @@ test('template share metadata routes are private and revision-pinned without con
     'revokedAt',
     'revokedById',
   ]);
-  assert.ok(!Object.hasOwn(openapi.paths, '/v1/template-shares/{id}/content'));
+});
+
+test('recipient content and shared application have narrow revision-bound contracts', () => {
+  const read = openapi.paths['/v1/template-shares/{id}/content'].get;
+  assert.equal(read.operationId, 'TemplateSharesController_content_v1');
+  assert.deepEqual(read.responses, openapi.paths['/template-shares/{id}/content'].get.responses);
+  assert.deepEqual(read.responses['200'].content['application/json'].schema.required, [
+    'shareId',
+    'revision',
+    'title',
+    'notes',
+    'exercises',
+  ]);
+  const apply = openapi.paths['/v1/workouts/from-shared-template'].post;
+  assert.equal(apply.operationId, 'WorkoutsController_createFromSharedTemplate_v1');
+  assert.equal(apply.parameters.find((p) => p.name === 'Idempotency-Key').required, true);
+  const body = apply.requestBody.content['application/json'].schema;
+  assert.deepEqual(body.required, ['shareId', 'expectedRevision']);
+  assert.equal(body.additionalProperties, false);
+  assert.equal(body.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+  assert.deepEqual(apply.responses, openapi.paths['/workouts/from-shared-template'].post.responses);
 });

@@ -40,6 +40,14 @@ export class WorkoutsRepository extends WorkoutQueriesRepository {
     );
   }
 
+  createFromSharedTemplate(
+    input: Parameters<WorkoutCreationRepository['createFromSharedTemplate']>[0],
+  ) {
+    return this.createWithConflictHandling(input.idempotency.key, () =>
+      this.creationRepository.createFromSharedTemplate(input),
+    );
+  }
+
   createFromProgram(input: Parameters<WorkoutCreationRepository['createFromProgram']>[0]) {
     return this.createWithConflictHandling(input.idempotency?.key, () =>
       this.creationRepository.createFromProgram(input),

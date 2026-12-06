@@ -25,3 +25,8 @@ export {
   createWorkoutFromTemplateSchema,
   type CreateWorkoutFromTemplateInput,
 } from './dto/create-workout-from-template.dto.js';
+
+export {
+  createWorkoutFromSharedTemplateSchema,
+  type CreateWorkoutFromSharedTemplateInput,
+} from './dto/create-workout-from-shared-template.dto.js';

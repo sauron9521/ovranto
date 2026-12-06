@@ -33,6 +33,7 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
     ['cancel', RequestMethod.POST, ':id/cancel', undefined],
     ['createFromProgram', RequestMethod.POST, 'from-program', undefined],
     ['createFromTemplate', RequestMethod.POST, 'from-template', undefined],
+    ['createFromSharedTemplate', RequestMethod.POST, 'from-shared-template', undefined],
   ] as const)('preserves %s route and operation identity', (name, method, path, limit) => {
     const handler = WorkoutsController.prototype[name];
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
@@ -61,7 +62,12 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
     for (const name of ['start', 'complete', 'cancel'] as const) {
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, controller[name])).toBe(200);
     }
-    for (const name of ['create', 'createFromProgram', 'createFromTemplate'] as const) {
+    for (const name of [
+      'create',
+      'createFromProgram',
+      'createFromTemplate',
+      'createFromSharedTemplate',
+    ] as const) {
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, controller[name])).toBeUndefined();
     }
   });
@@ -76,7 +82,7 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
         const path = Reflect.getMetadata(PATH_METADATA, handler) as string;
         return `${method}:workouts/${path}`;
       });
-    expect(routes).toHaveLength(11);
+    expect(routes).toHaveLength(12);
     expect(new Set(routes).size).toBe(routes.length);
   });
 });

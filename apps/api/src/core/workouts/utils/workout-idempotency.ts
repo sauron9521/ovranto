@@ -12,7 +12,7 @@ export type WorkoutIdempotency = {
  */
 export function workoutIdempotency(
   key: string | undefined,
-  operation: 'manual' | 'from-program' | 'from-template',
+  operation: 'manual' | 'from-program' | 'from-template' | 'from-shared-template',
   body: unknown,
 ): WorkoutIdempotency | undefined {
   if (key === undefined) return undefined;

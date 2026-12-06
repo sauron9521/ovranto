@@ -108,6 +108,8 @@ model WorkoutTemplateShare {
   relationship TrainerAthleteRelationship @relation(fields: [relationshipId, trainerId, athleteId], references: [id, trainerId, athleteId], onDelete: Restrict)
   revokedBy    User?                       @relation("WorkoutTemplateShareRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
 
+  applications WorkoutTemplateApplication[]
+
   @@unique([templateId, relationshipId], where: raw("revoked_at IS NULL"), map: "workout_template_shares_open_key")
   @@index([templateId, trainerId])
   @@index([relationshipId, trainerId, athleteId])
@@ -115,4 +117,18 @@ model WorkoutTemplateShare {
   @@index([trainerId, revokedAt, grantedAt, id])
   @@index([revokedById])
   @@map("workout_template_shares")
+}
+
+
+// Minimal application audit, written atomically with the independent Workout.
+// No FK to Workout: the receipt can survive future history deletion.
+model WorkoutTemplateApplication {
+  workoutId String @id @map("workout_id")
+  shareId String @map("share_id")
+  appliedAt DateTime @default(now()) @map("applied_at") @db.Timestamptz(3)
+
+  share WorkoutTemplateShare @relation(fields: [shareId], references: [id], onDelete: Restrict)
+
+  @@index([shareId, appliedAt, workoutId])
+  @@map("workout_template_applications")
 }
