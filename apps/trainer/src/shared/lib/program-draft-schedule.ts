@@ -1,5 +1,7 @@
 import type { operations } from '@ovranto/api-client';
 
+import { parseDraftSet, type DraftSet } from './program-draft-set';
+
 type FindVersion = operations['TrainingProgramVersionsController_findVersion_v1'];
 type ApiVersion = FindVersion['responses'][200]['content']['application/json'];
 type ApiWorkout = ApiVersion['workouts'][number];
@@ -7,7 +9,7 @@ type ApiWorkout = ApiVersion['workouts'][number];
 export type DraftExercise = Pick<
   ApiWorkout['exercises'][number],
   'id' | 'exerciseId' | 'exerciseNameSnapshot' | 'notes'
-> & { setCount: number };
+> & { sets: DraftSet[] };
 
 export type DraftDay = Pick<ApiWorkout, 'id' | 'weekNumber' | 'dayNumber' | 'title' | 'notes'> & {
   exercises: DraftExercise[];
@@ -97,12 +99,23 @@ export function parseDraftSchedule(
         exerciseNameSnapshot,
         notes: exerciseNotes,
       } = exercise;
+      const sets: DraftSet[] = [];
+      const setIds = new Set<string>();
+      let previousSetNumber = 0;
+      for (const raw of exercise.sets) {
+        const set = parseDraftSet(raw, exerciseRowId);
+        if (!set || setIds.has(set.id.toLowerCase()) || set.setNumber <= previousSetNumber)
+          return null;
+        setIds.add(set.id.toLowerCase());
+        previousSetNumber = set.setNumber;
+        sets.push(set);
+      }
       exercises.push({
         id: exerciseRowId,
         exerciseId,
         exerciseNameSnapshot,
         notes: exerciseNotes,
-        setCount: exercise.sets.length,
+        sets,
       });
     }
     days.push({ id, weekNumber, dayNumber, title, notes, exercises });

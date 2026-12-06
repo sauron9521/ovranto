@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { searchTrainerExercises } from '../src/features/training-programs/lib/search-trainer-exercises';
 import { writeTrainerDraftExercise } from '../src/features/training-programs/lib/write-trainer-draft-exercise';
+import { writeTrainerDraftSet } from '../src/features/training-programs/lib/write-trainer-draft-set';
 import { TrainerDraftScheduleEditor } from '../src/features/training-programs/ui/trainer-draft-schedule-editor';
 import type { DraftSchedule } from '../src/shared/lib/program-draft-schedule';
 
@@ -13,6 +14,10 @@ vi.mock('../src/features/training-programs/lib/search-trainer-exercises', () => 
 }));
 vi.mock('../src/features/training-programs/lib/write-trainer-draft-exercise', () => ({
   writeTrainerDraftExercise: vi.fn(),
+}));
+
+vi.mock('../src/features/training-programs/lib/write-trainer-draft-set', () => ({
+  writeTrainerDraftSet: vi.fn(),
 }));
 
 const uuid = (suffix: number) => '123e4567-e89b-42d3-a456-42661417400' + suffix;
@@ -33,7 +38,7 @@ const schedule: DraftSchedule = {
           exerciseId: uuid(5),
           exerciseNameSnapshot: 'Bench press',
           notes: null,
-          setCount: 0,
+          sets: [],
         },
       ],
     },
@@ -85,5 +90,27 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect(screen.getByRole('button', { name: 'Review schedule' })).toBeTruthy();
     fireEvent.click(save);
     expect(writeTrainerDraftExercise).toHaveBeenCalledTimes(1);
+  });
+  it('blocks other writes while a set is edited and retains values after an uncertain write', async () => {
+    vi.mocked(writeTrainerDraftSet).mockResolvedValueOnce({ kind: 'uncertain' });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Add set' }));
+    const reps = screen.getByLabelText('Reps (1–1000)') as HTMLInputElement;
+    const save = screen.getByRole('button', { name: 'Save set' }) as HTMLButtonElement;
+    expect(
+      (screen.getByRole('button', { name: 'Remove exercise' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.change(reps, { target: { value: '0' } });
+    fireEvent.click(save);
+    expect(writeTrainerDraftSet).not.toHaveBeenCalled();
+    fireEvent.change(reps, { target: { value: '8' } });
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(writeTrainerDraftSet).toHaveBeenCalledTimes(1);
+    expect(reps.value).toBe('8');
+    expect(screen.getByRole('alert').textContent).toContain('may have succeeded');
+    fireEvent.click(save);
+    expect(writeTrainerDraftSet).toHaveBeenCalledTimes(1);
   });
 });

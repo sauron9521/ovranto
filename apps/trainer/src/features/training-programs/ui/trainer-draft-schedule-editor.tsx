@@ -21,6 +21,9 @@ import {
 } from '../lib/write-trainer-draft-exercise';
 import { TrainerDraftExercises, type ExerciseNotes } from './trainer-draft-exercises';
 
+import type { SetEditor } from './trainer-draft-sets';
+import { writeTrainerDraftSet, type DraftSetWrite } from '../lib/write-trainer-draft-set';
+
 function fieldsFor(day: DraftDay | undefined, schedule: DraftSchedule): DayFields {
   if (day) {
     return {
@@ -57,6 +60,7 @@ export function TrainerDraftScheduleEditor({
   const [errors, setErrors] = useState<DayFieldErrors>({});
   const [outcome, setOutcome] = useState<DraftScheduleWriteResult['kind'] | null>(null);
   const [exerciseNotes, setExerciseNotes] = useState<ExerciseNotes | null>(null);
+  const [setEditor, setSetEditor] = useState<SetEditor | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const leaving = useRef(false);
@@ -69,7 +73,7 @@ export function TrainerDraftScheduleEditor({
     exerciseNotes !== null &&
     exerciseNotes.value !==
       (day?.exercises.find((row) => row.id === exerciseNotes.id)?.notes ?? '');
-  const dirty = dayDirty || notesDirty;
+  const dirty = dayDirty || notesDirty || setEditor !== null;
   const accessLost = outcome === 'unauthenticated' || outcome === 'unavailable';
   const needsRefresh = outcome === 'conflict' || outcome === 'uncertain';
   const blocked = pending || needsRefresh;
@@ -124,6 +128,7 @@ export function TrainerDraftScheduleEditor({
     setSelected(next?.id ?? null);
     setFields(fieldsFor(next, schedule));
     setExerciseNotes(null);
+    setSetEditor(null);
     setErrors({});
     setOutcome(null);
   }
@@ -154,6 +159,7 @@ export function TrainerDraftScheduleEditor({
       setSelected(next?.id ?? null);
       setFields(fieldsFor(next, result.schedule));
       setExerciseNotes(null);
+      setSetEditor(null);
       setErrors({});
     }
     setPending(false);
@@ -161,7 +167,7 @@ export function TrainerDraftScheduleEditor({
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || needsRefresh || notesDirty || !dayDirty) return;
+    if (inFlight.current || needsRefresh || setEditor !== null || notesDirty || !dayDirty) return;
     const { errors: invalid, body } = validateDraftDay(fields, schedule.durationWeeks ?? 52);
     setErrors(invalid);
     if (Object.keys(invalid).length) return;
@@ -172,21 +178,47 @@ export function TrainerDraftScheduleEditor({
   }
 
   function remove() {
-    if (!day || inFlight.current || needsRefresh || notesDirty) return;
+    if (!day || inFlight.current || needsRefresh || setEditor !== null || notesDirty) return;
     if (window.confirm(t.programDayConfirmDelete))
       void apply(() => writeTrainerDraftDay(schedule, { kind: 'delete', workoutId: day.id }));
   }
 
   function editExercise(next: ExerciseNotes | null) {
-    if (inFlight.current || blocked || dayDirty) return;
+    if (inFlight.current || blocked || dayDirty || setEditor !== null) return;
     if (notesDirty && next?.id !== exerciseNotes?.id && !window.confirm(t.programDayLeave)) return;
     setExerciseNotes(next);
     setOutcome(null);
   }
 
   function writeExercise(write: DraftExerciseWrite) {
-    if (!day || dayDirty || (notesDirty && write.kind !== 'notes')) return;
+    if (!day || dayDirty || setEditor !== null || (notesDirty && write.kind !== 'notes')) return;
     void apply(() => writeTrainerDraftExercise(schedule, day, write));
+  }
+
+  function editSet(next: SetEditor | null) {
+    if (inFlight.current || blocked || dayDirty || notesDirty) return;
+    if (
+      next &&
+      setEditor &&
+      (next.exerciseId !== setEditor.exerciseId || next.setId !== setEditor.setId)
+    )
+      return;
+    setExerciseNotes(null);
+    setSetEditor(next);
+    setOutcome(null);
+  }
+
+  function writeSet(write: DraftSetWrite) {
+    if (!day || dayDirty || notesDirty) return;
+    if (
+      setEditor &&
+      (write.exerciseId !== setEditor.exerciseId ||
+        (write.kind === 'edit'
+          ? write.setId !== setEditor.setId
+          : write.kind !== 'add' || setEditor.setId !== null))
+    )
+      return;
+    void apply(() => writeTrainerDraftSet(schedule, day, write));
   }
 
   const detailHref = '/workspace/programs/' + schedule.programId;
@@ -285,6 +317,9 @@ export function TrainerDraftScheduleEditor({
             notesDirty={notesDirty}
             onEdit={editExercise}
             onWrite={writeExercise}
+            setEditor={setEditor}
+            onEditSet={editSet}
+            onWriteSet={writeSet}
           />
         )}
 
@@ -303,7 +338,7 @@ export function TrainerDraftScheduleEditor({
               {t.programDayExercises} {day.exercises.length}
             </p>
           )}
-          <fieldset disabled={blocked || notesDirty} className="space-y-4">
+          <fieldset disabled={blocked || setEditor !== null || notesDirty} className="space-y-4">
             <div className="space-y-1">
               <label htmlFor="program-day-name" className="text-sm font-medium">
                 {t.programDayName}
@@ -374,7 +409,11 @@ export function TrainerDraftScheduleEditor({
               )}
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" size="touch" disabled={blocked || notesDirty || !dayDirty}>
+              <Button
+                type="submit"
+                size="touch"
+                disabled={blocked || setEditor !== null || notesDirty || !dayDirty}
+              >
                 {t.programDaySave}
               </Button>
               {day && (
