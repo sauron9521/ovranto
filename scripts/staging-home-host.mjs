@@ -78,7 +78,9 @@ export function validateHomeHostInventory(inventory, profile = 'home') {
     assert.equal(mount['maj:min'], inventory.srvMount['maj:min']);
     assert.equal(mount.source, inventory.srvMount.source);
   }
-  assert.ok(Number.isSafeInteger(inventory.freeBytes) && inventory.freeBytes >= (lab ? 30 : 40) * gib);
+  assert.ok(
+    Number.isSafeInteger(inventory.freeBytes) && inventory.freeBytes >= (lab ? 30 : 40) * gib,
+  );
   assert.ok(
     Array.isArray(inventory.ports) &&
       inventory.ports.every((p) => Number.isInteger(p) && p > 0 && p <= 65535),

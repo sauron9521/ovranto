@@ -284,10 +284,30 @@ test('lab approval cannot be consumed as home approval or survive altered VM bin
   const r = request();
   const now = Date.parse('2026-12-06T11:00:00.000Z');
   r.confirmation = 'INSTALL_SIGNED_VM_LAB_ONLY';
-  r.lab = { uuid: '50450258-8a24-4678-be33-e068a5fa931e', bootId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', diskCapacityBytes: 50 * 1024 ** 3, syntheticOnly: true };
-  const approval = { schemaVersion: 1, project: 'ovranto-staging-home', request: structuredClone(r), issuedAt: new Date(now - 1000).toISOString(), expiresAt: new Date(now + 1000).toISOString() };
+  r.lab = {
+    uuid: '50450258-8a24-4678-be33-e068a5fa931e',
+    bootId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    diskCapacityBytes: 50 * 1024 ** 3,
+    syntheticOnly: true,
+  };
+  const approval = {
+    schemaVersion: 1,
+    project: 'ovranto-staging-home',
+    request: structuredClone(r),
+    issuedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
   validateApproval(approval, r, now, 'vm-lab');
   assert.throws(() => validateApproval(approval, r, now));
-  assert.throws(() => validateApproval(approval, { ...r, lab: { ...r.lab, syntheticOnly: false } }, now, 'vm-lab'));
-  assert.throws(() => validateApproval(approval, { ...r, lab: { ...r.lab, diskCapacityBytes: r.lab.diskCapacityBytes + 512 } }, now, 'vm-lab'));
+  assert.throws(() =>
+    validateApproval(approval, { ...r, lab: { ...r.lab, syntheticOnly: false } }, now, 'vm-lab'),
+  );
+  assert.throws(() =>
+    validateApproval(
+      approval,
+      { ...r, lab: { ...r.lab, diskCapacityBytes: r.lab.diskCapacityBytes + 512 } },
+      now,
+      'vm-lab',
+    ),
+  );
 });

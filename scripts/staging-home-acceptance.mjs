@@ -283,8 +283,11 @@ export async function recordLocalAcceptance(
     guard();
     if (lab) {
       writeLocalAcceptance(join(dirname(path), 'vm-lab-acceptance.json'), {
-        profile: 'INF09c-bounded-vm', lab, receipt: record,
-        homeLifecycleAuthorized: false, ingressAuthorized: false,
+        profile: 'INF09c-bounded-vm',
+        lab,
+        receipt: record,
+        homeLifecycleAuthorized: false,
+        ingressAuthorized: false,
       });
     } else {
       writeLocalAcceptance(path, record);

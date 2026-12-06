@@ -7,10 +7,19 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { homeComposePrefix, appFiles, integrationFiles, project } from './staging-home-model.mjs';
-import { validateInstallProfile, verifyVmLabCapacity, labReceiptName, labHostObservationName } from './staging-vm-install-profile.mjs';
+import {
+  validateInstallProfile,
+  verifyVmLabCapacity,
+  labReceiptName,
+  labHostObservationName,
+} from './staging-vm-install-profile.mjs';
 import { validateFullStackDigests } from './full-stack-digest-identity.mjs';
 import { canonicalRepository } from './repository-identity.mjs';
-import { recordLocalAcceptance, projectRuntime, readLocalAcceptance } from './staging-home-acceptance.mjs';
+import {
+  recordLocalAcceptance,
+  projectRuntime,
+  readLocalAcceptance,
+} from './staging-home-acceptance.mjs';
 import { createHomeHealth, validateHomeProbeCommand } from './staging-home-health.mjs';
 import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
 import { createTrustedReleaseAdapter } from './staging-home-release-commands.mjs';
@@ -310,13 +319,26 @@ export function createTrustedHomeCommands(profile = 'home') {
   let acceptedImages;
   const verifyLab = (request) => {
     if (profile !== 'vm-lab') return;
-    for (const binary of ['/usr/bin/findmnt', '/usr/bin/lsblk', '/usr/bin/systemctl', '/usr/bin/systemd-detect-virt']) {
+    for (const binary of [
+      '/usr/bin/findmnt',
+      '/usr/bin/lsblk',
+      '/usr/bin/systemctl',
+      '/usr/bin/systemd-detect-virt',
+    ]) {
       verifyOwnedPath(binary, 'executable');
     }
-    for (const directory of ['/srv', '/srv/ovranto/staging', '/var/lib/docker', '/var/lib/containerd']) {
+    for (const directory of [
+      '/srv',
+      '/srv/ovranto/staging',
+      '/var/lib/docker',
+      '/var/lib/containerd',
+    ]) {
       verifyOwnedPath(directory, 'directory');
     }
-    const observation = readLocalAcceptance(join(hostPaths.private, labHostObservationName), verifyOwnedPath);
+    const observation = readLocalAcceptance(
+      join(hostPaths.private, labHostObservationName),
+      verifyOwnedPath,
+    );
     verifyVmLabCapacity(request.lab, observation);
   };
   const guard = () => {

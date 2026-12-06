@@ -32,7 +32,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }, profile);
     assert.equal(result.localInstallCompleted, true);
     assert.equal(result.ingressEnabled, false);
-    process.stdout.write(profile === 'vm-lab' ? 'Signed VM lab installation PASS; home lifecycle and ingress remain closed.\n' : 'Signed local home staging installation PASS; ingress remains closed.\n');
+    process.stdout.write(
+      profile === 'vm-lab'
+        ? 'Signed VM lab installation PASS; home lifecycle and ingress remain closed.\n'
+        : 'Signed local home staging installation PASS; ingress remains closed.\n',
+    );
   } catch {
     // Do not emit exception bodies, credentials, or rendered Compose configuration.
     process.stderr.write(

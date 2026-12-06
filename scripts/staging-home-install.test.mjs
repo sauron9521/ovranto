@@ -310,11 +310,20 @@ test('stage diagnostics identify failed dependency without exposing adapter exce
 test('lab install requires explicit profile and retains recovery, migration and isolation gates', async () => {
   const f = fixture();
   f.request.confirmation = 'INSTALL_SIGNED_VM_LAB_ONLY';
-  f.request.lab = { uuid: '50450258-8a24-4678-be33-e068a5fa931e', bootId: 'a'.repeat(8) + '-aaaa-aaaa-aaaa-aaaaaaaaaaaa', diskCapacityBytes: 50 * 1024 ** 3, syntheticOnly: true };
+  f.request.lab = {
+    uuid: '50450258-8a24-4678-be33-e068a5fa931e',
+    bootId: 'a'.repeat(8) + '-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    diskCapacityBytes: 50 * 1024 ** 3,
+    syntheticOnly: true,
+  };
   const mount = { target: '/', source: '/dev/test', fstype: 'ext4', 'maj:min': '259:8' };
   Object.assign(f.inventory, {
-    dockerRoot: '/var/lib/docker', canonicalDockerRoot: '/var/lib/docker',
-    srvMount: mount, dockerMount: mount, stagingMount: mount, freeBytes: 34 * 1024 ** 3,
+    dockerRoot: '/var/lib/docker',
+    canonicalDockerRoot: '/var/lib/docker',
+    srvMount: mount,
+    dockerMount: mount,
+    stagingMount: mount,
+    freeBytes: 34 * 1024 ** 3,
     networks: ['bridge', 'host', 'none'],
   });
   await assert.rejects(f.run());

@@ -14,22 +14,34 @@ const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...k
 export function validateInstallProfile(request, profile = homeProfile) {
   assert.ok(profile === homeProfile || profile === labProfile);
   const lab = profile === labProfile;
-  exact(request, lab ? ['confirmation', 'directory', 'release', 'lab'] : ['confirmation', 'directory', 'release']);
-  assert.equal(request.confirmation, lab ? 'INSTALL_SIGNED_VM_LAB_ONLY' : 'INSTALL_SIGNED_HOME_STAGING');
+  exact(
+    request,
+    lab
+      ? ['confirmation', 'directory', 'release', 'lab']
+      : ['confirmation', 'directory', 'release'],
+  );
+  assert.equal(
+    request.confirmation,
+    lab ? 'INSTALL_SIGNED_VM_LAB_ONLY' : 'INSTALL_SIGNED_HOME_STAGING',
+  );
   assert.equal(request.directory, '/etc/ovranto/staging-home/inputs');
   validateHomeReleaseRequest(request.release);
   if (lab) {
     exact(request.lab, ['uuid', 'bootId', 'diskCapacityBytes', 'syntheticOnly']);
     assert.match(request.lab.uuid, uuid);
     assert.match(request.lab.bootId, uuid);
-    assert.ok(Number.isSafeInteger(request.lab.diskCapacityBytes) && request.lab.diskCapacityBytes > 0);
+    assert.ok(
+      Number.isSafeInteger(request.lab.diskCapacityBytes) && request.lab.diskCapacityBytes > 0,
+    );
     assert.equal(request.lab.syntheticOnly, true);
   }
 }
 
-export function verifyVmLabCapacity(lab, host, {
-  read = readFileSync, collect = collectVmGuestStorage, now = Date.now,
-} = {}) {
+export function verifyVmLabCapacity(
+  lab,
+  host,
+  { read = readFileSync, collect = collectVmGuestStorage, now = Date.now } = {},
+) {
   assert.equal(read('/proc/sys/kernel/random/boot_id', 'utf8').trim(), lab.bootId);
   const sectors = Number(read('/sys/class/block/vda/size', 'utf8').trim());
   assert.ok(Number.isSafeInteger(sectors) && sectors > 0);

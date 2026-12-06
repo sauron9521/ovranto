@@ -119,7 +119,12 @@ export function collectVmHost(
     hostFreeBytes,
   };
 }
-export function collectVmGuestStorage(expectedUuid, run = execute, fs = defaultFs, now = Date.now()) {
+export function collectVmGuestStorage(
+  expectedUuid,
+  run = execute,
+  fs = defaultFs,
+  now = Date.now(),
+) {
   uuid(expectedUuid);
   assert.equal(
     uuid(fs.read('/sys/class/dmi/id/product_uuid', 'utf8').trim().toLowerCase()),

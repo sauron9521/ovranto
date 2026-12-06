@@ -4,7 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { assertFirstInstallClosed, hostPaths } from './staging-home-executor.mjs';
 import { firstInstallTrustedHome } from './staging-home-first-install.mjs';
 
-const expected = ['/run/ovranto-staging-home-edge', hostPaths.private + '/local-acceptance.json', hostPaths.private + '/vm-lab-acceptance.json'];
+const expected = [
+  '/run/ovranto-staging-home-edge',
+  hostPaths.private + '/local-acceptance.json',
+  hostPaths.private + '/vm-lab-acceptance.json',
+];
 const absent = () => {
   throw Object.assign(new Error('missing'), { code: 'ENOENT' });
 };

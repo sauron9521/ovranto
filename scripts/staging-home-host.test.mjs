@@ -145,9 +145,15 @@ test('explicit VM lab inventory retains common gates and is rejected by home pro
   const { inventory } = fixture();
   const mount = { target: '/', source: '/dev/test', fstype: 'ext4', 'maj:min': '259:8' };
   Object.assign(inventory, {
-    dockerRoot: '/var/lib/docker', canonicalDockerRoot: '/var/lib/docker',
-    srvMount: mount, dockerMount: mount, stagingMount: mount, freeBytes: 34 * 1024 ** 3,
-    containers: [], volumes: [], networks: ['bridge', 'host', 'none'],
+    dockerRoot: '/var/lib/docker',
+    canonicalDockerRoot: '/var/lib/docker',
+    srvMount: mount,
+    dockerMount: mount,
+    stagingMount: mount,
+    freeBytes: 34 * 1024 ** 3,
+    containers: [],
+    volumes: [],
+    networks: ['bridge', 'host', 'none'],
   });
   assert.equal(validateHomeHostInventory(inventory, 'vm-lab').deploymentAuthorized, false);
   assert.throws(() => validateHomeHostInventory(inventory));
@@ -160,5 +166,6 @@ test('explicit VM lab inventory retains common gates and is rejected by home pro
     { volumes: ['unrelated'] },
     { networks: ['bridge', 'host', 'none', 'other'] },
     { dockerMount: { ...mount, source: '/dev/other' } },
-  ]) assert.throws(() => validateHomeHostInventory({ ...inventory, ...change }, 'vm-lab'));
+  ])
+    assert.throws(() => validateHomeHostInventory({ ...inventory, ...change }, 'vm-lab'));
 });

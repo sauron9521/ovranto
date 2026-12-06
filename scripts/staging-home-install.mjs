@@ -22,7 +22,12 @@ const up = (...services) => [
 
 // Explicit owner confirmation is necessary but not sufficient. Every
 // privileged boundary must be implemented by a separately trusted caller.
-export async function installHomeCandidate(request, adapters, onStage = () => {}, profile = 'home') {
+export async function installHomeCandidate(
+  request,
+  adapters,
+  onStage = () => {},
+  profile = 'home',
+) {
   onStage('validate-request');
   validateInstallProfile(request, profile);
   for (const key of [
