@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadTrainerRecentPrograms } from '../src/shared/api/trainer-recent-programs';
+import { loadTrainerRecentPrograms } from '../src/shared/api/trainer-programs';
 
 const origin = 'https://trainer-api.internal.test';
 const cookie = '__Host-session=opaque';
+const programId = '123e4567-e89b-42d3-a456-426614174000';
 const record = {
-  id: 'program-1',
+  id: programId,
   trainerId: 'trainer-1',
   status: 'DRAFT',
   versions: [
@@ -49,7 +50,7 @@ describe('Trainer recent programs read boundary', () => {
     ).toEqual({
       kind: 'ready',
       total: 1,
-      programs: [{ id: 'program-1', title: 'Full Body', status: 'DRAFT' }],
+      programs: [{ id: programId, title: 'Full Body', status: 'DRAFT' }],
     });
     expect(seen).toBeDefined();
     const url = new URL(seen!.url);

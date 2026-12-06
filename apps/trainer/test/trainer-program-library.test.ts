@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  loadTrainerProgram,
+  loadTrainerPrograms,
+  parseTrainerProgramsQuery,
+  trainerProgramsHref,
+} from '../src/shared/api/trainer-programs';
+
+const origin = 'https://trainer-api.internal.test';
+const cookie = '__Host-session=opaque';
+const id = '123e4567-e89b-42d3-a456-426614174000';
+const latest = {
+  version: 1,
+  title: 'Full body',
+  status: 'DRAFT',
+  description: 'Strength training',
+  durationWeeks: 6,
+};
+const record = { id, status: 'DRAFT', versions: [latest] };
+
+describe('Trainer program library', () => {
+  it('normalizes invalid input and preserves a filter across page links', () => {
+    expect(parseTrainerProgramsQuery(['2', '3'], 'INVALID')).toEqual({
+      page: 1,
+      status: undefined,
+    });
+    expect(parseTrainerProgramsQuery('10001', undefined).page).toBe(1);
+    expect(parseTrainerProgramsQuery('2', 'DRAFT')).toEqual({ page: 2, status: 'DRAFT' });
+    expect(trainerProgramsHref(2, 'DRAFT')).toBe('/workspace/programs?status=DRAFT&page=2');
+  });
+
+  it('requests a bounded owner-scoped v1 page with the filter on the server', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () =>
+        Response.json({ data: [record], meta: { total: 13, skip: 12, take: 12, totalPages: 2 } }),
+      );
+    await expect(
+      loadTrainerPrograms(cookie, { page: 2, status: 'DRAFT' }, origin, send),
+    ).resolves.toEqual({
+      kind: 'ready',
+      programs: [{ id, status: 'DRAFT', title: 'Full body' }],
+      total: 13,
+      totalPages: 2,
+    });
+    const request = new Request(send.mock.calls[0]![0]);
+    expect(request.url).toBe(origin + '/v1/training-programs?page=2&limit=12&status=DRAFT');
+    expect(request.headers.get('cookie')).toBe(cookie);
+    expect(request.cache).toBe('no-store');
+    expect(request.redirect).toBe('error');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a response that does not match the requested filter', async () => {
+    const response = { data: [record], meta: { total: 1, skip: 0, take: 12, totalPages: 1 } };
+    await expect(
+      loadTrainerPrograms(cookie, { page: 1, status: 'ARCHIVED' }, origin, async () =>
+        Response.json(response),
+      ),
+    ).resolves.toEqual({ kind: 'unavailable' });
+  });
+
+  it('distinguishes a missing or foreign program from an unavailable response', async () => {
+    const send = vi.fn(async () =>
+      Response.json({ message: 'Training program not found' }, { status: 404 }),
+    );
+    await expect(loadTrainerProgram(cookie, id, origin, send)).resolves.toEqual({
+      kind: 'not_found',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(loadTrainerProgram(cookie, 'malformed', origin, send)).resolves.toEqual({
+      kind: 'not_found',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(
+      loadTrainerProgram(cookie, id, origin, async () =>
+        Response.json({ ...record, id: 'wrong-id' }),
+      ),
+    ).resolves.toEqual({ kind: 'unavailable' });
+  });
+
+  it('returns just the verified latest version metadata', async () => {
+    await expect(
+      loadTrainerProgram(cookie, id, origin, async (input) => {
+        expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
+        return Response.json(record);
+      }),
+    ).resolves.toEqual({ kind: 'ready', status: 'DRAFT', latest });
+  });
+});

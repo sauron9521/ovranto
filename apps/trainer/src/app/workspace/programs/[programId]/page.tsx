@@ -1,0 +1,86 @@
+import type { Locale } from '@ovranto/i18n';
+import { Button } from '@ovranto/ui-web';
+import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import Link from 'next/link';
+import { getLocale } from 'next-intl/server';
+
+import { verifyTrainerAccess } from '@/shared/api/server-capability';
+import { loadTrainerProgram } from '@/shared/api/trainer-programs';
+import { getTrainerCopy } from '@/shared/i18n/copy';
+import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
+
+export const metadata: Metadata = {
+  title: 'Program | OVRANTO Trainer',
+  robots: { index: false, follow: false },
+};
+export const dynamic = 'force-dynamic';
+
+export default async function TrainerProgramPage({
+  params,
+}: {
+  params: Promise<{ programId: string }>;
+}) {
+  const t = getTrainerCopy((await getLocale()) as Locale);
+  const cookieHeader = (await headers()).get('cookie') ?? '';
+  const access = await verifyTrainerAccess(cookieHeader);
+  if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
+
+  const { programId } = await params;
+  const result = await loadTrainerProgram(cookieHeader, programId);
+  if (result.kind === 'unauthenticated' || result.kind === 'forbidden') {
+    return <WorkspaceAccessNotice kind={result.kind} t={t} />;
+  }
+
+  const statuses = {
+    DRAFT: t.programStatusDraft,
+    PUBLISHED: t.programStatusPublished,
+    ARCHIVED: t.programStatusArchived,
+  };
+
+  return (
+    <section className="max-w-3xl space-y-5" aria-labelledby="program-detail-title">
+      <Button asChild size="touch" variant="outline">
+        <Link href="/workspace/programs" prefetch={false}>
+          {t.programLibraryBack}
+        </Link>
+      </Button>
+      {result.kind === 'ready' ? (
+        <article className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-7">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 id="program-detail-title" className="min-w-0 text-3xl font-semibold break-words">
+              {result.latest.title}
+            </h1>
+            <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+              {statuses[result.status]}
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {t.programLatestVersion}: {result.latest.version} · {statuses[result.latest.status]}
+          </p>
+          <p className="break-words whitespace-pre-wrap">
+            {result.latest.description || t.programLibraryNoDescription}
+          </p>
+          {result.latest.durationWeeks !== null && (
+            <p className="text-sm text-muted-foreground">
+              {t.programDurationWeeks}: {result.latest.durationWeeks}
+            </p>
+          )}
+        </article>
+      ) : (
+        <div className="space-y-4">
+          <h1 id="program-detail-title" className="text-3xl font-semibold">
+            {result.kind === 'not_found' ? t.programDetailNotFound : t.programDetailUnavailable}
+          </h1>
+          {result.kind === 'unavailable' && (
+            <Button asChild size="touch" variant="outline">
+              <Link href={'/workspace/programs/' + encodeURIComponent(programId)} prefetch={false}>
+                {t.retry}
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

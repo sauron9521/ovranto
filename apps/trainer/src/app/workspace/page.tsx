@@ -9,43 +9,9 @@ import { TrainerSignOutButton } from '@/features/auth/sign-out';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerClients, parseTrainerClientsPage } from '@/shared/api/trainer-clients';
 import { loadTrainerOverview } from '@/shared/api/trainer-overview';
-import { loadTrainerRecentPrograms } from '@/shared/api/trainer-recent-programs';
+import { loadTrainerRecentPrograms } from '@/shared/api/trainer-programs';
 import { getTrainerCopy } from '@/shared/i18n/copy';
-
-type TrainerCopy = ReturnType<typeof getTrainerCopy>;
-type BlockedKind = 'unauthenticated' | 'forbidden' | 'unavailable';
-
-function WorkspaceAccessNotice({ kind, t }: { kind: BlockedKind; t: TrainerCopy }) {
-  const messages = {
-    unauthenticated: {
-      title: t.signInRequired,
-      description: t.signInRequiredDescription,
-    },
-    forbidden: {
-      title: t.trainerAccessDenied,
-      description: t.trainerAccessDeniedDescription,
-    },
-    unavailable: {
-      title: t.trainerAccessUnavailable,
-      description: t.trainerAccessUnavailableDescription,
-    },
-  };
-  const { title, description } = messages[kind];
-  return (
-    <section aria-labelledby="workspace-access" className="max-w-2xl space-y-4">
-      <h1 id="workspace-access" className="text-3xl font-semibold">
-        {title}
-      </h1>
-      <p className="text-muted-foreground">{description}</p>
-      <Link
-        href={kind === 'unauthenticated' || kind === 'forbidden' ? '/login' : '/'}
-        className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        {kind === 'unauthenticated' || kind === 'forbidden' ? t.loginLink : t.returnHome}
-      </Link>
-    </section>
-  );
-}
+import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 
 function DashboardMetric({
   label,
@@ -151,11 +117,20 @@ export default async function TrainerWorkspacePage({
         aria-labelledby="dashboard-programs-title"
         className="rounded-2xl border border-border bg-card p-5 sm:p-7"
       >
-        <div className="mb-5 space-y-1">
-          <h2 id="dashboard-programs-title" className="text-xl font-semibold">
-            {t.recentProgramsHeading}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t.recentProgramsDescription}</p>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 id="dashboard-programs-title" className="text-xl font-semibold">
+              {t.recentProgramsHeading}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t.recentProgramsDescription}</p>
+          </div>
+          <Link
+            href="/workspace/programs"
+            prefetch={false}
+            className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            {t.programLibraryOpen}
+          </Link>
         </div>
         {programs.kind !== 'ready' ? (
           <div role="alert" className="rounded-xl border border-border bg-muted/40 p-4">
