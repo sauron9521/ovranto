@@ -306,3 +306,22 @@ test('stage diagnostics identify failed dependency without exposing adapter exce
   assert.ok(!stages.includes('prepare-isolation'));
   assert.deepEqual(f.receipt, []);
 });
+
+test('lab install requires explicit profile and retains recovery, migration and isolation gates', async () => {
+  const f = fixture();
+  f.request.confirmation = 'INSTALL_SIGNED_VM_LAB_ONLY';
+  f.request.lab = { uuid: '50450258-8a24-4678-be33-e068a5fa931e', bootId: 'a'.repeat(8) + '-aaaa-aaaa-aaaa-aaaaaaaaaaaa', diskCapacityBytes: 50 * 1024 ** 3, syntheticOnly: true };
+  const mount = { target: '/', source: '/dev/test', fstype: 'ext4', 'maj:min': '259:8' };
+  Object.assign(f.inventory, {
+    dockerRoot: '/var/lib/docker', canonicalDockerRoot: '/var/lib/docker',
+    srvMount: mount, dockerMount: mount, stagingMount: mount, freeBytes: 34 * 1024 ** 3,
+    networks: ['bridge', 'host', 'none'],
+  });
+  await assert.rejects(f.run());
+  assert.deepEqual(f.events, []);
+  const result = await installHomeCandidate(f.request, f.adapters, () => {}, 'vm-lab');
+  assert.equal(result.ingressEnabled, false);
+  assert.equal(f.commands.filter((a) => a.includes('migrate')).length, 1);
+  assert.ok(f.events.indexOf('recovery') < f.events.indexOf('prepare-isolation'));
+  assert.equal(f.receipt.length, 1);
+});
