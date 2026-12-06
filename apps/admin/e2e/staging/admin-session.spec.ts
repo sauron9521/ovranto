@@ -81,6 +81,16 @@ test('manual staging: TLS, proxy session, Origin guard and isolated logout', asy
     false,
   );
   expect((await page.request.get('/backend/auth/admin-session')).status()).toBe(401);
+
+  const queueUrl = origin + '/trainer-applications';
+  const queue = await page.goto(queueUrl, { waitUntil: 'domcontentloaded' });
+  expect(queue?.status()).toBe(200);
+  await expect(page).toHaveURL(queueUrl);
+  const content = page.getByRole('main');
+  await expect(content.getByRole('alert')).toContainText(
+    /A separate administrator session is required|Для доступу потрібна окрема адміністративна сесія/,
+  );
+  await expect(content.getByRole('list')).toHaveCount(0);
 });
 
 test('manual staging: server refuses idle Admin session after 16 minutes', async ({ page }) => {

@@ -219,7 +219,8 @@ function objectIdentity(path, kind, uid, mode) {
   assert.equal(realpathSync(path), path);
   return { dev: st.dev.toString(), ino: st.ino.toString() };
 }
-function collectLocalContext(review, reviewBytes, rehearsal = false) {
+function collectLocalContext(review, reviewBytes, mode = 'closed') {
+  assert.ok(['closed', 'rehearsal', 'live-review', 'live-guardian'].includes(mode));
   verifyTrustedHomePaths();
   const lab = readLocalAcceptance(
     join(hostPaths.private, 'vm-lab-acceptance.json'),
@@ -239,7 +240,7 @@ function collectLocalContext(review, reviewBytes, rehearsal = false) {
     assert.equal(unit('caddy.service', 'LoadState'), 'masked');
     assert.equal(unit('caddy.service', 'ActiveState'), 'inactive');
     const rehearsalUnit = 'ovranto-vm-lab-connector-rehearsal.service';
-    if (rehearsal) {
+    if (mode === 'rehearsal') {
       assert.equal(unit(rehearsalUnit, 'ActiveState'), 'active');
       assert.equal(unit(rehearsalUnit, 'MainPID'), String(process.pid));
     } else assert.equal(unit(rehearsalUnit, 'ActiveState'), 'inactive');
@@ -247,17 +248,28 @@ function collectLocalContext(review, reviewBytes, rehearsal = false) {
       unit('ovranto-vm-lab-connector-rehearsal-worker.service', 'ActiveState'),
       'inactive',
     );
-    for (const name of ['cloudflared.service', connector, guardian])
+    for (const name of ['cloudflared.service', connector, 'ovranto-vm-lab-live-connector.service'])
       assert.equal(unit(name, 'ActiveState'), 'inactive');
+    if (mode === 'live-guardian') {
+      assert.equal(unit(guardian, 'ActiveState'), 'active');
+      assert.equal(unit(guardian, 'MainPID'), String(process.pid));
+    } else assert.equal(unit(guardian, 'ActiveState'), 'inactive');
     for (const name of [
       'local-acceptance.json',
       'vm-lab-lifecycle-approved.json',
       'vm-lab-private-edge-approved.json',
       'vm-lab-connector-active.json',
       'vm-lab-connector-firewall.json',
-      'vm-lab-live-connector-approved.json',
+      'vm-lab-live-connector-active.json',
+      'vm-lab-live-connector-firewall.json',
+      'vm-lab-live-connector-worker-started.json',
+      'vm-lab-live-connector-worker-ready.json',
     ])
       absent(join(hostPaths.private, name));
+    if (mode !== 'live-guardian')
+      absent(join(hostPaths.private, 'vm-lab-live-connector-approved.json'));
+    if (mode === 'live-review' || mode === 'live-guardian')
+      absent(join(hostPaths.private, connectorApprovalName));
     const marker = '/run/ovranto-vm-lab/docker-boot-approved';
     assert.equal(readTrustedPrivate(marker, 128).trim(), live.bootId);
     verifyOwnedPath('/usr/bin/pgrep', 'executable');
@@ -410,7 +422,17 @@ async function audit(review, token) {
 // This does not grant activation; the caller must consume a matching approval.
 export async function reviewCurrentConnectorContext(rehearsal = false) {
   return collectReviewedConnectorContext({
-    collect: (review, bytes) => collectLocalContext(review, bytes, rehearsal),
+    collect: (review, bytes) =>
+      collectLocalContext(review, bytes, rehearsal ? 'rehearsal' : 'closed'),
+    audit,
+    readInputs,
+  });
+}
+// Live review is separately scoped; it still cannot start or mutate resources.
+export async function reviewLiveConnectorBase(inGuardian = false) {
+  return collectReviewedConnectorContext({
+    collect: (review, bytes) =>
+      collectLocalContext(review, bytes, inGuardian ? 'live-guardian' : 'live-review'),
     audit,
     readInputs,
   });

@@ -51,13 +51,17 @@ smoke (manual)** -> Run workflow. Select the main branch, then set:
 
 - confirm_staging = RUN_DEDICATED_STAGING (default NO_STAGING_RUN).
 - scope = preflight-only (default): read-only GET checks for sign-in HTML,
-  backend liveness, backend readiness and unauthenticated Admin session (401).
+  backend liveness, backend readiness and unauthenticated Admin session (401 on
+  both legacy and v1 routes). The trainer application page must return HTML
+  with `private, no-store`. Its v1 API must return 401 with `no-store`.
   All requests disable cookies, caching and redirects, and enforce HTTPS
   host allowlisting. This scope **never loads staging credentials or installs
   application dependencies**.
 - scope = quick: sign in, inspect browser cookie attributes and
   Set-Cookie through the actual HTTPS proxy, check active session, reject
-  foreign Origin/Referer, sign out, and prove cookie/session removal.
+  foreign Origin/Referer, sign out, and prove cookie/session removal. Open the
+  trainer application page after sign-out and verify it asks for an Admin
+  session and shows no applications.
 - scope = idle-expiry: sign in, then perform NO session requests for 16
   minutes; verify that the API rejects the expired Admin session. This uses
   an intentionally longer, manual-only Actions run.
@@ -81,9 +85,10 @@ Do not paste credentials, tokens or browser storage into issues or logs.
 ## Verification gaps
 
 - A passing preflight-only scope demonstrates public HTTPS reachability,
-  Next sign-in HTML, unauthenticated reverse-proxied health endpoints and
-  fail-closed Admin session. It cannot prove credentials, Admin cookies,
-  session expiry or real staging authorization.
+  Next sign-in HTML, unauthenticated reverse-proxied health endpoints,
+  anonymous denial at the Admin session and trainer queue APIs, and the
+  required queue cache headers. Credentials, cookie behavior, session expiry
+  and authenticated operator access require separate evidence.
 - A passing quick scope validates deployed HTTPS, same-origin Next proxy,
   cookie attributes and login/logout only for that specific staging
   deployment, not for production routing.

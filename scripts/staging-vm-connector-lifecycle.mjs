@@ -47,6 +47,7 @@ import {
   verifyBpfAttachment,
 } from './staging-vm-connector-egress.mjs';
 import { offlineProbeArgs, probePaths } from './staging-vm-connector-probe.mjs';
+import { verifyConnectorPortPolicy } from './staging-vm-live-connector-policy.mjs';
 
 export const rehearsalUnit = 'ovranto-vm-lab-connector-rehearsal.service';
 export const workerUnit = 'ovranto-vm-lab-connector-rehearsal-worker.service';
@@ -350,6 +351,15 @@ async function prepare() {
       approvalId: state.approvalId,
       policySha256: digest(policy()),
     });
+    // Validate the exact live-policy parser while no tunnel credential is loaded.
+    // The rollback snapshot already exists if the kernel JSON format differs.
+    verifyConnectorPortPolicy(
+      run('/usr/sbin/nft', ['-j', '-nn', 'list', 'table', 'inet', connectorTable]),
+      context.connectorUid,
+      edgeIps,
+      egressIps,
+    );
+    console.log('CONNECTOR_LIVE_PORT_POLICY_REHEARSAL_PASS');
     await checkpoint();
     changeAcl('directory', context, 'grant');
     changeAcl('socket', context, 'grant');
