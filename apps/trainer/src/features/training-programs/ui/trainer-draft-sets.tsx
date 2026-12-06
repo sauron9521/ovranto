@@ -23,12 +23,14 @@ export type SetEditor = { exerciseId: string; setId: string | null; fields: SetF
 export function TrainerDraftSets({
   exercise,
   blocked,
+  structureBlocked,
   editor,
   onEdit,
   onWrite,
 }: {
   exercise: DraftExercise;
   blocked: boolean;
+  structureBlocked: boolean;
   editor: SetEditor | null;
   onEdit: (next: SetEditor | null) => void;
   onWrite: (write: DraftSetWrite) => void;
@@ -39,7 +41,7 @@ export function TrainerDraftSets({
   const current = editor?.exerciseId === exercise.id ? editor : null;
   const locked = blocked || editor !== null;
   const ids = exercise.sets.map((set) => set.id);
-  const orderLocked = locked || ids.length > 100;
+  const orderLocked = locked || structureBlocked || ids.length > 100;
   const sendOrder = (setIds: string[]) => {
     if (!orderLocked) onWrite({ kind: 'reorder', exerciseId: exercise.id, setIds });
   };
@@ -150,7 +152,7 @@ export function TrainerDraftSets({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={locked}
+              disabled={locked || structureBlocked}
               onClick={() => open(null, fieldsForSet(set))}
             >
               {t.programSetDuplicate}
@@ -159,7 +161,7 @@ export function TrainerDraftSets({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={locked || index === 0 || exercise.sets.length > 100}
+              disabled={locked || structureBlocked || index === 0 || exercise.sets.length > 100}
               onClick={() =>
                 onWrite({ kind: 'move', exerciseId: exercise.id, setId: set.id, direction: -1 })
               }
@@ -170,7 +172,12 @@ export function TrainerDraftSets({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={locked || index === exercise.sets.length - 1 || exercise.sets.length > 100}
+              disabled={
+                locked ||
+                structureBlocked ||
+                index === exercise.sets.length - 1 ||
+                exercise.sets.length > 100
+              }
               onClick={() =>
                 onWrite({ kind: 'move', exerciseId: exercise.id, setId: set.id, direction: 1 })
               }
@@ -181,7 +188,7 @@ export function TrainerDraftSets({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={locked}
+              disabled={locked || structureBlocked}
               onClick={() => {
                 if (window.confirm(t.programSetConfirmDelete))
                   onWrite({ kind: 'remove', exerciseId: exercise.id, setId: set.id });
@@ -196,7 +203,7 @@ export function TrainerDraftSets({
         type="button"
         size="touch"
         variant="outline"
-        disabled={locked}
+        disabled={locked || structureBlocked}
         onClick={() => open(null, fieldsForSet())}
       >
         {t.programSetAdd}
@@ -272,7 +279,7 @@ export function TrainerDraftSets({
             )}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="touch">
-                {t.programSetSave}
+                {current.setId ? t.programBuilderApplySet : t.programSetSave}
               </Button>
               <Button
                 type="button"

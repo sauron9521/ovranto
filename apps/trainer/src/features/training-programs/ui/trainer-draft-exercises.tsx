@@ -27,6 +27,7 @@ export function TrainerDraftExercises({
   day,
   trainerId,
   blocked,
+  structureBlocked,
   editing,
   notesDirty,
   onEdit,
@@ -38,6 +39,7 @@ export function TrainerDraftExercises({
   day: DraftDay;
   trainerId: string;
   blocked: boolean;
+  structureBlocked: boolean;
   editing: ExerciseNotes | null;
   notesDirty: boolean;
   onEdit: (notes: ExerciseNotes | null) => void;
@@ -64,7 +66,7 @@ export function TrainerDraftExercises({
   const [results, setResults] = useState<Results | null>(null);
   const canReorder = day.exercises.length <= 100;
   const ids = day.exercises.map((row) => row.id);
-  const locked = blocked || setEditor !== null || notesDirty || !canReorder;
+  const locked = blocked || structureBlocked || setEditor !== null || notesDirty || !canReorder;
   const [selectedRows, setSelectedRows] = useState<string[]>([]);
   const selected = new Set(selectedRows.filter((id) => ids.includes(id)));
   const sendOrder = (exerciseIds: string[]) => {
@@ -249,7 +251,12 @@ export function TrainerDraftExercises({
                     size="sm"
                     variant="ghost"
                     disabled={
-                      blocked || setEditor !== null || notesDirty || !canReorder || index === 0
+                      blocked ||
+                      structureBlocked ||
+                      setEditor !== null ||
+                      notesDirty ||
+                      !canReorder ||
+                      index === 0
                     }
                     aria-label={t.programExerciseMoveUp + ' ' + exercise.exerciseNameSnapshot}
                     onClick={() => onWrite({ kind: 'move', rowId: exercise.id, direction: -1 })}
@@ -262,6 +269,7 @@ export function TrainerDraftExercises({
                     variant="ghost"
                     disabled={
                       blocked ||
+                      structureBlocked ||
                       setEditor !== null ||
                       notesDirty ||
                       !canReorder ||
@@ -276,7 +284,7 @@ export function TrainerDraftExercises({
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={blocked || setEditor !== null || notesDirty}
+                    disabled={blocked || structureBlocked || setEditor !== null || notesDirty}
                     onClick={() => {
                       if (window.confirm(t.programExerciseConfirmDelete))
                         onWrite({ kind: 'remove', rowId: exercise.id });
@@ -351,7 +359,9 @@ export function TrainerDraftExercises({
                         type="button"
                         size="touch"
                         variant="outline"
-                        disabled={blocked || setEditor !== null || notesDirty || added}
+                        disabled={
+                          blocked || structureBlocked || setEditor !== null || notesDirty || added
+                        }
                         onClick={() => onWrite({ kind: 'add', exerciseId: entry.id })}
                         aria-label={
                           (added ? t.programExerciseAdded : t.programExerciseAdd) + ' ' + entry.name
@@ -427,7 +437,7 @@ export function TrainerDraftExercises({
                 />
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit" size="touch" disabled={blocked || !notesDirty}>
-                    {t.programExerciseSaveNotes}
+                    {t.programBuilderApplyNotes}
                   </Button>
                   <Button
                     type="button"
@@ -445,6 +455,7 @@ export function TrainerDraftExercises({
               key={focused.id}
               exercise={focused}
               blocked={blocked || notesDirty}
+              structureBlocked={structureBlocked}
               editor={setEditor}
               onEdit={onEditSet}
               onWrite={onWriteSet}

@@ -241,6 +241,37 @@ test('Trainer draft batch saves existing rows atomically with revision checks', 
     expect(concurrent.map((r) => r.status()).sort()).toEqual([200, 409]);
     const winner = (await concurrent.find((r) => r.status() === 200)!.json()) as Snapshot;
     expect(await read()).toEqual(winner);
+    await page.goto(detail + '/edit');
+    await main.getByLabel('Day name').fill('Unsaved local day');
+    await main.getByRole('button', { name: 'Apply day changes' }).click();
+    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
+    expect(await read()).toEqual(winner);
+    const external = await page.request.patch(versionPath + '/workouts/' + dayId, {
+      headers: { origin },
+      data: { title: 'Other session day' },
+    });
+    expect(external.status()).toBe(200);
+    const conflict = page.waitForResponse(
+      (res) => res.request().method() === 'PATCH' && res.url().endsWith('/draft-content'),
+    );
+    const saveDraft = main.getByRole('button', { name: 'Save draft', exact: true });
+    await saveDraft.click();
+    expect((await conflict).status()).toBe(409);
+    await expect(saveDraft).toBeDisabled();
+    await expect(main.getByLabel('Day name')).toHaveValue('Unsaved local day');
+    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
+    const reload = main.getByRole('button', { name: 'Review schedule' });
+    const cancelReload = page.waitForEvent('dialog');
+    const cancelClick = reload.click();
+    await (await cancelReload).dismiss();
+    await cancelClick;
+    await expect(main.getByLabel('Day name')).toHaveValue('Unsaved local day');
+    const confirmReload = page.waitForEvent('dialog');
+    const reloadClick = reload.click();
+    await (await confirmReload).accept();
+    await reloadClick;
+    await expect(main.getByLabel('Day name')).toHaveValue('Other session day');
+    await expect(main.getByText('Locally changed rows: 0/50')).toBeVisible();
     await page.goto(detail + '/preview');
     await expect(main.getByRole('heading', { name: winner.version.title })).toBeVisible();
     await expect(main.getByText('Batch prescription', { exact: true })).toBeVisible();

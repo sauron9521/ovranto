@@ -124,7 +124,8 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     const week = main.getByLabel('Week (1–6)');
     const dayNumber = main.getByLabel('Day (1–7)');
     const notes = main.getByLabel('Notes (optional)');
-    const saveDay = main.getByRole('button', { name: 'Save day' });
+    const saveDay = main.getByRole('button', { name: /^(Save day|Apply day changes)$/ });
+    const saveDraft = main.getByRole('button', { name: 'Save draft', exact: true });
     const schedule = main.getByRole('region', { name: 'Training days' });
     const dayWrites: string[] = [];
     page.on('request', (request) => {
@@ -289,8 +290,12 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       .fill('Keep a controlled descent');
     await expect(order.getByRole('button', { name: firstExercise, exact: true })).toBeDisabled();
     await expect(saveDay).toBeDisabled();
-    await inspector.getByRole('button', { name: 'Save notes' }).click();
+    await inspector.getByRole('button', { name: 'Apply notes' }).click();
     await expect(inspector.getByRole('textbox', { name: 'Exercise notes' })).toHaveCount(0);
+    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'Add set' })).toBeDisabled();
+    await saveDraft.click();
+    await expect(main.getByText('Schedule saved.', { exact: true })).toBeVisible();
 
     await page.reload();
     await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
@@ -318,9 +323,35 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(setOne).toContainText('Reps: 10');
     await setOne.getByRole('button', { name: 'Edit set' }).click();
     await sets.getByLabel('Weight (kg) (0–999999.99)').fill('');
-    await sets.getByRole('button', { name: 'Save set' }).click();
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
     await expect(setOne).not.toContainText('Weight (kg):');
+    await notes.fill('Batch day note');
+    await saveDay.click();
+    await squat.getByRole('button', { name: 'Edit notes' }).click();
+    await inspector
+      .getByRole('textbox', { name: 'Exercise notes' })
+      .fill('Keep a controlled descent in the batch');
+    await inspector.getByRole('button', { name: 'Apply notes' }).click();
+    await expect(main.getByText('Locally changed rows: 3/50')).toBeVisible();
+    await expect(setTwo.getByRole('button', { name: 'Duplicate set' })).toBeDisabled();
+    const batchWrites: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH' && request.url().endsWith('/draft-content'))
+        batchWrites.push(request.postDataJSON());
+    });
+    await saveDraft.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(main.getByText('Locally changed rows: 0/50')).toBeVisible();
+    expect(batchWrites).toHaveLength(1);
+    expect(batchWrites[0]).toMatchObject({
+      expectedRevision: expect.stringMatching(/^[a-f0-9]{64}$/),
+      changes: [{ kind: 'workout' }, { kind: 'exercise' }, { kind: 'set' }],
+    });
     await page.reload();
+    await expect(notes).toHaveValue('Batch day note');
+    await expect(inspector.getByText('Keep a controlled descent in the batch')).toBeVisible();
     await expect(setOne).toContainText('Reps: 10');
     await expect(setOne).not.toContainText('Weight (kg):');
     await expect(setTwo).toContainText('Weight (kg): 62.5');
@@ -332,7 +363,7 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       validation.getByText(/Barbell Bench Press — Add at least one set to the exercise/),
     ).toBeVisible();
     const previewDay = main.getByRole('article', { name: 'Day 3 · Lower body' });
-    await expect(previewDay.getByText('Keep a controlled descent')).toBeVisible();
+    await expect(previewDay.getByText('Keep a controlled descent in the batch')).toBeVisible();
     await expect(previewDay.getByText('62.5', { exact: true })).toBeVisible();
     await expect(previewDay.getByText('Controlled tempo', { exact: true })).toHaveCount(2);
     await main.getByRole('link', { name: 'Edit schedule' }).click();
