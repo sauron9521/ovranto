@@ -36,7 +36,7 @@ function issue(state: 'pending' | 'verified') {
 function setup() {
   const config = { get: () => origin, getOrThrow: () => origin };
   const challenges = { begin: vi.fn(), complete: vi.fn() };
-  const authority = { resolve: vi.fn() };
+  const authority = { resolve: vi.fn(), recordActivity: vi.fn() };
   const sessions = { discardPersistedAdminSession: vi.fn<(id: string) => Promise<void>>() };
   sessions.discardPersistedAdminSession.mockResolvedValue(undefined);
   const service = new PersistedAdminCookieAuthService(
@@ -71,8 +71,9 @@ describe('persisted Admin browser boundary', () => {
     expect(readPersistedAdminCookie({ ...request, headers: { cookie } })).toBe(token);
   });
 
-  it('requires a trusted explicit POST Origin before proof or sign-out', async () => {
-    const { service, challenges, sessions, response } = setup();
+  it('requires a trusted explicit POST Origin before browser writes', async () => {
+    const { service, challenges, authority, sessions, response } = setup();
+    const tx = {} as Prisma.TransactionClient;
     for (const request of [
       { method: 'GET', headers: { origin } },
       { method: 'POST', headers: {} },
@@ -84,11 +85,28 @@ describe('persisted Admin browser boundary', () => {
       ).rejects.toThrow();
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
       await expect(service.signOut(request, response as never)).rejects.toThrow();
+      await expect(service.recordActivity(tx, request)).rejects.toThrow();
     }
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
+    expect(authority.recordActivity).not.toHaveBeenCalled();
     expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
     expect(response.append).not.toHaveBeenCalled();
+  });
+
+  it('records activity using only the exact Admin cookie in the supplied transaction', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    authority.recordActivity.mockResolvedValueOnce(true);
+    await expect(service.recordActivity(tx, request)).resolves.toBe(true);
+    await expect(
+      service.recordActivity(tx, {
+        method: 'POST',
+        headers: { origin, cookie: `__Host-sid=${token}` },
+      }),
+    ).resolves.toBe(false);
+    expect(authority.recordActivity).toHaveBeenCalledExactlyOnceWith(tx, sessionId);
   });
 
   it('resolves protected reads from the exact dedicated cookie in the caller transaction', async () => {

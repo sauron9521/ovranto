@@ -5,6 +5,10 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  ADMIN_SESSION_ABSOLUTE_TTL_MS,
+  ADMIN_SESSION_IDLE_TTL_MS,
+} from '../../../src/common/auth/admin-session-lifetime.policy.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import {
@@ -255,6 +259,9 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     });
     expect(regrant.sessionEpoch).not.toBe(principal.membership.sessionEpoch);
     expect(await permits(principal)).toBe(false);
+    expect(await prisma.$transaction((tx) => service.recordActivity(tx, principal.sessionId))).toBe(
+      false,
+    );
   });
 
   it('never reuses an explicitly supplied epoch when replacing a row', async () => {
@@ -322,6 +329,48 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
       { timeout: 10_000 },
     );
     expect(await permits(principal)).toBe(false);
+  });
+
+  it('serializes concurrent activity updates without moving the absolute expiry', async () => {
+    const principal = await fixture();
+    const where = { id: principal.sessionId };
+    const now = Date.now();
+    const expiresAt = new Date(now + 60_000);
+    const createdAt = new Date(expiresAt.getTime() - ADMIN_SESSION_ABSOLUTE_TTL_MS);
+    const lastActiveAt = new Date(now - 120_000);
+    await prisma.session.update({ where, data: { createdAt, lastActiveAt, expiresAt } });
+    expect(await permits(principal)).toBe(true);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({ lastActiveAt });
+
+    const activity = () => prisma.$transaction((tx) => service.recordActivity(tx, where.id));
+    expect(await Promise.all([activity(), activity()])).toEqual([true, true]);
+    const renewed = await prisma.session.findUniqueOrThrow({ where });
+    expect(renewed.lastActiveAt.getTime()).toBeGreaterThanOrEqual(now);
+    expect(renewed).toMatchObject({ createdAt, expiresAt });
+    expect(await activity()).toBe(true);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(renewed);
+  });
+
+  it.each([
+    {
+      deadline: 'idle',
+      age: ADMIN_SESSION_IDLE_TTL_MS + 120_000,
+      idle: ADMIN_SESSION_IDLE_TTL_MS,
+      ttl: 60_000,
+    },
+    { deadline: 'absolute', age: ADMIN_SESSION_ABSOLUTE_TTL_MS, idle: 120_000, ttl: 60_000 },
+    { deadline: 'stored', age: 120_000, idle: 120_000, ttl: 0 },
+  ])('rejects activity after the $deadline deadline', async ({ age, idle, ttl }) => {
+    const principal = await fixture();
+    const where = { id: principal.sessionId };
+    const now = Date.now();
+    const lastActiveAt = new Date(now - idle);
+    await prisma.session.update({
+      where,
+      data: { createdAt: new Date(now - age), lastActiveAt, expiresAt: new Date(now + ttl) },
+    });
+    expect(await prisma.$transaction((tx) => service.recordActivity(tx, where.id))).toBe(false);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({ lastActiveAt });
   });
 
   it('keeps future-format sessions out of both live cookie realms', async () => {

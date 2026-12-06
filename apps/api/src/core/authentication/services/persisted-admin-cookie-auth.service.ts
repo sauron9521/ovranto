@@ -168,4 +168,11 @@ export class PersistedAdminCookieAuthService {
     }
     response.append('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieAttributes}`);
   }
+
+  /** Explicit activity command. The caller owns the dedicated transaction. */
+  async recordActivity(tx: Prisma.TransactionClient, request: BrowserRequest): Promise<boolean> {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    return token !== null && this.authority.recordActivity(tx, sessionIdFromToken(token));
+  }
 }

@@ -592,3 +592,19 @@ cookie and deletes only the matching membership-v2 session. This is the
 response behavior to validate on staging before cutover. The API module
 continues to select the existing provider. The live binding requires the
 coordinated Admin migration and approved cutover.
+
+## R4d.2c.4e — verified browser activity
+
+The private membership-v2 browser command accepts a dedicated Admin cookie
+on POST from the trusted Admin Origin. The caller opens a dedicated
+transaction. The authority locks the current account and membership, then
+takes the session write lock before checking the current TOTP factor,
+membership epoch, credential fence and deadlines. Time is sampled after
+locking. The command returns false for an invalid session and runs with the
+existing `admin.console.read` permission.
+
+A valid session can advance `lastActiveAt` at most once per minute. The
+stored expiry and the original issuance time still bound the session at
+eight hours. Concurrent renewals take the session write lock directly.
+Regular session reads remain side-effect free. This browser command is an
+internal prerequisite for route integration and staging acceptance.
