@@ -185,7 +185,16 @@ the returned canonical order; stale or uncertain responses require review.
 Controls are disabled while edits or requests are pending. The day list has a
 week filter and the day editor offers a free-slot selector. Copy day details
 prefills a new day with title and notes only, without writing until Save.
-Full workout-tree duplication requires a separate atomic server operation.
+Full workout-tree duplication uses the dedicated versioned POST
+`/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/duplicate`.
+The selected destination must be free and within the current duration.
+The API checks the current trainer grant and locks the owned editable draft
+before copying the source day, ordered exercises, exercise snapshots and all
+set prescriptions with fresh IDs in a single transaction. The UI sends only
+the destination, checks the returned copy against the saved source, and
+requires a fresh read after a conflict or ambiguous result. Existing exercise
+references are copied as draft snapshots; publication still validates their
+current availability. No database migration is required.
 
 ## Trainer individual client progress (#364, API #487)
 

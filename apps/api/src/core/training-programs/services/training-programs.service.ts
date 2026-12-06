@@ -6,6 +6,7 @@ import type {
   CreateTrainingProgramInput,
   CreateTrainingProgramSetInput,
   CreateTrainingProgramWorkoutInput,
+  DuplicateTrainingProgramWorkoutInput,
   PublishedTrainingProgramVersionsQuery,
   ReorderTrainingProgramExercisesInput,
   ReorderTrainingProgramSetsInput,
@@ -90,6 +91,16 @@ export class TrainingProgramsService {
     input: CreateTrainingProgramWorkoutInput,
   ) {
     return this.workoutService.createWorkout(actor, programId, versionId, input);
+  }
+
+  async duplicateWorkout(
+    actor: TrainingProgramActor,
+    programId: string,
+    versionId: string,
+    workoutId: string,
+    input: DuplicateTrainingProgramWorkoutInput,
+  ) {
+    return this.workoutService.duplicateWorkout(actor, programId, versionId, workoutId, input);
   }
 
   async updateWorkout(

@@ -24,6 +24,10 @@ export {
   type CreateTrainingProgramDto,
 } from './dto/create-training-program.dto.js';
 export {
+  duplicateTrainingProgramWorkoutSchema,
+  type DuplicateTrainingProgramWorkoutDto,
+} from './dto/duplicate-training-program-workout.dto.js';
+export {
   queryPublishedTrainingProgramVersionsSchema,
   type QueryPublishedTrainingProgramVersionsDto,
 } from './dto/query-published-training-program-versions.dto.js';

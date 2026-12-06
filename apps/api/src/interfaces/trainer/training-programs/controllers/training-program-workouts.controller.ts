@@ -23,6 +23,8 @@ import { trainingProgramVersionResponseSchema } from '#infra/openapi/response-co
 import {
   TrainingProgramsService,
   createTrainingProgramWorkoutSchema,
+  duplicateTrainingProgramWorkoutSchema,
+  type DuplicateTrainingProgramWorkoutDto,
   trainingProgramIdSchema,
   trainingProgramVersionIdSchema,
   trainingProgramWorkoutIdSchema,
@@ -57,6 +59,27 @@ export class TrainingProgramWorkoutsController {
     body: CreateTrainingProgramWorkoutDto,
   ) {
     return this.trainingProgramsService.createWorkout(actor, programId, versionId, body);
+  }
+
+  @StableHttpOperation('TrainingProgramWorkoutsController', 'duplicateWorkout', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
+  @Post(':programId/versions/:versionId/workouts/:workoutId/duplicate')
+  @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
+  duplicateWorkout(
+    @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
+    @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
+    @Param('workoutId', { schema: trainingProgramWorkoutIdSchema }) workoutId: string,
+    @CurrentUser() actor: TrainingProgramActor,
+    @Body({ schema: duplicateTrainingProgramWorkoutSchema })
+    body: DuplicateTrainingProgramWorkoutDto,
+  ) {
+    return this.trainingProgramsService.duplicateWorkout(
+      actor,
+      programId,
+      versionId,
+      workoutId,
+      body,
+    );
   }
 
   @StableHttpOperation('TrainingProgramWorkoutsController', 'updateWorkout', 'Training Programs')

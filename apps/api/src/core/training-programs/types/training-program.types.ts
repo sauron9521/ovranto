@@ -38,6 +38,11 @@ export type CreateTrainingProgramWorkoutInput = {
   notes?: string | null;
 };
 
+export type DuplicateTrainingProgramWorkoutInput = {
+  weekNumber: number;
+  dayNumber: number;
+};
+
 export type UpdateTrainingProgramWorkoutInput = {
   weekNumber?: number;
   dayNumber?: number;

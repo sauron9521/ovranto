@@ -282,7 +282,32 @@ test('all training program operations have matching v1 contracts', () => {
       operations++;
     }
   }
-  assert.equal(operations, 26);
+  assert.equal(operations, 27);
+});
+
+test('workout duplication exposes only the destination and a complete version response', () => {
+  const path = '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/duplicate';
+  const operation = openapi.paths[path]?.post;
+  assert.ok(operation);
+  assert.equal(operation.operationId, 'TrainingProgramWorkoutsController_duplicateWorkout');
+  const body = operation.requestBody.content['application/json'].schema;
+  assert.deepEqual(body, {
+    type: 'object',
+    properties: {
+      weekNumber: { type: 'integer', minimum: 1, maximum: 52 },
+      dayNumber: { type: 'integer', minimum: 1, maximum: 7 },
+    },
+    required: ['weekNumber', 'dayNumber'],
+    additionalProperties: false,
+  });
+  const version =
+    openapi.paths['/training-programs/{programId}/versions/{versionId}'].get.responses['200']
+      .content['application/json'].schema;
+  assert.deepEqual(operation.responses['201'].content['application/json'].schema, version);
+  assert.deepEqual(openapi.paths['/v1' + path]?.post, {
+    ...operation,
+    operationId: operation.operationId + '_v1',
+  });
 });
 
 test('all OpenAPI operations have distinct IDs', () => {
