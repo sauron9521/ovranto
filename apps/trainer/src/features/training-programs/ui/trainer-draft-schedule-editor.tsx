@@ -322,92 +322,337 @@ export function TrainerDraftScheduleEditor({
 
   return (
     <section aria-labelledby="program-schedule-title" className="space-y-6">
-      <div className="space-y-3">
-        <Button asChild variant="outline" size="touch">
-          <a href={detailHref}>{t.programDayBack}</a>
-        </Button>
+      <div className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="touch">
+            <a href={detailHref}>{t.programDayBack}</a>
+          </Button>
+          <Button asChild variant="outline" size="touch">
+            <a href={detailHref + '/settings'}>{t.programSettingsHeading}</a>
+          </Button>
+          <Button asChild variant="outline" size="touch">
+            <a href={detailHref + '/preview'}>{t.programPreviewHeading}</a>
+          </Button>
+        </div>
         <h1 id="program-schedule-title" className="text-3xl font-semibold break-words">
           {programTitle}
         </h1>
+        <p className="text-sm text-muted-foreground">
+          {t.programStatusDraft} · {t.programBuilderSaveHint}
+        </p>
+        <nav
+          aria-label={t.programBuilderNavigation}
+          className="flex flex-wrap gap-3 text-sm xl:hidden"
+        >
+          <a className="underline underline-offset-4" href="#builder-days">
+            {t.programDayList}
+          </a>
+          {day && (
+            <>
+              <a className="underline underline-offset-4" href="#builder-exercises">
+                {t.programExerciseHeading}
+              </a>
+              <a className="underline underline-offset-4" href="#builder-parameters">
+                {t.programBuilderParameters}
+              </a>
+            </>
+          )}
+        </nav>
+        <p role="status" className="text-sm text-muted-foreground empty:hidden">
+          {pending
+            ? t.programDaySaving
+            : outcome === 'saved'
+              ? t.programDaySaved
+              : dirty
+                ? t.programDayDirty
+                : null}
+        </p>
+        {outcome && outcome !== 'saved' && (
+          <p role="alert" className="text-sm text-destructive">
+            {messages[outcome]}
+          </p>
+        )}
+        {needsRefresh && (
+          <Button
+            type="button"
+            variant="outline"
+            size="touch"
+            onClick={() => {
+              leaving.current = true;
+              window.location.reload();
+            }}
+          >
+            {t.programDayReload}
+          </Button>
+        )}
       </div>
 
       <div
         className={
           day
-            ? 'grid gap-5 md:grid-cols-2 xl:grid-cols-[minmax(10rem,1fr)_minmax(16rem,1.5fr)_minmax(0,2fr)]'
-            : 'grid gap-5 md:grid-cols-[minmax(12rem,2fr)_minmax(0,3fr)]'
+            ? 'grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.5fr)]'
+            : 'grid items-start gap-4'
         }
       >
-        <section
-          aria-labelledby="program-day-list-title"
-          className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
-        >
-          <h2 id="program-day-list-title" className="text-xl font-semibold">
-            {t.programDayList}
-          </h2>
-          {schedule.days.length > 0 && (
-            <div className="space-y-1">
-              <label htmlFor="program-week-filter" className="text-sm">
-                {t.programDayFilterWeek}
-              </label>
-              <select
-                id="program-week-filter"
-                value={weekFilter ?? ''}
-                disabled={blocked}
-                className="w-full rounded border bg-background p-2 text-sm"
-                onChange={(event) =>
-                  setWeekFilter(event.target.value === '' ? null : Number(event.target.value))
-                }
-              >
-                <option value="">{t.programDayAllWeeks}</option>
-                {[...new Set(schedule.days.map((row) => row.weekNumber))].map((week) => (
-                  <option key={week} value={week}>
-                    {t.programDayWeek} {week}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {schedule.days.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t.programDayEmpty}</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {visibleDays.map((row) => (
-                <li key={row.id} className="py-1">
-                  <button
-                    type="button"
-                    aria-pressed={row.id === selected}
-                    disabled={blocked}
-                    onClick={() => select(row)}
-                    className="flex min-h-11 w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary disabled:opacity-60"
-                  >
-                    <span className="break-words font-medium">{row.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {t.programDayWeek} {row.weekNumber} · {t.programDayNumber} {row.dayNumber}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {weekFilter !== null && day && day.weekNumber !== weekFilter && (
-            <p className="text-xs text-muted-foreground">{t.programDayFilteredSelection}</p>
-          )}
-          <Button
-            type="button"
-            size="touch"
-            variant="outline"
-            onClick={() => select(undefined)}
-            disabled={
-              blocked ||
-              selected === null ||
-              schedule.days.length === (schedule.durationWeeks ?? 52) * 7
-            }
+        <div id="builder-days" className="min-w-0 space-y-4">
+          <section
+            aria-labelledby="program-day-list-title"
+            className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
           >
-            {t.programDayAdd}
-          </Button>
-        </section>
+            <h2 id="program-day-list-title" className="text-xl font-semibold">
+              {t.programDayList}
+            </h2>
+            {schedule.days.length > 0 && (
+              <div className="space-y-1">
+                <label htmlFor="program-week-filter" className="text-sm">
+                  {t.programDayFilterWeek}
+                </label>
+                <select
+                  id="program-week-filter"
+                  value={weekFilter ?? ''}
+                  disabled={blocked}
+                  className="w-full rounded border bg-background p-2 text-sm"
+                  onChange={(event) =>
+                    setWeekFilter(event.target.value === '' ? null : Number(event.target.value))
+                  }
+                >
+                  <option value="">{t.programDayAllWeeks}</option>
+                  {[...new Set(schedule.days.map((row) => row.weekNumber))].map((week) => (
+                    <option key={week} value={week}>
+                      {t.programDayWeek} {week}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {schedule.days.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t.programDayEmpty}</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {visibleDays.map((row) => (
+                  <li key={row.id} className="py-1">
+                    <button
+                      type="button"
+                      aria-pressed={row.id === selected}
+                      disabled={blocked}
+                      onClick={() => select(row)}
+                      className="flex min-h-11 w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary disabled:opacity-60"
+                    >
+                      <span className="break-words font-medium">{row.title}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {t.programDayWeek} {row.weekNumber} · {t.programDayNumber} {row.dayNumber}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {weekFilter !== null && day && day.weekNumber !== weekFilter && (
+              <p className="text-xs text-muted-foreground">{t.programDayFilteredSelection}</p>
+            )}
+            <Button
+              type="button"
+              size="touch"
+              variant="outline"
+              onClick={() => select(undefined)}
+              disabled={
+                blocked ||
+                selected === null ||
+                schedule.days.length === (schedule.durationWeeks ?? 52) * 7
+              }
+            >
+              {t.programDayAdd}
+            </Button>
+          </section>
 
+          <form
+            noValidate
+            method="post"
+            onSubmit={save}
+            className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5"
+          >
+            <h2 className="text-xl font-semibold">{day ? t.programDayEdit : t.programDayNew}</h2>
+            {day && (
+              <p className="text-sm text-muted-foreground">
+                {t.programDayExercises} {day.exercises.length}
+              </p>
+            )}
+            <fieldset disabled={blocked || setEditor !== null || notesDirty} className="space-y-4">
+              <div className="space-y-1">
+                <label htmlFor="program-day-name" className="text-sm font-medium">
+                  {t.programDayName}
+                </label>
+                <Input
+                  id="program-day-name"
+                  name="title"
+                  maxLength={120}
+                  value={fields.title}
+                  onChange={(event) => change('title', event.target.value)}
+                  required
+                  aria-invalid={errors.title || undefined}
+                  aria-describedby={errors.title ? 'program-day-name-error' : undefined}
+                />
+                {errors.title && (
+                  <p id="program-day-name-error" role="alert" className="text-sm text-destructive">
+                    {t.programDraftNameError}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="program-day-quick-slot" className="text-sm font-medium">
+                  {t.programDayQuickSlot}
+                </label>
+                <select
+                  id="program-day-quick-slot"
+                  className="w-full rounded border bg-background p-2"
+                  value={slotValue}
+                  onChange={(event) => {
+                    const slot = Number(event.target.value);
+                    if (!availableSlots.includes(slot)) return;
+                    setFields((current) => ({
+                      ...current,
+                      weekNumber: String(Math.ceil(slot / 7)),
+                      dayNumber: String(((slot - 1) % 7) + 1),
+                    }));
+                    setErrors((current) => ({
+                      ...current,
+                      weekNumber: undefined,
+                      dayNumber: undefined,
+                    }));
+                    setOutcome(null);
+                  }}
+                >
+                  <option value="" disabled>
+                    {t.programDayChooseSlot}
+                  </option>
+                  {availableSlots.map((slot) => (
+                    <option key={slot} value={slot}>
+                      {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
+                      {((slot - 1) % 7) + 1}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-3 min-[480px]:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                {(['weekNumber', 'dayNumber'] as const).map((field) => {
+                  const id = 'program-day-' + field;
+                  const max = field === 'weekNumber' ? (schedule.durationWeeks ?? 52) : 7;
+                  return (
+                    <div key={field} className="space-y-1">
+                      <label htmlFor={id} className="text-sm font-medium">
+                        {field === 'weekNumber' ? t.programDayWeek : t.programDayNumber} (1–{max})
+                      </label>
+                      <Input
+                        id={id}
+                        name={field}
+                        inputMode="numeric"
+                        value={fields[field]}
+                        onChange={(event) => change(field, event.target.value)}
+                        required
+                        aria-invalid={errors[field] || undefined}
+                        aria-describedby={errors[field] ? id + '-error' : undefined}
+                      />
+                      {errors[field] && (
+                        <p id={id + '-error'} role="alert" className="text-sm text-destructive">
+                          {t.programDayNumberError} {max}.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="program-day-notes" className="text-sm font-medium">
+                  {t.programDayNotes}
+                </label>
+                <textarea
+                  id="program-day-notes"
+                  name="notes"
+                  rows={4}
+                  maxLength={5000}
+                  value={fields.notes}
+                  onChange={(event) => change('notes', event.target.value)}
+                  aria-invalid={errors.notes || undefined}
+                  aria-describedby={errors.notes ? 'program-day-notes-error' : undefined}
+                  className="block w-full rounded-lg border border-input bg-background p-3"
+                />
+                {errors.notes && (
+                  <p id="program-day-notes-error" role="alert" className="text-sm text-destructive">
+                    {t.programDraftDescriptionError}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="submit"
+                  size="touch"
+                  disabled={blocked || setEditor !== null || notesDirty || !dayDirty}
+                >
+                  {t.programDaySave}
+                </Button>
+                {day && (
+                  <Button type="button" size="touch" variant="outline" onClick={remove}>
+                    {t.programDayDelete}
+                  </Button>
+                )}
+              </div>
+            </fieldset>
+            {day && (
+              <div className="space-y-1">
+                <Button
+                  type="button"
+                  size="touch"
+                  variant="outline"
+                  disabled={
+                    blocked || dirty || schedule.days.length >= (schedule.durationWeeks ?? 52) * 7
+                  }
+                  onClick={copyDayDetails}
+                >
+                  {t.programDayCopyDetails}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t.programDayCopyDetailsHint}</p>
+              </div>
+            )}
+            {day && (
+              <div className="space-y-2 rounded-lg border p-3">
+                <p className="font-medium">{t.programDayDuplicateFull}</p>
+                <p className="text-xs text-muted-foreground">{t.programDayDuplicateHint}</p>
+                {copySlots.length > 0 ? (
+                  <div className="space-y-2">
+                    <label htmlFor="program-day-copy-slot" className="text-sm">
+                      {t.programDayDuplicateSlot}
+                    </label>
+                    <select
+                      id="program-day-copy-slot"
+                      value={destination}
+                      disabled={blocked || dirty}
+                      onChange={(event) => setCopySlot(Number(event.target.value))}
+                      className="w-full rounded border bg-background p-2"
+                    >
+                      {copySlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
+                          {((slot - 1) % 7) + 1}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="outline"
+                      disabled={blocked || dirty}
+                      onClick={duplicateDay}
+                    >
+                      {t.programDayDuplicateAction}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t.programDayDuplicateNoSlot}</p>
+                )}
+              </div>
+            )}
+          </form>
+        </div>
         {day && (
           <TrainerDraftExercises
             key={day.id}
@@ -423,224 +668,6 @@ export function TrainerDraftScheduleEditor({
             onWriteSet={writeSet}
           />
         )}
-
-        <form
-          noValidate
-          method="post"
-          onSubmit={save}
-          className={
-            'min-w-0 space-y-4 rounded-xl border bg-card p-5' +
-            (day ? ' md:col-span-2 xl:col-span-1' : '')
-          }
-        >
-          <h2 className="text-xl font-semibold">{day ? t.programDayEdit : t.programDayNew}</h2>
-          {day && (
-            <p className="text-sm text-muted-foreground">
-              {t.programDayExercises} {day.exercises.length}
-            </p>
-          )}
-          <fieldset disabled={blocked || setEditor !== null || notesDirty} className="space-y-4">
-            <div className="space-y-1">
-              <label htmlFor="program-day-name" className="text-sm font-medium">
-                {t.programDayName}
-              </label>
-              <Input
-                id="program-day-name"
-                name="title"
-                maxLength={120}
-                value={fields.title}
-                onChange={(event) => change('title', event.target.value)}
-                required
-                aria-invalid={errors.title || undefined}
-                aria-describedby={errors.title ? 'program-day-name-error' : undefined}
-              />
-              {errors.title && (
-                <p id="program-day-name-error" role="alert" className="text-sm text-destructive">
-                  {t.programDraftNameError}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="program-day-quick-slot" className="text-sm font-medium">
-                {t.programDayQuickSlot}
-              </label>
-              <select
-                id="program-day-quick-slot"
-                className="w-full rounded border bg-background p-2"
-                value={slotValue}
-                onChange={(event) => {
-                  const slot = Number(event.target.value);
-                  if (!availableSlots.includes(slot)) return;
-                  setFields((current) => ({
-                    ...current,
-                    weekNumber: String(Math.ceil(slot / 7)),
-                    dayNumber: String(((slot - 1) % 7) + 1),
-                  }));
-                  setErrors((current) => ({
-                    ...current,
-                    weekNumber: undefined,
-                    dayNumber: undefined,
-                  }));
-                  setOutcome(null);
-                }}
-              >
-                <option value="" disabled>
-                  {t.programDayChooseSlot}
-                </option>
-                {availableSlots.map((slot) => (
-                  <option key={slot} value={slot}>
-                    {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
-                    {((slot - 1) % 7) + 1}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(['weekNumber', 'dayNumber'] as const).map((field) => {
-                const id = 'program-day-' + field;
-                const max = field === 'weekNumber' ? (schedule.durationWeeks ?? 52) : 7;
-                return (
-                  <div key={field} className="space-y-1">
-                    <label htmlFor={id} className="text-sm font-medium">
-                      {field === 'weekNumber' ? t.programDayWeek : t.programDayNumber} (1–{max})
-                    </label>
-                    <Input
-                      id={id}
-                      name={field}
-                      inputMode="numeric"
-                      value={fields[field]}
-                      onChange={(event) => change(field, event.target.value)}
-                      required
-                      aria-invalid={errors[field] || undefined}
-                      aria-describedby={errors[field] ? id + '-error' : undefined}
-                    />
-                    {errors[field] && (
-                      <p id={id + '-error'} role="alert" className="text-sm text-destructive">
-                        {t.programDayNumberError} {max}.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="program-day-notes" className="text-sm font-medium">
-                {t.programDayNotes}
-              </label>
-              <textarea
-                id="program-day-notes"
-                name="notes"
-                rows={4}
-                maxLength={5000}
-                value={fields.notes}
-                onChange={(event) => change('notes', event.target.value)}
-                aria-invalid={errors.notes || undefined}
-                aria-describedby={errors.notes ? 'program-day-notes-error' : undefined}
-                className="block w-full rounded-lg border border-input bg-background p-3"
-              />
-              {errors.notes && (
-                <p id="program-day-notes-error" role="alert" className="text-sm text-destructive">
-                  {t.programDraftDescriptionError}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                type="submit"
-                size="touch"
-                disabled={blocked || setEditor !== null || notesDirty || !dayDirty}
-              >
-                {t.programDaySave}
-              </Button>
-              {day && (
-                <Button type="button" size="touch" variant="outline" onClick={remove}>
-                  {t.programDayDelete}
-                </Button>
-              )}
-            </div>
-          </fieldset>
-          {day && (
-            <div className="space-y-1">
-              <Button
-                type="button"
-                size="touch"
-                variant="outline"
-                disabled={
-                  blocked || dirty || schedule.days.length >= (schedule.durationWeeks ?? 52) * 7
-                }
-                onClick={copyDayDetails}
-              >
-                {t.programDayCopyDetails}
-              </Button>
-              <p className="text-xs text-muted-foreground">{t.programDayCopyDetailsHint}</p>
-            </div>
-          )}
-          {day && (
-            <div className="space-y-2 rounded-lg border p-3">
-              <p className="font-medium">{t.programDayDuplicateFull}</p>
-              <p className="text-xs text-muted-foreground">{t.programDayDuplicateHint}</p>
-              {copySlots.length > 0 ? (
-                <div className="space-y-2">
-                  <label htmlFor="program-day-copy-slot" className="text-sm">
-                    {t.programDayDuplicateSlot}
-                  </label>
-                  <select
-                    id="program-day-copy-slot"
-                    value={destination}
-                    disabled={blocked || dirty}
-                    onChange={(event) => setCopySlot(Number(event.target.value))}
-                    className="w-full rounded border bg-background p-2"
-                  >
-                    {copySlots.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
-                        {((slot - 1) % 7) + 1}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="outline"
-                    disabled={blocked || dirty}
-                    onClick={duplicateDay}
-                  >
-                    {t.programDayDuplicateAction}
-                  </Button>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t.programDayDuplicateNoSlot}</p>
-              )}
-            </div>
-          )}
-          <p role="status" className="text-sm text-muted-foreground empty:hidden">
-            {pending
-              ? t.programDaySaving
-              : outcome === 'saved'
-                ? t.programDaySaved
-                : dirty
-                  ? t.programDayDirty
-                  : null}
-          </p>
-          {outcome && outcome !== 'saved' && (
-            <p role="alert" className="text-sm text-destructive">
-              {messages[outcome]}
-            </p>
-          )}
-          {needsRefresh && (
-            <Button
-              type="button"
-              variant="outline"
-              size="touch"
-              onClick={() => {
-                leaving.current = true;
-                window.location.reload();
-              }}
-            >
-              {t.programDayReload}
-            </Button>
-          )}
-        </form>
       </div>
     </section>
   );

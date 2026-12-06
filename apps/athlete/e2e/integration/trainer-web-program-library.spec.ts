@@ -233,6 +233,49 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     }
 
     const squat = order.getByRole('listitem').filter({ hasText: secondExercise });
+    const inspector = main.getByRole('region', { name: 'Exercise parameters' });
+    const squatSelection = squat.getByRole('button', { name: secondExercise, exact: true });
+    await squatSelection.press('Enter');
+    await expect(squatSelection).toHaveAttribute('aria-pressed', 'true');
+    await expect(inspector.getByRole('group', { name: 'Sets — ' + secondExercise })).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const left = await page.locator('#builder-days').boundingBox();
+    const middle = await exercisePanel.boundingBox();
+    const right = await inspector.boundingBox();
+    expect(
+      left &&
+        middle &&
+        right &&
+        left.x < middle.x &&
+        middle.x < right.x &&
+        Math.abs(left.y - right.y) < 5,
+    ).toBeTruthy();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await test.info().attach('focused-builder-desktop', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(squatSelection).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await main
+      .getByRole('navigation', { name: 'Builder panels' })
+      .getByRole('link', { name: 'Exercise parameters' })
+      .click();
+    await expect(
+      inspector.getByRole('heading', { name: secondExercise, exact: true }),
+    ).toBeInViewport();
+    await test
+      .info()
+      .attach('focused-builder-phone', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.evaluate(() =>
+      history.replaceState(history.state, '', location.pathname + location.search),
+    );
     await squat.getByRole('button', { name: 'Move up ' + secondExercise }).press('Enter');
     await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
     await squat.getByRole('checkbox', { name: 'Select ' + secondExercise }).check();
@@ -241,15 +284,18 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await squat.getByTestId('exercise-drag-handle').dragTo(order.getByRole('listitem').first());
     await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
     await squat.getByRole('button', { name: 'Edit notes' }).click();
-    await squat.getByRole('textbox', { name: 'Exercise notes' }).fill('Keep a controlled descent');
+    await inspector
+      .getByRole('textbox', { name: 'Exercise notes' })
+      .fill('Keep a controlled descent');
+    await expect(order.getByRole('button', { name: firstExercise, exact: true })).toBeDisabled();
     await expect(saveDay).toBeDisabled();
-    await squat.getByRole('button', { name: 'Save notes' }).click();
-    await expect(squat.getByRole('textbox', { name: 'Exercise notes' })).toHaveCount(0);
+    await inspector.getByRole('button', { name: 'Save notes' }).click();
+    await expect(inspector.getByRole('textbox', { name: 'Exercise notes' })).toHaveCount(0);
 
     await page.reload();
     await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
-    await expect(squat.getByText('Keep a controlled descent')).toBeVisible();
-    const sets = squat.getByRole('group', { name: 'Sets — ' + secondExercise });
+    await expect(inspector.getByText('Keep a controlled descent')).toBeVisible();
+    const sets = inspector.getByRole('group', { name: 'Sets — ' + secondExercise });
     await sets.getByRole('button', { name: 'Add set' }).click();
     await sets.getByLabel('Reps (1–1000)').fill('0');
     await sets.getByRole('button', { name: 'Save set' }).click();

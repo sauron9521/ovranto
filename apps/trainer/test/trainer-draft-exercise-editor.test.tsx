@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { searchTrainerExercises } from '../src/features/training-programs/lib/search-trainer-exercises';
@@ -129,5 +129,134 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect(
       (screen.getByRole('button', { name: 'Copy day details only' }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+  it('selects only one exercise inspector and retains its identity across a canonical reorder', async () => {
+    const initial: DraftSchedule = {
+      ...schedule,
+      days: [
+        {
+          ...schedule.days[0]!,
+          exercises: [
+            schedule.days[0]!.exercises[0]!,
+            {
+              id: uuid(7),
+              exerciseId: uuid(8),
+              exerciseNameSnapshot: 'Squat',
+              notes: 'Squat notes',
+              sets: [],
+            },
+          ],
+        },
+      ],
+    };
+    render(
+      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+    );
+    const panel = screen.getByRole('region', { name: 'Exercise parameters' });
+    const bench = screen.getByRole('button', { name: 'Bench press' });
+    const squat = screen.getByRole('button', { name: 'Squat' });
+    expect(bench.getAttribute('aria-pressed')).toBe('true');
+    expect(within(panel).getByRole('group', { name: 'Sets — Bench press' })).toBeTruthy();
+    fireEvent.click(squat);
+    expect(squat.getAttribute('aria-pressed')).toBe('true');
+    expect(within(panel).getByText('Squat notes')).toBeTruthy();
+    expect(within(panel).queryByRole('group', { name: 'Sets — Bench press' })).toBeNull();
+    vi.mocked(writeTrainerDraftExercise).mockResolvedValueOnce({
+      kind: 'saved',
+      workoutId: initial.days[0]!.id,
+      schedule: {
+        ...initial,
+        days: [{ ...initial.days[0]!, exercises: [...initial.days[0]!.exercises].reverse() }],
+      },
+    });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Move up Squat' })));
+    expect(squat.getAttribute('aria-pressed')).toBe('true');
+    expect(within(panel).getByRole('group', { name: 'Sets — Squat' })).toBeTruthy();
+  });
+  it('does not switch the inspector while an unsaved set is open', () => {
+    const initial: DraftSchedule = {
+      ...schedule,
+      days: [
+        {
+          ...schedule.days[0]!,
+          exercises: [
+            schedule.days[0]!.exercises[0]!,
+            {
+              id: uuid(7),
+              exerciseId: uuid(8),
+              exerciseNameSnapshot: 'Squat',
+              notes: null,
+              sets: [],
+            },
+          ],
+        },
+      ],
+    };
+    render(
+      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+    );
+    const squat = screen.getByRole('button', { name: 'Squat' }) as HTMLButtonElement;
+    const panel = screen.getByRole('region', { name: 'Exercise parameters' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add set' }));
+    const reps = within(panel).getByLabelText('Reps (1–1000)') as HTMLInputElement;
+    fireEvent.change(reps, { target: { value: '9' } });
+    expect(squat.disabled).toBe(true);
+    fireEvent.click(squat);
+    expect(reps.value).toBe('9');
+    expect(within(panel).getByRole('group', { name: 'Sets — Bench press' })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(squat);
+    expect(within(panel).getByRole('group', { name: 'Sets — Squat' })).toBeTruthy();
+  });
+  it('falls back to the first remaining exercise when the selected row is removed', async () => {
+    const initial: DraftSchedule = {
+      ...schedule,
+      days: [
+        {
+          ...schedule.days[0]!,
+          exercises: [
+            schedule.days[0]!.exercises[0]!,
+            {
+              id: uuid(7),
+              exerciseId: uuid(8),
+              exerciseNameSnapshot: 'Squat',
+              notes: null,
+              sets: [],
+            },
+          ],
+        },
+      ],
+    };
+    render(
+      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+    );
+    const squat = screen.getByRole('button', { name: 'Squat' });
+    fireEvent.click(squat);
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true),
+    );
+    try {
+      vi.mocked(writeTrainerDraftExercise).mockResolvedValueOnce({
+        kind: 'saved',
+        workoutId: initial.days[0]!.id,
+        schedule,
+      });
+      await act(async () =>
+        fireEvent.click(
+          within(squat.closest('li')!).getByRole('button', { name: 'Remove exercise' }),
+        ),
+      );
+      expect(screen.getByRole('button', { name: 'Bench press' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+      expect(
+        within(screen.getByRole('region', { name: 'Exercise parameters' })).getByRole('group', {
+          name: 'Sets — Bench press',
+        }),
+      ).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
