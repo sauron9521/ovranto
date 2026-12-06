@@ -74,5 +74,5 @@ test('native TextInputs use RHF Controller with accessible field and server erro
   assert.doesNotMatch(form, /useState\(.*(?:email|password)/i);
   assert.doesNotMatch(form, /console\.log|password\.trim\(/);
   assert.match(context, /validateMobileCredentials\(email, password\)/);
-  assert.match(context, /guestApi\.POST\('\/auth\/token'/);
+  assert.match(context, /issueMobileTokens\(guestApi, email\.trim\(\), password\)/);
 });

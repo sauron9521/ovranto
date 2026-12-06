@@ -217,7 +217,20 @@ A client issues one legacy POST only when the versioned request returns 404
 with the exact Nest missing-route message for that POST. A resource 404,
 validation or authorization error, rate limit, server error or transport
 failure ends the attempt. The proxy and session cookie scopes still apply
-to both URI forms. Mobile bearer flows and existing links retain their URLs.
+to both URI forms. Existing links retain their URLs.
+
+## Mobile token rollout
+
+Expo prefers `/v1/auth/token`, `/v1/auth/token/refresh` and
+`/v1/auth/token/revoke` for issuance, rotation and revocation. The client
+uses the legacy route once after the exact missing-route 404 for that POST.
+If logout invalidates a pending rotation before that response arrives, the
+client skips the legacy request. If a pending rotation already succeeded,
+the session discards and revokes the late successor.
+
+The tests cover both URI forms, missing-route detection, lost refresh
+responses and logout during a pending rotation. Native device and staging
+verification remain pending.
 
 ## First implementation slice
 

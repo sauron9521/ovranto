@@ -31,9 +31,10 @@ const privateData = {
 const account = { id: 'athlete-a', role: 'ATHLETE' };
 const grants = { athlete: true, trainer: false, admin: false };
 const ok = (data: unknown) => ({ response: { status: 200 }, data });
+const tokens = { accessToken: 'access', refreshToken: 'refresh', expiresIn: 900 };
 
-function missingRoute(path: string) {
-  return { response: { status: 404 }, error: { message: 'Cannot GET ' + path } };
+function missingRoute(path: string, method = 'GET') {
+  return { response: { status: 404 }, error: { message: `Cannot ${method} ${path}` } };
 }
 
 function deferred<T = ReturnType<typeof ok>>() {
@@ -101,13 +102,7 @@ describe('auth foreground account-cache lifecycle', () => {
     mocks.get.mockImplementation(async (path: string) =>
       ok(path === '/v1/users/me' ? account : grants),
     );
-    mocks.post.mockResolvedValue(
-      ok({
-        accessToken: 'access',
-        refreshToken: 'refresh',
-        expiresIn: 900,
-      }),
-    );
+    mocks.post.mockResolvedValue(ok(tokens));
   });
 
   afterEach(() => {
@@ -168,7 +163,31 @@ describe('auth foreground account-cache lifecycle', () => {
         '/v1/users/me/capabilities',
         '/users/me/capabilities',
       ]);
-      expect(mocks.post.mock.calls.map(([path]) => path)).toEqual(['/auth/token']);
+      expect(mocks.post.mock.calls.map(([path]) => path)).toEqual(['/v1/auth/token']);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('issues and revokes tokens on an older API after explicit missing-route responses', async () => {
+    mocks.post.mockResolvedValueOnce(missingRoute('/v1/auth/token', 'POST'));
+    const h = await harness();
+    try {
+      mocks.post
+        .mockResolvedValueOnce(missingRoute('/v1/auth/token/revoke', 'POST'))
+        .mockResolvedValueOnce({ response: { status: 204 } });
+      await act(async () => h.result.current.signOut());
+
+      const credentials = { body: { email: 'athlete@example.test', password: 'secret' } };
+      const logout = { body: { refreshToken: tokens.refreshToken } };
+      expect(mocks.post.mock.calls).toEqual([
+        ['/v1/auth/token', credentials],
+        ['/auth/token', credentials],
+        ['/v1/auth/token/revoke', logout],
+        ['/auth/token/revoke', logout],
+      ]);
+      expect(mocks.remove).toHaveBeenCalledOnce();
+      expect(h.result.current.account).toBeNull();
     } finally {
       await h.dispose();
     }
@@ -252,10 +271,58 @@ describe('auth foreground account-cache lifecycle', () => {
     }
   });
 
-  it('keeps startup locked until live grants confirm access after token rotation', async () => {
+  it.each([false, true])(
+    'keeps startup locked until live grants verify (legacy API: %s)',
+    async (legacy) => {
+      mocks.read.mockResolvedValueOnce('stored-refresh');
+      if (legacy) mocks.post.mockResolvedValueOnce(missingRoute('/v1/auth/token/refresh', 'POST'));
+      const pending = deferred();
+      mocks.get.mockResolvedValueOnce(ok(account)).mockReturnValueOnce(pending.promise);
+      const client = createMobileQueryClient();
+      const wrapper = ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={client}>
+          <AuthProvider privateData={privateData}>{children}</AuthProvider>
+        </QueryClientProvider>
+      );
+      const hook = await renderHook(() => useAuth(), { wrapper });
+      try {
+        await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/v1/users/me/capabilities'));
+        expect(hook.result.current.restoring).toBe(true);
+        expect(hook.result.current.account).toBeNull();
+        expect(hook.result.current.capabilities).toBeNull();
+        expect(client.getQueryData(accountQueryKeys.me(account.id))).toBeUndefined();
+        expect(privateData.verified).not.toHaveBeenCalled();
+        expect(privateData.end).not.toHaveBeenCalled();
+        await act(async () => pending.resolve(ok(grants)));
+        await waitFor(() => expect(hook.result.current.restoring).toBe(false));
+        expect(hook.result.current.account).toEqual(account);
+        expect(hook.result.current.capabilities).toEqual(grants);
+        expect(client.getQueryData(accountQueryKeys.me(account.id))).toEqual(account);
+        expect(privateData.verified).toHaveBeenCalledExactlyOnceWith(account.id, grants);
+        const body = { body: { refreshToken: 'stored-refresh' } };
+        expect(mocks.post.mock.calls).toEqual(
+          legacy
+            ? [
+                ['/v1/auth/token/refresh', body],
+                ['/auth/token/refresh', body],
+              ]
+            : [['/v1/auth/token/refresh', body]],
+        );
+        expect(mocks.write).toHaveBeenCalledExactlyOnceWith(tokens.refreshToken);
+      } finally {
+        await hook.unmount();
+        client.clear();
+      }
+    },
+  );
+
+  it('does not fall back to legacy refresh if logout wins while v1 is pending', async () => {
     mocks.read.mockResolvedValueOnce('stored-refresh');
-    const pending = deferred();
-    mocks.get.mockResolvedValueOnce(ok(account)).mockReturnValueOnce(pending.promise);
+    const missing = missingRoute('/v1/auth/token/refresh', 'POST');
+    const rotation = deferred<typeof missing>();
+    mocks.post
+      .mockReturnValueOnce(rotation.promise)
+      .mockResolvedValueOnce({ response: { status: 204 } });
     const client = createMobileQueryClient();
     const wrapper = ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={client}>
@@ -264,20 +331,44 @@ describe('auth foreground account-cache lifecycle', () => {
     );
     const hook = await renderHook(() => useAuth(), { wrapper });
     try {
-      await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/v1/users/me/capabilities'));
-      expect(hook.result.current.restoring).toBe(true);
-      expect(hook.result.current.account).toBeNull();
-      expect(hook.result.current.capabilities).toBeNull();
-      expect(client.getQueryData(accountQueryKeys.me(account.id))).toBeUndefined();
-      expect(privateData.verified).not.toHaveBeenCalled();
-      expect(privateData.end).not.toHaveBeenCalled();
-      await act(async () => pending.resolve(ok(grants)));
+      await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(1));
+      await act(async () => hook.result.current.signOut());
+      await act(async () => rotation.resolve(missing));
       await waitFor(() => expect(hook.result.current.restoring).toBe(false));
-      expect(hook.result.current.account).toEqual(account);
-      expect(hook.result.current.capabilities).toEqual(grants);
-      expect(client.getQueryData(accountQueryKeys.me(account.id))).toEqual(account);
-      expect(privateData.verified).toHaveBeenCalledExactlyOnceWith(account.id, grants);
-      expect(mocks.post.mock.calls.map(([path]) => path)).toEqual(['/auth/token/refresh']);
+
+      const body = { body: { refreshToken: 'stored-refresh' } };
+      expect(mocks.post.mock.calls).toEqual([
+        ['/v1/auth/token/refresh', body],
+        ['/v1/auth/token/revoke', body],
+      ]);
+      expect(mocks.write).not.toHaveBeenCalled();
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(hook.result.current.account).toBeNull();
+    } finally {
+      await hook.unmount();
+      client.clear();
+    }
+  });
+
+  it('keeps the stored credential and makes one request when refresh loses its response', async () => {
+    mocks.read.mockResolvedValueOnce('stored-refresh');
+    mocks.post.mockRejectedValueOnce(new TypeError('connection lost'));
+    const client = createMobileQueryClient();
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>
+        <AuthProvider privateData={privateData}>{children}</AuthProvider>
+      </QueryClientProvider>
+    );
+    const hook = await renderHook(() => useAuth(), { wrapper });
+    try {
+      await waitFor(() => expect(hook.result.current.restoring).toBe(false));
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith('/v1/auth/token/refresh', {
+        body: { refreshToken: 'stored-refresh' },
+      });
+      expect(mocks.write).not.toHaveBeenCalled();
+      expect(mocks.remove).not.toHaveBeenCalled();
+      expect(mocks.get).not.toHaveBeenCalled();
+      expect(hook.result.current.account).toBeNull();
     } finally {
       await hook.unmount();
       client.clear();
@@ -308,7 +399,7 @@ describe('auth foreground account-cache lifecycle', () => {
       expect(hook.result.current.capabilities).toEqual(grants);
       expect(hook.result.current.recoveryAvailable).toBe(false);
       expect(privateData.verified).toHaveBeenCalledExactlyOnceWith(account.id, grants);
-      expect(mocks.post.mock.calls.map(([path]) => path)).toEqual(['/auth/token/refresh']);
+      expect(mocks.post.mock.calls.map(([path]) => path)).toEqual(['/v1/auth/token/refresh']);
     } finally {
       await hook.unmount();
       client.clear();

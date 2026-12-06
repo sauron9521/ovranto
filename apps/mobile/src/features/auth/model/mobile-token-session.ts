@@ -11,7 +11,7 @@ export type RefreshTokenStore = {
   remove: () => Promise<void>;
 };
 
-type Refresh = (refreshToken: string) => Promise<IssuedTokens | null>;
+type Refresh = (refreshToken: string, isCurrent: () => boolean) => Promise<IssuedTokens | null>;
 type Revoke = (refreshToken: string) => Promise<void>;
 
 const REFRESH_LEEWAY_MS = 30_000;
@@ -128,9 +128,9 @@ export class MobileTokenSession {
     const revision = this.generation;
     const spentToken = this.refreshToken;
     const operation = (async () => {
+      // The transport can use a legacy route only while this rotation is current.
       // Network failures propagate without deleting a possibly still-valid credential.
-      // The server consumes a refresh token once; never automatically retry a request.
-      const next = await this.refreshRequest(spentToken);
+      const next = await this.refreshRequest(spentToken, () => this.generation === revision);
       if (this.generation !== revision) {
         if (next) await this.revokeRequest(next.refreshToken).catch(() => undefined);
         return false;

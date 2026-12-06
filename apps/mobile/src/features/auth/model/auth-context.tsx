@@ -23,6 +23,11 @@ import {
   getMobileLoginTransportError,
   validateMobileCredentials,
 } from '../lib/login-flow';
+import {
+  issueMobileTokens,
+  refreshMobileTokens,
+  revokeMobileTokens,
+} from '../api/mobile-token-api';
 import { MobileTokenSession } from './mobile-token-session';
 import { refreshTokenStore } from './refresh-token-store';
 import { useAuthBootstrap, useAuthForeground } from './use-auth-lifecycle';
@@ -73,21 +78,14 @@ export function AuthProvider({
     () =>
       new MobileTokenSession(
         refreshTokenStore,
-        async (refreshToken) => {
+        async (refreshToken, isCurrent) => {
           const api = getGuestApi();
           if (!api) throw new Error('Mobile API is not configured.');
-          const response = await api.POST('/auth/token/refresh', {
-            body: { refreshToken },
-          });
-          if (response.response.status === 401 || response.response.status === 403) return null;
-          if (response.response.status !== 200 || !response.data) {
-            throw new Error('Could not rotate refresh token.');
-          }
-          return response.data;
+          return refreshMobileTokens(api, refreshToken, isCurrent);
         },
         async (refreshToken) => {
           const api = getGuestApi();
-          if (api) await api.POST('/auth/token/revoke', { body: { refreshToken } });
+          if (api) await revokeMobileTokens(api, refreshToken);
         },
         () => {
           // Expired or replayed refresh tokens invalidate all private UI state.
@@ -228,9 +226,7 @@ export function AuthProvider({
       let verified = false;
       let stage: 'issue' | 'persist' | 'verify' = 'issue';
       try {
-        const issued = await guestApi.POST('/auth/token', {
-          body: { email: email.trim(), password },
-        });
+        const issued = await issueMobileTokens(guestApi, email.trim(), password);
         if (issued.response.status !== 200 || !issued.data) {
           return { success: false, code: getMobileLoginError(issued.response.status) };
         }
@@ -280,9 +276,7 @@ export function AuthProvider({
           setCapabilities(null);
           if (issuedRefreshToken) {
             try {
-              await guestApi.POST('/auth/token/revoke', {
-                body: { refreshToken: issuedRefreshToken },
-              });
+              await revokeMobileTokens(guestApi, issuedRefreshToken);
             } catch {
               // Best effort. Nothing is deliberately retained in local memory.
             }
@@ -304,7 +298,7 @@ export function AuthProvider({
     await session.clear().catch(() => undefined);
     if (guestApi && refreshToken) {
       try {
-        await guestApi.POST('/auth/token/revoke', { body: { refreshToken } });
+        await revokeMobileTokens(guestApi, refreshToken);
       } catch {
         // The local credential is discarded before remote revocation.
       }

@@ -281,8 +281,8 @@ test('native secure storage and gated profile bootstrap are wired without web pe
   assert.ok(lifecycle.includes('await session.restore()'));
   assert.ok(lifecycle.includes('readMobileAccount(api, isCurrent)'));
   assert.ok(lifecycle.includes('readMobileAccountCapabilities(api, isCurrent)'));
-  assert.ok(auth.includes("POST('/auth/token/refresh'"));
-  assert.ok(auth.includes("POST('/auth/token/revoke'"));
+  assert.ok(auth.includes('refreshMobileTokens(api, refreshToken, isCurrent)'));
+  assert.ok(auth.includes('revokeMobileTokens(api, refreshToken)'));
   assert.ok(auth.includes('session.getAccessToken()'));
   assert.ok(auth.includes('queryClient.clear()'));
   assert.ok(layout.includes('restoring || (account && !capabilities) ?'));

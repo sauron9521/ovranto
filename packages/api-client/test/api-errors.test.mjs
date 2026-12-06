@@ -177,6 +177,12 @@ describe('versioned auth POST compatibility', () => {
     },
   );
 
+  it('lets the caller reject fallback for an obsolete POST', async () => {
+    const post = vi.fn().mockResolvedValue(missingRoute);
+    await expect(postCompatibleApiRoute(path, post, () => false)).resolves.toBe(missingRoute);
+    expect(post).toHaveBeenCalledExactlyOnceWith(versionedPath);
+  });
+
   it('passes transport errors through without replaying credentials', async () => {
     const failure = new TypeError('connection lost');
     const post = vi.fn().mockRejectedValue(failure);
