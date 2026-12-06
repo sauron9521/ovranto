@@ -32,6 +32,7 @@ Canonical navigation for operator-controlled release evidence, staging, recovery
 - [INF09b.4b.2 data continuity](../../infra/docker/staging-data-continuity.md) — schema/ledger binding, synthetic data and private dump checks.
 - [INF09b.4b.3 integrated rollback](../../infra/docker/staging-integrated-rollback.md) — manual signed two-release rehearsal.
 - [INF09c local Ubuntu VM acceptance](local-ubuntu-vm-acceptance.md) — host capacity gate, persistent guest lifecycle and ordered acceptance.
+- [INF09c bounded VM storage review](local-vm-storage-review.md) — guest capacity and backing filesystem headroom; no installation authorization.
 
 ## Signed releases and staging
 
