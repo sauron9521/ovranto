@@ -12,6 +12,7 @@
 export type ResponseSchema = {
   type?: 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean';
   format?: string;
+  pattern?: string;
   description?: string;
   enum?: Array<string | number>;
   nullable?: boolean;
@@ -498,6 +499,11 @@ const trainingProgramVersionResponseFields = {
 export const trainingProgramVersionResponseSchema = objectSchema(
   trainingProgramVersionResponseFields,
 );
+
+export const trainingProgramDraftContentResponseSchema = objectSchema({
+  revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  version: trainingProgramVersionResponseSchema,
+});
 
 const programReferenceSchema = objectSchema({
   id: uuidSchema,

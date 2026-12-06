@@ -99,6 +99,15 @@ export function createOpenApiDocument(app: INestApplication) {
       'patch',
     ],
     [
+      '/training-programs/{programId}/versions/{versionId}/draft-content',
+      'TrainingProgramVersionsController_findDraftContent',
+    ],
+    [
+      '/training-programs/{programId}/versions/{versionId}/draft-content',
+      'TrainingProgramVersionsController_saveDraftContent',
+      'patch',
+    ],
+    [
       '/training-programs/{programId}/versions/{versionId}/publish',
       'TrainingProgramVersionsController_publishVersion',
       'post',

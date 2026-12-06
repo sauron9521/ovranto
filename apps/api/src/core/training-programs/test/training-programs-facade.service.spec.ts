@@ -12,6 +12,8 @@ describe('TrainingProgramsService facade delegation', () => {
     findVersions: vi.fn(),
     findPublishedVersions: vi.fn(),
     findVersion: vi.fn(),
+    findDraftContent: vi.fn(),
+    saveDraftContent: vi.fn(),
     createNextDraft: vi.fn(),
     updateDraftVersion: vi.fn(),
     publishVersion: vi.fn(),
@@ -85,6 +87,24 @@ describe('TrainingProgramsService facade delegation', () => {
       args: [programId, actor, { limit: 20, beforeVersion: 25 }],
     },
     { name: 'findVersion', target: version.findVersion, args: [programId, versionId, actor] },
+    {
+      name: 'findDraftContent',
+      target: version.findDraftContent,
+      args: [programId, versionId, actor],
+    },
+    {
+      name: 'saveDraftContent',
+      target: version.saveDraftContent,
+      args: [
+        programId,
+        versionId,
+        actor,
+        {
+          expectedRevision: 'a'.repeat(64),
+          changes: [{ kind: 'metadata', values: { title: 'New title' } }],
+        },
+      ],
+    },
     { name: 'createNextDraft', target: version.createNextDraft, args: [programId, actor] },
     {
       name: 'updateDraftVersion',

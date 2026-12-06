@@ -282,7 +282,7 @@ test('all training program operations have matching v1 contracts', () => {
       operations++;
     }
   }
-  assert.equal(operations, 27);
+  assert.equal(operations, 29);
 });
 
 test('workout duplication exposes only the destination and a complete version response', () => {
@@ -308,6 +308,29 @@ test('workout duplication exposes only the destination and a complete version re
     ...operation,
     operationId: operation.operationId + '_v1',
   });
+});
+
+test('draft content save exposes a bounded revision-checked batch and canonical snapshot', () => {
+  const path = '/training-programs/{programId}/versions/{versionId}/draft-content';
+  const read = openapi.paths[path].get;
+  const write = openapi.paths[path].patch;
+  assert.equal(read.operationId, 'TrainingProgramVersionsController_findDraftContent');
+  assert.equal(write.operationId, 'TrainingProgramVersionsController_saveDraftContent');
+  const body = write.requestBody.content['application/json'].schema;
+  assert.deepEqual(body.required, ['expectedRevision', 'changes']);
+  assert.equal(body.additionalProperties, false);
+  assert.equal(body.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+  assert.equal(body.properties.changes.minItems, 1);
+  assert.equal(body.properties.changes.maxItems, 50);
+  const snapshot = read.responses['200'].content['application/json'].schema;
+  assert.deepEqual(snapshot.required, ['revision', 'version']);
+  assert.equal(snapshot.properties.revision.pattern, '^[a-f0-9]{64}$');
+  assert.deepEqual(write.responses['200'].content['application/json'].schema, snapshot);
+  assert.deepEqual(
+    snapshot.properties.version,
+    openapi.paths['/training-programs/{programId}/versions/{versionId}'].get.responses['200']
+      .content['application/json'].schema,
+  );
 });
 
 test('all OpenAPI operations have distinct IDs', () => {

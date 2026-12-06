@@ -21,6 +21,8 @@ describe('TrainingProgramVersionsController', () => {
     findPublishedVersions: vi.fn(),
     createNextDraft: vi.fn(),
     findVersion: vi.fn(),
+    findDraftContent: vi.fn(),
+    saveDraftContent: vi.fn(),
     updateDraftVersion: vi.fn(),
     publishVersion: vi.fn(),
   };
@@ -100,6 +102,8 @@ describe('TrainingProgramVersionsController', () => {
     ['findPublishedVersions', ':programId/published-versions', RequestMethod.GET],
     ['createNextDraft', ':programId/versions/drafts', RequestMethod.POST],
     ['findVersion', ':programId/versions/:versionId', RequestMethod.GET],
+    ['findDraftContent', ':programId/versions/:versionId/draft-content', RequestMethod.GET],
+    ['saveDraftContent', ':programId/versions/:versionId/draft-content', RequestMethod.PATCH],
     ['updateDraftVersion', ':programId/versions/:versionId', RequestMethod.PATCH],
     ['publishVersion', ':programId/versions/:versionId/publish', RequestMethod.POST],
   ] as const)('preserves route metadata for %s', (handler, path, method) => {

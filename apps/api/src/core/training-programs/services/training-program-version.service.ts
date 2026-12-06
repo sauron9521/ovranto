@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
+import { draftContentSnapshot } from '../policies/draft-content-revision.js';
 import { TrainingProgramVersionRepository } from '../repositories/training-program-version.repository.js';
 import type { PublishProgramUseCase } from '../application/publish-program.use-case.js';
 import { isWorkoutOutsideDuration } from '../domain/duration.policy.js';
@@ -75,6 +77,38 @@ export class TrainingProgramVersionService {
     }
 
     return version;
+  }
+
+  async findDraftContent(programId: string, versionId: string, actor: TrainingProgramActor) {
+    const program = await this.crudService.findOne(programId, actor);
+    if (program.status === 'ARCHIVED')
+      throw new ConflictException('An archived program cannot be edited');
+    const version = await this.repository.findVersionById(versionId, {
+      programId,
+      program: { ...trainerOwnedProgramWhere(actor.id), status: { not: 'ARCHIVED' } },
+    });
+    if (!version) throw new NotFoundException('Training program version not found');
+    if (version.status !== 'DRAFT') throw new ConflictException('Published versions are immutable');
+    return draftContentSnapshot(version);
+  }
+
+  async saveDraftContent(
+    programId: string,
+    versionId: string,
+    actor: TrainingProgramActor,
+    input: SaveTrainingProgramDraftDto,
+  ) {
+    const program = await this.crudService.findOne(programId, actor);
+    if (program.status === 'ARCHIVED')
+      throw new ConflictException('An archived program cannot be edited');
+    try {
+      return draftContentSnapshot(
+        await this.repository.saveDraftContent(programId, versionId, actor.id, input),
+      );
+    } catch (error) {
+      if (error instanceof DraftVersionStateChanged) throw new ConflictException(error.message);
+      throw error;
+    }
   }
 
   // ===========================================================================

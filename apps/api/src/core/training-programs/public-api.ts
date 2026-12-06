@@ -73,3 +73,8 @@ export {
 } from './dto/update-training-program-workout.dto.js';
 export { TrainingProgramsService } from './services/training-programs.service.js';
 export { type TrainingProgramActor } from './types/training-program.types.js';
+
+export {
+  saveTrainingProgramDraftSchema,
+  type SaveTrainingProgramDraftDto,
+} from './dto/save-training-program-draft.dto.js';
