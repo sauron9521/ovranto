@@ -29,9 +29,8 @@ async function ordinaryLogin(page: Page) {
 }
 
 /**
- * One cohesive browser flow intentionally respects the real API's strict
- * three-sign-ins-per-minute limit. Separate independent tests would exhaust
- * the shared loopback IP budget and test 429s rather than Admin security.
+ * Keep login and session verification within the real API's shared
+ * loopback quotas. The second browser opens the inbox directly after login.
  */
 test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers', async ({
   browser,
@@ -42,7 +41,7 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     const owner = await first.newPage();
     const other = await second.newPage();
 
-    expect((await owner.request.get('/backend/auth/admin-session')).status()).toBe(401);
+    expect((await owner.request.get('/backend/v1/admin/trainer-applications')).status()).toBe(401);
     await signIn(owner); // Admin sign-in 1/3.
     await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' })).toBeVisible();
     await owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' }).click();
@@ -115,7 +114,11 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
       expect.arrayContaining(['__Host-sid', '__Host-admin-sid']),
     );
 
-    await signIn(other); // Admin sign-in 2/3 in another browser/device.
+    const otherLogin = await other.request.post('/backend/v1/auth/admin-login', {
+      headers: { origin },
+      data: { email, password },
+    });
+    expect(otherLogin.status()).toBe(200); // Admin sign-in 2/3 in another context.
     await other.goto('/notifications');
     await expect(
       other.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
@@ -149,12 +152,11 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     await expect(
       other.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toHaveCount(0);
-    await other.reload();
-    await expect(other.locator('main[role=alert]')).toBeVisible();
-
     const deniedQueue = await other.goto('/trainer-applications');
     expect(deniedQueue?.headers()['cache-control']).toContain('no-store');
-    await expect(other.getByRole('alert')).toContainText('потрібна окрема адміністративна сесія');
+    await expect(other.getByRole('main').getByRole('alert')).toContainText(
+      'потрібна окрема адміністративна сесія',
+    );
     await expect(other.getByText('Private browser fixture note')).toHaveCount(0);
     await expect(other.getByText('Заявок на розгляді:', { exact: false })).toHaveCount(0);
   } finally {
