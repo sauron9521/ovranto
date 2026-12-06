@@ -18,6 +18,7 @@ describe('TrainingProgramVersionService', () => {
     findDraftVersion: vi.fn(),
     createDraftFromLatestPublished: vi.fn(),
     updateDraftVersion: vi.fn(),
+    saveDraftContent: vi.fn(),
     publishVersion: vi.fn(),
   };
   const crud = { findOne: vi.fn() };
@@ -62,6 +63,56 @@ describe('TrainingProgramVersionService', () => {
     );
     crud.findOne.mockResolvedValue({ id: ids[0], status: 'DRAFT' });
     repository.findVersionById.mockResolvedValue(draft());
+  });
+
+  it('returns a revision only for an owned active draft', async () => {
+    await expect(service.findDraftContent(...ids, trainer)).resolves.toEqual({
+      revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+      version: draft(),
+    });
+    expect(repository.findVersionById).toHaveBeenCalledExactlyOnceWith(ids[1], {
+      programId: ids[0],
+      program: { ...ownerWhere, status: { not: 'ARCHIVED' } },
+    });
+    repository.findVersionById.mockResolvedValue({ ...draft(), status: 'PUBLISHED' });
+    await expect(service.findDraftContent(...ids, trainer)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+  it('rejects archive or revoked ownership before reading or saving batch content', async () => {
+    const input = {
+      expectedRevision: 'a'.repeat(64),
+      changes: [{ kind: 'metadata' as const, values: { title: 'New' } }],
+    };
+    crud.findOne.mockResolvedValue({ status: 'ARCHIVED' });
+    await expect(service.findDraftContent(...ids, trainer)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(service.saveDraftContent(...ids, trainer, input)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    crud.findOne.mockRejectedValue(new ForbiddenException());
+    await expect(service.saveDraftContent(...ids, trainer, input)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(repository.findVersionById).not.toHaveBeenCalled();
+    expect(repository.saveDraftContent).not.toHaveBeenCalled();
+  });
+  it('maps stale batch revisions to conflict and returns confirmed canonical snapshots', async () => {
+    const input = {
+      expectedRevision: 'a'.repeat(64),
+      changes: [{ kind: 'metadata' as const, values: { title: 'New' } }],
+    };
+    repository.saveDraftContent
+      .mockRejectedValueOnce(new DraftVersionStateChanged())
+      .mockResolvedValueOnce(draft());
+    await expect(service.saveDraftContent(...ids, trainer, input)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(service.saveDraftContent(...ids, trainer, input)).resolves.toEqual({
+      revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+      version: draft(),
+    });
   });
 
   it('lists versions only after a program ownership lookup', async () => {

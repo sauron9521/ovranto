@@ -218,6 +218,26 @@ requires a fresh read after a conflict or ambiguous result. Existing exercise
 references are copied as draft snapshots; publication still validates their
 current availability. No database migration is required.
 
+## Revision-checked batch save foundation (#365)
+
+The API exposes GET and PATCH on
+`/v1/training-programs/{programId}/versions/{versionId}/draft-content`.
+GET returns the complete canonical owned editable draft and its opaque SHA-256
+revision. PATCH accepts `expectedRevision` and 1–50 distinct target changes:
+program metadata, existing workout title/notes, existing exercise notes,
+and existing set prescriptions. Omitted fields remain unchanged; explicit
+nullable values clear fields. All targets and the proposed duration are
+validated before writing under the trainer capability lock and draft row lock.
+The server applies the whole batch in one transaction and returns the new
+snapshot and revision. A stale revision or changed draft returns conflict;
+the client must review a fresh snapshot rather than retry blindly.
+
+This foundation does not yet stage local edits in Trainer Web. Adding,
+removing, moving or duplicating nested rows still uses the existing explicit
+operations. The content revision covers ordered IDs and the full saved
+projection, including legacy single-row writes; it is not a monotonic
+database sequence. No schema migration or new dependency is needed.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

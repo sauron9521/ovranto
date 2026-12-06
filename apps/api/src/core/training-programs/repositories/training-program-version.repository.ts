@@ -9,8 +9,11 @@ import { isWorkoutOutsideDuration } from '../domain/duration.policy.js';
 import { DraftVersionCreationConflict } from '../application/draft-version-creation.js';
 import {
   DraftVersionStateChanged,
+  normalizeDraftVersionChanges,
   type DraftVersionChanges,
 } from '../application/draft-version-update.js';
+import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
+import { draftContentRevision } from '../policies/draft-content-revision.js';
 import { PrismaService } from '#infra/database/index';
 import { trainerOwnedProgramWhere } from '../policies/training-program-owner-read.policy.js';
 import { trainingProgramVersionSelect } from '../selects/training-program-version.select.js';
@@ -145,6 +148,116 @@ export class TrainingProgramVersionRepository {
       }
       throw error;
     }
+  }
+
+  async saveDraftContent(
+    programId: string,
+    versionId: string,
+    trainerId: string,
+    input: SaveTrainingProgramDraftDto,
+  ): Promise<TrainingProgramVersionPayload> {
+    return this.prisma.$transaction(async (tx) => {
+      // Same lock order as existing draft mutations and account moderation.
+      await this.accountCapabilities.assertTrainerCapabilityForWrite(tx, trainerId);
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT v."id" FROM "training_program_versions" v
+        WHERE v."id" = ${versionId} AND v."program_id" = ${programId}
+          AND v."status" = 'DRAFT'
+          AND EXISTS (SELECT 1 FROM "training_programs" p
+            WHERE p."id" = v."program_id" AND p."trainer_id" = ${trainerId}
+              AND p."status" <> 'ARCHIVED')
+        FOR UPDATE OF v
+      `;
+      if (rows.length !== 1) throw new DraftVersionStateChanged();
+      const current = await tx.trainingProgramVersion.findUnique({
+        where: { id: versionId },
+        select: trainingProgramVersionSelect,
+      });
+      if (
+        !current ||
+        current.status !== 'DRAFT' ||
+        draftContentRevision(current) !== input.expectedRevision
+      )
+        throw new DraftVersionStateChanged();
+
+      // Validate every target and final duration before executing any mutation.
+      const targets = new Set<string>();
+      for (const change of input.changes) {
+        const key =
+          change.kind === 'metadata'
+            ? 'metadata'
+            : change.kind +
+              ':' +
+              (change.kind === 'workout'
+                ? change.workoutId
+                : change.kind === 'exercise'
+                  ? change.exerciseId
+                  : change.setId
+              ).toLowerCase();
+        if (targets.has(key))
+          throw new BadRequestException('A draft target may be changed only once per batch');
+        targets.add(key);
+        if (change.kind === 'metadata') {
+          if (
+            typeof change.values.durationWeeks === 'number' &&
+            current.workouts.some((row) =>
+              isWorkoutOutsideDuration(row.weekNumber, change.values.durationWeeks!),
+            )
+          )
+            throw new BadRequestException('A workout week cannot exceed the program duration');
+          continue;
+        }
+        const workout = current.workouts.find((row) => row.id === change.workoutId);
+        if (!workout) throw new DraftVersionStateChanged();
+        if (change.kind === 'workout') continue;
+        const exercise = workout.exercises.find((row) => row.id === change.exerciseId);
+        if (
+          !exercise ||
+          (change.kind === 'set' && !exercise.sets.some((row) => row.id === change.setId))
+        )
+          throw new DraftVersionStateChanged();
+      }
+      const normalizeNotes = <T extends { notes?: string | null }>(values: T): T =>
+        values.notes === undefined ? values : { ...values, notes: values.notes?.trim() || null };
+      for (const change of input.changes) {
+        switch (change.kind) {
+          case 'metadata':
+            await tx.trainingProgramVersion.update({
+              where: { id: versionId },
+              data: normalizeDraftVersionChanges(change.values),
+            });
+            break;
+          case 'workout':
+            await tx.trainingProgramWorkout.update({
+              where: { id: change.workoutId, versionId },
+              data: normalizeNotes(change.values),
+            });
+            break;
+          case 'exercise':
+            await tx.trainingProgramExercise.update({
+              where: { id: change.exerciseId, workoutId: change.workoutId },
+              data: normalizeNotes(change.values),
+            });
+            break;
+          case 'set':
+            await tx.trainingProgramSet.update({
+              where: { id: change.setId, programExerciseId: change.exerciseId },
+              data: normalizeNotes(change.values),
+            });
+            break;
+        }
+      }
+      return tx.trainingProgramVersion.update({
+        where: {
+          id: versionId,
+          programId,
+          status: 'DRAFT',
+          program: { trainerId, status: { not: 'ARCHIVED' } },
+        },
+        data: { updatedAt: new Date() },
+        select: trainingProgramVersionSelect,
+      });
+    });
   }
 
   private async assertDraftDuration(

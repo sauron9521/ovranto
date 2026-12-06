@@ -25,11 +25,14 @@ import {
 import {
   publishedTrainingProgramVersionsResponseSchema,
   trainingProgramVersionResponseSchema,
+  trainingProgramDraftContentResponseSchema,
   trainingProgramVersionListItemSchema,
 } from '#infra/openapi/response-contracts';
 
 import {
   TrainingProgramsService,
+  saveTrainingProgramDraftSchema,
+  type SaveTrainingProgramDraftDto,
   queryPublishedTrainingProgramVersionsSchema,
   trainingProgramIdSchema,
   trainingProgramVersionIdSchema,
@@ -134,6 +137,36 @@ export class TrainingProgramVersionsController {
     body: UpdateTrainingProgramDraftDto,
   ) {
     return this.trainingProgramsService.updateDraftVersion(programId, versionId, actor, body);
+  }
+
+  @StableHttpOperation(
+    'TrainingProgramVersionsController',
+    'findDraftContent',
+    'Training Programs',
+    RATE_LIMIT_POLICIES.read,
+  )
+  @Version([VERSION_NEUTRAL, '1'])
+  @Get(':programId/versions/:versionId/draft-content')
+  @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
+  findDraftContent(
+    @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
+    @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
+    @CurrentUser() actor: TrainingProgramActor,
+  ) {
+    return this.trainingProgramsService.findDraftContent(programId, versionId, actor);
+  }
+
+  @StableHttpOperation('TrainingProgramVersionsController', 'saveDraftContent', 'Training Programs')
+  @Version([VERSION_NEUTRAL, '1'])
+  @Patch(':programId/versions/:versionId/draft-content')
+  @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
+  saveDraftContent(
+    @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
+    @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
+    @CurrentUser() actor: TrainingProgramActor,
+    @Body({ schema: saveTrainingProgramDraftSchema }) body: SaveTrainingProgramDraftDto,
+  ) {
+    return this.trainingProgramsService.saveDraftContent(programId, versionId, actor, body);
   }
 
   @StableHttpOperation('TrainingProgramVersionsController', 'publishVersion', 'Training Programs')

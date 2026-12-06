@@ -1,3 +1,4 @@
+import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
 import { Injectable } from '@nestjs/common';
 import type {
   AddTrainingProgramExerciseInput,
@@ -152,6 +153,18 @@ export class TrainingProgramsService {
     query: PublishedTrainingProgramVersionsQuery,
   ) {
     return this.versionService.findPublishedVersions(programId, actor, query);
+  }
+
+  async findDraftContent(programId: string, versionId: string, actor: TrainingProgramActor) {
+    return this.versionService.findDraftContent(programId, versionId, actor);
+  }
+  async saveDraftContent(
+    programId: string,
+    versionId: string,
+    actor: TrainingProgramActor,
+    input: SaveTrainingProgramDraftDto,
+  ) {
+    return this.versionService.saveDraftContent(programId, versionId, actor, input);
   }
 
   async findVersion(programId: string, versionId: string, actor: TrainingProgramActor) {

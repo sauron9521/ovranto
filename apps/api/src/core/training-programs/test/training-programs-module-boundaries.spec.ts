@@ -4,6 +4,7 @@ import { TrainingProgramsModule } from '../training-programs.module.js';
 import { ExercisesModule } from '#core/exercises/exercises.module';
 import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';
 import { AccountsModule } from '#core/accounts/accounts.module';
+import { saveTrainingProgramDraftSchema } from '../dto/save-training-program-draft.dto.js';
 import * as publicApi from '../public-api.js';
 import {
   addTrainingProgramExerciseSchema,
@@ -91,6 +92,7 @@ describe('TrainingProgramsModule public boundary', () => {
   it('re-exports exactly the existing adapter contracts by identity', () => {
     const expected = {
       TrainingProgramsService,
+      saveTrainingProgramDraftSchema,
       addTrainingProgramExerciseSchema,
       cancelTrainingProgramAssignmentSchema,
       createTrainingProgramAssignmentSchema,
