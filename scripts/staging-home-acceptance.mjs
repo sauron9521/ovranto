@@ -267,7 +267,7 @@ export function readLocalAcceptance(destination, verifyPath) {
 export async function recordLocalAcceptance(
   summary,
   request,
-  { guard, verifyPath, health, isolation, inspect, readRules, caddyUid, expectedImages },
+  { guard, verifyPath, health, isolation, inspect, readRules, caddyUid, expectedImages, lab },
 ) {
   try {
     guard();
@@ -281,7 +281,14 @@ export async function recordLocalAcceptance(
     const record = buildLocalAcceptance(summary, request, observed, digest, await caddyUid());
     await isolation.check();
     guard();
-    writeLocalAcceptance(path, record);
+    if (lab) {
+      writeLocalAcceptance(join(dirname(path), 'vm-lab-acceptance.json'), {
+        profile: 'INF09c-bounded-vm', lab, receipt: record,
+        homeLifecycleAuthorized: false, ingressAuthorized: false,
+      });
+    } else {
+      writeLocalAcceptance(path, record);
+    }
   } catch {
     throw new Error('Local acceptance recording failed; no boot or ingress authorized');
   }
