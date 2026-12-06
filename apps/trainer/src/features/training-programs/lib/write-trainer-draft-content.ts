@@ -1,12 +1,7 @@
 import { parseDraftContent, isDraftRevision } from '@/shared/lib/program-draft-content';
 import { isProgramUuid, type DraftSchedule } from '@/shared/lib/program-draft-schedule';
-import {
-  collectContentChanges,
-  maxContentChanges,
-  sameSchedule,
-  applyContentChange,
-  type DraftContentBody,
-} from './draft-content-changes';
+import { sameSchedule, type DraftContentBody } from './draft-content-changes';
+import { planDraftStructure } from './draft-structural-plan';
 import type { DraftWriteFailure } from './request-draft-schedule';
 
 export type ContentSaveResult =
@@ -19,16 +14,15 @@ export async function writeTrainerDraftContent(
   revision: string | null,
   send: typeof fetch = fetch,
 ): Promise<ContentSaveResult> {
-  const changes = collectContentChanges(base, working);
-  // Reject any topology change accidentally passed into this metadata-only path.
+  const plan = planDraftStructure(base, working);
   if (
     !isProgramUuid(base.programId) ||
     !isProgramUuid(base.id) ||
-    changes.length < 1 ||
-    changes.length > maxContentChanges ||
-    !sameSchedule(changes.reduce(applyContentChange, base), working)
+    plan.kind !== 'ready' ||
+    plan.changes.length === 0
   )
     return { kind: 'invalid' };
+  const changes = plan.changes;
   const path = `/backend/v1/training-programs/${base.programId}/versions/${base.id}/draft-content`;
   const options = {
     credentials: 'same-origin',

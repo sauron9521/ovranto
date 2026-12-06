@@ -244,7 +244,7 @@ test('Trainer draft batch saves existing rows atomically with revision checks', 
     await page.goto(detail + '/edit');
     await main.getByLabel('Day name').fill('Unsaved local day');
     await main.getByRole('button', { name: 'Apply day changes' }).click();
-    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
+    await expect(main.getByText('Local commands: 1/50')).toBeVisible();
     expect(await read()).toEqual(winner);
     const external = await page.request.patch(versionPath + '/workouts/' + dayId, {
       headers: { origin },
@@ -259,7 +259,7 @@ test('Trainer draft batch saves existing rows atomically with revision checks', 
     expect((await conflict).status()).toBe(409);
     await expect(saveDraft).toBeDisabled();
     await expect(main.getByLabel('Day name')).toHaveValue('Unsaved local day');
-    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
+    await expect(main.getByText('Local commands: 1/50')).toBeVisible();
     const reload = main.getByRole('button', { name: 'Review schedule' });
     const cancelReload = page.waitForEvent('dialog');
     const cancelClick = reload.click();
@@ -271,7 +271,7 @@ test('Trainer draft batch saves existing rows atomically with revision checks', 
     await (await confirmReload).accept();
     await reloadClick;
     await expect(main.getByLabel('Day name')).toHaveValue('Other session day');
-    await expect(main.getByText('Locally changed rows: 0/50')).toBeVisible();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
     await page.goto(detail + '/preview');
     await expect(main.getByRole('heading', { name: winner.version.title })).toBeVisible();
     await expect(main.getByText('Batch prescription', { exact: true })).toBeVisible();

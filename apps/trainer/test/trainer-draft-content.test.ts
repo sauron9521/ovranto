@@ -200,12 +200,12 @@ describe('draft content staging and transport', () => {
       });
     expect(send).toHaveBeenCalledTimes(3);
   });
-  it('rejects topology edits and more than fifty targets before transport', async () => {
+  it('rejects invalid topology and more than fifty commands before transport', async () => {
     const send = vi.fn<typeof fetch>();
     for (const next of [
       base,
-      { ...working, days: [] },
-      { ...working, days: [{ ...working.days[0]!, dayNumber: 2 }] },
+      { ...working, id: uuid(99) },
+      { ...working, days: [{ ...working.days[0]!, dayNumber: 8 }] },
     ])
       expect(await writeTrainerDraftContent(base, next, 'Strength', revision, send)).toEqual({
         kind: 'invalid',

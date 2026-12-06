@@ -193,11 +193,16 @@ exercise has an active parameters inspector. Selection is locked while an
 unsaved note or set edit is open. A toolbar exposes program settings, saved
 preview, dirty/pending/confirmed feedback and conflict reconciliation.
 
-Existing day title/notes, exercise notes and existing set prescriptions now
-apply locally and accumulate across days. Save Draft commits up to 50 changed
-rows in one revision-checked transaction. Structural writes are blocked while
-local changes exist. Program settings, creation, deletion, moving and
-duplication still use separate explicit server operations. Publication and
+Day creation, movement and deletion, exercise creation/deletion/order, set
+creation/deletion/order and field edits now accumulate locally across days.
+Save Draft compiles the final tree into at most 50 commands (500 explicit
+model writes) in one revision-checked transaction. New rows use stable
+client UUID v4 IDs. A new row removed before saving emits no create/delete
+pair; deleting a subtree emits only its root deletion. Repeated moves or
+edits are coalesced. A day move must compile into free-slot moves; cyclic
+swaps require saving an intermediate free-slot move. Set numbers are
+normalized after local add/remove/reorder. Program metadata settings and
+full saved-day duplication remain separate server operations. Publication and
 assignment remain separate confirmed actions. Visual sign-off and HTTPS
 staging cutover remain separate acceptance gates.
 
@@ -247,14 +252,14 @@ the client must review a fresh snapshot rather than retry blindly.
 Trainer Web loads the revision with the owned draft, tracks a confirmed
 baseline and working projection, coalesces edits by row, and omits reverted
 fields. Save Draft sends one PATCH and checks the complete returned editable
-projection. After a structural write, the next batch first obtains a new
+projection. After full saved-day duplication, the next batch first obtains a new
 revision only if the visible saved schedule and title still match. Conflict
 or ambiguous completion keeps staged values visible and blocks further
 writes; review requires an explicit discard confirmation. Local changes
 live only in memory and are guarded on navigation. There is no automatic
-merge or persistent draft recovery yet. Structural commands are available
-in the API but are not yet staged by the editor. Full workout duplication
-still uses the existing dedicated atomic endpoint.
+merge or persistent draft recovery yet. Structural commands are now staged
+by the editor. Full workout duplication still uses the existing dedicated
+atomic endpoint and requires a clean local draft.
 The content revision covers the full saved projection, including legacy
 single-row writes; it is not a monotonic database sequence. No schema
 migration or new dependency is needed.
