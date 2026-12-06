@@ -21,6 +21,7 @@ model TrainerAthleteRelationship {
   respondedAt DateTime? @map("responded_at") @db.Timestamptz(3)
 
   trainingProgramAssignments TrainingProgramAssignment[]
+  workoutTemplateShares WorkoutTemplateShare[]
   notifications Notification[]
 
   // End of a relationship or cancellation
@@ -41,6 +42,7 @@ model TrainerAthleteRelationship {
 
   // Use PostgreSQL's introspected predicate so migration diffs recognize the existing index.
   @@unique([trainerId, athleteId], map: "trainer_athletes_open_pair_key", where: raw("(status = ANY (ARRAY['PENDING'::\"TrainerAthleteStatus\", 'ACTIVE'::\"TrainerAthleteStatus\"]))"))
+  @@unique([id, trainerId, athleteId])
   @@index([trainerId, status, createdAt])
   @@index([athleteId, status, createdAt])
   @@index([initiatedById, createdAt])

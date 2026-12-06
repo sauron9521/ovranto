@@ -32,6 +32,7 @@ model WorkoutTemplate {
   owner     User                      @relation("WorkoutTemplateOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   folder    TemplateFolder?           @relation(fields: [folderId, ownerId], references: [id, ownerId], onDelete: Restrict)
   exercises WorkoutTemplateExercise[]
+  shares WorkoutTemplateShare[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -39,6 +40,7 @@ model WorkoutTemplate {
   // PostgreSQL NULL uniqueness requires a separate root-list index.
   @@unique([ownerId, sortOrder], where: raw("folder_id IS NULL AND archived_at IS NULL"), map: "workout_templates_active_root_order_key")
   @@unique([ownerId, folderId, sortOrder], where: raw("folder_id IS NOT NULL AND archived_at IS NULL"), map: "workout_templates_active_folder_order_key")
+  @@unique([id, ownerId])
   @@index([ownerId, folderId, archivedAt, sortOrder, id])
   @@index([folderId, ownerId])
   @@map("workout_templates")
@@ -87,4 +89,30 @@ model WorkoutTemplateSet {
 
   @@unique([templateExerciseId, setNumber])
   @@map("workout_template_sets")
+}
+
+// Explicit relationship-scoped receipt. No authorization is granted merely
+// by the existence of a row; consumers must re-check current state.
+model WorkoutTemplateShare {
+  id             String    @id @default(uuid(4))
+  templateId     String    @map("template_id")
+  relationshipId String    @map("relationship_id")
+  trainerId      String    @map("trainer_id")
+  athleteId      String    @map("athlete_id")
+  revision       String    @db.VarChar(64)
+  grantedAt      DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedById    String?   @map("revoked_by_id")
+
+  template     WorkoutTemplate             @relation(fields: [templateId, trainerId], references: [id, ownerId], onDelete: Restrict)
+  relationship TrainerAthleteRelationship @relation(fields: [relationshipId, trainerId, athleteId], references: [id, trainerId, athleteId], onDelete: Restrict)
+  revokedBy    User?                       @relation("WorkoutTemplateShareRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+
+  @@unique([templateId, relationshipId], where: raw("revoked_at IS NULL"), map: "workout_template_shares_open_key")
+  @@index([templateId, trainerId])
+  @@index([relationshipId, trainerId, athleteId])
+  @@index([athleteId, revokedAt, grantedAt, id])
+  @@index([trainerId, revokedAt, grantedAt, id])
+  @@index([revokedById])
+  @@map("workout_template_shares")
 }
