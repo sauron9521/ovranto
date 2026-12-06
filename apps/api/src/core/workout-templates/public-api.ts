@@ -28,3 +28,12 @@ export {
   type ReorderWorkoutTemplatesDto,
 } from './dto/workout-template.dto.js';
 export { readOwnedTemplateForWorkout } from './repositories/template-workout-source.js';
+
+export { TemplateSharesService } from './services/template-shares.service.js';
+export {
+  grantTemplateShareSchema,
+  templateShareListSchema,
+  templateShareIdSchema,
+  type GrantTemplateShareDto,
+  type TemplateShareListDto,
+} from './dto/template-share.dto.js';

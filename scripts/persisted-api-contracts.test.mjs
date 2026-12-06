@@ -492,3 +492,38 @@ test('template application requires an exact revision and a retry key', () => {
   assert.equal(schema.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
   assert.ok(operation.responses['201']);
 });
+
+test('template share metadata routes are private and revision-pinned without content access', () => {
+  for (const [path, method, id] of [
+    ['/template-shares', 'get', 'list'],
+    ['/template-shares', 'post', 'grant'],
+    ['/template-shares/{id}', 'delete', 'revoke'],
+  ]) {
+    const legacy = openapi.paths[path][method],
+      versioned = openapi.paths['/v1' + path][method];
+    assert.equal(legacy.operationId, 'TemplateSharesController_' + id);
+    assert.equal(versioned.operationId, legacy.operationId + '_v1');
+    assert.deepEqual(versioned.responses, legacy.responses);
+    assert.deepEqual(versioned.security, legacy.security);
+    assert.ok(versioned.security.some((item) => Object.hasOwn(item, 'sessionCookie')));
+    assert.ok(versioned.security.some((item) => Object.hasOwn(item, 'accessToken')));
+  }
+  const operation = openapi.paths['/v1/template-shares'].post;
+  const input = operation.requestBody.content['application/json'].schema;
+  assert.deepEqual(input.required, ['templateId', 'relationshipId', 'expectedRevision']);
+  assert.equal(input.additionalProperties, false);
+  assert.equal(input.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+  const output = operation.responses['201'].content['application/json'].schema;
+  assert.deepEqual(output.required, [
+    'id',
+    'templateId',
+    'relationshipId',
+    'trainerId',
+    'athleteId',
+    'revision',
+    'grantedAt',
+    'revokedAt',
+    'revokedById',
+  ]);
+  assert.ok(!Object.hasOwn(openapi.paths, '/v1/template-shares/{id}/content'));
+});
