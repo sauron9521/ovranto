@@ -8,6 +8,8 @@ import {
   Res,
   UseGuards,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -37,6 +39,7 @@ export class AdminAuthController {
    */
   @StableHttpOperation('AuthController', 'adminSignIn', 'Authentication', RATE_LIMIT_POLICIES.auth)
   @Post('admin-login')
+  @Version([VERSION_NEUTRAL, '1'])
   @UseGuards(AdminOriginGuard)
   @HttpCode(200)
   @ApiOkResponse({ schema: sessionSignInResponseSchema })

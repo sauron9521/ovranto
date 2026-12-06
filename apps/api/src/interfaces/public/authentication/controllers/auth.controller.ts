@@ -6,6 +6,8 @@ import {
   Post,
   UnauthorizedException,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   AuthNoStoreInterceptor,
@@ -39,6 +41,7 @@ export class AuthController {
 
   @StableHttpOperation('AuthController', 'signUp', 'Authentication', RATE_LIMIT_POLICIES.auth)
   @Post('register')
+  @Version([VERSION_NEUTRAL, '1'])
   @ApiCreatedResponse({ schema: registrationResponseSchema })
   async signUp(@Body({ schema: signUpSchema }) signUpDto: SignUpInput) {
     const user = await this.credentialsService.register(signUpDto);
@@ -61,6 +64,7 @@ export class AuthController {
 
   @StableHttpOperation('AuthController', 'signIn', 'Authentication', RATE_LIMIT_POLICIES.auth)
   @Post('login')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(200)
   @ApiOkResponse({ schema: sessionSignInResponseSchema })
   async signIn(@Body({ schema: signInSchema }) body: SignInInput) {

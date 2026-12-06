@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 import { EmailVerificationService } from '@nestjs/authentication';
 import { ModulesContainer } from '@nestjs/core';
@@ -121,6 +122,7 @@ describe('Email verification security (HTTP + PostgreSQL)', () => {
 
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
   }, 30_000);
@@ -259,7 +261,7 @@ describe('Email verification security (HTTP + PostgreSQL)', () => {
     const beforeCount = deliveries.filter((item) => item.to === account.email).length;
 
     const resent = await request(app.getHttpServer())
-      .post('/auth/email/verification')
+      .post('/v1/auth/email/verification')
       .set('Cookie', account.cookie)
       .expect(202);
     expect(resent.body).toEqual({});
@@ -307,12 +309,12 @@ describe('Email verification security (HTTP + PostgreSQL)', () => {
       emailVerified: false,
     });
   });
-  it('allows only one of two concurrent HTTP requests to consume a verification token', async () => {
+  it('consumes a verification token once across concurrent legacy and v1 requests', async () => {
     const account = await register();
 
     const attempts = await Promise.all([
       request(app.getHttpServer()).post('/auth/email/verify').send({ token: account.token }),
-      request(app.getHttpServer()).post('/auth/email/verify').send({ token: account.token }),
+      request(app.getHttpServer()).post('/v1/auth/email/verify').send({ token: account.token }),
     ]);
 
     expect(attempts.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 400]);

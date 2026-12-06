@@ -1,5 +1,13 @@
 import { Public, SignInService } from '@nestjs/authentication';
-import { Controller, HttpCode, Post, UnauthorizedException, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  HttpCode,
+  Post,
+  UnauthorizedException,
+  UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
+} from '@nestjs/common';
 import { AuthNoStoreInterceptor } from '#core/authentication/public-api';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 
@@ -12,6 +20,7 @@ export class SignOutController {
   @Public()
   @StableHttpOperation('SessionsController', 'signOut', 'Sessions')
   @Post('sign-out')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async signOut(): Promise<void> {
     if (!(await this.signInService.signOut())) {

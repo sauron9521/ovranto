@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
@@ -48,6 +49,7 @@ describe('Registration email submission recovery (HTTP + PostgreSQL)', () => {
 
     app = module.createNestApplication();
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
   }, 30_000);
@@ -69,7 +71,7 @@ describe('Registration email submission recovery (HTTP + PostgreSQL)', () => {
     mailer.send.mockReset().mockResolvedValue(undefined);
 
     const response = await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/v1/auth/register')
       .send({ email: successEmail, password });
 
     expect(response.status).toBe(201);

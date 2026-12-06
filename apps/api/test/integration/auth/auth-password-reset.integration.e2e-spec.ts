@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 import { PasswordHasher, PasswordResetService } from '@nestjs/authentication';
 import { ModulesContainer } from '@nestjs/core';
@@ -59,7 +60,7 @@ describe('Password reset security (HTTP + PostgreSQL)', () => {
   async function requestResetLink(forEmail = email): Promise<string> {
     const previousCount = deliveries.filter((delivery) => delivery.to === forEmail).length;
     const response = await request(app.getHttpServer())
-      .post('/auth/password-reset/forgot')
+      .post('/v1/auth/password-reset/forgot')
       .send({ email: forEmail })
       .expect(202);
 
@@ -105,6 +106,7 @@ describe('Password reset security (HTTP + PostgreSQL)', () => {
 
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
     passwordHasher = app.get(PasswordHasher);
@@ -324,14 +326,14 @@ describe('Password reset security (HTTP + PostgreSQL)', () => {
       }),
     ).toBe(0);
   });
-  it('allows only one of two concurrent HTTP requests to reset with the same token', async () => {
+  it('consumes a reset token once across concurrent legacy and v1 requests', async () => {
     const token = await requestResetLink();
     const attempts = await Promise.all([
       request(app.getHttpServer())
         .post('/auth/password-reset/reset')
         .send({ token, password: newPassword }),
       request(app.getHttpServer())
-        .post('/auth/password-reset/reset')
+        .post('/v1/auth/password-reset/reset')
         .send({ token, password: newPassword }),
     ]);
 

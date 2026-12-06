@@ -47,6 +47,7 @@ export class AdminSessionsController {
    */
   @StableHttpOperation('SessionsController', 'revokeAdminSessions', 'Sessions')
   @Post('admin-sessions/revoke-all')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   @AdminCookieRoute()
   @Authenticate({ providers: [AdminSessionCookieProvider] })
@@ -65,6 +66,7 @@ export class AdminSessionsController {
   @Public()
   @StableHttpOperation('SessionsController', 'adminSignOut', 'Sessions')
   @Post('admin-sign-out')
+  @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   @UseGuards(AdminOriginGuard)
   @ApiNoContentResponse()

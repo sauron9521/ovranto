@@ -552,6 +552,57 @@
         "tags": ["Authentication"]
       }
     },
+    "/v1/auth/admin-login": {
+      "post": {
+        "operationId": "AuthController_adminSignIn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["email", "password"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mfaRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["mfaRequired"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Authentication"]
+      }
+    },
     "/auth/admin-session": {
       "get": {
         "operationId": "SessionsController_adminSession",
@@ -641,9 +692,38 @@
         "tags": ["Sessions"]
       }
     },
+    "/v1/auth/admin-sessions/revoke-all": {
+      "post": {
+        "operationId": "SessionsController_revokeAdminSessions_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Sessions"]
+      }
+    },
     "/auth/admin-sign-out": {
       "post": {
         "operationId": "SessionsController_adminSignOut",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["Sessions"]
+      }
+    },
+    "/v1/auth/admin-sign-out": {
+      "post": {
+        "operationId": "SessionsController_adminSignOut_v1",
         "parameters": [],
         "responses": {
           "204": {
@@ -3737,6 +3817,18 @@
         "tags": ["EmailVerification"]
       }
     },
+    "/v1/auth/email/verification": {
+      "post": {
+        "operationId": "EmailVerificationController_resend_v1",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Verification email request accepted; no response body."
+          }
+        },
+        "tags": ["EmailVerification"]
+      }
+    },
     "/auth/sessions": {
       "get": {
         "operationId": "SessionsController_list",
@@ -3846,9 +3938,42 @@
         "tags": ["Sessions"]
       }
     },
+    "/v1/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "SessionsController_revoke_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["Sessions"]
+      }
+    },
     "/auth/sign-out-everywhere": {
       "post": {
         "operationId": "SessionsController_signOutEverywhere",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["Sessions"]
+      }
+    },
+    "/v1/auth/sign-out-everywhere": {
+      "post": {
+        "operationId": "SessionsController_signOutEverywhere_v1",
         "parameters": [],
         "responses": {
           "204": {
@@ -15207,9 +15332,106 @@
         "tags": ["PasswordReset"]
       }
     },
+    "/v1/auth/password-reset/forgot": {
+      "post": {
+        "operationId": "PasswordResetController_forgot_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": ["email"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Password reset request accepted; no response body."
+          }
+        },
+        "tags": ["PasswordReset"]
+      }
+    },
     "/auth/password-reset/reset": {
       "post": {
         "operationId": "PasswordResetController_reset",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "writeOnly": true
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "allOf": [
+                      {
+                        "type": "string",
+                        "pattern": "[a-z]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[A-Z]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[0-9]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[^a-zA-Z0-9]"
+                      }
+                    ],
+                    "writeOnly": true
+                  }
+                },
+                "required": ["token", "password"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Password reset completed; reports session MFA state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mfaRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["mfaRequired"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["PasswordReset"]
+      }
+    },
+    "/v1/auth/password-reset/reset": {
+      "post": {
+        "operationId": "PasswordResetController_reset_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -15332,9 +15554,117 @@
         "tags": ["Tokens"]
       }
     },
+    "/v1/auth/token": {
+      "post": {
+        "operationId": "TokensController_issue_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["email", "password"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "refreshToken": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["accessToken", "refreshToken", "expiresIn"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Tokens"]
+      }
+    },
     "/auth/token/refresh": {
       "post": {
         "operationId": "TokensController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "writeOnly": true
+                  }
+                },
+                "required": ["refreshToken"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accessToken": {
+                      "type": "string"
+                    },
+                    "refreshToken": {
+                      "type": "string"
+                    },
+                    "expiresIn": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["accessToken", "refreshToken", "expiresIn"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Tokens"]
+      }
+    },
+    "/v1/auth/token/refresh": {
+      "post": {
+        "operationId": "TokensController_refresh_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -15414,6 +15744,37 @@
         "tags": ["Tokens"]
       }
     },
+    "/v1/auth/token/revoke": {
+      "post": {
+        "operationId": "TokensController_revoke_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refreshToken": {
+                    "type": "string",
+                    "minLength": 1,
+                    "writeOnly": true
+                  }
+                },
+                "required": ["refreshToken"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["Tokens"]
+      }
+    },
     "/auth/email/verify": {
       "post": {
         "operationId": "EmailVerificationController_verifyEmail",
@@ -15463,9 +15824,157 @@
         "tags": ["EmailVerification"]
       }
     },
+    "/v1/auth/email/verify": {
+      "post": {
+        "operationId": "EmailVerificationController_verifyEmail_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "writeOnly": true
+                  }
+                },
+                "required": ["token"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified email address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "email": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["email", "emailVerified"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["EmailVerification"]
+      }
+    },
     "/auth/register": {
       "post": {
         "operationId": "AuthController_signUp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "allOf": [
+                      {
+                        "type": "string",
+                        "pattern": "[a-z]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[A-Z]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[0-9]"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "[^a-zA-Z0-9]"
+                      }
+                    ],
+                    "writeOnly": true
+                  }
+                },
+                "required": ["email", "password"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "emailVerified": {
+                      "type": "boolean"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": ["ATHLETE", "TRAINER", "ADMIN"]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "verificationEmailStatus": {
+                      "type": "string",
+                      "enum": ["SUBMITTED", "RETRY_REQUIRED"]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "emailVerified",
+                    "role",
+                    "createdAt",
+                    "updatedAt",
+                    "verificationEmailStatus"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Authentication"]
+      }
+    },
+    "/v1/auth/register": {
+      "post": {
+        "operationId": "AuthController_signUp_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -15613,9 +16122,72 @@
         "tags": ["Authentication"]
       }
     },
+    "/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_signIn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["email", "password"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mfaRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["mfaRequired"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Authentication"]
+      }
+    },
     "/auth/sign-out": {
       "post": {
         "operationId": "SessionsController_signOut",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["Sessions"]
+      }
+    },
+    "/v1/auth/sign-out": {
+      "post": {
+        "operationId": "SessionsController_signOut_v1",
         "parameters": [],
         "responses": {
           "204": {

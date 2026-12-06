@@ -7,6 +7,8 @@ import {
   Post,
   UseGuards,
   UseInterceptors,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import {
   AuthNoStoreInterceptor,
@@ -32,6 +34,7 @@ export class PasswordResetController {
     ttl: 60_000,
   })
   @Post('forgot')
+  @Version([VERSION_NEUTRAL, '1'])
   @ApiAcceptedResponse({ description: 'Password reset request accepted; no response body.' })
   @HttpCode(202)
   async forgot(@Body({ schema: emailSchema }) body: EmailInput): Promise<void> {
@@ -43,6 +46,7 @@ export class PasswordResetController {
     ttl: 60_000,
   })
   @Post('reset')
+  @Version([VERSION_NEUTRAL, '1'])
   @ApiOkResponse({
     description: 'Password reset completed; reports session MFA state.',
     schema: sessionSignInResponseSchema,

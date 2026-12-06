@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
 import { PasswordHasher } from '@nestjs/authentication';
@@ -42,14 +43,16 @@ redisDescribe('Account throttle Redis client outage and recovery (HTTP + Postgre
     return value;
   }
 
-  function forgot(address = email) {
+  function forgot(prefix = '', address = email) {
     return request(app.getHttpServer())
-      .post('/auth/password-reset/forgot')
+      .post(prefix + '/auth/password-reset/forgot')
       .send({ email: address });
   }
 
-  function resend() {
-    return request(app.getHttpServer()).post('/auth/email/verification').set('Cookie', cookie);
+  function resend(prefix = '') {
+    return request(app.getHttpServer())
+      .post(prefix + '/auth/email/verification')
+      .set('Cookie', cookie);
   }
 
   function assertPrivateResponse(
@@ -95,6 +98,7 @@ redisDescribe('Account throttle Redis client outage and recovery (HTTP + Postgre
 
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
     expect(app.get(DistributedThrottlerStorage)).toBe(storage);
@@ -162,9 +166,9 @@ redisDescribe('Account throttle Redis client outage and recovery (HTTP + Postgre
     );
     expect(await storage.checkReadiness()).toBe(false);
 
-    assertPrivateResponse(503, await forgot());
-    assertPrivateResponse(503, await resend());
-    assertPrivateResponse(503, await forgot('unknown-' + randomUUID() + '@example.test'));
+    assertPrivateResponse(503, await forgot('/v1'));
+    assertPrivateResponse(503, await resend('/v1'));
+    assertPrivateResponse(503, await forgot('', 'unknown-' + randomUUID() + '@example.test'));
     expect(mailer.send).toHaveBeenCalledTimes(2);
     expect(await prisma.emailToken.count({ where: { userId } })).toBe(2);
     expect(
@@ -178,8 +182,8 @@ redisDescribe('Account throttle Redis client outage and recovery (HTTP + Postgre
     await redisClient.connect();
     expect(await storage.checkReadiness()).toBe(true);
 
-    assertPrivateResponse(202, await forgot());
-    assertPrivateResponse(202, await resend());
+    assertPrivateResponse(202, await forgot('/v1'));
+    assertPrivateResponse(202, await resend('/v1'));
     await vi.waitFor(
       () => {
         expect(mailer.send).toHaveBeenCalledTimes(4);
@@ -196,6 +200,8 @@ redisDescribe('Account throttle Redis client outage and recovery (HTTP + Postgre
     }
     assertPrivateResponse(429, await forgot());
     assertPrivateResponse(429, await resend());
+    assertPrivateResponse(429, await forgot('/v1'));
+    assertPrivateResponse(429, await resend('/v1'));
     await vi.waitFor(
       () => {
         expect(mailer.send).toHaveBeenCalledTimes(10);

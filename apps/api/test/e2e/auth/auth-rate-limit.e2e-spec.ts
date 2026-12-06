@@ -1,3 +1,4 @@
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import type { INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -68,6 +69,7 @@ describe('Auth endpoint throttling (HTTP)', () => {
     app = moduleRef.createNestApplication();
     const authHeaders = new AuthNoStoreMiddleware();
     app.use(authHeaders.use.bind(authHeaders));
+    enableUriVersioning(app);
     await app.init();
   });
 
@@ -78,13 +80,13 @@ describe('Auth endpoint throttling (HTTP)', () => {
   it('limits registration to 3 requests/minute', async () => {
     for (let i = 0; i < 3; i++) {
       await request(app.getHttpServer())
-        .post('/auth/register')
+        .post(i % 2 === 0 ? '/auth/register' : '/v1/auth/register')
         .send({ email: 'member@example.test', password: 'StrongPassword123!' })
         .expect(201);
     }
 
     const denied = await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/v1/auth/register')
       .send({ email: 'member@example.test', password: 'StrongPassword123!' })
       .expect(429);
 
@@ -93,34 +95,35 @@ describe('Auth endpoint throttling (HTTP)', () => {
     expect(credentials.register).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps a separate three-request IP bucket for Admin login', async () => {
+  it('shares the Admin login budget across URI forms separately from ordinary login', async () => {
     const body = { email: 'admin@example.test', password: 'StrongPassword123!' };
     for (let i = 0; i < 3; i++) {
       await request(app.getHttpServer())
-        .post('/auth/admin-login')
+        .post(i % 2 === 0 ? '/auth/admin-login' : '/v1/auth/admin-login')
         .set('Origin', 'http://admin.example.test')
         .send(body)
         .expect(200);
     }
     const denied = await request(app.getHttpServer())
-      .post('/auth/admin-login')
+      .post('/v1/auth/admin-login')
       .set('Origin', 'http://admin.example.test')
       .send(body)
       .expect(429);
     expect(denied.headers['cache-control']).toBe('no-store');
     expect(adminSignIn.signIn).toHaveBeenCalledTimes(3);
+    await request(app.getHttpServer()).post('/v1/auth/login').send(body).expect(200);
   });
 
   it('limits email verification to 8 requests/minute', async () => {
     for (let i = 0; i < 8; i++) {
       await request(app.getHttpServer())
-        .post('/auth/email/verify')
+        .post(i % 2 === 0 ? '/auth/email/verify' : '/v1/auth/email/verify')
         .send({ token: 'example-token' })
         .expect(200);
     }
 
     const denied = await request(app.getHttpServer())
-      .post('/auth/email/verify')
+      .post('/v1/auth/email/verify')
       .send({ token: 'example-token' })
       .expect(429);
 
@@ -132,13 +135,13 @@ describe('Auth endpoint throttling (HTTP)', () => {
   it('allows 20 refresh operations and rejects the 21st', async () => {
     for (let i = 0; i < 20; i++) {
       await request(app.getHttpServer())
-        .post('/auth/token/refresh')
+        .post(i % 2 === 0 ? '/auth/token/refresh' : '/v1/auth/token/refresh')
         .send({ refreshToken: 'example-token' })
         .expect(200);
     }
 
     const denied = await request(app.getHttpServer())
-      .post('/auth/token/refresh')
+      .post('/v1/auth/token/refresh')
       .send({ refreshToken: 'example-token' })
       .expect(429);
 
@@ -150,13 +153,13 @@ describe('Auth endpoint throttling (HTTP)', () => {
   it('limits token revocation to 10 requests/minute', async () => {
     for (let i = 0; i < 10; i++) {
       await request(app.getHttpServer())
-        .post('/auth/token/revoke')
+        .post(i % 2 === 0 ? '/auth/token/revoke' : '/v1/auth/token/revoke')
         .send({ refreshToken: 'example-token' })
         .expect(204);
     }
 
     const denied = await request(app.getHttpServer())
-      .post('/auth/token/revoke')
+      .post('/v1/auth/token/revoke')
       .send({ refreshToken: 'example-token' })
       .expect(429);
 

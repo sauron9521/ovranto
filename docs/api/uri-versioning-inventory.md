@@ -51,8 +51,8 @@ the key and extension before rendering. External profile URLs still use
 the existing profile compatibility policy without being rendered as managed images.
 
 This coverage counts server operations. Some clients still use the existing
-URLs. Released-client adoption, further mutation versioning, staging acceptance,
-and legacy retirement remain separate API03 decisions.
+URLs. Released-client adoption, staging acceptance, and legacy retirement
+remain separate API03 decisions.
 
 ## Account preference writes
 
@@ -183,6 +183,28 @@ The request intake routes share the existing password confirmation,
 enrolled-account restriction, per-account quota and receipt upsert. Clients
 can retrieve the same owner receipt through either URI. The receipt records
 intake. Account deletion execution remains a separate workflow.
+
+## Authentication and session writes
+
+All 17 documented authentication operations are available under both URI
+forms. The 15 writes cover registration, sign-in, email verification and
+resend, password reset, bearer token issuance, rotation and revocation,
+ordinary session revocation and sign-out, and Admin sign-in and sign-out
+(including revoking all Admin sessions). Clients and email links keep their
+existing URLs.
+
+Each pair shares the handler, validation, cookie or bearer policy, origin
+checks, and existing rate limit keys. Auth responses set
+`Cache-Control: no-store` on both forms, including errors raised before the
+controller runs.
+Admin session revocation still requires a live Admin-purpose cookie. The
+Admin sign-out route also accepts a pending MFA cookie for ending the challenge.
+
+PostgreSQL tests cover concurrent use of a reset token, verification token,
+and refresh token across URI forms. Redis tests cover shared account-level
+recovery and resend quotas and their behavior when the connection drops.
+The canonical contract test checks all 115 documented product operations
+for matching `/v1` operations. Health probes stay version-neutral.
 
 ## First implementation slice
 
