@@ -543,3 +543,19 @@ and prove HTTPS host isolation. Exact-cookie verified principal resolution,
 transaction-bound guards, scoped sign-out, activity renewal, enrollment and
 recovery migration remain separate prerequisites. No legacy fallback or
 authority cutover is introduced.
+
+## R4d.2c.4b — verified browser principal for protected reads
+
+The dormant browser boundary resolves an operator on GET and HEAD from the
+canonical dedicated Admin cookie. It applies the trusted Admin Origin policy,
+including the existing allowance for server-side reads without browser
+headers. It hashes the exact cookie and resolves the owner from the matching
+verified membership-v2 session. The caller supplies the required permissions
+and keeps the transaction open through the protected read. The existing
+authority check re-reads the exact session under the owner, membership and
+session locks, with the current confirmed factor and credential fence.
+
+The resolver returns only the stored owner and session ID. Legacy, pending,
+expired and revoked sessions deny through the persisted policy. This slice
+adds no controller wiring, cookie renewal or mutation authorization. Current
+Admin routes retain the existing authority until the approved cutover.

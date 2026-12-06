@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SessionRecord } from '@nestjs/authentication';
 import { ForbiddenException } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import type { Prisma } from '#prisma/client';
 import {
   ADMIN_MFA_PENDING_TTL_MS,
   ADMIN_SESSION_ABSOLUTE_TTL_MS,
@@ -9,11 +10,13 @@ import {
 } from '#common/auth/admin-session-lifetime.policy';
 import { isAllowedAdminOrigin } from '#common/auth/admin-origin.guard';
 import type { AppConfigService } from '#common/config/app-config.types';
+import type { AdminPermission } from '#common/rbac/admin-permissions';
 import {
   persistedAdminPendingMetadata,
   PERSISTED_ADMIN_MFA_FLOW,
 } from '../policies/persisted-admin-session.policy.js';
 import type { PersistedAdminMfaChallengeService } from './persisted-admin-mfa-challenge.service.js';
+import type { PersistedAdminSessionAuthorityService } from './persisted-admin-session-authority.service.js';
 
 const cookieName = '__Host-admin-sid';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -90,12 +93,33 @@ export class PersistedAdminCookieAuthService {
   constructor(
     config: AppConfigService,
     private readonly challenges: PersistedAdminMfaChallengeService,
+    private readonly authority: PersistedAdminSessionAuthorityService,
   ) {
     const url = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL'));
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
       throw new Error('Invalid Admin origin');
     }
     this.origin = url.origin;
+  }
+
+  /** The caller must finish the protected read inside this transaction. */
+  async resolveReadPrincipal(
+    tx: Prisma.TransactionClient,
+    request: BrowserRequest,
+    required: readonly AdminPermission[],
+    lockMode?: 'skip-locked',
+  ) {
+    if (
+      (request.method !== 'GET' && request.method !== 'HEAD') ||
+      !isAllowedAdminOrigin(request.headers, this.origin)
+    ) {
+      return null;
+    }
+
+    const token = readPersistedAdminCookie(request);
+    if (!token) return null;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    return this.authority.resolve(tx, sessionId, required, lockMode);
   }
 
   private assertTrustedWrite(request: BrowserRequest): void {

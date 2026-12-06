@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '#prisma/client';
+import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
 import {
   parseAdminPermissionRequirement,
   type AdminPermission,
@@ -7,7 +8,12 @@ import {
 import { ADMIN_MEMBERSHIP_READER, type AdminMembershipReader } from '#core/accounts/public-api';
 import { authSessionSelect } from '../selects/auth-session.select.js';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
-import { permitsPersistedAdminSession } from '../policies/persisted-admin-session.policy.js';
+import {
+  permitsPersistedAdminSession,
+  PERSISTED_ADMIN_MFA_FLOW,
+} from '../policies/persisted-admin-session.policy.js';
+
+type AdminPrincipal = { userId: string; sessionId: string };
 
 /**
  * Dormant persisted Admin authorization boundary. No HTTP caller, session
@@ -21,9 +27,38 @@ export class PersistedAdminSessionAuthorityService {
     @Inject(ADMIN_MEMBERSHIP_READER) private readonly memberships: AdminMembershipReader,
   ) {}
 
+  /** The session ID is derived by the dedicated browser cookie boundary. */
+  async resolve(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    required: readonly AdminPermission[],
+    lockMode?: 'skip-locked',
+  ): Promise<AdminPrincipal | null> {
+    const permissions = parseAdminPermissionRequirement(required);
+    if (!permissions || typeof sessionId !== 'string' || !sessionId) return null;
+
+    // Discover the owner without locking here. The permission check re-reads the
+    // same session after taking the owner and membership locks in order.
+    const session = await tx.session.findUnique({
+      where: {
+        id: sessionId,
+        mfa: 'verified',
+        AND: [
+          { metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE } },
+          { metadata: { path: ['adminMfaFlow'], equals: PERSISTED_ADMIN_MFA_FLOW } },
+        ],
+      },
+      select: { userId: true },
+    });
+    if (!session) return null;
+
+    const principal = { userId: session.userId, sessionId };
+    return (await this.permits(tx, principal, permissions, lockMode)) ? principal : null;
+  }
+
   async permits(
     tx: Prisma.TransactionClient,
-    principal: { userId: string; sessionId: string },
+    principal: AdminPrincipal,
     required: readonly AdminPermission[],
     lockMode?: 'skip-locked',
   ): Promise<boolean> {
