@@ -136,3 +136,36 @@ print their contents. The result contains only checked host count and
 configuration version, with deploymentAuthorized false. A tunnel with
 no configured routes cannot pass the full five-host contract; stage
 and review configuration while the connector remains stopped.
+
+### Bounded Cloudflared service candidate (not installable yet)
+
+The `ovranto-vm-lab-connector.service` candidate uses the dedicated
+nonroot identity and a systemd credential, no token value in argv,
+no boot enablement, no restart, a 900-second runtime cap and private
+edge dependency. The executable remains blocked by `ExecStartPre=/usr/bin/false`.
+Do not install, enable, start or remove this gate. Remote-managed
+configuration can change after an audit; a separate activation review
+must bind the current cloud configuration, owner approval and edge
+invocation and address remote drift and ACL cleanup.
+
+The explicit IPv4 allowlist is from the Cloudflare Tunnel firewall
+reference (reviewed 2026-12-06):
+<https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/>.
+It includes the two global edge regions, API and Access signing-key
+endpoints and the VM's systemd-resolved stub. It does not allow the
+application bridge, general LAN, ordinary loopback or IPv6. A loopback
+metrics bind is configured but not yet reachable under this policy.
+Systemd IP filtering is address-based, not port-based; explicit per-UID
+port restrictions and actual BPF attachment checks remain required
+before any live activation. Never broaden the allowlist to fix a probe.
+
+With Docker accepted and both edge and connector stopped, the root
+operator can invoke `scripts/staging-vm-connector-egress.mjs probe-local <team-name>`
+from the trusted installed tree. This checks the live VM receipt and
+runs a credential-free, transient sandbox with matching IP and process
+restrictions. It samples one TCP 7844 endpoint from each region, the
+public Cloudflare API and Access public signing keys over HTTPS and
+negative direct API/loopback SSH connections. It does not prove all edge
+addresses, UDP/QUIC, continuous enforcement, origin JWT processing or
+live connector operation. The script never opens a tunnel, reads the
+token, modifies ACLs, publishes DNS or changes firewall rules.
