@@ -62,7 +62,7 @@ export default async function TrainerDraftPreviewPage({
       />
     );
   }
-  return <TrainerDraftPreview preview={result.value} t={t} />;
+  return <TrainerDraftPreview preview={result.value} t={t} allowPublish />;
 }
 
 function ScheduleNotice({ title, href, label }: { title: string; href: string; label: string }) {

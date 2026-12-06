@@ -88,6 +88,7 @@ describe('draft preview', () => {
       <TrainerDraftPreview
         preview={parseDraftPreview({ ...raw, workouts: [] }, programId, id)!}
         t={t}
+        allowPublish
       />,
     );
     expect(screen.getByText('Add at least one training day.')).toBeTruthy();
@@ -131,5 +132,20 @@ describe('draft preview', () => {
     expect(screen.getByText('Exercise note')).toBeTruthy();
     expect(screen.getByText('Slow tempo')).toBeTruthy();
     expect(screen.queryByText('Duration (s)')).toBeNull();
+  });
+  it('exposes publication only for a structurally valid draft', () => {
+    render(
+      <TrainerDraftPreview preview={parseDraftPreview(raw, programId, id)!} t={t} allowPublish />,
+    );
+    expect(screen.getByRole('button', { name: 'Publish version' })).toBeTruthy();
+  });
+  it('renders immutable published snapshots without edit or publish actions', () => {
+    render(
+      <TrainerDraftPreview preview={parseDraftPreview(raw, programId, id)!} t={t} published />,
+    );
+    expect(screen.getByText(/Published versions are immutable/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Edit schedule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish version' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Pre-publication validation' })).toBeNull();
   });
 });

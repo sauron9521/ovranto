@@ -36,6 +36,15 @@ export function parseDraftSchedule(
   programId: string,
   versionId: string,
 ): DraftSchedule | null {
+  return parseVersionSchedule(value, programId, versionId, 'DRAFT');
+}
+
+export function parseVersionSchedule(
+  value: unknown,
+  programId: string,
+  versionId: string,
+  status: 'DRAFT' | 'PUBLISHED',
+): DraftSchedule | null {
   if (!value || typeof value !== 'object') return null;
   const version = value as Partial<ApiVersion>;
   if (
@@ -43,7 +52,7 @@ export function parseDraftSchedule(
     version.id.toLowerCase() !== versionId.toLowerCase() ||
     !isProgramUuid(version.programId) ||
     version.programId.toLowerCase() !== programId.toLowerCase() ||
-    version.status !== 'DRAFT' ||
+    version.status !== status ||
     (version.durationWeeks !== null && !isIntegerInRange(version.durationWeeks, 52)) ||
     !Array.isArray(version.workouts) ||
     version.workouts.length > (version.durationWeeks ?? 52) * 7

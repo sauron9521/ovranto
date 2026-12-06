@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getLocale } from 'next-intl/server';
 
+import { TrainerProgramLifecycle } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { getTrainerCopy } from '@/shared/i18n/copy';
@@ -65,6 +66,22 @@ export default async function TrainerProgramPage({
             <p className="text-sm text-muted-foreground">
               {t.programDurationWeeks}: {result.latest.durationWeeks}
             </p>
+          )}
+          <Button asChild size="touch" variant="outline">
+            <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/versions'}>
+              {t.programHistoryHeading}
+            </a>
+          </Button>
+          {result.status === 'PUBLISHED' && result.latest.status === 'PUBLISHED' && (
+            <TrainerProgramLifecycle
+              intent={{
+                kind: 'next_draft',
+                programId,
+                versionId: result.latest.id,
+                version: result.latest.version,
+              }}
+              t={t}
+            />
           )}
           {result.status !== 'ARCHIVED' && result.latest.status === 'DRAFT' && (
             <div className="flex flex-wrap gap-3">
