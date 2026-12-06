@@ -51,3 +51,44 @@ real user data, automatic restart, disk repartitioning or Production
 authorization. Record results separately from the existing Staging
 acceptance. Run the focused test with
 `pnpm test:tooling scripts/staging-vm-storage.test.mjs`.
+
+## Paired read-only observations
+
+The separate inventory CLI collects the actual libvirt domain UUID,
+single file-backed disk mapping, reported block allocation and backing
+filesystem on the notebook. Inside the guest it checks the DMI UUID,
+KVM, root disk ancestry, shared ext4 filesystem, canonical Docker root,
+enabled Docker service and absence of containers and volumes. Obtain the
+expected domain UUID and disk path through an independent operator review;
+the existing lab marker UUID is not the libvirt domain UUID.
+
+From reviewed code, with a trusted Node 24 installation, run on the
+notebook:
+
+```sh
+node scripts/staging-vm-inventory.mjs host <domain-uuid> <reviewed-qcow2-path> > host.json
+```
+
+In the VM, from a separately reviewed root-controlled code tree (Docker
+access is privileged), run:
+
+```sh
+node scripts/staging-vm-inventory.mjs guest <domain-uuid> > guest.json
+```
+
+Transfer only the projected observations to the notebook, then run
+within five minutes of both observations:
+
+```sh
+node scripts/staging-vm-inventory.mjs assess-local-lab <domain-uuid> host.json guest.json
+```
+
+The explicit assessment action declares a synthetic local lab. It
+rejects mismatched, future or stale observations but cannot authenticate
+the files or establish that the guest is truly synthetic. Review the
+backing chain, external snapshots, other disk consumers and QCOW2
+metadata growth independently; the absence of libvirt-listed snapshots
+alone is insufficient. The assessment uses the smaller of the reported
+and filesystem-allocated disk sizes, is not a reservation, and has no
+privileged installation integration. No automatic deployment or retry.
+The live commands still require validation on the actual VM and notebook.
