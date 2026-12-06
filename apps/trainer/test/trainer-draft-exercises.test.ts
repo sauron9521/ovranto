@@ -23,7 +23,7 @@ const second = {
   exerciseNameSnapshot: 'Squat',
   sortOrder: 1,
 };
-const version = (exercises: (typeof first)[]) => ({
+const version = (exercises: (Omit<typeof first, 'notes'> & { notes: string | null })[]) => ({
   id: versionId,
   programId,
   status: 'DRAFT',
@@ -87,6 +87,72 @@ describe('Trainer draft exercise operations', () => {
     await expect(
       writeTrainerDraftExercise(scope, day, { kind: 'remove', rowId: first.id }, send),
     ).resolves.toEqual({ kind: 'uncertain' });
+  });
+
+  it('confirms notes and removal only when the canonical response contains the requested change', async () => {
+    const notes = 'Controlled descent';
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(version([{ ...first, notes }, second])))
+      .mockResolvedValueOnce(Response.json(version([first, second])))
+      .mockResolvedValueOnce(Response.json(version([second])))
+      .mockResolvedValueOnce(Response.json(version([first, second])));
+    const write = { kind: 'notes', rowId: first.id, notes } as const;
+    await expect(writeTrainerDraftExercise(scope, day, write, send)).resolves.toMatchObject({
+      kind: 'saved',
+    });
+    expect(send).toHaveBeenNthCalledWith(
+      1,
+      path + '/' + first.id,
+      expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ notes }) }),
+    );
+    await expect(writeTrainerDraftExercise(scope, day, write, send)).resolves.toEqual({
+      kind: 'uncertain',
+    });
+    const remove = { kind: 'remove', rowId: first.id } as const;
+    await expect(writeTrainerDraftExercise(scope, day, remove, send)).resolves.toMatchObject({
+      kind: 'saved',
+    });
+    expect(send).toHaveBeenNthCalledWith(
+      3,
+      path + '/' + first.id,
+      expect.objectContaining({ method: 'DELETE', body: undefined }),
+    );
+    await expect(writeTrainerDraftExercise(scope, day, remove, send)).resolves.toEqual({
+      kind: 'uncertain',
+    });
+  });
+
+  it.each([
+    [400, 'invalid'],
+    [401, 'unauthenticated'],
+    [403, 'unavailable'],
+    [404, 'unavailable'],
+    [409, 'conflict'],
+    [422, 'invalid'],
+    [429, 'rate_limited'],
+    [500, 'uncertain'],
+  ] as const)('classifies HTTP %s without repeating a mutation', async (status, kind) => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
+    await expect(
+      writeTrainerDraftExercise(scope, day, { kind: 'notes', rowId: first.id, notes: null }, send),
+    ).resolves.toEqual({ kind });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a transport failure or malformed success response', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockResolvedValueOnce(new Response('invalid json', { status: 200 }));
+    const write = { kind: 'remove', rowId: first.id } as const;
+    await expect(writeTrainerDraftExercise(scope, day, write, send)).resolves.toEqual({
+      kind: 'uncertain',
+    });
+    await expect(writeTrainerDraftExercise(scope, day, write, send)).resolves.toEqual({
+      kind: 'uncertain',
+    });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('restricts catalog choices to global and owned, active trainer exercises', async () => {

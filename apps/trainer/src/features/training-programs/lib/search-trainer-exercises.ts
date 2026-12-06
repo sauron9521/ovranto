@@ -45,11 +45,11 @@ export async function searchTrainerExercises(
       !isProgramUuid(row.id) ||
       typeof row.name !== 'string' ||
       !row.name.trim() ||
-      ids.has(row.id)
+      ids.has(row.id.toLowerCase())
     ) {
       throw new Error('Invalid exercise search entry');
     }
-    ids.add(row.id);
+    ids.add(row.id.toLowerCase());
     if (
       row.isArchived === false &&
       (row.source === 'GLOBAL' ||

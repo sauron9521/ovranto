@@ -3,7 +3,7 @@
 import type { Locale } from '@ovranto/i18n';
 import { Button, Input } from '@ovranto/ui-web';
 import { useLocale } from 'next-intl';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import type { DraftDay } from '@/shared/lib/program-draft-schedule';
@@ -11,7 +11,7 @@ import type { DraftDay } from '@/shared/lib/program-draft-schedule';
 import { searchTrainerExercises } from '../lib/search-trainer-exercises';
 import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
 
-type Search = { term: string; page: number };
+type Search = { term: string; page: number; revision: number };
 type Results =
   | { kind: 'loading' | 'error' }
   | ({ kind: 'ready' } & Awaited<ReturnType<typeof searchTrainerExercises>>);
@@ -37,6 +37,7 @@ export function TrainerDraftExercises({
 }) {
   const t = getTrainerCopy(useLocale() as Locale);
   const [term, setTerm] = useState('');
+  const searchRevision = useRef(0);
   const [query, setQuery] = useState<Search | null>(null);
   const [results, setResults] = useState<Results | null>(null);
   const canReorder = day.exercises.length <= 100;
@@ -46,19 +47,24 @@ export function TrainerDraftExercises({
     const controller = new AbortController();
     void searchTrainerExercises(query.term, query.page, trainerId, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setResults({ kind: 'ready', ...data });
+        if (!controller.signal.aborted && query.revision === searchRevision.current) {
+          setResults({ kind: 'ready', ...data });
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResults({ kind: 'error' });
+        if (!controller.signal.aborted && query.revision === searchRevision.current) {
+          setResults({ kind: 'error' });
+        }
       });
     return () => controller.abort();
   }, [query, trainerId]);
 
   function search(page: number) {
     const value = term.trim();
-    if (!value) return;
+    if (blocked || !value) return;
+    const revision = ++searchRevision.current;
     setResults({ kind: 'loading' });
-    setQuery({ term: value, page });
+    setQuery({ term: value, page, revision });
   }
 
   function saveNotes(event: SubmitEvent<HTMLFormElement>) {
@@ -191,6 +197,7 @@ export function TrainerDraftExercises({
             value={term}
             disabled={blocked}
             onChange={(event) => {
+              searchRevision.current += 1;
               setTerm(event.target.value);
               setResults(null);
               setQuery(null);

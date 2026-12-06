@@ -139,7 +139,13 @@ export function TrainerDraftScheduleEditor({
     inFlight.current = true;
     setPending(true);
     setOutcome(null);
-    const result = await write();
+    let result: DraftScheduleWriteResult;
+    try {
+      result = await write();
+    } catch {
+      // Unexpected failures may occur after a write has reached the server.
+      result = { kind: 'uncertain' };
+    }
     setOutcome(result.kind);
     if (result.kind === 'saved') {
       setSchedule(result.schedule);
