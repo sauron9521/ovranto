@@ -1,0 +1,45 @@
+# Inactive manual VM-only candidate. No connector, TCP listener, or boot enablement.
+[Unit]
+Description=OVRANTO accepted VM lab private TLS edge
+Requisite=docker.service
+After=docker.service
+AssertPathExists=/etc/ovranto/staging-home/vm-lab-private-edge-approved.json
+AssertPathExists=/etc/ovranto-vm-lab-edge/Caddyfile
+
+[Service]
+Type=notify
+User=caddy
+Group=caddy
+RuntimeDirectory=ovranto-staging-home-edge
+RuntimeDirectoryMode=0700
+StateDirectory=ovranto-vm-lab-private-edge
+StateDirectoryMode=0700
+Environment=PATH=/usr/bin:/bin
+Environment=LANG=C
+Environment=LC_ALL=C
+Environment=XDG_DATA_HOME=/var/lib/ovranto-vm-lab-private-edge
+Environment=XDG_CONFIG_HOME=/var/lib/ovranto-vm-lab-private-edge
+UnsetEnvironment=NODE_OPTIONS NODE_PATH DOCKER_HOST DOCKER_CONTEXT
+# The root-only pre-start gate reads the trusted receipt and consumes approval.
+ExecStartPre=+/usr/local/bin/node /opt/ovranto/staging-home/scripts/staging-vm-private-edge.mjs authorize-local
+ExecStartPre=/usr/bin/caddy validate --config /etc/ovranto-vm-lab-edge/Caddyfile --adapter caddyfile
+ExecStart=/usr/bin/caddy run --config /etc/ovranto-vm-lab-edge/Caddyfile --adapter caddyfile
+Restart=no
+RuntimeMaxSec=3600
+TimeoutStartSec=120s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=172.30.240.10/32 172.30.240.11/32 172.30.240.12/32 172.30.240.13/32 172.30.240.14/32
