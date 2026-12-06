@@ -9,6 +9,9 @@ Independent **Trainer** Next.js 16 + React 19 application in the existing pnpm/T
 | `/`                                              | Public product status and login link                              |
 | `/login`                                         | Browser-session sign-in with live trainer capability verification |
 | `/workspace`                                     | Protected dashboard, client list and recent owned programs        |
+| `/workspace/programs`                            | Paginated owner-scoped program library and status filter          |
+| `/workspace/programs/new`                        | Explicit creation of an initial program draft                     |
+| `/workspace/programs/[programId]`                | Owner-scoped summary of the latest version                        |
 | `/workspace/clients/[relationId]`                | Scoped client progress and assigned-program summaries             |
 | `/workspace/clients/[relationId]/select-program` | Published version selection and explicit assignment               |
 
@@ -84,6 +87,20 @@ hides only the program preview and renders a retry. True empty results show
 Relevant tests cover trusted origin, exact five-item limit, malformed payloads,
 empty and revoked states. The real Trainer browser/PostgreSQL test seeds
 one owned and one foreign trainer program and asserts only the owned preview.
+
+## Trainer program library and draft creation (#365)
+
+Trainer Web lists programs through the existing owner-scoped
+`GET /v1/training-programs` API. Twelve programs per page use the API's
+latest-update order. Status filters are applied before pagination, and each
+program links to a protected summary of its latest version.
+
+The new draft form sends one same-origin `POST /v1/training-programs` per
+explicit save, validates the response against the submitted fields, and
+links to the resulting draft only after confirmation. After an ambiguous
+response it directs the trainer back to the draft list for verification.
+The API enforces the live trainer grant and ownership. The existing
+program editor, publication and assignment are separate workflows.
 
 ## Trainer individual client progress (#364, API #487)
 

@@ -30,6 +30,12 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const t = getTrainerCopy(locale);
+  const programsActive =
+    pathname === '/workspace/programs' || pathname.startsWith('/workspace/programs/');
+  const navLink =
+    'rounded-lg border px-4 py-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+  const activeLink = 'border-primary/20 bg-primary/10 text-primary';
+  const inactiveLink = 'border-transparent hover:bg-muted';
 
   const navigation = (
     <nav aria-label={t.navigation} className="flex flex-col gap-2">
@@ -37,11 +43,20 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
         href="/workspace"
         aria-current={pathname === '/workspace' ? 'page' : undefined}
         onClick={() => setMenuOpen(false)}
-        className="rounded-lg border border-primary/20 bg-primary/10 px-4 py-3 font-medium text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className={navLink + ' ' + (pathname === '/workspace' ? activeLink : inactiveLink)}
       >
         {t.overview}
       </Link>
-      {([t.athletes, t.programs, t.builder] as const).map((label) => (
+      <Link
+        href="/workspace/programs"
+        prefetch={false}
+        aria-current={pathname === '/workspace/programs' ? 'page' : undefined}
+        onClick={() => setMenuOpen(false)}
+        className={navLink + ' ' + (programsActive ? activeLink : inactiveLink)}
+      >
+        {t.programs}
+      </Link>
+      {([t.athletes, t.builder] as const).map((label) => (
         <span
           key={label}
           aria-disabled="true"
