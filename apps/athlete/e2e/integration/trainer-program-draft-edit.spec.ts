@@ -53,7 +53,7 @@ test('real API: owner edits draft v1 and another trainer cannot read or change i
       (response) =>
         response
           .url()
-          .includes('/backend/training-programs/' + programId + '/versions/' + versionId) &&
+          .includes('/backend/v1/training-programs/' + programId + '/versions/' + versionId) &&
         response.request().method() === 'PATCH',
       { timeout: 15_000 },
     );
@@ -89,7 +89,7 @@ test('real API: owner edits draft v1 and another trainer cannot read or change i
     // Mock only the write endpoint to cover stale draft and expired session
     // errors without spending additional NestJS API rate-limit budget.
     let rejectedPatches = 0;
-    const draftPatchUrl = '**/backend/training-programs/' + programId + '/versions/' + versionId;
+    const draftPatchUrl = '**/backend/v1/training-programs/' + programId + '/versions/' + versionId;
     await ownerPage.route(draftPatchUrl, (route) => {
       if (route.request().method() !== 'PATCH') return route.continue();
       rejectedPatches += 1;

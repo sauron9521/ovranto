@@ -32,7 +32,7 @@ export function useReviewedDraftSubmission(lifecycle: OfflineDraftLifecycle) {
         const api = getScopedApi(isCurrent);
         if (!api || !isCurrent()) throw new Error('draft-send-blocked');
         // bodyJson was validated against the canonical form at the persistence boundary.
-        const response = await api.POST('/workouts', {
+        const response = await api.POST('/v1/workouts', {
           headers: { 'Idempotency-Key': attempt.key },
           body: JSON.parse(attempt.bodyJson) as CreateWorkoutBody,
         });

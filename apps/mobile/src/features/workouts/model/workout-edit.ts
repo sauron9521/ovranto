@@ -54,7 +54,7 @@ export function useUpdateWorkoutTitle(workoutId: string) {
       const error = workoutTitleError(title);
       if (error) throw new Error(error);
       const api = apiForWrite();
-      const response = await api.PATCH('/workouts/{id}', {
+      const response = await api.PATCH('/v1/workouts/{id}', {
         params: { path: { id: workoutId } },
         body: { title: title.trim() },
       });
@@ -80,7 +80,7 @@ export function useCancelWorkout(workoutId: string) {
   return useMutation({
     mutationFn: async (): Promise<WorkoutDetails> => {
       const api = apiForWrite();
-      const response = await api.POST('/workouts/{id}/cancel', {
+      const response = await api.POST('/v1/workouts/{id}/cancel', {
         params: { path: { id: workoutId } },
       });
       await assertSession(response.response.status);

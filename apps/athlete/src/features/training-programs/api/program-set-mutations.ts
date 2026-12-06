@@ -48,7 +48,7 @@ export function useCreateProgramSetMutation(path: SetPath) {
     mutationFn: async (body) => {
       try {
         const { response, data } = await webApi.POST(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets',
           { params: { path }, body },
         );
         if (response.status !== 201 || !data) {
@@ -78,7 +78,7 @@ export function useUpdateProgramSetMutation(path: SetPath) {
     mutationFn: async ({ setId, body }) => {
       try {
         const { response, data } = await webApi.PATCH(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/{setId}',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/{setId}',
           { params: { path: { ...path, setId } }, body },
         );
         if (response.status !== 200 || !data) {
@@ -106,7 +106,7 @@ export function useDeleteProgramSetMutation(path: SetPath) {
     mutationFn: async (setId) => {
       try {
         const { response, data } = await webApi.DELETE(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/{setId}',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/{setId}',
           { params: { path: { ...path, setId } } },
         );
         if (response.status !== 200 || !data) {
@@ -138,7 +138,7 @@ export function useReorderProgramSetsMutation(path: SetPath) {
     mutationFn: async (body) => {
       try {
         const { response, data } = await webApi.PATCH(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/reorder',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises/{exerciseId}/sets/reorder',
           { params: { path }, body },
         );
         if (response.status !== 200 || !data) {

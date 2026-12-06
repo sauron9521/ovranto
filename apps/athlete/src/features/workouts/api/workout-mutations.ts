@@ -57,7 +57,7 @@ export function useCreateWorkoutMutation() {
   return useMutation<{ id: string }, WorkoutMutationRequestError, CreateWorkoutInput>({
     mutationFn: async ({ body, idempotencyKey }) => {
       try {
-        const { data, response } = await webApi.POST('/workouts', {
+        const { data, response } = await webApi.POST('/v1/workouts', {
           body,
           params: { header: { 'Idempotency-Key': idempotencyKey } },
         });
@@ -82,7 +82,7 @@ export function useUpdateWorkoutMutation(id: string) {
   return useMutation<WorkoutDetailsData, WorkoutMutationRequestError, WorkoutEditPayload>({
     mutationFn: async (body) => {
       try {
-        const { data, response } = await webApi.PATCH('/workouts/{id}', {
+        const { data, response } = await webApi.PATCH('/v1/workouts/{id}', {
           params: { path: { id } },
           body,
         });
@@ -110,10 +110,10 @@ export function useWorkoutActionMutation(id: string) {
         const params = { path: { id } };
         const result =
           action === 'start'
-            ? await webApi.POST('/workouts/{id}/start', { params })
+            ? await webApi.POST('/v1/workouts/{id}/start', { params })
             : action === 'complete'
-              ? await webApi.POST('/workouts/{id}/complete', { params })
-              : await webApi.POST('/workouts/{id}/cancel', { params });
+              ? await webApi.POST('/v1/workouts/{id}/complete', { params })
+              : await webApi.POST('/v1/workouts/{id}/cancel', { params });
 
         if (result.response.status !== 200 || !result.data) {
           throw new WorkoutMutationRequestError('action', result.response.status);

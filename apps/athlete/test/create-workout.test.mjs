@@ -146,7 +146,7 @@ test('create page is guarded; web form uses typed API, RHF/Zod and stable retrie
   assert.match(form, /mutation.mutateAsync\(\{/);
   assert.match(form, /submitting.current/);
   assert.match(form, /requestKey.current/);
-  assert.match(mutations, /webApi.POST\('\/workouts'/);
+  assert.match(mutations, /webApi.POST\('\/v1\/workouts'/);
   assert.match(mutations, /'Idempotency-Key'/);
   assert.match(mutations, /workoutQueryKeys.lists\(\)/);
   assert.match(mutations, /refetchType: 'none'/);

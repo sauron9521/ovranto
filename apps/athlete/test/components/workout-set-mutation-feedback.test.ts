@@ -83,7 +83,7 @@ test('only accepts an actual persisted matching set response', async () => {
   });
   const result = await config.mutationFn({ setId: 'set-1', body: { status: 'COMPLETED' } });
   expect(result).toEqual(persisted);
-  expect(patchMock).toHaveBeenCalledWith('/workouts/{id}/sets/{setId}', {
+  expect(patchMock).toHaveBeenCalledExactlyOnceWith('/v1/workouts/{id}/sets/{setId}', {
     params: { path: { id: 'workout-1', setId: 'set-1' } },
     body: { status: 'COMPLETED' },
   });

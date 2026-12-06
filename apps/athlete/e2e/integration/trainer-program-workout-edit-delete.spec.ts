@@ -27,7 +27,7 @@ test('real API: edit, conflict, cancel/delete and cross-trainer isolation for wo
     const program: { id: string; versions: Array<{ id: string }> } = await createProgram.json();
     const versionId = program.versions[0]!.id;
     const path =
-      '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
+      '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
 
     const initialTitle = 'Ноги ' + randomUUID();
     const otherTitle = 'Руки ' + randomUUID();

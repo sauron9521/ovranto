@@ -36,7 +36,7 @@ export function useWorkoutSetMutation(workoutId: string) {
       const api = getApi();
       if (!api) throw new Error('Не налаштовано адресу API.');
       const patchSet = () =>
-        api.PATCH('/workouts/{id}/sets/{setId}', {
+        api.PATCH('/v1/workouts/{id}/sets/{setId}', {
           params: { path: { id: workoutId, setId } },
           body,
         });

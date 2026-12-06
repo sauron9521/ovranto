@@ -410,7 +410,7 @@ describe('Multi-exercise CreateWorkoutScreen (native)', () => {
       expect(post).not.toHaveBeenCalled();
       await confirmAlert();
       await waitFor(() => expect(view.getByText('Тренування створено на сервері.')).toBeTruthy());
-      expect(post).toHaveBeenCalledExactlyOnceWith('/workouts', {
+      expect(post).toHaveBeenCalledExactlyOnceWith('/v1/workouts', {
         headers: { 'Idempotency-Key': 'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
         body: {
           title: storedForm.title,

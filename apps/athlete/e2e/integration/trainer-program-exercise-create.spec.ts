@@ -35,7 +35,7 @@ test('real API: trainer adds a catalogue exercise to a draft workout and another
     const versionId = program.versions[0]!.id;
     const workoutTitle = 'День сили ' + randomUUID();
     const workoutPath =
-      '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
+      '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
 
     const dayCreated = await ownerPage.request.post(workoutPath, {
       headers: { origin },

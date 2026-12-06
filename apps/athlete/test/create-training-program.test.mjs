@@ -108,7 +108,7 @@ test('new program page protects trainer capability and creation calls the same-o
   assert.match(form, /mutation.mutateAsync\(values\)/);
   assert.match(form, /mutation.isPending/);
   assert.match(form, /mutation.isError/);
-  assert.match(mutations, /POST\('\/training-programs'/);
+  assert.match(mutations, /POST\('\/v1\/training-programs'/);
   assert.match(mutations, /response.status !== 201/);
   assert.match(mutations, /trainingProgramQueryKeys.lists\(\)/);
   assert.match(mutations, /useAuthFailure\(\)/);

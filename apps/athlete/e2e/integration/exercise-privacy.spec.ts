@@ -106,13 +106,15 @@ test('real API: athlete creates and edits a private exercise with persisted taxo
   await editor.getByLabel('Опис').fill('Updated by real browser E2E');
 
   // Conflict responses keep the draft intact; PATCH is only retried on submit.
-  await page.route(
-    '**/backend/exercises/' + id,
-    (route) => route.fulfill({ status: 409, contentType: 'application/json', body: '{}' }),
-    { times: 1 },
-  );
+  let rejectPatch = true;
+  await page.route('**/backend/v1/exercises/' + id, (route) => {
+    if (route.request().method() !== 'PATCH' || !rejectPatch) return route.continue();
+    rejectPatch = false;
+    return route.fulfill({ status: 409, contentType: 'application/json', body: '{}' });
+  });
   const conflict = page.waitForResponse(
-    (response) => response.url().endsWith('/exercises/' + id) && response.status() === 409,
+    (response) =>
+      response.url().endsWith('/backend/v1/exercises/' + id) && response.status() === 409,
   );
   await editor.getByRole('button', { name: 'Зберегти зміни' }).click();
   expect((await conflict).status()).toBe(409);
@@ -168,7 +170,8 @@ test('real API: athlete creates and edits a private exercise with persisted taxo
 
   const archivedResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith('/exercises/' + id) && response.request().method() === 'DELETE',
+      response.url().endsWith('/backend/v1/exercises/' + id) &&
+      response.request().method() === 'DELETE',
   );
   await confirmation.getByRole('button', { name: 'Так, архівувати' }).click();
   expect((await archivedResponse).status()).toBe(200);

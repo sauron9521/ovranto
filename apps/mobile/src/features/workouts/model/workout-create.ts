@@ -33,7 +33,7 @@ export function useCreateMultiMobileWorkout() {
         attempt.current,
         () => `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
       );
-      const response = await api.POST('/workouts', {
+      const response = await api.POST('/v1/workouts', {
         headers: { 'Idempotency-Key': attempt.current.key },
         body: buildMobileMultiWorkoutBody(validForm),
       });

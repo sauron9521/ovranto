@@ -64,7 +64,7 @@ export function useCreateExerciseMutation() {
   return useMutation<{ id: string }, ExerciseMutationRequestError, CreateExercisePayload>({
     mutationFn: async (body) => {
       try {
-        const { data, response } = await webApi.POST('/exercises', { body });
+        const { data, response } = await webApi.POST('/v1/exercises', { body });
         if (response.status !== 201 || !data) {
           throw new ExerciseMutationRequestError('create', response.status);
         }
@@ -86,7 +86,7 @@ export function useEditExerciseMutation(id: string) {
   return useMutation<ExerciseDetailsData, ExerciseMutationRequestError, UpdateExercisePayload>({
     mutationFn: async (body) => {
       try {
-        const { data, response } = await webApi.PATCH('/exercises/{id}', {
+        const { data, response } = await webApi.PATCH('/v1/exercises/{id}', {
           params: { path: { id } },
           body,
         });
@@ -111,7 +111,7 @@ export function useArchiveExerciseMutation(id: string) {
   return useMutation<void, ExerciseMutationRequestError, void>({
     mutationFn: async () => {
       try {
-        const { data, response } = await webApi.DELETE('/exercises/{id}', {
+        const { data, response } = await webApi.DELETE('/v1/exercises/{id}', {
           params: { path: { id } },
         });
         if (response.status !== 200 || !data?.isArchived) {

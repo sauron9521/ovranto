@@ -38,7 +38,7 @@ export function useInviteRelationshipMutation() {
   return useMutation<unknown, RelationshipMutationRequestError, string>({
     mutationFn: async (userId) => {
       try {
-        const { response, data } = await webApi.POST('/trainer-athletes', {
+        const { response, data } = await webApi.POST('/v1/trainer-athletes', {
           body: { userId },
         });
 
@@ -74,15 +74,15 @@ export function useRelationshipActionMutation() {
         const body = { reason };
         const result =
           action === 'accept'
-            ? await webApi.POST('/trainer-athletes/{id}/accept', { params: { path: { id } } })
+            ? await webApi.POST('/v1/trainer-athletes/{id}/accept', { params: { path: { id } } })
             : action === 'decline'
-              ? await webApi.POST('/trainer-athletes/{id}/decline', { params: { path: { id } } })
+              ? await webApi.POST('/v1/trainer-athletes/{id}/decline', { params: { path: { id } } })
               : action === 'cancel'
-                ? await webApi.POST('/trainer-athletes/{id}/cancel', {
+                ? await webApi.POST('/v1/trainer-athletes/{id}/cancel', {
                     params: { path: { id } },
                     body,
                   })
-                : await webApi.POST('/trainer-athletes/{id}/terminate', {
+                : await webApi.POST('/v1/trainer-athletes/{id}/terminate', {
                     params: { path: { id } },
                     body,
                   });

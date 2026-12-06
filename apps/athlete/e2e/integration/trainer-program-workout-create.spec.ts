@@ -54,7 +54,7 @@ test('real API: trainer creates a workout day, persists it and another trainer i
         response
           .url()
           .includes(
-            '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts',
+            '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts',
           ) && response.request().method() === 'POST',
       { timeout: 15_000 },
     );

@@ -34,7 +34,7 @@ describe('Trainer program assignment POST boundaries', () => {
     expect(calls).toHaveLength(1);
     const request = calls[0]!;
     expect(request.input).toBe(
-      `/backend/training-programs/${programId}/versions/${versionId}/assignments`,
+      `/backend/v1/training-programs/${programId}/versions/${versionId}/assignments`,
     );
     expect(request.init).toMatchObject({
       method: 'POST',

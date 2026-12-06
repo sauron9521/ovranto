@@ -97,7 +97,10 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
       expect(error).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
       expect((error as WorkoutSetOutcomeUnknownError).canonicalStateVerified).toBe(true);
       expect((error as Error).message).not.toContain('socket');
-      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledExactlyOnceWith('/v1/workouts/{id}/sets/{setId}', {
+        params: { path: { id: workoutId, setId } },
+        body: payload.body,
+      });
       expect(h.get).toHaveBeenCalledTimes(1);
       expect(h.client.getQueryData(accountQueryKeys.workoutDetail(accountId, workoutId))).toEqual({
         status: 'COMPLETED',

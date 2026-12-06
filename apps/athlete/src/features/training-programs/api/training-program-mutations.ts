@@ -48,7 +48,7 @@ export function useCreateTrainingProgramMutation() {
   return useMutation<unknown, TrainingProgramMutationRequestError, CreateTrainingProgramValues>({
     mutationFn: async (values) => {
       try {
-        const { response, data } = await webApi.POST('/training-programs', {
+        const { response, data } = await webApi.POST('/v1/training-programs', {
           body: buildCreateTrainingProgramPayload(values),
         });
         if (response.status !== 201 || !data) {
@@ -77,7 +77,7 @@ export function useUpdateTrainingProgramDraftMutation(programId: string, version
     mutationFn: async (values) => {
       try {
         const { response, data } = await webApi.PATCH(
-          '/training-programs/{programId}/versions/{versionId}',
+          '/v1/training-programs/{programId}/versions/{versionId}',
           {
             params: { path: { programId, versionId } },
             body: buildUpdateTrainingProgramDraftPayload(values),

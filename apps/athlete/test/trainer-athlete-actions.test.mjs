@@ -147,7 +147,7 @@ test('relationship mutation hooks own typed writes and destructive confirmations
   assert.match(mutations, /response.status !== 201/);
   assert.match(mutations, /result.response.status !== 200/);
   for (const action of ['accept', 'decline', 'cancel', 'terminate']) {
-    assert.ok(mutations.includes("'/trainer-athletes/{id}/" + action + "'"));
+    assert.ok(mutations.includes("'/v1/trainer-athletes/{id}/" + action + "'"));
   }
 
   assert.match(list, /<InviteRelationshipForm/);

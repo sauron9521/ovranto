@@ -1,3 +1,4 @@
+import { readCompatibleApiRoute } from '@ovranto/api-client';
 import { queryOptions } from '@tanstack/react-query';
 
 import { webApi } from '@shared/api/client';
@@ -14,19 +15,24 @@ export function nextPlannedWorkoutQueryOptions() {
     queryFn: async ({ signal }) => {
       try {
         const requestedFrom = new Date().toISOString();
-        const { data, response } = await webApi.GET('/workouts', {
+        const { data, response } = await readCompatibleApiRoute(
+          '/v1/workouts',
           signal,
-          params: {
-            query: {
-              view: 'summary',
-              status: 'PLANNED',
-              sort: 'scheduledAtAsc',
-              scheduledFrom: requestedFrom,
-              page: 1,
-              limit: 1,
-            },
-          },
-        });
+          (versioned) =>
+            webApi.GET(versioned ? '/v1/workouts' : '/workouts', {
+              signal,
+              params: {
+                query: {
+                  view: 'summary',
+                  status: 'PLANNED',
+                  sort: 'scheduledAtAsc',
+                  scheduledFrom: requestedFrom,
+                  page: 1,
+                  limit: 1,
+                },
+              },
+            }),
+        );
 
         if (response.status !== 200 || !data) {
           throw new WorkoutListRequestError(response.status);

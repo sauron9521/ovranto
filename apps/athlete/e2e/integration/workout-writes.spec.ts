@@ -40,7 +40,15 @@ async function createPlannedWorkout(page: Page) {
   await page.locator('#workout-title').fill(title);
   await page.locator('#exercise-0-set-0-plannedReps').fill('8');
   await page.locator('#exercise-0-set-0-plannedWeightKg').fill('60.5');
+  const created = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/backend/v1/workouts',
+  );
   await page.getByRole('button', { name: 'Зберегти тренування' }).click();
+  const creation = await created;
+  expect(creation.status()).toBe(201);
+  expect(creation.request().headers()['idempotency-key']).toBeTruthy();
 
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
@@ -96,7 +104,13 @@ test('real API: browser records and revises a workout set in PostgreSQL', async 
   let form = page.getByRole('form', { name: 'Запис результатів підходу' });
   await form.getByLabel('Повторення', { exact: true }).fill('7');
   await form.getByLabel('Вага (кг)').fill('62.5');
+  const result = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname.startsWith(`/backend/v1/workouts/${id}/sets/`),
+  );
   await form.getByRole('button', { name: 'Позначити виконаним' }).click();
+  expect((await result).status()).toBe(200);
   await expect(page.getByRole('button', { name: 'Змінити результат' })).toBeVisible();
 
   let workout = await readWorkout(page, id);

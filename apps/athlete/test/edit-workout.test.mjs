@@ -88,7 +88,7 @@ test('planned-only UI uses typed PATCH, Zod/RHF and handles unauthorized access'
   assert.match(form, /workout.status !== 'PLANNED'/);
   assert.match(form, /mutation.isPending/);
   assert.match(form, /onSaved\(\)/);
-  assert.match(mutations, /webApi.PATCH\('\/workouts\/\{id\}'/);
+  assert.match(mutations, /webApi.PATCH\('\/v1\/workouts\/\{id\}'/);
   assert.match(mutations, /response.status !== 200/);
   assert.match(mutations, /useAuthFailure\(\)/);
   assert.match(mutations, /workoutQueryKeys.detail\(workout.id\)/);

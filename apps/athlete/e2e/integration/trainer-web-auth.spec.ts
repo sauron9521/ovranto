@@ -317,6 +317,9 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
     await expect(page.getByRole('status')).toContainText('Program assigned.');
     await expect(assignButton).toBeDisabled();
     expect(posted).toHaveLength(1);
+    expect(new URL(posted[0]!).pathname).toBe(
+      `/backend/v1/training-programs/${ownProgramId}/versions/${ownVersionId}/assignments`,
+    );
     await withDisposableDatabase(async (db) => {
       const result = await db.query(
         'SELECT "version_id", "status" FROM "training_program_assignments" WHERE "trainer_athlete_id" = $1',

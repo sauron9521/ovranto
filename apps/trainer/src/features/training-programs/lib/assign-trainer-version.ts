@@ -34,7 +34,7 @@ export async function assignTrainerVersion(
   }
 
   const body: AssignmentBody = { trainerAthleteId: relationId };
-  const url = `/backend/training-programs/${encodeURIComponent(programId)}/versions/${encodeURIComponent(versionId)}/assignments`;
+  const url = `/backend/v1/training-programs/${encodeURIComponent(programId)}/versions/${encodeURIComponent(versionId)}/assignments`;
   try {
     const response = await send(url, {
       method: 'POST',
