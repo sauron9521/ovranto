@@ -20,11 +20,18 @@ function execute(command, args) {
   assert.ok(Object.hasOwn(binaries, command));
   return execFileSync(binaries[command], args, {
     env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' },
-    encoding: 'utf8', timeout: 20_000, maxBuffer: 1024 * 1024,
+    encoding: 'utf8',
+    timeout: 20_000,
+    maxBuffer: 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 }
-const defaultFs = { read: readFileSync, realpath: realpathSync, statfs: statfsSync, stat: statSync };
+const defaultFs = {
+  read: readFileSync,
+  realpath: realpathSync,
+  statfs: statfsSync,
+  stat: statSync,
+};
 function uuid(value) {
   assert.match(value, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   return value;
@@ -37,9 +44,9 @@ function exact(object, keys) {
   assert.deepEqual(Object.keys(object).sort(), [...keys].sort());
 }
 function mount(run, path) {
-  const result = JSON.parse(run('findmnt', [
-    '--json', '--target', path, '--output', 'TARGET,SOURCE,FSTYPE,MAJ:MIN',
-  ]));
+  const result = JSON.parse(
+    run('findmnt', ['--json', '--target', path, '--output', 'TARGET,SOURCE,FSTYPE,MAJ:MIN']),
+  );
   assert.equal(result.filesystems.length, 1);
   const m = result.filesystems[0];
   assert.match(m['maj:min'], /^\d+:\d+$/);
@@ -51,14 +58,20 @@ function space(fs, path) {
   return { capacity: positive(blocks * bsize), free: positive(bavail * bsize) };
 }
 function diskMapping(value, expected) {
-  const lines = value.split('\n').map((line) => line.trim()).filter(Boolean);
+  const lines = value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
   assert.match(lines.shift(), /^Type\s+Device\s+Target\s+Source$/);
   assert.match(lines.shift(), /^-+$/);
   const rows = lines.map((line) => line.split(/\s+/));
   const disks = rows.filter((row) => row[1] === 'disk');
   assert.deepEqual(disks, [['file', 'disk', 'vda', expected]]);
-  assert.ok(rows.every((row) => row[1] === 'disk' ||
-    (row.length === 4 && row[1] === 'cdrom' && row[3] === '-')));
+  assert.ok(
+    rows.every(
+      (row) => row[1] === 'disk' || (row.length === 4 && row[1] === 'cdrom' && row[3] === '-'),
+    ),
+  );
 }
 function diskInfo(value) {
   const result = {};
@@ -70,7 +83,13 @@ function diskInfo(value) {
   exact(result, ['Capacity', 'Allocation', 'Physical']);
   return result;
 }
-export function collectVmHost(expectedUuid, diskPath, run = execute, fs = defaultFs, now = Date.now()) {
+export function collectVmHost(
+  expectedUuid,
+  diskPath,
+  run = execute,
+  fs = defaultFs,
+  now = Date.now(),
+) {
   uuid(expectedUuid);
   assert.match(diskPath, /^\/srv\/ovranto-vm\/[A-Za-z0-9_-]+\.qcow2$/);
   assert.equal(fs.realpath(diskPath), diskPath);
@@ -92,13 +111,20 @@ export function collectVmHost(expectedUuid, diskPath, run = execute, fs = defaul
   const { free: hostFreeBytes } = space(fs, '/srv');
   checkIdentity();
   return {
-    kind: 'host', uuid: expectedUuid, observedAt: new Date(now).toISOString(),
-    diskCapacityBytes: disk.Capacity, diskAllocatedBytes, hostFreeBytes,
+    kind: 'host',
+    uuid: expectedUuid,
+    observedAt: new Date(now).toISOString(),
+    diskCapacityBytes: disk.Capacity,
+    diskAllocatedBytes,
+    hostFreeBytes,
   };
 }
 export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now = Date.now()) {
   uuid(expectedUuid);
-  assert.equal(uuid(fs.read('/sys/class/dmi/id/product_uuid', 'utf8').trim().toLowerCase()), expectedUuid);
+  assert.equal(
+    uuid(fs.read('/sys/class/dmi/id/product_uuid', 'utf8').trim().toLowerCase()),
+    expectedUuid,
+  );
   assert.equal(run('systemd-detect-virt', []), 'kvm');
   assert.equal(run('systemctl', ['is-active', 'docker.service']), 'active');
   assert.equal(run('systemctl', ['is-enabled', 'docker.service']), 'enabled');
@@ -111,9 +137,9 @@ export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now 
   assert.deepEqual(mount(run, root), m);
   assert.deepEqual(mount(run, '/srv'), m);
   assert.match(m.source, /^\/dev\/[A-Za-z0-9_/-]+$/);
-  const { blockdevices } = JSON.parse(run('lsblk', [
-    '--json', '--inverse', '--paths', '--output', 'NAME,TYPE', '--', m.source,
-  ]));
+  const { blockdevices } = JSON.parse(
+    run('lsblk', ['--json', '--inverse', '--paths', '--output', 'NAME,TYPE', '--', m.source]),
+  );
   // Exactly one root-device ancestry chain ending at the intended disk.
   let chain = blockdevices;
   for (let depth = 0; depth < 8; depth++) {
@@ -133,14 +159,34 @@ export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now 
   assert.equal(docker('volume', 'ls', '--quiet'), '');
   const { capacity: guestCapacityBytes, free: guestFreeBytes } = space(fs, '/');
   return {
-    kind: 'guest', uuid: expectedUuid, observedAt: new Date(now).toISOString(),
-    virtualization: 'kvm', guestFilesystem: 'ext4', guestFreeBytes, guestCapacityBytes,
+    kind: 'guest',
+    uuid: expectedUuid,
+    observedAt: new Date(now).toISOString(),
+    virtualization: 'kvm',
+    guestFilesystem: 'ext4',
+    guestFreeBytes,
+    guestCapacityBytes,
   };
 }
 export function assessVmPair(host, guest, expectedUuid, now = Date.now()) {
   uuid(expectedUuid);
-  exact(host, ['kind', 'uuid', 'observedAt', 'diskCapacityBytes', 'diskAllocatedBytes', 'hostFreeBytes']);
-  exact(guest, ['kind', 'uuid', 'observedAt', 'virtualization', 'guestFilesystem', 'guestFreeBytes', 'guestCapacityBytes']);
+  exact(host, [
+    'kind',
+    'uuid',
+    'observedAt',
+    'diskCapacityBytes',
+    'diskAllocatedBytes',
+    'hostFreeBytes',
+  ]);
+  exact(guest, [
+    'kind',
+    'uuid',
+    'observedAt',
+    'virtualization',
+    'guestFilesystem',
+    'guestFreeBytes',
+    'guestCapacityBytes',
+  ]);
   assert.equal(host.kind, 'host');
   assert.equal(guest.kind, 'guest');
   for (const observation of [host, guest]) {
@@ -150,10 +196,14 @@ export function assessVmPair(host, guest, expectedUuid, now = Date.now()) {
     assert.ok(at <= now && now - at <= 300_000, 'Stale or future observation');
   }
   return assessBoundedVmStorage({
-    environment: 'local-lab', syntheticOnly: true,
-    virtualization: guest.virtualization, guestFilesystem: guest.guestFilesystem,
-    guestCapacityBytes: guest.guestCapacityBytes, guestFreeBytes: guest.guestFreeBytes,
-    diskCapacityBytes: host.diskCapacityBytes, diskAllocatedBytes: host.diskAllocatedBytes,
+    environment: 'local-lab',
+    syntheticOnly: true,
+    virtualization: guest.virtualization,
+    guestFilesystem: guest.guestFilesystem,
+    guestCapacityBytes: guest.guestCapacityBytes,
+    guestFreeBytes: guest.guestFreeBytes,
+    diskCapacityBytes: host.diskCapacityBytes,
+    diskAllocatedBytes: host.diskAllocatedBytes,
     hostFreeBytes: host.hostFreeBytes,
   });
 }
