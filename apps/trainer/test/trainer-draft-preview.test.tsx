@@ -138,7 +138,12 @@ describe('draft preview', () => {
   });
   it('exposes publication only for a structurally valid draft', () => {
     render(
-      <TrainerDraftPreview preview={parseDraftPreview(raw, programId, id)!} t={t} allowPublish />,
+      <TrainerDraftPreview
+        preview={parseDraftPreview(raw, programId, id)!}
+        t={t}
+        allowPublish
+        revision={'a'.repeat(64)}
+      />,
     );
     expect(screen.getByRole('button', { name: 'Publish version' })).toBeTruthy();
   });
@@ -208,5 +213,11 @@ describe('draft preview', () => {
     expect(preview.exerciseTypes).toEqual({});
     render(<TrainerDraftPreview preview={preview} t={t} />);
     expect(screen.getByText('Exercise type: Not available')).toBeTruthy();
+  });
+  it('does not expose publication without the reviewed revision', () => {
+    render(
+      <TrainerDraftPreview preview={parseDraftPreview(raw, programId, id)!} t={t} allowPublish />,
+    );
+    expect(screen.queryByRole('button', { name: 'Publish version' })).toBeNull();
   });
 });

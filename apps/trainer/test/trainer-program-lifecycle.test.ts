@@ -66,7 +66,13 @@ const next = {
   publishedAt: null,
   workouts: [{ ...published.workouts[0]!, versionId: uuid(7) }],
 };
-const intent: LifecycleIntent = { kind: 'publish', programId, versionId, version: 1 };
+const intent: LifecycleIntent = {
+  kind: 'publish',
+  programId,
+  versionId,
+  version: 1,
+  expectedRevision: 'a'.repeat(64),
+};
 const cookie = '__Host-session=opaque',
   origin = 'https://trainer-api.internal.test';
 
@@ -79,12 +85,13 @@ describe('version lifecycle', () => {
       version: 1,
     });
     expect(send).toHaveBeenCalledExactlyOnceWith(
-      '/backend/v1/training-programs/' + programId + '/versions/' + versionId + '/publish',
+      '/backend/v1/training-programs/' + programId + '/versions/' + versionId + '/publish-reviewed',
       expect.objectContaining({
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
+        body: JSON.stringify({ expectedRevision: 'a'.repeat(64) }),
       }),
     );
   });
@@ -138,6 +145,14 @@ describe('version lifecycle', () => {
       kind: 'uncertain',
     });
     expect(send).toHaveBeenCalledTimes(2);
+  });
+  it('rejects missing or malformed revision without network fallback', async () => {
+    const send = vi.fn<typeof fetch>();
+    for (const expectedRevision of ['', 'invalid', 'A'.repeat(64)])
+      expect(
+        await writeProgramLifecycle({ ...intent, kind: 'publish', expectedRevision }, send),
+      ).toEqual({ kind: 'invalid' });
+    expect(send).not.toHaveBeenCalled();
   });
   it('rejects invalid IDs before sending', async () => {
     const send = vi.fn<typeof fetch>();

@@ -12,6 +12,7 @@ vi.mock('../src/features/training-programs/lib/write-program-lifecycle', () => (
 }));
 const intent = {
   kind: 'publish' as const,
+  expectedRevision: 'a'.repeat(64),
   programId: '123e4567-e89b-42d3-a456-426614174001',
   versionId: '123e4567-e89b-42d3-a456-426614174002',
   version: 1,

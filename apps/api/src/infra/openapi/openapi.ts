@@ -108,6 +108,11 @@ export function createOpenApiDocument(app: INestApplication) {
       'patch',
     ],
     [
+      '/training-programs/{programId}/versions/{versionId}/publish-reviewed',
+      'TrainingProgramVersionsController_publishReviewedVersion',
+      'post',
+    ],
+    [
       '/training-programs/{programId}/versions/{versionId}/publish',
       'TrainingProgramVersionsController_publishVersion',
       'post',

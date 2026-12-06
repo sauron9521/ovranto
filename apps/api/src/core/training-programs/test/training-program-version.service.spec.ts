@@ -1,3 +1,6 @@
+import type { TrainingProgramVersionPayload } from '../types/training-program-payload.types.js';
+import { draftContentRevision } from '../policies/draft-content-revision.js';
+import { publishReviewedVersionSchema } from '../dto/publish-reviewed-version.dto.js';
 import {
   BadRequestException,
   ConflictException,
@@ -65,6 +68,20 @@ describe('TrainingProgramVersionService', () => {
     );
     crud.findOne.mockResolvedValue({ id: ids[0], status: 'DRAFT' });
     repository.findVersionById.mockResolvedValue(draft());
+  });
+
+  it('requires a strict canonical reviewed revision DTO', () => {
+    expect(
+      publishReviewedVersionSchema.safeParse({ expectedRevision: 'a'.repeat(64) }).success,
+    ).toBe(true);
+    for (const value of [
+      {},
+      { expectedRevision: 'a'.repeat(63) },
+      { expectedRevision: 'A'.repeat(64) },
+      { expectedRevision: 'a'.repeat(64), force: true },
+      null,
+    ])
+      expect(publishReviewedVersionSchema.safeParse(value).success).toBe(false);
   });
 
   it('returns a revision only for an owned active draft', async () => {
@@ -423,6 +440,18 @@ describe('TrainingProgramVersionService', () => {
       BadRequestException,
     );
     expect(repository.publishVersion).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale preview before the transaction and forwards a matching revision to the locked adapter', async () => {
+    const revision = draftContentRevision(draft() as unknown as TrainingProgramVersionPayload);
+    await expect(service.publishVersion(...ids, trainer, 'f'.repeat(64))).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(repository.publishVersion).not.toHaveBeenCalled();
+    const published = { ...draft(), status: 'PUBLISHED' };
+    repository.publishVersion.mockResolvedValue(published);
+    await expect(service.publishVersion(...ids, trainer, revision)).resolves.toBe(published);
+    expect(repository.publishVersion).toHaveBeenCalledExactlyOnceWith(...ids, trainer.id, revision);
   });
 
   it('returns the published snapshot from the repository', async () => {

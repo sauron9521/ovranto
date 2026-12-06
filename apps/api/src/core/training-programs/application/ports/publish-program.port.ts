@@ -9,6 +9,7 @@ export type PublishProgramCommand = {
   programId: string;
   versionId: string;
   actor: PublicationActor;
+  expectedRevision?: string;
 };
 
 type PublicationProgramStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
