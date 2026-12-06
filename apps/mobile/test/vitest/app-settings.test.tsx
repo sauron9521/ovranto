@@ -75,19 +75,18 @@ const getScopedApi = (isCurrent: () => boolean) => {
       if (!isCurrent()) throw new Error('session changed');
       return state.initialize(id, body);
     },
-    PATCH: (_path: string, { body }: { body: WorkoutPreferencePatch }) => {
+    PATCH: (path: string, options: { body: WorkoutPreferencePatch }) => {
       if (!isCurrent()) throw new Error('session changed');
-      return state.patchWorkout(id, body);
+      if (path === '/v1/users/me/preferences') return state.patch(path, options);
+      return state.patchWorkout(id, options.body);
     },
   } as never;
 };
-const getApi = () => ({ PATCH: state.patch });
 const verifiedCapabilities = { athlete: true, trainer: false, admin: false };
 vi.mock('@/features/auth', () => ({
   useAuth: () => ({
     account: state.account,
     capabilities: verifiedCapabilities,
-    getApi,
     getScopedApi,
     signOut: state.signOut,
   }),
@@ -448,7 +447,7 @@ describe('App settings', () => {
     );
     await fireEvent.press(view.getByText('Українська'));
     await waitFor(() => expect(view.getByRole('header', { name: 'Тренування' })).toBeTruthy());
-    expect(state.patch).toHaveBeenCalledWith('/users/me/preferences', {
+    expect(state.patch).toHaveBeenCalledWith('/v1/users/me/preferences', {
       body: { preferredLocale: 'uk' },
     });
     expect(state.setItem).toHaveBeenCalledWith('gym-platform:preferred-locale', 'uk');

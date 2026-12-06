@@ -74,7 +74,7 @@ test('Notification settings persist consent and quiet hours with fail-closed wri
     await expect(coaching).not.toBeChecked();
     await expect(coaching).toBeEnabled();
     let attempts = 0;
-    await page.route('**/backend/users/me/notification-settings', async (route) => {
+    await page.route('**/backend/v1/users/me/notification-settings', async (route) => {
       if (route.request().method() === 'PATCH') {
         attempts++;
         await route.abort('failed');
@@ -88,9 +88,9 @@ test('Notification settings persist consent and quiet hours with fail-closed wri
     ).toBeVisible();
     await expect(coaching).not.toBeChecked();
     expect(attempts).toBe(1);
-    await page.unroute('**/backend/users/me/notification-settings');
+    await page.unroute('**/backend/v1/users/me/notification-settings');
     // A real 409 fence rejects a stale page's write before the service runs.
-    await page.route('**/backend/users/me/notification-settings', async (route) => {
+    await page.route('**/backend/v1/users/me/notification-settings', async (route) => {
       if (route.request().method() === 'PATCH')
         await route.continue({
           headers: { ...route.request().headers(), 'x-notification-owner': randomUUID() },
@@ -103,7 +103,7 @@ test('Notification settings persist consent and quiet hours with fail-closed wri
       panel.getByText('Account access changed. Reopen this page after verifying your session.'),
     ).toBeVisible();
     await expect(coaching).toHaveCount(0);
-    await page.unroute('**/backend/users/me/notification-settings');
+    await page.unroute('**/backend/v1/users/me/notification-settings');
     await page.reload();
     await expect(coaching).not.toBeChecked();
     await expect(coaching).toBeEnabled();

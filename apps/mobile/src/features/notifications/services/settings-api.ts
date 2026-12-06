@@ -1,4 +1,4 @@
-import type { paths } from '@ovranto/api-client';
+import { writeCompatibleApiRoute, type paths } from '@ovranto/api-client';
 import { onlineManager, queryOptions } from '@tanstack/react-query';
 import { parseNotificationSettings } from '../lib/settings-contract';
 import { accountQueryKeys } from '@/shared/api/query-client';
@@ -56,6 +56,12 @@ export function notificationSettingsOptions(scope: InboxScope) {
   });
 }
 export async function writeNotificationSettings(scope: InboxScope, body: SettingsPatch) {
-  const result = await apiFor(scope).PATCH(path, { headers: headers(scope), body });
+  const api = apiFor(scope);
+  const result = await writeCompatibleApiRoute(
+    'PATCH',
+    path,
+    (uri) => api.PATCH(uri, { headers: headers(scope), body }),
+    () => scope.isCurrent() && onlineManager.isOnline(),
+  );
   return confirmed(scope, result.response.status, result.data);
 }

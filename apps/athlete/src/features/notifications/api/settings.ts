@@ -1,4 +1,4 @@
-import { readCompatibleApiRoute, type paths } from '@ovranto/api-client';
+import { readCompatibleApiRoute, writeCompatibleApiRoute, type paths } from '@ovranto/api-client';
 import { onlineManager, queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
 import { webApi } from '@shared/api/client';
@@ -82,13 +82,15 @@ export async function updateNotificationSettings(
   body: SettingsPatch,
   isCurrent: () => boolean,
 ) {
-  if (!isCurrent() || !onlineManager.isOnline() || document.visibilityState !== 'visible')
-    throw new SettingsError();
-  const { response, data } = await webApi.PATCH(path, {
-    body,
-    headers: headers(owner),
-    cache: 'no-store',
-  });
+  const canWrite = () =>
+    isCurrent() && onlineManager.isOnline() && document.visibilityState === 'visible';
+  if (!canWrite()) throw new SettingsError();
+  const { response, data } = await writeCompatibleApiRoute(
+    'PATCH',
+    path,
+    (uri) => webApi.PATCH(uri, { body, headers: headers(owner), cache: 'no-store' }),
+    canWrite,
+  );
   if (!isCurrent()) throw new SettingsError();
   if (response.status !== 200) throw new SettingsError(response.status);
   return parse(data);

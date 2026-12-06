@@ -152,7 +152,7 @@ for (const locale of ['uk', 'en'] as const) {
           ? null
           : page.waitForResponse(
               (response) =>
-                response.url().includes('/backend/users/me/preferences') &&
+                new URL(response.url()).pathname === '/backend/v1/users/me/preferences' &&
                 response.request().method() === 'PATCH' &&
                 response.status() === 200,
             );

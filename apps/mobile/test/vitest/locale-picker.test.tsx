@@ -20,7 +20,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 vi.mock('@/features/auth', () => ({
-  useAuth: () => ({ account: state.account, getApi: () => ({ PATCH: state.patch }) }),
+  useAuth: () => ({ account: state.account, getScopedApi: () => ({ PATCH: state.patch }) }),
 }));
 
 vi.mock('expo-localization', () => ({
@@ -96,7 +96,7 @@ describe('Mobile language persistence and verified account preference', () => {
     await waitFor(() =>
       expect(view.getByText('Could not save your language. Please try again.')).toBeTruthy(),
     );
-    expect(state.patch).toHaveBeenCalledWith('/users/me/preferences', {
+    expect(state.patch).toHaveBeenCalledWith('/v1/users/me/preferences', {
       body: { preferredLocale: 'uk' },
     });
     expect(view.getByText('My profile')).toBeTruthy();

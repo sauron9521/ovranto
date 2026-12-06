@@ -107,33 +107,44 @@ export async function readCompatibleFetchRoute(
   return response;
 }
 
-type AuthPath = `/auth/${string}`;
-type CompatibleAuthPath<P extends AuthPath> = P | `/v1${P}`;
+type ApiPath = `/${string}`;
+type CompatiblePath<P extends ApiPath> = P | `/v1${P}`;
 
-/** Use the legacy auth POST only after an explicit rejection by the router.
- * A session-scoped caller can also decline fallback when its operation is obsolete.
+/** Send one legacy write only when the router explicitly rejected the versioned request.
+ * A scoped caller can decline fallback when its operation is obsolete.
  */
-export async function postCompatibleApiRoute<P extends AuthPath, T extends RouteResult>(
+export async function writeCompatibleApiRoute<P extends ApiPath, T extends RouteResult>(
+  method: 'PATCH' | 'POST',
   path: P,
-  post: (path: CompatibleAuthPath<P>) => Promise<T>,
+  write: (path: CompatiblePath<P>) => Promise<T>,
   canFallback?: () => boolean,
 ): Promise<T> {
   const versionedPath = `/v1${path}` as const;
-  const result = await post(versionedPath);
+  const result = await write(versionedPath);
   if (
     result.response.status === 404 &&
-    errorMessage(result.error) === 'Cannot POST ' + versionedPath &&
+    errorMessage(result.error) === `Cannot ${method} ${versionedPath}` &&
     (canFallback?.() ?? true)
   ) {
-    return post(path);
+    return write(path);
   }
   return result;
+}
+
+type AuthPath = `/auth/${string}`;
+
+export function postCompatibleApiRoute<P extends AuthPath, T extends RouteResult>(
+  path: P,
+  post: (path: CompatiblePath<P>) => Promise<T>,
+  canFallback?: () => boolean,
+): Promise<T> {
+  return writeCompatibleApiRoute('POST', path, post, canFallback);
 }
 
 /** Apply the same rule for a caller with its own fetch transport. */
 export async function postCompatibleFetchRoute<P extends AuthPath>(
   path: P,
-  post: (path: CompatibleAuthPath<P>) => Promise<Response>,
+  post: (path: CompatiblePath<P>) => Promise<Response>,
 ): Promise<Response> {
   const { response } = await postCompatibleApiRoute(path, async (uri) => {
     const response = await post(uri);

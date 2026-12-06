@@ -117,7 +117,7 @@ beforeEach(() => {
   );
   mocks.patch.mockImplementation(
     async (url: string, options: { headers: Record<string, string>; body: SettingsPatch }) => {
-      if (url !== path) throw new Error('Unexpected PATCH');
+      if (url !== '/v1' + path) throw new Error('Unexpected PATCH');
       if (options.headers['x-notification-owner'] !== activeOwner) return fail(409);
       const data = stored.get(activeOwner)!;
       const { preferences, ...fields } = options.body;
@@ -238,7 +238,7 @@ describe('Mobile notification settings', () => {
     await fireEvent(toggle(view), 'valueChange', true);
     await waitFor(() => expect(toggle(view).props.value).toBe(true));
     await ready(view);
-    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith(path, {
+    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith('/v1' + path, {
       headers: { 'x-notification-owner': owner },
       body: { preferences: [{ category: 'TRAINER', channel: 'MOBILE_PUSH', enabled: true }] },
     });

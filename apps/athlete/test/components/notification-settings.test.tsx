@@ -145,7 +145,7 @@ describe('Notification preferences panel', () => {
     await ready();
     fireEvent.click(coaching());
     await waitFor(() => expect(coaching().checked && !disabled()).toBe(true));
-    expect(patch).toHaveBeenNthCalledWith(1, resource, {
+    expect(patch).toHaveBeenNthCalledWith(1, '/v1' + resource, {
       headers: { 'x-notification-owner': owner },
       body: { preferences: [{ category: 'TRAINER', channel: 'MOBILE_PUSH', enabled: true }] },
       cache: 'no-store',

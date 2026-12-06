@@ -1,5 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeWcagViolations } from '../support/axe-wcag';
+
+async function selectTheme(page: Page, theme: 'light' | 'dark') {
+  await page.getByRole('combobox', { name: 'Тема інтерфейсу' }).selectOption(theme);
+  await expect(page.locator('html')).toHaveClass(new RegExp(theme));
+  // The theme class changes before the browser finishes interpolating button colors.
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const transitions = document
+      .getAnimations()
+      .filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((transition) => transition.finished));
+  });
+}
 
 test('Athlete inbox: localized count, cursor, read status, filtering and safe navigation', async ({
   page,
@@ -78,11 +91,9 @@ test('Athlete inbox: localized count, cursor, read status, filtering and safe na
   await expect(
     page.getByRole('link', { name: 'Відкрити розділ: Призначено тренувальну програму' }),
   ).toHaveAttribute('href', '/athlete/programs');
-  await page.getByRole('combobox', { name: 'Тема інтерфейсу' }).selectOption('light');
-  await expect(page.locator('html')).toHaveClass(/light/);
+  await selectTheme(page, 'light');
   await expectNoAxeWcagViolations(page);
-  await page.getByRole('combobox', { name: 'Тема інтерфейсу' }).selectOption('dark');
-  await expect(page.locator('html')).toHaveClass(/dark/);
+  await selectTheme(page, 'dark');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole('heading', { name: 'Призначено тренувальну програму' }),

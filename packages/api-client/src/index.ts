@@ -10,6 +10,7 @@ export {
   postCompatibleFetchRoute,
   readCompatibleApiRoute,
   readCompatibleFetchRoute,
+  writeCompatibleApiRoute,
 } from './errors';
 export type { ApiFailureKind } from './errors';
 

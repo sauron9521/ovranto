@@ -1,5 +1,5 @@
 import { isRestDuration } from '@ovranto/domain';
-import { readCompatibleApiRoute, type paths } from '@ovranto/api-client';
+import { readCompatibleApiRoute, writeCompatibleApiRoute, type paths } from '@ovranto/api-client';
 import { onlineManager, queryOptions } from '@tanstack/react-query';
 
 import { readWebAccount } from '@shared/api/account-read';
@@ -66,7 +66,7 @@ export function workoutPreferencesOptions(accountId: string) {
   });
 }
 
-/** No retry, initialization, optimistic updates, or offline replay. */
+/** Explicit update with owner verification and a guarded compatibility fallback. */
 export async function updateWorkoutPreferences(
   accountId: string,
   body: WorkoutPreferencesPatch,
@@ -79,7 +79,19 @@ export async function updateWorkoutPreferences(
   await verifyOwner(accountId);
   assertCurrent();
   if (!onlineManager.isOnline()) throw new WorkoutPreferencesError();
-  const { response, data } = await webApi.PATCH(path, { body });
+  const { response, data } = await writeCompatibleApiRoute(
+    'PATCH',
+    path,
+    async (uri) => {
+      if (uri === path) {
+        await verifyOwner(accountId);
+        assertCurrent();
+        if (!onlineManager.isOnline()) throw new WorkoutPreferencesError();
+      }
+      return webApi.PATCH(uri, { body });
+    },
+    isCurrent,
+  );
   assertCurrent();
   if (response.status !== 200) throw new WorkoutPreferencesError(response.status);
   await verifyOwner(accountId);

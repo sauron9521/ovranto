@@ -1,3 +1,4 @@
+import { writeCompatibleApiRoute } from '@ovranto/api-client';
 import { onlineManager, queryOptions } from '@tanstack/react-query';
 
 import type { createMobileApi } from '@/shared/api/client';
@@ -77,9 +78,15 @@ export async function writeWorkoutPreferences(
   assertCurrent(scope);
   if (!onlineManager.isOnline()) throw new Error('Workout preference write requires connectivity');
   const api = scopedApi(scope);
+  const canWrite = () => scope.isCurrent() && onlineManager.isOnline();
   const response =
     kind === 'initialize'
-      ? await api.POST(initializePath, { body })
-      : await api.PATCH(path, { body });
+      ? await writeCompatibleApiRoute(
+          'POST',
+          initializePath,
+          (uri) => api.POST(uri, { body }),
+          canWrite,
+        )
+      : await writeCompatibleApiRoute('PATCH', path, (uri) => api.PATCH(uri, { body }), canWrite);
   return confirmed(scope, response.response.status, response.data);
 }

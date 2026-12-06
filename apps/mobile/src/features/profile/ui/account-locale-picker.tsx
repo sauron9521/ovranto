@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { writeCompatibleApiRoute } from '@ovranto/api-client';
+import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '@ovranto/i18n';
 import { useIntl } from 'react-intl';
 
@@ -8,12 +9,21 @@ import { useLocaleSelection } from '@/shared/i18n/locale-provider';
 
 /** Commit signed-in preference to the API before changing the local selection. */
 export function AccountLocalePicker() {
-  const { account, getApi } = useAuth();
+  const { account, getScopedApi } = useAuth();
   const { locale, setLocale } = useLocaleSelection();
   const intl = useIntl();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const inFlight = useRef(false);
+  const accountId = account?.id;
+  const currentOwner = useRef(accountId);
+
+  useEffect(() => {
+    currentOwner.current = accountId;
+    return () => {
+      currentOwner.current = undefined;
+    };
+  }, [accountId]);
 
   async function choose(next: Locale) {
     if (next === locale || inFlight.current) return;
@@ -21,13 +31,21 @@ export function AccountLocalePicker() {
     setPending(true);
     setError(false);
     try {
-      if (account) {
-        const api = getApi();
+      if (accountId) {
+        const isCurrent = () => currentOwner.current === accountId;
+        const api = getScopedApi(isCurrent);
         if (!api) throw new Error('API unavailable');
-        const result = await api.PATCH('/users/me/preferences', {
-          body: { preferredLocale: next },
-        });
-        if (result.response.status !== 200 || result.data?.preferredLocale !== next) {
+        const result = await writeCompatibleApiRoute(
+          'PATCH',
+          '/users/me/preferences',
+          (uri) => api.PATCH(uri, { body: { preferredLocale: next } }),
+          isCurrent,
+        );
+        if (
+          !isCurrent() ||
+          result.response.status !== 200 ||
+          result.data?.preferredLocale !== next
+        ) {
           throw new Error('Locale preference not confirmed');
         }
       }

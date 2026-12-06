@@ -224,10 +224,13 @@ describe('account workout preference transport', () => {
     await expect(
       writeWorkoutPreferences(scope, 'update', { restDurationSeconds: 120 }),
     ).resolves.toEqual(saved);
-    expect(api.POST).toHaveBeenCalledExactlyOnceWith('/users/me/preferences/workouts/initialize', {
-      body: { autoRestTimer: false },
-    });
-    expect(api.PATCH).toHaveBeenCalledExactlyOnceWith('/users/me/preferences/workouts', {
+    expect(api.POST).toHaveBeenCalledExactlyOnceWith(
+      '/v1/users/me/preferences/workouts/initialize',
+      {
+        body: { autoRestTimer: false },
+      },
+    );
+    expect(api.PATCH).toHaveBeenCalledExactlyOnceWith('/v1/users/me/preferences/workouts', {
       body: { restDurationSeconds: 120 },
     });
     api.PATCH.mockRejectedValueOnce(new Error('lost response'));
@@ -236,6 +239,36 @@ describe('account workout preference transport', () => {
     );
     expect(api.PATCH).toHaveBeenCalledTimes(2);
     expect(api.GET).not.toHaveBeenCalled();
+  });
+
+  it('initializes once on an older API when v1 POST is absent', async () => {
+    const { api, scope } = transport();
+    const path = '/users/me/preferences/workouts/initialize';
+    const body = { autoRestTimer: false };
+    api.POST.mockResolvedValueOnce({
+      response: { status: 404 },
+      error: { message: 'Cannot POST /v1' + path },
+    });
+    await expect(writeWorkoutPreferences(scope, 'initialize', body)).resolves.toEqual(saved);
+    expect(api.POST.mock.calls).toEqual([
+      ['/v1' + path, { body }],
+      [path, { body }],
+    ]);
+  });
+
+  it('skips the legacy PATCH if account scope expires while v1 is pending', async () => {
+    const { api, scope, expire } = transport();
+    api.PATCH.mockImplementationOnce(async () => {
+      expire();
+      return {
+        response: { status: 404 },
+        error: { message: 'Cannot PATCH /v1/users/me/preferences/workouts' },
+      };
+    });
+    await expect(
+      writeWorkoutPreferences(scope, 'update', { autoRestTimer: false }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(api.PATCH).toHaveBeenCalledOnce();
   });
 
   it('does not enqueue writes offline or issue a stale account request', async () => {
