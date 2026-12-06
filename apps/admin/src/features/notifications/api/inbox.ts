@@ -1,6 +1,7 @@
 import {
   createBrowserSessionClient,
   readCompatibleApiRoute,
+  writeCompatibleApiRoute,
   type operations,
 } from '@ovranto/api-client';
 
@@ -127,17 +128,20 @@ export async function readInbox(
 export async function markRead(owner: string, id?: string) {
   if (id !== undefined && !uuid.test(id)) throw new InboxError();
   if (id) {
-    const { response, data } = await api.PATCH('/admin/notifications/{id}/read', {
-      headers: headers(owner),
-      params: { path: { id } },
-    });
+    const { response, data } = await writeCompatibleApiRoute(
+      'PATCH',
+      { template: '/admin/notifications/{id}/read', pathParams: { id } },
+      (path) => api.PATCH(path, { headers: headers(owner), params: { path: { id } } }),
+    );
     check(response, 200);
     const item = parseItem(data);
     if (item.id !== id || item.readAt === null) throw new InboxError();
   } else {
-    const { response } = await api.POST('/admin/notifications/read-all', {
-      headers: headers(owner),
-    });
+    const { response } = await writeCompatibleApiRoute(
+      'POST',
+      '/admin/notifications/read-all',
+      (path) => api.POST(path, { headers: headers(owner) }),
+    );
     check(response, 204);
   }
 }

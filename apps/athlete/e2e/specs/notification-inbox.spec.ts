@@ -39,18 +39,26 @@ test('Athlete inbox: localized count, cursor, read status, filtering and safe na
     },
   ];
   let listRequests = 0;
+  const writes: string[] = [];
+  const itemReadPath = `/notifications/${programId}/read`;
   await page.route(/\/backend\/(?:v1\/)?notifications(?:[/?]|$)/, async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
     if (url.pathname.endsWith('/unread-count'))
       return route.fulfill({ json: { count: rows.filter((row) => !row.readAt).length } });
     if (method === 'PATCH' && url.pathname.endsWith('/read')) {
+      const path = url.pathname.slice('/backend'.length);
+      writes.push(path);
+      if (path === '/v1' + itemReadPath) {
+        return route.fulfill({ status: 404, json: { message: 'Cannot PATCH ' + path } });
+      }
       const item = rows.find((row) => url.pathname.includes(row.id));
       if (!item) return route.fulfill({ status: 404 });
       item.readAt = stamp;
       return route.fulfill({ json: item });
     }
     if (method === 'POST' && url.pathname.endsWith('/read-all')) {
+      writes.push(url.pathname.slice('/backend'.length));
       rows.forEach((row) => {
         row.readAt = stamp;
       });
@@ -110,6 +118,7 @@ test('Athlete inbox: localized count, cursor, read status, filtering and safe na
   await page.getByRole('button', { name: 'Прочитати всі' }).click();
   await expect(page.getByText('Немає сповіщень.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Сповіщення (0 непрочитаних)' })).toBeVisible();
+  expect(writes).toEqual(['/v1' + itemReadPath, itemReadPath, '/v1/notifications/read-all']);
   await page.getByRole('combobox', { name: 'Мова' }).selectOption('en');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByText('No notifications to show.')).toBeVisible();

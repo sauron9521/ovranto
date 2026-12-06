@@ -1,3 +1,5 @@
+import { defaultPathSerializer } from 'openapi-fetch';
+
 /**
  * Platform-neutral HTTP policy. Callers localize these stable categories;
  * untrusted server response bodies must not be displayed directly to users.
@@ -110,21 +112,29 @@ export async function readCompatibleFetchRoute(
 type ApiPath = `/${string}`;
 type CompatiblePath<P extends ApiPath> = P | `/v1${P}`;
 type WriteMethod = 'PATCH' | 'POST' | 'DELETE';
+type WriteRoute<P extends ApiPath> = P | { template: P; pathParams: Record<string, string> };
 
 /** Send one legacy write only when the router explicitly rejected the versioned request.
  * A scoped caller can decline fallback when its operation is obsolete.
  */
 export async function writeCompatibleApiRoute<P extends ApiPath, T extends RouteResult>(
   method: WriteMethod,
-  path: P,
+  route: WriteRoute<P>,
   write: (path: CompatiblePath<P>) => Promise<T>,
   canFallback?: () => boolean,
 ): Promise<T> {
+  const path = typeof route === 'string' ? route : route.template;
   const versionedPath = `/v1${path}` as const;
   const result = await write(versionedPath);
+  if (result.response.status !== 404) return result;
+
+  const requestedPath =
+    typeof route === 'string'
+      ? versionedPath
+      : defaultPathSerializer(versionedPath, route.pathParams);
   if (
-    result.response.status === 404 &&
-    errorMessage(result.error) === `Cannot ${method} ${versionedPath}` &&
+    !requestedPath.includes('{') &&
+    errorMessage(result.error) === `Cannot ${method} ${requestedPath}` &&
     (canFallback?.() ?? true)
   ) {
     return write(path);

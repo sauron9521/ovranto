@@ -1,4 +1,4 @@
-import type { operations } from '@ovranto/api-client';
+import { writeCompatibleApiRoute, type operations } from '@ovranto/api-client';
 import type { QueryClient } from '@tanstack/react-query';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -128,16 +128,24 @@ export async function readInbox(
 export async function writeRead(scope: InboxScope, id?: string) {
   if (id !== undefined && !z.uuid().safeParse(id).success)
     throw new Error('Invalid notification ID');
-  await request(scope, undefined, async (api) => ({
-    response: (
-      await (id === undefined
-        ? api.POST('/notifications/read-all', { headers: headers(scope) })
-        : api.PATCH('/notifications/{id}/read', {
-            headers: headers(scope),
-            params: { path: { id } },
-          }))
-    ).response,
-  }));
+  const canWrite = () => scope.isCurrent() && onlineManager.isOnline();
+  await request(scope, undefined, async (api) => {
+    const result =
+      id === undefined
+        ? await writeCompatibleApiRoute(
+            'POST',
+            '/notifications/read-all',
+            (path) => api.POST(path, { headers: headers(scope) }),
+            canWrite,
+          )
+        : await writeCompatibleApiRoute(
+            'PATCH',
+            { template: '/notifications/{id}/read', pathParams: { id } },
+            (path) => api.PATCH(path, { headers: headers(scope), params: { path: { id } } }),
+            canWrite,
+          );
+    return { response: result.response };
+  });
 }
 
 const programTypes = [

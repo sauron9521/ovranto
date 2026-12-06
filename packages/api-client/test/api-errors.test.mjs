@@ -254,3 +254,32 @@ describe('versioned avatar fetch compatibility', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith(uri);
   });
 });
+
+describe('versioned write path parameters', () => {
+  const template = '/notifications/{id}/read';
+  const route = { template, pathParams: { id: 'item /1' } };
+
+  it('matches the encoded ID in the router response while keeping the client path typed', async () => {
+    const success = { response: { status: 200 } };
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({
+        response: { status: 404 },
+        error: { message: 'Cannot PATCH /v1/notifications/item%20%2F1/read' },
+      })
+      .mockResolvedValueOnce(success);
+    await expect(writeCompatibleApiRoute('PATCH', route, send)).resolves.toBe(success);
+    expect(send.mock.calls).toEqual([['/v1' + template], [template]]);
+  });
+
+  it.each([
+    'Cannot PATCH /v1/notifications/{id}/read',
+    'Cannot PATCH /v1/notifications/other/read',
+    'Notification not found',
+  ])('does not fall back for a template or unrelated 404: %s', async (message) => {
+    const failure = { response: { status: 404 }, error: { message } };
+    const send = vi.fn().mockResolvedValue(failure);
+    await expect(writeCompatibleApiRoute('PATCH', route, send)).resolves.toBe(failure);
+    expect(send).toHaveBeenCalledExactlyOnceWith('/v1' + template);
+  });
+});

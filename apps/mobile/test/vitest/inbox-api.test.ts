@@ -88,13 +88,57 @@ describe('Mobile Inbox authenticated API', () => {
       signal: h.signal,
       params: { query: { category: 'PROGRAM', unread: 'true', limit: '20', cursor: 'cursor' } },
     });
-    expect(h.patch).toHaveBeenCalledExactlyOnceWith('/notifications/{id}/read', {
+    expect(h.patch).toHaveBeenCalledExactlyOnceWith('/v1/notifications/{id}/read', {
       headers,
       params: { path: { id: notificationId } },
     });
-    expect(h.post).toHaveBeenCalledExactlyOnceWith('/notifications/read-all', { headers });
+    expect(h.post).toHaveBeenCalledExactlyOnceWith('/v1/notifications/read-all', { headers });
     expect(h.client.getQueryDefaults(accountQueryKeys.me(owner)).gcTime).toBe(Infinity);
   });
+  it('uses the same owner and item when the v1 read-state write is unavailable', async () => {
+    const h = harness();
+    h.patch
+      .mockResolvedValueOnce({
+        ...fail(404),
+        error: { message: `Cannot PATCH /v1/notifications/${notificationId}/read` },
+      })
+      .mockResolvedValueOnce(ok(item));
+    h.post
+      .mockResolvedValueOnce({
+        ...fail(404),
+        error: { message: 'Cannot POST /v1/notifications/read-all' },
+      })
+      .mockResolvedValueOnce({ response: { status: 204, ok: true } });
+
+    await writeRead(h.scope, notificationId);
+    await writeRead(h.scope);
+    const headers = { 'x-inbox-owner': owner };
+    const options = { params: { path: { id: notificationId } }, headers };
+    expect(h.patch.mock.calls).toEqual([
+      ['/v1/notifications/{id}/read', options],
+      ['/notifications/{id}/read', options],
+    ]);
+    expect(h.post.mock.calls).toEqual([
+      ['/v1/notifications/read-all', { headers }],
+      ['/notifications/read-all', { headers }],
+    ]);
+  });
+
+  it('skips a legacy write if the verified scope expires before a missing-route response', async () => {
+    const h = harness();
+    h.patch.mockImplementationOnce(async () => {
+      h.client.clear();
+      h.client.setQueryData(accountQueryKeys.me(owner), { id: owner });
+      return {
+        ...fail(404),
+        error: { message: `Cannot PATCH /v1/notifications/${notificationId}/read` },
+      };
+    });
+    await expect(writeRead(h.scope, notificationId)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(h.patch).toHaveBeenCalledOnce();
+    expect(h.signOut).not.toHaveBeenCalled();
+  });
+
   it('retries an explicitly missing inbox list URI with the same cursor and owner', async () => {
     const h = harness();
     const page = { data: [], nextCursor: null };
