@@ -397,6 +397,44 @@ Folder/template list and detail reads use the existing bounded 60/minute
 read preset, consistent with program navigation. Mutation limits and
 authorization remain unchanged.
 
+## Trainer template content editor (#366, increment 2)
+
+The protected library links to a new-template route and an owned template
+detail route. The server verifies current Trainer capability, validates
+the selected active destination folder (for creation) or exact template
+snapshot (for existing content), and obtains the current authenticated
+account identity for catalog filtering. All reads use the existing
+uncached versioned transport; inaccessible resources fail closed.
+
+The editor keeps title, notes, ordered exercises and all set targets
+locally until explicit save. It uses the shared Trainer exercise search
+and existing Program Builder set validation, including decimal-comma
+input. The client offers GLOBAL and owned TRAINER_CUSTOM catalog entries;
+the backend remains authoritative. Repeated catalog exercises are
+allowed, as in the template contract. Limits are 40 exercises, 50 sets
+per exercise and 200 sets total. Incomplete templates may be saved;
+sharing and application still require a complete prescription.
+
+Creation sends one POST with the selected folder. Update sends one PATCH
+with the exact reviewed revision and full replacement content. No owner
+or persisted child identity is supplied by the client. A confirmed
+canonical response must match the requested prescription and folder;
+replacement child IDs and refreshed exercise snapshots are server-owned.
+No-op updates are suppressed. Changing existing content revokes active
+shares, with an explicit confirmation before save. The editor retains
+local values and blocks retry on conflict or ambiguous transport loss;
+reviewing the saved version requires a deliberate navigation. Authorization
+failure hides private content. Ordinary unload and same-origin link
+navigation warn about unsaved input; local edits are not persisted across
+reloads and browser-history behavior is not fully guarded.
+
+Archived templates are read-only. No new backend routes, dependencies,
+schema or migration changes. Clone, move, archive and template-level
+reorder UI, program-builder integration and share management remain
+follow-ups. Unit and component tests cover projection, request boundaries,
+local editing, conflict and authorization handling. Full browser
+integration of the new editor is still an acceptance gate.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.

@@ -94,6 +94,19 @@ export default async function TrainerTemplatesPage({
               </Button>
             ))}
           </nav>
+          {query.status === 'active' && !result.folder?.archivedAt && (
+            <Button asChild size="touch">
+              <Link
+                prefetch={false}
+                href={
+                  '/workspace/templates/new' +
+                  (result.folder ? '?folderId=' + result.folder.id : '')
+                }
+              >
+                {t.templateNew}
+              </Link>
+            </Button>
+          )}
           <p className="text-sm text-muted-foreground">
             {t.templateCount}: {result.templates.total}
           </p>
@@ -101,7 +114,15 @@ export default async function TrainerTemplatesPage({
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {result.templates.data.map((template) => (
                 <li key={template.id} className="min-w-0 space-y-2 p-4">
-                  <h3 className="font-semibold break-words">{template.title}</h3>
+                  <h3 className="font-semibold break-words">
+                    <Link
+                      prefetch={false}
+                      href={'/workspace/templates/' + template.id}
+                      className="text-primary underline-offset-4 hover:underline"
+                    >
+                      {template.title}
+                    </Link>
+                  </h3>
                   {template.notes && (
                     <p className="text-sm whitespace-pre-wrap break-words">{template.notes}</p>
                   )}
@@ -140,7 +161,6 @@ export default async function TrainerTemplatesPage({
               )}
             </nav>
           )}
-          <p className="text-sm text-muted-foreground">{t.templateEditorPending}</p>
         </section>
       </div>
     </section>
