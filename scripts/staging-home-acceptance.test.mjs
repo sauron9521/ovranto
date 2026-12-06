@@ -11,6 +11,7 @@ import {
   homeDynamicRange,
 } from './staging-home-addresses.mjs';
 import { components } from './full-stack-release.mjs';
+import { validateVmLabEdgeApproval } from './staging-vm-private-edge.mjs';
 import { inspectResumeRuntime } from './staging-home-resume.mjs';
 import {
   validateVmLabReceipt,
@@ -364,6 +365,42 @@ test('VM lab receipt and action approval bind the whole wrapper, KVM identity an
     expiresAt: new Date(now + 1000).toISOString(),
   };
   assert.equal(validateVmLabReceipt(lab, identity), record);
+  const edgeApproval = {
+    schemaVersion: 1,
+    project,
+    confirmation: 'START_VM_LAB_PRIVATE_EDGE_ONLY',
+    receiptSha256: vmLabReceiptDigest(lab),
+    configSha256: 'a'.repeat(64),
+    uuid: identity.uuid,
+    bootId: identity.bootId,
+    approvalId: approval.approvalId,
+    issuedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
+  validateVmLabEdgeApproval(edgeApproval, lab, identity, edgeApproval.configSha256, now);
+  for (const bad of [
+    { ...edgeApproval, confirmation: 'OPERATE_ACCEPTED_VM_LAB_ONLY' },
+    { ...edgeApproval, receiptSha256: '0'.repeat(64) },
+    { ...edgeApproval, configSha256: 'b'.repeat(64) },
+    { ...edgeApproval, bootId: lab.lab.bootId },
+    { ...edgeApproval, approvalId: '../invalid' },
+    { ...edgeApproval, expiresAt: new Date(now).toISOString() },
+    { ...edgeApproval, expiresAt: new Date(now + 3600000).toISOString() },
+    { ...edgeApproval, ingressAuthorized: true },
+  ])
+    assert.throws(() =>
+      validateVmLabEdgeApproval(bad, lab, identity, edgeApproval.configSha256, now),
+    );
+  assert.throws(() =>
+    validateVmLabEdgeApproval(
+      edgeApproval,
+      { ...lab, ingressAuthorized: true },
+      identity,
+      edgeApproval.configSha256,
+      now,
+    ),
+  );
+
   validateVmLabLifecycleApproval(approval, lab, identity, 'prepare-boot', now);
   for (const action of ['resume', 'maintenance']) {
     validateVmLabLifecycleApproval({ ...approval, action }, lab, identity, action, now);

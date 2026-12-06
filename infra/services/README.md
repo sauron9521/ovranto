@@ -64,3 +64,41 @@ filesystem/cgroup isolation, daemon configuration merge, real ownership,
 reboot or public HTTPS. The separate package candidate remains inactive.
 No secrets, approval marker, remote changes, provisioning or service
 enablement are included. Production and Beta remain NO_GO.
+
+## INF09c — manual private TLS VM edge candidate
+
+The separate `ovranto-vm-lab-private-edge.service` is an inactive candidate
+for the accepted synthetic VM only. It reuses the exact signed
+`infra/proxy/Caddyfile.staging-home` bytes, copied by the owner into
+root-owned `/etc/ovranto-vm-lab-edge/Caddyfile` with a Caddy-readable
+non-writable mode (0444). It uses a private Unix socket and persistent
+Caddy CA state, no TCP listener or system-wide CA trust. No connector is
+installed or authorized. Never expose the CA private key or broaden the
+socket directory permissions.
+
+The root pre-start gate verifies the running receipt, KVM identity,
+current boot authorization and any required offline firewall preparation,
+exact firewall, healthy runtime and signed config bytes. The runtime
+socket directory exists before the gate, preventing the existing
+lifecycle executor from operating while the edge is active. The same
+operation lock serializes startup against other trusted actions.
+
+Provide a fresh root-owned 0600 `vm-lab-private-edge-approved.json` in
+`/etc/ovranto/staging-home`, with exactly schemaVersion 1, project
+`ovranto-staging-home`, confirmation `START_VM_LAB_PRIVATE_EDGE_ONLY`,
+receiptSha256 (compact JSON wrapper SHA-256), configSha256 (exact config
+bytes), uuid, bootId, approvalId (unique UUID), issuedAt and expiresAt
+(canonical UTC, at most one hour). The gate consumes it once, before
+Caddy starts. Expiration is a startup check; the service has a separate
+one-hour runtime cap. A failed start requires new owner review, not a
+replayed approval. The service never starts Docker or restarts itself.
+The root pre-start command is privileged; the Caddy process itself has
+no capabilities, a read-only system, private state and a five-address
+IP allowlist in addition to the existing nftables policy.
+
+Do not enable the unit at boot or attach a tunnel. The startup check is
+not continuous health/firewall monitoring; the operator must stop the
+unit before maintenance and verify removal of the runtime directory.
+Actual systemd privilege separation, cgroup IP filtering, denial and
+persistent CA restart behavior remain VM acceptance gates. The unit
+and gate do not grant ingress, restore, migration or production GO.
