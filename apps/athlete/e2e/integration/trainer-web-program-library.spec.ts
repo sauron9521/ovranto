@@ -386,9 +386,19 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     ).toBeVisible();
     await expect(main.getByRole('button', { name: 'Save day' })).toHaveCount(0);
     await page.goto(draftUrl + '/preview');
+    await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(
-      main.getByRole('heading', { name: 'Preview is available for an active draft' }),
+      main.getByText('This program is archived. Its draft is available for read-only review.', {
+        exact: true,
+      }),
     ).toBeVisible();
+    // All training days were deleted earlier in this scenario; the archived
+    // preview must show that saved empty state, not an editable or stale tree.
+    await expect(main.getByText('Add your first training day.', { exact: true })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Edit schedule' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'Program settings' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Publish version' })).toHaveCount(0);
+    await expect(validation).toHaveCount(0);
   } finally {
     await withDisposableDatabase(async (db) => {
       await db.query(
