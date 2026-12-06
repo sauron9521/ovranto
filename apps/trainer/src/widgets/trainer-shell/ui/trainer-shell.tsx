@@ -57,6 +57,21 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
       >
         {t.programs}
       </Link>
+      <Link
+        href="/workspace/templates"
+        prefetch={false}
+        aria-current={pathname === '/workspace/templates' ? 'page' : undefined}
+        onClick={() => setMenuOpen(false)}
+        className={
+          navLink +
+          ' ' +
+          (pathname === '/workspace/templates' || pathname.startsWith('/workspace/templates/')
+            ? activeLink
+            : inactiveLink)
+        }
+      >
+        {t.templates}
+      </Link>
       {([t.athletes] as const).map((label) => (
         <span
           key={label}
