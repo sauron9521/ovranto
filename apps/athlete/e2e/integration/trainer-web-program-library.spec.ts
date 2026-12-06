@@ -14,7 +14,7 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
   const reviewer = randomUUID();
   const foreignTrainer = randomUUID();
   const foreignProgram = randomUUID();
-  const title = 'Starter program ' + randomUUID();
+  let title = 'Starter program ' + randomUUID();
   const description = 'Three weekly training sessions';
 
   await page.context().addCookies([{ name: 'gym-locale', value: 'en', url: origin }]);
@@ -72,6 +72,9 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await page.goto(programs + '/' + foreignProgram);
     await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
     await page.goto(programs + '/' + foreignProgram + '/edit');
+    await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
+
+    await page.goto(programs + '/' + foreignProgram + '/settings');
     await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
 
     await page.goto(programs);
@@ -162,6 +165,41 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       ),
     );
     expect(checkCanonicalDay.rows).toEqual([{ week_number: 2, day_number: 3, notes: null }]);
+
+    await page.getByRole('link', { name: 'Back to program' }).click();
+    await page.getByRole('link', { name: 'Program settings' }).click();
+    await expect(page).toHaveURL(draftUrl + '/settings');
+    const settingsSave = page.getByRole('button', { name: 'Save settings' });
+    await expect(settingsSave).toBeDisabled();
+    const newTitle = title + ' updated';
+    await page.getByLabel('Program name').fill(newTitle);
+    await page.getByLabel('Description (optional)').fill('');
+    const settingsWeeks = page.getByLabel('Duration in weeks (optional)');
+    await settingsWeeks.fill('1');
+    await settingsSave.click();
+    await expect(page.getByRole('alert')).toContainText('Last scheduled week: 2');
+    await settingsWeeks.fill('4');
+    const settingsWrites: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.method() === 'PATCH' &&
+        /\/versions\/[^/]+$/.test(new URL(request.url()).pathname)
+      )
+        settingsWrites.push(request.method());
+    });
+    await settingsSave.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'Settings saved.' })).toBeVisible();
+    expect(settingsWrites).toEqual(['PATCH']);
+    await page.getByRole('link', { name: 'Open draft' }).click();
+    title = newTitle;
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByText('No description added.')).toBeVisible();
+    await expect(page.getByText('Duration in weeks: 4')).toBeVisible();
+    await page.getByRole('link', { name: 'Edit schedule' }).click();
+    await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 3/ })).toBeVisible();
 
     const exercisePanel = page.getByRole('region', { name: 'Day exercises' });
     const search = exercisePanel.getByRole('searchbox', { name: 'Search the exercise catalog' });

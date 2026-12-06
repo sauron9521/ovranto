@@ -128,6 +128,16 @@ a canonical response confirming the intended mutation. The editor locks other
 mutations while a set form is open and does not automatically retry uncertain
 writes. Integration coverage exercises persistence after a browser reload.
 
+## Trainer draft settings (#365)
+
+The program summary links to `/workspace/programs/[programId]/settings` only for
+an editable draft. The protected settings route reads the current version and
+the latest scheduled workout week. The form sends only changed metadata to the
+existing v1 PATCH endpoint, supports clearing optional values with null, rejects
+a duration shorter than the schedule, and requires a matching server response
+before showing success. Conflicts and ambiguous writes require a fresh read;
+the API remains authoritative for concurrent changes and authorization.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

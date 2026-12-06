@@ -67,11 +67,18 @@ export default async function TrainerProgramPage({
             </p>
           )}
           {result.status !== 'ARCHIVED' && result.latest.status === 'DRAFT' && (
-            <Button asChild size="touch">
-              <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/edit'}>
-                {t.programEditSchedule}
-              </a>
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="touch">
+                <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/edit'}>
+                  {t.programEditSchedule}
+                </a>
+              </Button>
+              <Button asChild size="touch" variant="outline">
+                <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/settings'}>
+                  {t.programSettingsHeading}
+                </a>
+              </Button>
+            </div>
           )}
         </article>
       ) : (
