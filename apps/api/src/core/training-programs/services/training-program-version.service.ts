@@ -6,6 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import {
+  TRAINING_PROGRAM_EXERCISE_READER,
+  type TrainingProgramExerciseReader,
+} from '#core/exercises/public-api';
+import { Prisma } from '#prisma/client';
 import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
 import { draftContentSnapshot } from '../policies/draft-content-revision.js';
 import { TrainingProgramVersionRepository } from '../repositories/training-program-version.repository.js';
@@ -35,6 +40,8 @@ export class TrainingProgramVersionService {
     private readonly crudService: TrainingProgramCrudService,
     @Inject(PUBLISH_PROGRAM_USE_CASE)
     private readonly publication: PublishProgramUseCase<TrainingProgramVersionPayload>,
+    @Inject(TRAINING_PROGRAM_EXERCISE_READER)
+    private readonly exerciseReader: TrainingProgramExerciseReader,
   ) {}
 
   // ===========================================================================
@@ -101,12 +108,32 @@ export class TrainingProgramVersionService {
     const program = await this.crudService.findOne(programId, actor);
     if (program.status === 'ARCHIVED')
       throw new ConflictException('An archived program cannot be edited');
+    const snapshots = new Map<
+      string,
+      Awaited<ReturnType<TrainingProgramExerciseReader['findAvailableForTrainingProgram']>>
+    >();
+    for (const change of input.changes) {
+      if (change.kind === 'create-exercise' && !snapshots.has(change.values.exerciseId)) {
+        snapshots.set(
+          change.values.exerciseId,
+          await this.exerciseReader.findAvailableForTrainingProgram(
+            change.values.exerciseId,
+            actor,
+          ),
+        );
+      }
+    }
     try {
       return draftContentSnapshot(
-        await this.repository.saveDraftContent(programId, versionId, actor.id, input),
+        await this.repository.saveDraftContent(programId, versionId, actor.id, input, snapshots),
       );
     } catch (error) {
       if (error instanceof DraftVersionStateChanged) throw new ConflictException(error.message);
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        ['P2002', 'P2025', 'P2003'].includes(error.code)
+      )
+        throw new ConflictException('Draft structure has changed. Reload and try again.');
       throw error;
     }
   }

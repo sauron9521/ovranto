@@ -23,10 +23,16 @@ const current = {
     {
       id: workoutId,
       weekNumber: 3,
+      dayNumber: 1,
       title: 'Day',
       notes: null,
       exercises: [
-        { id: exerciseId, notes: null, sets: [{ id: setId, plannedReps: 5, notes: null }] },
+        {
+          id: exerciseId,
+          sortOrder: 0,
+          notes: null,
+          sets: [{ id: setId, setNumber: 1, plannedReps: 5, notes: null }],
+        },
       ],
     },
   ],
@@ -50,14 +56,18 @@ describe('draft content revision and atomic save', () => {
   const tx = {
     $queryRaw: vi.fn(),
     trainingProgramVersion: { findUnique: vi.fn(), update: vi.fn() },
-    trainingProgramWorkout: { update: vi.fn() },
-    trainingProgramExercise: { update: vi.fn() },
-    trainingProgramSet: { update: vi.fn() },
+    trainingProgramWorkout: { update: vi.fn(), create: vi.fn(), delete: vi.fn() },
+    trainingProgramExercise: { update: vi.fn(), create: vi.fn(), delete: vi.fn() },
+    trainingProgramSet: { update: vi.fn(), create: vi.fn(), delete: vi.fn() },
   };
   const prisma = { $transaction: vi.fn() };
   let repo: TrainingProgramVersionRepository;
+  const catalogId = uuid(10);
+  const snapshots = new Map([
+    [catalogId, { id: catalogId, name: 'Bench press', exerciseType: 'STRENGTH' as const }],
+  ]);
   const save = (input: SaveTrainingProgramDraftDto) =>
-    repo.saveDraftContent(current.programId, current.id, 'trainer', input);
+    repo.saveDraftContent(current.programId, current.id, 'trainer', input, snapshots);
   const noWrites = () => {
     for (const model of [
       tx.trainingProgramVersion,
@@ -65,7 +75,8 @@ describe('draft content revision and atomic save', () => {
       tx.trainingProgramExercise,
       tx.trainingProgramSet,
     ])
-      expect(model.update).not.toHaveBeenCalled();
+      for (const [name, method] of Object.entries(model))
+        if (name !== 'findUnique') expect(method).not.toHaveBeenCalled();
   };
   beforeEach(() => {
     vi.resetAllMocks();
@@ -190,5 +201,187 @@ describe('draft content revision and atomic save', () => {
       'database write failed',
     );
     expect(tx.trainingProgramVersion.update).toHaveBeenCalledTimes(1);
+  });
+  it('creates a dependent day, exercise and set with reserved IDs and server snapshots', async () => {
+    const batch: SaveTrainingProgramDraftDto['changes'] = [
+      {
+        kind: 'create-workout',
+        workoutId: uuid(11),
+        values: { title: 'New day', weekNumber: 1, dayNumber: 2 },
+      },
+      {
+        kind: 'create-exercise',
+        workoutId: uuid(11),
+        exerciseId: uuid(12),
+        values: { exerciseId: catalogId, notes: ' new ' },
+      },
+      {
+        kind: 'create-set',
+        workoutId: uuid(11),
+        exerciseId: uuid(12),
+        setId: uuid(13),
+        values: { plannedReps: 10, restSeconds: 0 },
+      },
+      { kind: 'move-workout', workoutId: workoutId, values: { weekNumber: 2, dayNumber: 1 } },
+      { kind: 'metadata', values: { durationWeeks: 2 } },
+    ];
+    expect(
+      saveTrainingProgramDraftSchema.safeParse({
+        expectedRevision: revision(current),
+        changes: batch,
+      }).success,
+    ).toBe(true);
+    await save({ expectedRevision: revision(current), changes: batch });
+    expect(tx.trainingProgramWorkout.create).toHaveBeenCalledExactlyOnceWith({
+      data: { id: uuid(11), versionId: current.id, title: 'New day', weekNumber: 1, dayNumber: 2 },
+    });
+    expect(tx.trainingProgramExercise.create).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        id: uuid(12),
+        workoutId: uuid(11),
+        exerciseId: catalogId,
+        exerciseNameSnapshot: 'Bench press',
+        exerciseTypeSnapshot: 'STRENGTH',
+        sortOrder: 0,
+        notes: 'new',
+      },
+    });
+    expect(tx.trainingProgramSet.create).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        id: uuid(13),
+        programExerciseId: uuid(12),
+        setNumber: 1,
+        plannedReps: 10,
+        restSeconds: 0,
+      },
+    });
+    expect(tx.trainingProgramWorkout.create.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.trainingProgramExercise.create.mock.invocationCallOrder[0]!,
+    );
+    expect(tx.trainingProgramExercise.create.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.trainingProgramSet.create.mock.invocationCallOrder[0]!,
+    );
+  });
+  it('reorders after additions and deletions using collision-free positions', async () => {
+    await save({
+      expectedRevision: revision(current),
+      changes: [
+        { kind: 'create-set', workoutId, exerciseId, setId: uuid(11), values: { plannedReps: 7 } },
+        { kind: 'create-set', workoutId, exerciseId, setId: uuid(12), values: { plannedReps: 9 } },
+        { kind: 'delete-set', workoutId, exerciseId, setId },
+        { kind: 'reorder-sets', workoutId, exerciseId, values: { setIds: [uuid(12), uuid(11)] } },
+      ],
+    });
+    expect(tx.trainingProgramSet.delete).toHaveBeenCalledExactlyOnceWith({
+      where: { id: setId, programExerciseId: exerciseId },
+    });
+    expect(tx.trainingProgramSet.update).toHaveBeenCalledTimes(4);
+    expect(tx.trainingProgramSet.update).toHaveBeenNthCalledWith(3, {
+      where: { id: uuid(12), programExerciseId: exerciseId },
+      data: { setNumber: 1 },
+    });
+    expect(tx.trainingProgramSet.update).toHaveBeenNthCalledWith(4, {
+      where: { id: uuid(11), programExerciseId: exerciseId },
+      data: { setNumber: 2 },
+    });
+  });
+  it.each([
+    {
+      kind: 'create-workout',
+      workoutId: uuid(11),
+      values: { title: 'Occupied', weekNumber: 3, dayNumber: 1 },
+    },
+    { kind: 'delete-exercise', workoutId, exerciseId: uuid(99) },
+    { kind: 'create-set', workoutId, exerciseId: uuid(99), setId: uuid(12), values: {} },
+    { kind: 'create-exercise', workoutId, exerciseId: uuid(12), values: { exerciseId: uuid(99) } },
+  ] as SaveTrainingProgramDraftDto['changes'])(
+    'rejects invalid structural ancestry/slot/catalog %j before writes',
+    async (change) => {
+      await expect(
+        save({ expectedRevision: revision(current), changes: [changes[0]!, change] }),
+      ).rejects.toBeInstanceOf(DraftVersionStateChanged);
+      noWrites();
+    },
+  );
+  it('rejects invalid final duration, duplicate reserved IDs and incomplete order before writes', async () => {
+    const batches: SaveTrainingProgramDraftDto['changes'][] = [
+      [
+        {
+          kind: 'create-workout',
+          workoutId: uuid(11),
+          values: { title: 'Outside', weekNumber: 5, dayNumber: 1 },
+        },
+      ],
+      [
+        {
+          kind: 'create-workout',
+          workoutId: workoutId,
+          values: { title: 'Reused', weekNumber: 1, dayNumber: 1 },
+        },
+      ],
+      [{ kind: 'reorder-sets', workoutId, exerciseId, values: { setIds: [] } }],
+    ];
+    for (const batch of batches)
+      await expect(
+        save({ expectedRevision: revision(current), changes: batch }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    noWrites();
+  });
+  it('allows a duration shrink after removing out-of-range days, and forbids reusing deleted IDs', async () => {
+    await save({
+      expectedRevision: revision(current),
+      changes: [
+        { kind: 'metadata', values: { durationWeeks: 2 } },
+        { kind: 'delete-workout', workoutId },
+      ],
+    });
+    expect(tx.trainingProgramWorkout.delete).toHaveBeenCalledExactlyOnceWith({
+      where: { id: workoutId, versionId: current.id },
+    });
+    vi.clearAllMocks();
+    await expect(
+      save({
+        expectedRevision: revision(current),
+        changes: [
+          { kind: 'delete-workout', workoutId },
+          {
+            kind: 'create-workout',
+            workoutId,
+            values: { title: 'Reused', weekNumber: 1, dayNumber: 1 },
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    noWrites();
+  });
+  it('rejects an oversized reorder plan before any writes', async () => {
+    const sets = Array.from({ length: 100 }, (_, i) => ({ id: uuid(100 + i), setNumber: i + 1 }));
+    const large = {
+      ...current,
+      workouts: [
+        {
+          ...current.workouts[0]!,
+          exercises: Array.from({ length: 3 }, (_, i) => ({
+            id: uuid(300 + i),
+            sortOrder: i,
+            notes: null,
+            sets: sets.map((set, j) => ({ ...set, id: uuid(500 + 100 * i + j) })),
+          })),
+        },
+      ],
+    };
+    tx.trainingProgramVersion.findUnique.mockResolvedValue(large);
+    await expect(
+      save({
+        expectedRevision: revision(large),
+        changes: large.workouts[0]!.exercises.map((row) => ({
+          kind: 'reorder-sets',
+          workoutId,
+          exerciseId: row.id,
+          values: { setIds: row.sets.map((set) => set.id).reverse() },
+        })),
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    noWrites();
   });
 });
