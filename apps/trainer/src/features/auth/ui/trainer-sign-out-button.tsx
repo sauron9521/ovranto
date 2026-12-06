@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 
 import type { Locale } from '@ovranto/i18n';
 
+import { clearTrainerDraftRecovery } from '@/shared/lib/draft-recovery-storage';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { signOutTrainer } from '../lib/trainer-sign-out';
 
@@ -26,6 +27,7 @@ export function TrainerSignOutButton() {
     try {
       if ((await signOutTrainer()) === 'signedOut') {
         window.dispatchEvent(new Event('trainer-session-ended'));
+        clearTrainerDraftRecovery();
         router.replace('/login');
         router.refresh();
         // Keep the control disabled until unmount/navigation.

@@ -209,8 +209,9 @@ staging cutover remain separate acceptance gates.
 Exercises and sets can be moved using desktop drag handles, explicit position
 selectors, or existing keyboard-accessible step controls. Exercise selection
 supports moving multiple rows together while preserving their relative order.
-Each reorder submits one complete permutation to the existing API and verifies
-the returned canonical order; stale or uncertain responses require review.
+Each reorder changes the local ordered tree; Save Draft sends the compiled
+permutation when needed and verifies the returned canonical order. Stale or
+uncertain responses require review.
 Controls are disabled while edits or requests are pending. The day list has a
 week filter and the day editor offers a free-slot selector. Copy day details
 prefills a new day with title and notes only, without writing until Save.
@@ -255,14 +256,45 @@ fields. Save Draft sends one PATCH and checks the complete returned editable
 projection. After full saved-day duplication, the next batch first obtains a new
 revision only if the visible saved schedule and title still match. Conflict
 or ambiguous completion keeps staged values visible and blocks further
-writes; review requires an explicit discard confirmation. Local changes
-live only in memory and are guarded on navigation. There is no automatic
-merge or persistent draft recovery yet. Structural commands are now staged
+writes; review requires explicit confirmation. Structural commands are staged
 by the editor. Full workout duplication still uses the existing dedicated
 atomic endpoint and requires a clean local draft.
 The content revision covers the full saved projection, including legacy
 single-row writes; it is not a monotonic database sequence. No schema
 migration or new dependency is needed.
+
+## Local draft recovery and conflict review (#365)
+
+Recovery is opt-in for the current editor session on a trusted browser.
+Only applied local changes are backed up, with the confirmed baseline,
+working tree, revision and scoped trainer/program/version identity. No
+credentials are stored. The copy can contain program and prescription notes;
+it is not encrypted by the application. Copies are bounded to 1,000,000
+characters and are accepted for up to seven days; expired or malformed
+copies are removed when that draft is opened. The scoped key is consulted
+only after the authenticated owner-scoped edit route loads successfully.
+
+Opening the editor with a valid copy presents expandable side-by-side local
+and current server snapshots. Unchanged visible baselines can be restored;
+structural restoration also requires the exact original server revision.
+matching server content is recognized as already saved, without resending.
+For divergent snapshots, only field changes on still-existing rows whose
+server values equal the original or desired value can be rebased. The
+proposed merged result is shown for explicit approval. Overlapping fields,
+deleted parents and divergent structural commands cannot be force-replayed.
+The trainer can inspect and manually copy needed values before explicitly
+discarding the backup and returning to the current server draft.
+
+Restore/rebase never writes remotely. A separate Save Draft uses the current
+server revision, so another concurrent write still conflicts. Storage writes
+check the previously observed value and stop on detected changes from another
+tab (best effort, not a cross-tab transaction). Storage denial/quota errors
+are visible and do not block in-memory editing. Successful save or explicit
+discard removes the owned copy; successful sign-out attempts to clear all
+Trainer recovery keys on that browser. Browser storage may be cleared or
+unavailable, and abrupt closure before applying form changes is not covered.
+There is no automatic upload, cross-device recovery, or arbitrary structural
+three-way merge.
 
 ## Trainer individual client progress (#364, API #487)
 

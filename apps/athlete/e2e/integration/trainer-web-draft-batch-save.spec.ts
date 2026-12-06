@@ -272,6 +272,101 @@ test('Trainer draft batch saves existing rows atomically with revision checks', 
     await reloadClick;
     await expect(main.getByLabel('Day name')).toHaveValue('Other session day');
     await expect(main.getByText('Local commands: 0/50')).toBeVisible();
+    // Browser recovery is opt-in and scoped to this owned draft.
+    const keep = main.getByRole('checkbox', {
+      name: 'Keep a recovery copy of applied edits in this browser',
+    });
+    await keep.check();
+    await main.getByLabel('Day name').fill('Recovered local day');
+    await main.getByRole('button', { name: 'Apply day changes' }).click();
+    await expect(main.getByText('Local commands: 1/50')).toBeVisible();
+    const backupCount = () =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith('ovranto:trainer:draft-recovery:v1:'),
+          ).length,
+      );
+    expect(await backupCount()).toBe(1);
+    // Simulate a tab reopening (a new page shares origin storage, not React state).
+    const reopened = await page.context().newPage();
+    await reopened.goto(detail + '/edit');
+    const reopenedMain = reopened.getByRole('main');
+    await expect(reopenedMain.getByRole('heading', { name: 'Draft recovery' })).toBeVisible();
+    await expect(
+      reopenedMain.getByText('Saved server fields are unchanged.', { exact: false }),
+    ).toBeVisible();
+    await reopenedMain.getByRole('button', { name: 'Restore local draft' }).click();
+    await expect(reopenedMain.getByLabel('Day name')).toHaveValue('Recovered local day');
+    await expect(reopenedMain.getByText('Local commands: 1/50')).toBeVisible();
+    // A different server-side field changed. Review proposes a safe merge only.
+    expect(
+      (
+        await page.request.patch(versionPath + '/workouts/' + dayId, {
+          headers: { origin },
+          data: { notes: 'Server newer note' },
+        })
+      ).status(),
+    ).toBe(200);
+    const rebaseConflict = reopened.waitForResponse(
+      (res) => res.request().method() === 'PATCH' && res.url().endsWith('/draft-content'),
+    );
+    await reopenedMain.getByRole('button', { name: 'Save draft', exact: true }).click();
+    expect((await rebaseConflict).status()).toBe(409);
+    const reviewDialog = reopened.waitForEvent('dialog');
+    const reviewClick = reopenedMain.getByRole('button', { name: 'Review schedule' }).click();
+    await (await reviewDialog).accept();
+    await reviewClick;
+    await expect(reopenedMain.getByRole('heading', { name: 'Draft recovery' })).toBeVisible();
+    await expect(
+      reopenedMain.getByRole('heading', { name: 'Proposed merged draft' }),
+    ).toBeVisible();
+    await reopenedMain.getByRole('button', { name: 'Restore merged edits' }).click();
+    await expect(reopenedMain.getByLabel('Day name')).toHaveValue('Recovered local day');
+    await expect(reopenedMain.getByLabel('Notes (optional)')).toHaveValue('Server newer note');
+    expect((await read()).version.workouts[0]!.title).toBe('Other session day');
+    await reopenedMain.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(reopenedMain.getByText('Local commands: 0/50')).toBeVisible();
+    expect(await backupCount()).toBe(0);
+    expect((await read()).version.workouts[0]).toMatchObject({
+      title: 'Recovered local day',
+      notes: 'Server newer note',
+    });
+    await reopened.close();
+    await page.reload();
+    await expect(main.getByLabel('Day name')).toHaveValue('Recovered local day');
+    // Overlapping server edits must not be silently replayed.
+    await keep.check();
+    await main.getByLabel('Day name').fill('Local overlapping title');
+    await main.getByRole('button', { name: 'Apply day changes' }).click();
+    expect(
+      (
+        await page.request.patch(versionPath + '/workouts/' + dayId, {
+          headers: { origin },
+          data: { title: 'Server overlapping title' },
+        })
+      ).status(),
+    ).toBe(200);
+    const overlap = await page.context().newPage();
+    await overlap.goto(detail + '/edit');
+    const overlapMain = overlap.getByRole('main');
+    await expect(overlapMain.getByRole('heading', { name: 'Draft recovery' })).toBeVisible();
+    await expect(
+      overlapMain.getByText('Automatic merge is blocked.', { exact: false }),
+    ).toBeVisible();
+    await expect(overlapMain.getByRole('button', { name: 'Restore merged edits' })).toHaveCount(0);
+    await expect(overlapMain.getByRole('button', { name: 'Restore local draft' })).toHaveCount(0);
+    const discardDialog = overlap.waitForEvent('dialog');
+    const discardClick = overlapMain
+      .getByRole('button', { name: 'Discard copy and open server draft' })
+      .click();
+    await (await discardDialog).accept();
+    await discardClick;
+    await expect(overlapMain.getByLabel('Day name')).toHaveValue('Server overlapping title');
+    expect(await backupCount()).toBe(0);
+    await overlap.close();
+    // Original page has unapplied local state; navigate only after explicit confirmation.
+    page.once('dialog', (dialog) => dialog.accept());
     await page.goto(detail + '/preview');
     await expect(main.getByRole('heading', { name: winner.version.title })).toBeVisible();
     await expect(main.getByText('Batch prescription', { exact: true })).toBeVisible();

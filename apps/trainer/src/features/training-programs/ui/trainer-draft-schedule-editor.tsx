@@ -16,6 +16,8 @@ import { duplicateTrainerDraftDay } from '../lib/duplicate-trainer-draft-day';
 import { maxContentChanges } from '../lib/draft-content-changes';
 import { planDraftStructure } from '../lib/draft-structural-plan';
 import { replaceLocalDay, applyLocalExercise, applyLocalSet } from '../lib/local-draft-structure';
+import { useDraftRecovery } from './use-draft-recovery';
+import { TrainerDraftRecoveryPanel } from './trainer-draft-recovery-panel';
 import { writeTrainerDraftContent } from '../lib/write-trainer-draft-content';
 import type { DraftScheduleWriteResult } from '../lib/request-draft-schedule';
 import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
@@ -56,6 +58,7 @@ export function TrainerDraftScheduleEditor({
   trainerId: string;
 }) {
   const t = getTrainerCopy(useLocale() as Locale);
+  const recovery = useDraftRecovery(trainerId, initial, programTitle);
   const [schedule, setSchedule] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [revision, setRevision] = useState<string | null>(initialRevision);
@@ -114,7 +117,7 @@ export function TrainerDraftScheduleEditor({
   const dirty = formDirty || staged;
   const accessLost = outcome === 'unauthenticated' || outcome === 'unavailable';
   const needsRefresh = outcome === 'conflict' || outcome === 'uncertain';
-  const blocked = pending || needsRefresh;
+  const blocked = pending || needsRefresh || !recovery.loaded || recovery.candidate !== null;
 
   useEffect(() => {
     if (!blocked && !accessLost) inFlight.current = false;
@@ -262,6 +265,8 @@ export function TrainerDraftScheduleEditor({
       setOutcome('invalid');
       return false;
     }
+    if (nextPlan.changes.length) recovery.persist(baseline, next, revision);
+    else recovery.clear();
     setLimitReached(false);
     setSchedule(next);
     setOutcome(null);
@@ -277,6 +282,7 @@ export function TrainerDraftScheduleEditor({
       () => ({ kind: 'uncertain' }) as const,
     );
     if (result.kind === 'saved') {
+      recovery.clear();
       setBaseline(result.schedule);
       setSchedule(result.schedule);
       setRevision(result.revision);
@@ -302,6 +308,7 @@ export function TrainerDraftScheduleEditor({
       !window.confirm(t.programBuilderDiscardConfirm)
     )
       return;
+    recovery.clear();
     setLimitReached(false);
     setSchedule(baseline);
     const next = baseline.days.find((row) => row.id === selected) ?? baseline.days[0];
@@ -404,6 +411,27 @@ export function TrainerDraftScheduleEditor({
     unauthenticated: t.programAssignUnauthenticated,
   };
 
+  if (recovery.candidate) {
+    return (
+      <TrainerDraftRecoveryPanel
+        record={recovery.candidate}
+        fresh={{ revision: initialRevision, schedule: initial, title: programTitle }}
+        problem={recovery.problem}
+        onRestore={(working) => {
+          if (!recovery.restore(initial, working, initialRevision)) return;
+          setBaseline(initial);
+          setRevision(initialRevision);
+          setSchedule(working);
+          const next = working.days[0];
+          setSelected(next?.id ?? null);
+          setFields(fieldsFor(next, working));
+          setOutcome(null);
+        }}
+        onDiscard={recovery.discardCandidate}
+      />
+    );
+  }
+
   if (accessLost) {
     return (
       <section className="space-y-4">
@@ -463,6 +491,23 @@ export function TrainerDraftScheduleEditor({
         {staged && (
           <p className="text-sm text-muted-foreground">{t.programBuilderStructuralLock}</p>
         )}
+        <div className="space-y-1 rounded-lg border p-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={recovery.enabled}
+              disabled={!recovery.loaded || pending}
+              onChange={() => recovery.toggle(baseline, schedule, revision, staged)}
+            />
+            {t.programRecoveryOptIn}
+          </label>
+          <p className="text-xs text-muted-foreground">{t.programRecoveryPrivacy}</p>
+          {recovery.problem && (
+            <p role="alert" className="text-sm text-destructive">
+              {t.programRecoveryProblem}
+            </p>
+          )}
+        </div>
         <nav
           aria-label={t.programBuilderNavigation}
           className="flex flex-wrap gap-3 text-sm xl:hidden"
@@ -506,7 +551,15 @@ export function TrainerDraftScheduleEditor({
             variant="outline"
             size="touch"
             onClick={() => {
-              if (dirty && !window.confirm(t.programBuilderDiscardConfirm)) return;
+              if (
+                dirty &&
+                !window.confirm(
+                  recovery.enabled && !recovery.problem
+                    ? t.programRecoveryReviewConfirm
+                    : t.programBuilderDiscardConfirm,
+                )
+              )
+                return;
               leaving.current = true;
               window.location.reload();
             }}
