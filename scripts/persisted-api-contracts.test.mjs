@@ -429,3 +429,43 @@ test('private template folder operations retain matching authenticated v1 contra
     'updatedAt',
   ]);
 });
+
+test('private workout template contracts expose revision-checked mutations and bounded prescriptions', () => {
+  for (const [path, method, id] of [
+    ['/workout-templates', 'get', 'list'],
+    ['/workout-templates', 'post', 'create'],
+    ['/workout-templates/reorder', 'patch', 'reorder'],
+    ['/workout-templates/{id}', 'get', 'findOne'],
+    ['/workout-templates/{id}', 'patch', 'update'],
+    ['/workout-templates/{id}/move', 'patch', 'move'],
+    ['/workout-templates/{id}/clone', 'post', 'clone'],
+    ['/workout-templates/{id}', 'delete', 'archive'],
+  ]) {
+    const legacy = openapi.paths[path][method],
+      versioned = openapi.paths['/v1' + path][method];
+    assert.equal(legacy.operationId, 'WorkoutTemplatesController_' + id);
+    assert.equal(versioned.operationId, legacy.operationId + '_v1');
+    assert.deepEqual(versioned.responses, legacy.responses);
+    assert.deepEqual(versioned.security, legacy.security);
+    assert.ok(versioned.security.some((item) => Object.hasOwn(item, 'sessionCookie')));
+    assert.ok(versioned.security.some((item) => Object.hasOwn(item, 'accessToken')));
+  }
+  const create =
+    openapi.paths['/v1/workout-templates'].post.requestBody.content['application/json'].schema;
+  assert.equal(create.additionalProperties, false);
+  assert.equal(create.properties.exercises.maxItems, 40);
+  const exercise = create.properties.exercises.items;
+  assert.equal(exercise.properties.sets.maxItems, 50);
+  assert.equal(exercise.additionalProperties, false);
+  assert.ok(!Object.hasOwn(exercise.properties, 'exerciseNameSnapshot'));
+  const update =
+    openapi.paths['/v1/workout-templates/{id}'].patch.requestBody.content['application/json']
+      .schema;
+  assert.ok(update.required.includes('expectedRevision'));
+  assert.equal(update.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+  const response =
+    openapi.paths['/v1/workout-templates/{id}'].get.responses['200'].content['application/json']
+      .schema;
+  assert.deepEqual(response.required, ['revision', 'template']);
+  assert.ok(!Object.hasOwn(response.properties.template.properties, 'ownerId'));
+});

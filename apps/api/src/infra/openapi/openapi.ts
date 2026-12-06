@@ -53,6 +53,14 @@ export function createOpenApiDocument(app: INestApplication) {
   // The stable operation decorator supplies one explicit ID for the shared
   // handler. Keep that ID on the legacy path and distinguish the v1 entry.
   for (const [path, legacyId, method = 'get'] of [
+    ['/workout-templates', 'WorkoutTemplatesController_list'],
+    ['/workout-templates', 'WorkoutTemplatesController_create', 'post'],
+    ['/workout-templates/reorder', 'WorkoutTemplatesController_reorder', 'patch'],
+    ['/workout-templates/{id}', 'WorkoutTemplatesController_findOne'],
+    ['/workout-templates/{id}', 'WorkoutTemplatesController_update', 'patch'],
+    ['/workout-templates/{id}/move', 'WorkoutTemplatesController_move', 'patch'],
+    ['/workout-templates/{id}/clone', 'WorkoutTemplatesController_clone', 'post'],
+    ['/workout-templates/{id}', 'WorkoutTemplatesController_archive', 'delete'],
     ['/template-folders', 'TemplateFoldersController_list'],
     ['/template-folders', 'TemplateFoldersController_create', 'post'],
     ['/template-folders/reorder', 'TemplateFoldersController_reorder', 'patch'],
