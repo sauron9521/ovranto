@@ -6,9 +6,15 @@ const entryFloor = 30 * GiB;
 const stopFloor = 15 * GiB;
 const hostReserve = 12 * GiB;
 const fields = [
-  'environment', 'syntheticOnly', 'virtualization', 'guestFilesystem',
-  'guestFreeBytes', 'guestCapacityBytes', 'diskCapacityBytes',
-  'diskAllocatedBytes', 'hostFreeBytes',
+  'environment',
+  'syntheticOnly',
+  'virtualization',
+  'guestFilesystem',
+  'guestFreeBytes',
+  'guestCapacityBytes',
+  'diskCapacityBytes',
+  'diskAllocatedBytes',
+  'hostFreeBytes',
 ];
 
 // Inputs must be independently collected from the same guest and backing
@@ -23,8 +29,11 @@ export function assessBoundedVmStorage(observation) {
     assert.ok(Number.isSafeInteger(observation[key]) && observation[key] > 0);
   }
   const {
-    guestFreeBytes, guestCapacityBytes, diskCapacityBytes,
-    diskAllocatedBytes, hostFreeBytes,
+    guestFreeBytes,
+    guestCapacityBytes,
+    diskCapacityBytes,
+    diskAllocatedBytes,
+    hostFreeBytes,
   } = observation;
   assert.ok(guestFreeBytes <= guestCapacityBytes);
   assert.ok(guestCapacityBytes <= diskCapacityBytes);
