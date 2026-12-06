@@ -169,3 +169,19 @@ negative direct API/loopback SSH connections. It does not prove all edge
 addresses, UDP/QUIC, continuous enforcement, origin JWT processing or
 live connector operation. The script never opens a tunnel, reads the
 token, modifies ACLs, publishes DNS or changes firewall rules.
+
+The additional `probe-ports` mode performs the same six credential-free
+checks under a temporary, separate `inet ovranto_vm_connector` nftables
+table, scoped to the dedicated connector UID. DNS is limited to the
+local resolver on port 53, Cloudflare edge to TCP/UDP 7844, and the
+reviewed API/Access addresses to TCP 443. The wrong-port negative probe
+uses an otherwise allowed edge address and requires an increase in the
+nft reject counter. The table is created exclusively, not overwritten,
+and removed only if its inspected policy is unchanged. A failure before
+safe cleanup can leave the restrictive table in place; stop and inspect
+rather than flush or replace it. Existing staging firewall digest must
+remain unchanged. Do not use this temporary probe as a live activation
+or persistent boot policy. The port preflight also checks actual ingress and egress BPF program
+attachments on a credential-free transient service with the same sandbox.
+The live connector approval/cleanup gate and live-unit attachment check
+remain separate requirements.

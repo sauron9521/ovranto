@@ -1,6 +1,7 @@
 // Bounded, credential-free network probe; never starts cloudflared or grants ingress.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,11 @@ import {
 } from './staging-home-acceptance.mjs';
 import { createTrustedIsolationCommands } from './staging-home-isolation.mjs';
 import { validateVmLabReceipt } from './staging-vm-lifecycle-policy.mjs';
+import {
+  connectorTable,
+  connectorPortRules,
+  connectorTableSnapshot,
+} from './staging-vm-connector-ports.mjs';
 
 const unitPath = 'infra/services/ovranto-vm-lab-connector.service';
 const user = 'ovranto-tunnel';
@@ -206,7 +212,37 @@ function identity() {
 function unit(name, property) {
   return run('/usr/bin/systemctl', ['show', '--property=' + property, '--value', name]);
 }
-async function preflight(teamName) {
+export function verifyBpfAttachment(output) {
+  const programs = JSON.parse(output);
+  assert.ok(Array.isArray(programs));
+  for (const type of ['cgroup_inet_ingress', 'cgroup_inet_egress']) {
+    assert.ok(
+      programs.some((p) => p.attach_type === type && Number.isSafeInteger(p.id) && p.id > 0),
+      'Missing BPF attachment: ' + type,
+    );
+  }
+}
+function probeBpf() {
+  const name = 'ovranto-connector-bpf-' + randomUUID() + '.service';
+  assert.equal(unit(name, 'LoadState'), 'not-found');
+  verifyOwnedPath('/usr/bin/sleep', 'executable');
+  try {
+    run('/usr/bin/systemd-run', [
+      '--unit=' + name,
+      ...sandboxArgs(['/usr/bin/sleep', '20']).slice(2),
+    ]);
+    assert.equal(unit(name, 'ActiveState'), 'active');
+    const cgroup = unit(name, 'ControlGroup');
+    assert.equal(cgroup, '/system.slice/' + name);
+    verifyBpfAttachment(
+      run('/usr/sbin/bpftool', ['-j', 'cgroup', 'show', '/sys/fs/cgroup' + cgroup]),
+    );
+    console.log('CONNECTOR_BPF_ATTACHMENT_PASS');
+  } finally {
+    run('/usr/bin/systemctl', ['stop', name]);
+  }
+}
+async function preflight(teamName, ports = false) {
   const probes = probeCommands(teamName);
   verifyTrustedHomePaths();
   await withExclusiveHomeLock(hostPaths.lock, async () => {
@@ -256,7 +292,7 @@ async function preflight(teamName) {
     );
     verifyOwnedPath('/usr/bin/systemd-run', 'executable');
     verifyOwnedPath('/usr/bin/nc.openbsd', 'executable');
-    for (const probe of probes) {
+    const probeOne = (probe) => {
       guard();
       verifyOwnedPath(probe.args[0], 'executable');
       assert.equal(realpathSync(probe.args[0]), probe.args[0]);
@@ -270,6 +306,61 @@ async function preflight(teamName) {
         'Probe rejected: ' + probe.label,
       );
       console.log('EGRESS_PROBE_PASS ' + probe.label);
+    };
+    const noTable = () =>
+      assert.ok(
+        !commands.listTables().some((t) => t.family === 'inet' && t.name === connectorTable),
+        'Connector firewall table already exists',
+      );
+    if (ports) {
+      probeBpf();
+      const uid = Number(run('/usr/bin/id', ['-u', user]));
+      assert.notEqual(uid, commands.caddyUid());
+      const rules = connectorPortRules(uid, edgeIps, egressIps);
+      noTable();
+      commands.checkRules(rules);
+      guard();
+      noTable();
+      commands.applyRules(rules);
+      const snapshot = () =>
+        connectorTableSnapshot(
+          run('/usr/sbin/nft', ['-j', 'list', 'table', 'inet', connectorTable]),
+        );
+      // If inspection or cleanup fails, retain the restrictive table and
+      // refuse further operation. Never delete an unrecognized table.
+      const before = snapshot();
+      try {
+        for (const probe of probes) probeOne(probe);
+        const prior = snapshot();
+        assert.equal(prior.policy, before.policy);
+        probeOne({
+          label: 'allowed-edge-ip-wrong-port-denied',
+          args: deniedTcpArgs(edgeIps[0], '443'),
+          expected: 0,
+        });
+        const after = snapshot();
+        assert.equal(after.policy, before.policy);
+        assert.ok(
+          after.rejectedPackets > prior.rejectedPackets,
+          'No nftables reject-counter evidence',
+        );
+        console.log('CONNECTOR_PORT_REJECT_COUNTER_PASS');
+        guard();
+        assert.equal(firewallDigest(commands.readRules()), lab.receipt.firewallSha256);
+      } finally {
+        guard();
+        assert.equal(
+          snapshot().policy,
+          before.policy,
+          'Connector firewall drift; manual review required',
+        );
+        commands.applyRules('delete table inet ' + connectorTable + '\n');
+        noTable();
+        console.log('TEMPORARY_CONNECTOR_PORT_TABLE_REMOVED');
+      }
+      console.log('CONNECTOR_PORT_PREFLIGHT_PASS; activation not authorized');
+    } else {
+      for (const probe of probes) probeOne(probe);
     }
     guard();
     assert.equal(firewallDigest(commands.readRules()), lab.receipt.firewallSha256);
@@ -281,8 +372,8 @@ async function preflight(teamName) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     assert.equal(process.argv.length, 4);
-    assert.equal(process.argv[2], 'probe-local');
-    await preflight(process.argv[3]);
+    assert.ok(['probe-local', 'probe-ports'].includes(process.argv[2]));
+    await preflight(process.argv[3], process.argv[2] === 'probe-ports');
   } catch (e) {
     console.error(
       e instanceof Error && e.message.startsWith('Probe rejected: ')
