@@ -76,13 +76,16 @@ test('sign-up uses RHF and typed API without roles or credential persistence', a
   assert.match(form, /zodResolver\(schema\)/);
   assert.match(form, /createRegistrationSchema/);
   assert.match(form, /handleSubmit\(submit\)/);
-  assert.match(form, /webApi.POST\('\/auth\/register'/);
+  assert.match(
+    form,
+    /postCompatibleApiRoute\('\/auth\/register', \(path\) =>\s*webApi\.POST\(path/,
+  );
   assert.match(form, /body: \{ email: values\.email, password: values\.password \}/);
   assert.match(form, /response.status !== 201/);
   assert.match(form, /data.verificationEmailStatus/);
   assert.match(form, /reset\(\)/);
   assert.doesNotMatch(form, /localStorage|sessionStorage|document.cookie/);
-  assert.match(schema, /'\/auth\/register': \{/);
+  assert.match(schema, /'\/v1\/auth\/register': \{/);
   assert.match(schema, /verificationEmailStatus: 'SUBMITTED' \| 'RETRY_REQUIRED'/);
 });
 

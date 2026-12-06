@@ -56,7 +56,10 @@ test('forgot request follows actual 202-only OpenAPI contract with generic succe
     new URL('../../../packages/api-client/src/generated/schema.d.ts', import.meta.url),
     'utf8',
   );
-  assert.match(ui, /webApi\.POST\('\/auth\/password-reset\/forgot'/);
+  assert.match(
+    ui,
+    /postCompatibleApiRoute\('\/auth\/password-reset\/forgot', \(path\) =>\s*webApi\.POST\(path/,
+  );
   assert.match(ui, /body: \{ email: email\.trim\(\) \}/);
   assert.match(ui, /response\.status !== 202/);
   assert.match(ui, /t\('accepted'\)/);
@@ -64,7 +67,7 @@ test('forgot request follows actual 202-only OpenAPI contract with generic succe
     ui,
     /response\.json\(|localStorage|sessionStorage|console\.log|document\.cookie/,
   );
-  assert.match(contract, /'\/auth\/password-reset\/forgot': \{/);
+  assert.match(contract, /'\/v1\/auth\/password-reset\/forgot': \{/);
   assert.match(contract, /PasswordResetController_forgot: \{/);
 });
 
@@ -89,12 +92,15 @@ test('reset requires explicit form submit, removes query token and never grants 
   assert.match(page, /robots: \{ index: false, follow: false \}/);
   assert.match(ui, /window\.history\.replaceState/);
   assert.match(ui, /onSubmit=\{handleSubmit\}/);
-  assert.match(ui, /webApi\.POST\('\/auth\/password-reset\/reset'/);
+  assert.match(
+    ui,
+    /postCompatibleApiRoute\('\/auth\/password-reset\/reset', \(path\) =>\s*webApi\.POST\(path/,
+  );
   assert.match(ui, /body: \{ token, password \}/);
   assert.match(ui, /response\.status !== 200/);
   assert.match(ui, /setPassword\(''\)/);
   assert.match(ui, /setConfirmation\(''\)/);
-  assert.match(contract, /'\/auth\/password-reset\/reset': \{/);
+  assert.match(contract, /'\/v1\/auth\/password-reset\/reset': \{/);
   assert.match(contract, /PasswordResetController_reset: \{/);
   assert.doesNotMatch(
     ui,

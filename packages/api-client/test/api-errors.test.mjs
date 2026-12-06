@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   classifyHttpFailure,
   parseRetryAfterSeconds,
+  postCompatibleApiRoute,
+  postCompatibleFetchRoute,
   readCompatibleApiRoute,
   readCompatibleFetchRoute,
 } from '../src/errors';
@@ -136,4 +138,57 @@ describe('fetch-based read compatibility', () => {
       expect(read).toHaveBeenCalledExactlyOnceWith(true);
     },
   );
+});
+
+describe('versioned auth POST compatibility', () => {
+  const path = '/auth/password-reset/reset';
+  const versionedPath = '/v1' + path;
+  const missingRoute = {
+    response: { status: 404 },
+    error: { message: 'Cannot POST ' + versionedPath },
+  };
+
+  it('falls back once, including when the legacy request fails', async () => {
+    const legacy = { response: { status: 503 } };
+    const post = vi.fn().mockResolvedValueOnce(missingRoute).mockResolvedValueOnce(legacy);
+    await expect(postCompatibleApiRoute(path, post)).resolves.toBe(legacy);
+    expect(post.mock.calls).toEqual([[versionedPath], [path]]);
+  });
+
+  it.each([
+    [200, undefined],
+    [400, undefined],
+    [401, undefined],
+    [403, undefined],
+    [404, 'Account not found'],
+    [404, 'Cannot GET ' + versionedPath],
+    [404, 'Cannot POST ' + versionedPath + '/other'],
+    [404, 'Cannot POST ' + versionedPath + '?token=unexpected'],
+    [409, undefined],
+    [429, 'Cannot POST ' + versionedPath],
+    [503, undefined],
+  ])(
+    'keeps a %i response without replay when the route was not explicitly missing (%s)',
+    async (status, message) => {
+      const result = { response: { status }, error: { message } };
+      const post = vi.fn().mockResolvedValue(result);
+      await expect(postCompatibleApiRoute(path, post)).resolves.toBe(result);
+      expect(post).toHaveBeenCalledExactlyOnceWith(versionedPath);
+    },
+  );
+
+  it('passes transport errors through without replaying credentials', async () => {
+    const failure = new TypeError('connection lost');
+    const post = vi.fn().mockRejectedValue(failure);
+    await expect(postCompatibleApiRoute(path, post)).rejects.toBe(failure);
+    expect(post).toHaveBeenCalledExactlyOnceWith(versionedPath);
+  });
+
+  it('preserves an unrelated fetch error response and its unconsumed body', async () => {
+    const error = new Response('<html>Not found</html>', { status: 404 });
+    const post = vi.fn().mockResolvedValue(error);
+    await expect(postCompatibleFetchRoute(path, post)).resolves.toBe(error);
+    await expect(error.text()).resolves.toBe('<html>Not found</html>');
+    expect(post).toHaveBeenCalledExactlyOnceWith(versionedPath);
+  });
 });

@@ -50,7 +50,10 @@ const server = createServer(async (request, response) => {
     );
   }
 
-  if (request.method === 'POST' && path === '/auth/admin-login') {
+  if (
+    request.method === 'POST' &&
+    (path === '/v1/auth/admin-login' || path === '/auth/admin-login')
+  ) {
     if (request.headers.origin && request.headers.origin !== adminOrigin) {
       return send(response, 403, { message: 'Untrusted origin' });
     }
@@ -84,7 +87,10 @@ const server = createServer(async (request, response) => {
     return send(response, 200, { id: '00000000-0000-4000-8000-000000000009', role: 'ADMIN' });
   }
 
-  if (request.method === 'POST' && path === '/auth/admin-sign-out') {
+  if (
+    request.method === 'POST' &&
+    (path === '/v1/auth/admin-sign-out' || path === '/auth/admin-sign-out')
+  ) {
     if (!session) return send(response, 401, { message: 'Unauthorized' });
     sessions.delete(token);
     return send(response, 204, null, { 'set-cookie': clearAdmin() });

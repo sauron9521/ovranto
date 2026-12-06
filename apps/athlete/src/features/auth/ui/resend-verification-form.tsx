@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -24,7 +25,9 @@ export function ResendVerificationForm() {
     try {
       // Requires an authenticated session. Never accept an arbitrary email
       // from the browser: NestJS sends only to the signed-in account owner.
-      const { response } = await webApi.POST('/auth/email/verification');
+      const { response } = await postCompatibleApiRoute('/auth/email/verification', (path) =>
+        webApi.POST(path),
+      );
 
       if (response.status !== 202) {
         setError(t(getResendErrorKey(response.status)));

@@ -103,7 +103,7 @@ test('revoking Admin sessions does not remove the regular login cookie', async (
 
 test('pending MFA is cleared before the dashboard can open', async ({ page, context }) => {
   const signOut = page.waitForResponse((response) =>
-    response.url().includes('/backend/auth/admin-sign-out'),
+    response.url().endsWith('/backend/v1/auth/admin-sign-out'),
   );
   await signIn(page, 'pending@example.test');
   expect((await signOut).status()).toBe(204);

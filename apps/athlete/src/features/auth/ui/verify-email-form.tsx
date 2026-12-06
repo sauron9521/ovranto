@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -30,9 +31,11 @@ export function VerifyEmailForm({ token }: { token: string | null }) {
 
     try {
       // Public endpoint: a successful POST consumes this one-time token.
-      const { response } = await webApi.POST('/auth/email/verify', {
-        body: { token },
-      });
+      const { response } = await postCompatibleApiRoute('/auth/email/verify', (path) =>
+        webApi.POST(path, {
+          body: { token },
+        }),
+      );
       if (response.status !== 200) {
         setError(t(getVerificationErrorKey(response.status)));
         setState('error');

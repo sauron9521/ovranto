@@ -44,7 +44,7 @@ describe('Admin sign-in with same-origin cookie session', () => {
     submit();
     await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
     expect(router.refresh).toHaveBeenCalledOnce();
-    expect(post).toHaveBeenCalledWith('/auth/admin-login', {
+    expect(post).toHaveBeenCalledWith('/v1/auth/admin-login', {
       body: { email: 'admin@example.test', password: 'password-example' },
     });
     expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
@@ -74,7 +74,7 @@ describe('Admin sign-in with same-origin cookie session', () => {
     submit();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.forbidden'));
     expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
-    expect(post).toHaveBeenLastCalledWith('/auth/admin-sign-out');
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -85,7 +85,7 @@ describe('Admin sign-in with same-origin cookie session', () => {
 
     submit();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.forbidden'));
-    expect(post).toHaveBeenCalledWith('/auth/admin-sign-out');
+    expect(post).toHaveBeenCalledWith('/v1/auth/admin-sign-out');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -96,7 +96,7 @@ describe('Admin sign-in with same-origin cookie session', () => {
     submit();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.mfaRequired'));
     expect(get).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith('/auth/admin-sign-out');
+    expect(post).toHaveBeenCalledWith('/v1/auth/admin-sign-out');
     expect(router.replace).not.toHaveBeenCalled();
   });
 

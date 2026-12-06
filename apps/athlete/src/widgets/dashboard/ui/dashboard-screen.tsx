@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -76,7 +77,9 @@ export function DashboardScreen({ initialUser }: { initialUser: AuthenticatedUse
     setSignOutError(null);
 
     try {
-      const { response } = await webApi.POST('/auth/sign-out');
+      const { response } = await postCompatibleApiRoute('/auth/sign-out', (path) =>
+        webApi.POST(path),
+      );
       if (response.status === 204 || response.status === 401) {
         queryClient.clear();
         router.replace('/login');

@@ -13,7 +13,9 @@ async function signIn(page: Page): Promise<Response> {
   await page.locator('#admin-password').fill(process.env.ADMIN_STAGING_PASSWORD!);
   const signedIn = page.waitForResponse(
     (response) =>
-      response.url() === origin + '/backend/auth/admin-login' &&
+      (response.url() === origin + '/backend/auth/admin-login' ||
+        (response.url() === origin + '/backend/v1/auth/admin-login' &&
+          response.status() !== 404)) &&
       response.request().method() === 'POST',
   );
   await page.locator('button[type=submit]').click();

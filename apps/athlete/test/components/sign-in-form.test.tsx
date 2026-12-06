@@ -65,7 +65,7 @@ describe('SignInForm browser interactions', () => {
     render(<SignInForm />);
     submitCredentials();
     expect(await screen.findByText('Невірна електронна пошта або пароль.')).toBeTruthy();
-    expect(post).toHaveBeenCalledWith('/auth/login', {
+    expect(post).toHaveBeenCalledWith('/v1/auth/login', {
       body: { email: 'athlete@example.test', password: 'valid-password' },
     });
     expect(get).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe('SignInForm browser interactions', () => {
     render(<SignInForm />);
     submitCredentials();
     expect(await screen.findByText(/потрібна MFA/)).toBeTruthy();
-    expect(post).toHaveBeenCalledWith('/auth/sign-out');
+    expect(post).toHaveBeenCalledWith('/v1/auth/sign-out');
     expect(get).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe('SignInForm browser interactions', () => {
     render(<SignInForm />);
     submitCredentials('  athlete@example.test  ');
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'));
-    expect(post).toHaveBeenCalledWith('/auth/login', {
+    expect(post).toHaveBeenCalledWith('/v1/auth/login', {
       body: { email: 'athlete@example.test', password: 'valid-password' },
     });
     expect(get).toHaveBeenCalledWith('/v1/users/me', { signal: undefined });

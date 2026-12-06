@@ -10,7 +10,7 @@ test('missing email token is localized and never triggers a verification request
   page,
 }) => {
   let calls = 0;
-  await page.route('**/backend/auth/email/verify', (route) => {
+  await page.route('**/backend/v1/auth/email/verify', (route) => {
     calls += 1;
     return route.fulfill({ status: 200, json: {} });
   });
@@ -29,7 +29,7 @@ test('email verification strips the one-time token, translates errors and consum
 }) => {
   const token = 'opaque-email-token-e2e';
   let calls = 0;
-  await page.route('**/backend/auth/email/verify', (route) => {
+  await page.route('**/backend/v1/auth/email/verify', (route) => {
     calls += 1;
     expect(route.request().postDataJSON()).toEqual({ token });
     return route.fulfill({
@@ -58,7 +58,7 @@ test('email verification strips the one-time token, translates errors and consum
 
 test('resend localizes status-only errors and requires no user-entered email', async ({ page }) => {
   let calls = 0;
-  await page.route('**/backend/auth/email/verification', (route) => {
+  await page.route('**/backend/v1/auth/email/verification', (route) => {
     calls += 1;
     return route.fulfill({
       status: calls === 1 ? 401 : calls === 2 ? 429 : 202,

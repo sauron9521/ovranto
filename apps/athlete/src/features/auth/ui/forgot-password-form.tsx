@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
@@ -23,9 +24,11 @@ export function ForgotPasswordForm() {
     setSubmitting(true);
     setError(null);
     try {
-      const { response } = await webApi.POST('/auth/password-reset/forgot', {
-        body: { email: email.trim() },
-      });
+      const { response } = await postCompatibleApiRoute('/auth/password-reset/forgot', (path) =>
+        webApi.POST(path, {
+          body: { email: email.trim() },
+        }),
+      );
 
       if (response.status !== 202) {
         setError(t(getForgotPasswordErrorKey(response.status)));

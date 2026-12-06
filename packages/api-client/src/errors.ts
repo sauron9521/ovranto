@@ -53,10 +53,23 @@ export function parseRetryAfterSeconds(header: string | null, nowMs = Date.now()
   return Math.min(Math.ceil((dateMs - nowMs) / 1000), 86_400);
 }
 
+type RouteResult = { response: { status: number }; error?: unknown };
+
+function errorMessage(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'message' in error
+    ? error.message
+    : undefined;
+}
+
+function readRouteError(response: Response): Promise<unknown> {
+  return response
+    .clone()
+    .json()
+    .catch(() => undefined);
+}
+
 /** Retry a read only when the older API explicitly reports the versioned URI missing. */
-export async function readCompatibleApiRoute<
-  T extends { response: { status: number }; error?: unknown },
->(
+export async function readCompatibleApiRoute<T extends RouteResult>(
   path: string,
   signal: AbortSignal | undefined,
   read: (versioned: boolean) => Promise<T>,
@@ -65,10 +78,7 @@ export async function readCompatibleApiRoute<
   const result = await read(true);
   signal?.throwIfAborted();
 
-  const message =
-    typeof result.error === 'object' && result.error !== null && 'message' in result.error
-      ? result.error.message
-      : undefined;
+  const message = errorMessage(result.error);
   const missingRoute = 'Cannot GET ' + path;
   if (
     result.response.status === 404 &&
@@ -91,12 +101,40 @@ export async function readCompatibleFetchRoute(
   const { response } = await readCompatibleApiRoute(path, signal, async (versioned) => {
     const response = await read(versioned);
     const error: unknown =
-      versioned && response.status === 404
-        ? await response
-            .clone()
-            .json()
-            .catch(() => undefined)
-        : undefined;
+      versioned && response.status === 404 ? await readRouteError(response) : undefined;
+    return { response, error };
+  });
+  return response;
+}
+
+type AuthPath = `/auth/${string}`;
+type CompatibleAuthPath<P extends AuthPath> = P | `/v1${P}`;
+
+/** Use the legacy auth POST only after an explicit rejection by the router. */
+export async function postCompatibleApiRoute<P extends AuthPath, T extends RouteResult>(
+  path: P,
+  post: (path: CompatibleAuthPath<P>) => Promise<T>,
+): Promise<T> {
+  const versionedPath = `/v1${path}` as const;
+  const result = await post(versionedPath);
+  if (
+    result.response.status === 404 &&
+    errorMessage(result.error) === 'Cannot POST ' + versionedPath
+  ) {
+    return post(path);
+  }
+  return result;
+}
+
+/** Apply the same rule for a caller with its own fetch transport. */
+export async function postCompatibleFetchRoute<P extends AuthPath>(
+  path: P,
+  post: (path: CompatibleAuthPath<P>) => Promise<Response>,
+): Promise<Response> {
+  const { response } = await postCompatibleApiRoute(path, async (uri) => {
+    const response = await post(uri);
+    const error =
+      uri !== path && response.status === 404 ? await readRouteError(response) : undefined;
     return { response, error };
   });
   return response;
