@@ -64,3 +64,16 @@ export declare function workoutReminderDueAt(
     consent: boolean;
   }>,
 ): Date | null;
+
+export type ProgramStructureIssue =
+  | { code: 'EMPTY_PROGRAM' }
+  | { code: 'WORKOUT_OUTSIDE_DURATION' | 'EMPTY_WORKOUT'; workoutIndex: number }
+  | { code: 'EMPTY_EXERCISE'; workoutIndex: number; exerciseIndex: number };
+export type ProgramStructure = {
+  durationWeeks: number | null;
+  workouts: ReadonlyArray<{
+    weekNumber: number;
+    exercises: ReadonlyArray<{ sets: ReadonlyArray<unknown> }>;
+  }>;
+};
+export declare function programStructureIssues(version: ProgramStructure): ProgramStructureIssue[];

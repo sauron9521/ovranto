@@ -3,7 +3,8 @@ import {
   ACCOUNT_CAPABILITIES_READER,
   type TrainerCapabilityWriteCheck,
 } from '#core/accounts/public-api';
-import { assertPublishableVersion, ProgramPublicationError } from '../domain/publication.policy.js';
+import { ProgramPublicationError } from '../domain/publication.policy.js';
+import { assertPublishableVersion } from '../policies/assert-publication-structure.js';
 import { isWorkoutOutsideDuration } from '../domain/duration.policy.js';
 import { DraftVersionCreationConflict } from '../application/draft-version-creation.js';
 import {

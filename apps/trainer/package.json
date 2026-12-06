@@ -15,6 +15,7 @@
     "@ovranto/api-client": "workspace:*",
     "@ovranto/datetime": "workspace:*",
     "@ovranto/design-tokens": "workspace:*",
+    "@ovranto/domain": "workspace:*",
     "@ovranto/i18n": "workspace:*",
     "@ovranto/ui-web": "workspace:*",
     "@tanstack/react-query": "5.108.4",

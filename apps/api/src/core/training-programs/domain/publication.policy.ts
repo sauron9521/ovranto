@@ -1,5 +1,3 @@
-import { isWorkoutOutsideDuration } from './duration.policy.js';
-
 const publicationMessages = {
   EMPTY_PROGRAM: 'A program must contain at least one workout',
   WORKOUT_OUTSIDE_DURATION: 'A workout week cannot exceed the program duration',
@@ -25,28 +23,4 @@ export type PublishableVersion = {
   }>;
 };
 
-/**
- * A published program must be executable and internally consistent.
- * Call this inside the publication transaction, after locking the draft row.
- */
-export function assertPublishableVersion(version: PublishableVersion): void {
-  if (version.workouts.length === 0) {
-    throw new ProgramPublicationError('EMPTY_PROGRAM');
-  }
-
-  for (const workout of version.workouts) {
-    if (isWorkoutOutsideDuration(workout.weekNumber, version.durationWeeks)) {
-      throw new ProgramPublicationError('WORKOUT_OUTSIDE_DURATION');
-    }
-
-    if (workout.exercises.length === 0) {
-      throw new ProgramPublicationError('EMPTY_WORKOUT');
-    }
-
-    for (const exercise of workout.exercises) {
-      if (exercise.sets.length === 0) {
-        throw new ProgramPublicationError('EMPTY_EXERCISE');
-      }
-    }
-  }
-}
+export type ValidatePublicationStructure = (version: PublishableVersion) => void;

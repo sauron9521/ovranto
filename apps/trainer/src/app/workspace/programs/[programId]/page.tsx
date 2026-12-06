@@ -78,6 +78,11 @@ export default async function TrainerProgramPage({
                   {t.programSettingsHeading}
                 </a>
               </Button>
+              <Button asChild size="touch" variant="outline">
+                <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/preview'}>
+                  {t.programPreviewHeading}
+                </a>
+              </Button>
             </div>
           )}
         </article>

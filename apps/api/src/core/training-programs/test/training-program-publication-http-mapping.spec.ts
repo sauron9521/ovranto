@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { assertPublishableVersion, type PublishableVersion } from '../domain/publication.policy.js';
+import type { PublishableVersion } from '../domain/publication.policy.js';
+import { assertPublishableVersion } from '../policies/assert-publication-structure.js';
 import { rethrowPublicationHttpError } from '../policies/training-program-publication.policy.js';
 
 function assertHttpPublishableVersion(version: PublishableVersion): void {

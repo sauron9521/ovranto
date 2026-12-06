@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 
 import { PublishProgramUseCase } from './application/publish-program.use-case.js';
 import type { PublishProgramPort } from './application/ports/publish-program.port.js';
+import { assertPublishableVersion } from './policies/assert-publication-structure.js';
 import { trainerOwnedProgramWhere } from './policies/training-program-owner-read.policy.js';
 import type { TrainingProgramVersionRepository } from './repositories/training-program-version.repository.js';
 import type { TrainingProgramCrudService } from './services/training-program-crud.service.js';
@@ -33,5 +34,5 @@ export function createPublishProgramUseCase(
       return repository.publishVersion(programId, versionId, actor.id);
     },
   };
-  return new PublishProgramUseCase(port);
+  return new PublishProgramUseCase(port, assertPublishableVersion);
 }

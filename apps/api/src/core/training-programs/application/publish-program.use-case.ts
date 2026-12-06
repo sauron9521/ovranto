@@ -1,4 +1,4 @@
-import { assertPublishableVersion } from '../domain/publication.policy.js';
+import type { ValidatePublicationStructure } from '../domain/publication.policy.js';
 import type { PublishProgramCommand, PublishProgramPort } from './ports/publish-program.port.js';
 
 const conflictMessages = {
@@ -15,7 +15,10 @@ export class PublicationConflict extends Error {
 }
 
 export class PublishProgramUseCase<Result> {
-  constructor(private readonly port: PublishProgramPort<Result>) {}
+  constructor(
+    private readonly port: PublishProgramPort<Result>,
+    private readonly validateStructure: ValidatePublicationStructure,
+  ) {}
 
   async execute(command: PublishProgramCommand): Promise<Result> {
     const status = await this.port.loadOwnedProgramStatus(command);
@@ -28,7 +31,7 @@ export class PublishProgramUseCase<Result> {
       throw new PublicationConflict('NON_DRAFT_VERSION');
     }
 
-    assertPublishableVersion(version);
+    this.validateStructure(version);
 
     // The adapter must repeat validation against locked authoritative data.
     const published = await this.port.publishAtomically(command);

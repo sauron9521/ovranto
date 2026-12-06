@@ -8,6 +8,7 @@ import type {
   PublishProgramPort,
 } from '../application/ports/publish-program.port.js';
 import { ProgramPublicationError } from '../domain/publication.policy.js';
+import { assertPublishableVersion } from '../policies/assert-publication-structure.js';
 
 describe('PublishProgramUseCase', () => {
   const command: PublishProgramCommand = {
@@ -28,7 +29,7 @@ describe('PublishProgramUseCase', () => {
     publishAtomically: vi.fn<PublishProgramPort<typeof snapshot>['publishAtomically']>(),
   } satisfies PublishProgramPort<typeof snapshot>;
 
-  const useCase = new PublishProgramUseCase(port);
+  const useCase = new PublishProgramUseCase(port, assertPublishableVersion);
 
   beforeEach(() => {
     vi.resetAllMocks();

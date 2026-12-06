@@ -662,6 +662,9 @@ importers:
       '@ovranto/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@ovranto/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@ovranto/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
