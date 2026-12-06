@@ -18,7 +18,8 @@ const latest = {
   description: 'Strength training',
   durationWeeks: 6,
 };
-const record = { id, status: 'DRAFT', versions: [latest] };
+const trainerId = '123e4567-e89b-42d3-a456-426614174002';
+const record = { id, trainerId, status: 'DRAFT', versions: [latest] };
 
 describe('Trainer program library', () => {
   it('normalizes invalid input and preserves a filter across page links', () => {
@@ -87,6 +88,6 @@ describe('Trainer program library', () => {
         expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
         return Response.json(record);
       }),
-    ).resolves.toEqual({ kind: 'ready', status: 'DRAFT', latest });
+    ).resolves.toEqual({ kind: 'ready', trainerId, status: 'DRAFT', latest });
   });
 });

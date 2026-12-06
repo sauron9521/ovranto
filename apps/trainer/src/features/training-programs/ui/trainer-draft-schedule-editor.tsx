@@ -13,8 +13,13 @@ import {
   type DayFieldErrors,
   type DayFields,
   type DraftDayWrite,
-  type DraftDayWriteResult,
 } from '../lib/write-trainer-draft-day';
+import type { DraftScheduleWriteResult } from '../lib/request-draft-schedule';
+import {
+  writeTrainerDraftExercise,
+  type DraftExerciseWrite,
+} from '../lib/write-trainer-draft-exercise';
+import { TrainerDraftExercises, type ExerciseNotes } from './trainer-draft-exercises';
 
 function fieldsFor(day: DraftDay | undefined, schedule: DraftSchedule): DayFields {
   if (day) {
@@ -39,24 +44,32 @@ function fieldsFor(day: DraftDay | undefined, schedule: DraftSchedule): DayField
 export function TrainerDraftScheduleEditor({
   initial,
   programTitle,
+  trainerId,
 }: {
   initial: DraftSchedule;
   programTitle: string;
+  trainerId: string;
 }) {
   const t = getTrainerCopy(useLocale() as Locale);
   const [schedule, setSchedule] = useState(initial);
   const [selected, setSelected] = useState<string | null>(initial.days[0]?.id ?? null);
   const [fields, setFields] = useState(() => fieldsFor(initial.days[0], initial));
   const [errors, setErrors] = useState<DayFieldErrors>({});
-  const [outcome, setOutcome] = useState<DraftDayWriteResult['kind'] | null>(null);
+  const [outcome, setOutcome] = useState<DraftScheduleWriteResult['kind'] | null>(null);
+  const [exerciseNotes, setExerciseNotes] = useState<ExerciseNotes | null>(null);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const leaving = useRef(false);
   const day = schedule.days.find((row) => row.id === selected);
   const original = fieldsFor(day, schedule);
-  const dirty = (Object.keys(fields) as (keyof DayFields)[]).some(
+  const dayDirty = (Object.keys(fields) as (keyof DayFields)[]).some(
     (field) => fields[field] !== original[field],
   );
+  const notesDirty =
+    exerciseNotes !== null &&
+    exerciseNotes.value !==
+      (day?.exercises.find((row) => row.id === exerciseNotes.id)?.notes ?? '');
+  const dirty = dayDirty || notesDirty;
   const accessLost = outcome === 'unauthenticated' || outcome === 'unavailable';
   const needsRefresh = outcome === 'conflict' || outcome === 'uncertain';
   const blocked = pending || needsRefresh;
@@ -110,6 +123,7 @@ export function TrainerDraftScheduleEditor({
     if (dirty && !window.confirm(t.programDayLeave)) return;
     setSelected(next?.id ?? null);
     setFields(fieldsFor(next, schedule));
+    setExerciseNotes(null);
     setErrors({});
     setOutcome(null);
   }
@@ -120,12 +134,12 @@ export function TrainerDraftScheduleEditor({
     setOutcome(null);
   }
 
-  async function apply(write: DraftDayWrite) {
+  async function apply(write: () => Promise<DraftScheduleWriteResult>) {
     if (inFlight.current || needsRefresh) return;
     inFlight.current = true;
     setPending(true);
     setOutcome(null);
-    const result = await writeTrainerDraftDay(schedule, write);
+    const result = await write();
     setOutcome(result.kind);
     if (result.kind === 'saved') {
       setSchedule(result.schedule);
@@ -133,6 +147,7 @@ export function TrainerDraftScheduleEditor({
         result.schedule.days.find((row) => row.id === result.workoutId) ?? result.schedule.days[0];
       setSelected(next?.id ?? null);
       setFields(fieldsFor(next, result.schedule));
+      setExerciseNotes(null);
       setErrors({});
     }
     setPending(false);
@@ -140,23 +155,38 @@ export function TrainerDraftScheduleEditor({
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || needsRefresh || !dirty) return;
+    if (inFlight.current || needsRefresh || notesDirty || !dayDirty) return;
     const { errors: invalid, body } = validateDraftDay(fields, schedule.durationWeeks ?? 52);
     setErrors(invalid);
     if (Object.keys(invalid).length) return;
-    await apply(day ? { kind: 'edit', workoutId: day.id, body } : { kind: 'create', body });
+    const write: DraftDayWrite = day
+      ? { kind: 'edit', workoutId: day.id, body }
+      : { kind: 'create', body };
+    await apply(() => writeTrainerDraftDay(schedule, write));
   }
 
   function remove() {
-    if (!day || inFlight.current || needsRefresh) return;
+    if (!day || inFlight.current || needsRefresh || notesDirty) return;
     if (window.confirm(t.programDayConfirmDelete))
-      void apply({ kind: 'delete', workoutId: day.id });
+      void apply(() => writeTrainerDraftDay(schedule, { kind: 'delete', workoutId: day.id }));
+  }
+
+  function editExercise(next: ExerciseNotes | null) {
+    if (inFlight.current || blocked || dayDirty) return;
+    if (notesDirty && next?.id !== exerciseNotes?.id && !window.confirm(t.programDayLeave)) return;
+    setExerciseNotes(next);
+    setOutcome(null);
+  }
+
+  function writeExercise(write: DraftExerciseWrite) {
+    if (!day || dayDirty || (notesDirty && write.kind !== 'notes')) return;
+    void apply(() => writeTrainerDraftExercise(schedule, day, write));
   }
 
   const detailHref = '/workspace/programs/' + schedule.programId;
   const messages = {
-    invalid: t.programDayRejected,
-    conflict: t.programDayConflict,
+    invalid: t.programEditorRejected,
+    conflict: t.programEditorConflict,
     uncertain: t.programDayUncertain,
     rate_limited: t.programDraftRateLimited,
     unavailable: t.programDayUnavailable,
@@ -188,7 +218,13 @@ export function TrainerDraftScheduleEditor({
         </h1>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-[minmax(12rem,2fr)_minmax(0,3fr)]">
+      <div
+        className={
+          day
+            ? 'grid gap-5 md:grid-cols-2 xl:grid-cols-[minmax(10rem,1fr)_minmax(16rem,1.5fr)_minmax(0,2fr)]'
+            : 'grid gap-5 md:grid-cols-[minmax(12rem,2fr)_minmax(0,3fr)]'
+        }
+      >
         <section
           aria-labelledby="program-day-list-title"
           className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
@@ -233,19 +269,35 @@ export function TrainerDraftScheduleEditor({
           </Button>
         </section>
 
+        {day && (
+          <TrainerDraftExercises
+            key={day.id}
+            day={day}
+            trainerId={trainerId}
+            blocked={blocked || dayDirty}
+            editing={exerciseNotes}
+            notesDirty={notesDirty}
+            onEdit={editExercise}
+            onWrite={writeExercise}
+          />
+        )}
+
         <form
           noValidate
           method="post"
           onSubmit={save}
-          className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
+          className={
+            'min-w-0 space-y-4 rounded-xl border bg-card p-5' +
+            (day ? ' md:col-span-2 xl:col-span-1' : '')
+          }
         >
           <h2 className="text-xl font-semibold">{day ? t.programDayEdit : t.programDayNew}</h2>
           {day && (
             <p className="text-sm text-muted-foreground">
-              {t.programDayExercises} {day.exerciseCount}
+              {t.programDayExercises} {day.exercises.length}
             </p>
           )}
-          <fieldset disabled={blocked} className="space-y-4">
+          <fieldset disabled={blocked || notesDirty} className="space-y-4">
             <div className="space-y-1">
               <label htmlFor="program-day-name" className="text-sm font-medium">
                 {t.programDayName}
@@ -316,7 +368,7 @@ export function TrainerDraftScheduleEditor({
               )}
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" size="touch" disabled={blocked || !dirty}>
+              <Button type="submit" size="touch" disabled={blocked || notesDirty || !dayDirty}>
                 {t.programDaySave}
               </Button>
               {day && (

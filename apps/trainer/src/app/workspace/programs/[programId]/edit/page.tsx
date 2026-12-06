@@ -63,7 +63,11 @@ export default async function TrainerDraftSchedulePage({
     );
   }
   return (
-    <TrainerDraftScheduleEditor initial={result.schedule} programTitle={program.latest.title} />
+    <TrainerDraftScheduleEditor
+      initial={result.schedule}
+      programTitle={program.latest.title}
+      trainerId={program.trainerId}
+    />
   );
 }
 

@@ -115,7 +115,10 @@ one write and applies the confirmed server response. Conflicts and uncertain
 responses keep the form visible and require a fresh read before another write.
 The editor warns about unsaved input before changing days or leaving.
 Published and archived programs remain accessible through the program summary.
-Exercise and set editing follow in separate slices.
+The selected day opens an exercise panel. Search the program exercise library
+to add global or trainer-owned exercises. Edit exercise notes, move exercises
+with keyboard-accessible up/down buttons, and confirm removal of an exercise
+and its sets. The panel displays the server-confirmed order and set counts.
 
 ## Trainer individual client progress (#364, API #487)
 

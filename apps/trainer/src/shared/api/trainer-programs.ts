@@ -20,6 +20,7 @@ type ProgramPage = {
 };
 type ProgramDetail = {
   kind: 'ready';
+  trainerId: string;
   status: TrainerProgramStatus;
   latest: {
     id: string;
@@ -171,6 +172,7 @@ export async function loadTrainerProgram(
       response.status !== 200 ||
       typeof data?.id !== 'string' ||
       data.id.toLowerCase() !== programId.toLowerCase() ||
+      !isProgramUuid(data.trainerId) ||
       !isProgramStatus(data.status) ||
       !Array.isArray(data.versions) ||
       data.versions.length !== 1 ||
@@ -193,6 +195,7 @@ export async function loadTrainerProgram(
     const { id, version, title, description, durationWeeks, status } = latest;
     return {
       kind: 'ready',
+      trainerId: data.trainerId,
       status: data.status,
       latest: { id, version, title, description, durationWeeks, status },
     };
