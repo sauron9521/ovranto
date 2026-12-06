@@ -18,7 +18,22 @@ const exercise = {
   exerciseNameSnapshot: 'Bench press',
   sortOrder: 0,
   notes: null,
-  sets: [{ id: 'unprojected-set-details' }],
+  sets: [
+    {
+      id: '123e4567-e89b-42d3-a456-426614174006',
+      programExerciseId: '123e4567-e89b-42d3-a456-426614174004',
+      setNumber: 1,
+      setType: 'WORKING',
+      plannedReps: 8,
+      plannedWeightKg: '60.5',
+      plannedDurationSeconds: null,
+      plannedDistanceMeters: null,
+      restSeconds: 90,
+      targetRpe: '8.5',
+      targetRir: 2,
+      notes: null,
+    },
+  ],
 };
 const row = { ...body, id: workoutId, versionId, exercises: [exercise] };
 const version = { id: versionId, programId, status: 'DRAFT', durationWeeks: 2, workouts: [row] };
@@ -67,7 +82,21 @@ describe('Trainer draft days', () => {
           exerciseId: exercise.exerciseId,
           exerciseNameSnapshot: exercise.exerciseNameSnapshot,
           notes: null,
-          setCount: 1,
+          sets: [
+            {
+              id: '123e4567-e89b-42d3-a456-426614174006',
+              setNumber: 1,
+              setType: 'WORKING',
+              plannedReps: 8,
+              plannedWeightKg: 60.5,
+              plannedDurationSeconds: null,
+              plannedDistanceMeters: null,
+              restSeconds: 90,
+              targetRpe: 8.5,
+              targetRir: 2,
+              notes: null,
+            },
+          ],
         },
       ],
     });

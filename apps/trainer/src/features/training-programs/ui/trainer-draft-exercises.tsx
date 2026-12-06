@@ -11,6 +11,9 @@ import type { DraftDay } from '@/shared/lib/program-draft-schedule';
 import { searchTrainerExercises } from '../lib/search-trainer-exercises';
 import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
 
+import { TrainerDraftSets, type SetEditor } from './trainer-draft-sets';
+import type { DraftSetWrite } from '../lib/write-trainer-draft-set';
+
 type Search = { term: string; page: number; revision: number };
 type Results =
   | { kind: 'loading' | 'error' }
@@ -26,6 +29,9 @@ export function TrainerDraftExercises({
   notesDirty,
   onEdit,
   onWrite,
+  setEditor,
+  onEditSet,
+  onWriteSet,
 }: {
   day: DraftDay;
   trainerId: string;
@@ -34,6 +40,9 @@ export function TrainerDraftExercises({
   notesDirty: boolean;
   onEdit: (notes: ExerciseNotes | null) => void;
   onWrite: (write: DraftExerciseWrite) => void;
+  setEditor: SetEditor | null;
+  onEditSet: (next: SetEditor | null) => void;
+  onWriteSet: (write: DraftSetWrite) => void;
 }) {
   const t = getTrainerCopy(useLocale() as Locale);
   const [term, setTerm] = useState('');
@@ -91,7 +100,7 @@ export function TrainerDraftExercises({
               <div className="min-w-0">
                 <p className="font-medium break-words">{exercise.exerciseNameSnapshot}</p>
                 <p className="text-xs text-muted-foreground">
-                  {t.programExerciseSets} {exercise.setCount}
+                  {t.programExerciseSets} {exercise.sets.length}
                 </p>
               </div>
               {exercise.notes && editing?.id !== exercise.id && (
@@ -102,7 +111,7 @@ export function TrainerDraftExercises({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={blocked || editing?.id === exercise.id}
+                  disabled={blocked || setEditor !== null || editing?.id === exercise.id}
                   onClick={() => onEdit({ id: exercise.id, value: exercise.notes ?? '' })}
                 >
                   {t.programExerciseEditNotes}
@@ -111,7 +120,9 @@ export function TrainerDraftExercises({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={blocked || notesDirty || !canReorder || index === 0}
+                  disabled={
+                    blocked || setEditor !== null || notesDirty || !canReorder || index === 0
+                  }
                   aria-label={t.programExerciseMoveUp + ' ' + exercise.exerciseNameSnapshot}
                   onClick={() => onWrite({ kind: 'move', rowId: exercise.id, direction: -1 })}
                 >
@@ -122,7 +133,11 @@ export function TrainerDraftExercises({
                   size="sm"
                   variant="ghost"
                   disabled={
-                    blocked || notesDirty || !canReorder || index === day.exercises.length - 1
+                    blocked ||
+                    setEditor !== null ||
+                    notesDirty ||
+                    !canReorder ||
+                    index === day.exercises.length - 1
                   }
                   aria-label={t.programExerciseMoveDown + ' ' + exercise.exerciseNameSnapshot}
                   onClick={() => onWrite({ kind: 'move', rowId: exercise.id, direction: 1 })}
@@ -133,7 +148,7 @@ export function TrainerDraftExercises({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={blocked || notesDirty}
+                  disabled={blocked || setEditor !== null || notesDirty}
                   onClick={() => {
                     if (window.confirm(t.programExerciseConfirmDelete))
                       onWrite({ kind: 'remove', rowId: exercise.id });
@@ -173,6 +188,13 @@ export function TrainerDraftExercises({
                   </div>
                 </form>
               )}
+              <TrainerDraftSets
+                exercise={exercise}
+                blocked={blocked || notesDirty}
+                editor={setEditor}
+                onEdit={onEditSet}
+                onWrite={onWriteSet}
+              />
             </li>
           ))}
         </ol>
@@ -239,7 +261,7 @@ export function TrainerDraftExercises({
                       type="button"
                       size="touch"
                       variant="outline"
-                      disabled={blocked || notesDirty || added}
+                      disabled={blocked || setEditor !== null || notesDirty || added}
                       onClick={() => onWrite({ kind: 'add', exerciseId: entry.id })}
                       aria-label={
                         (added ? t.programExerciseAdded : t.programExerciseAdd) + ' ' + entry.name

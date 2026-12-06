@@ -120,6 +120,14 @@ to add global or trainer-owned exercises. Edit exercise notes, move exercises
 with keyboard-accessible up/down buttons, and confirm removal of an exercise
 and its sets. The panel displays the server-confirmed order and set counts.
 
+The draft editor also supports adding, editing, duplicating, moving and removing
+sets, including strength and timed/distance targets, rest, RPE/RIR and notes.
+Blank numeric fields map to explicit nulls; zero is preserved where allowed.
+The existing v1 set endpoints remain authoritative. Successful writes require
+a canonical response confirming the intended mutation. The editor locks other
+mutations while a set form is open and does not automatically retry uncertain
+writes. Integration coverage exercises persistence after a browser reload.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only
