@@ -78,11 +78,16 @@ test('account locale survives logout and overrides guest choice', async ({ page 
 test('failed locale PATCH preserves cookie and retries safely', async ({ page }) => {
   await signInForLocaleTest(page, 'locale-error@example.test');
 
-  let patches = 0;
-  await page.route('**/backend/users/me/preferences', (route) => {
-    patches += 1;
-    if (patches === 1) {
-      return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+  const versioned = '/v1/users/me/preferences';
+  const legacy = '/users/me/preferences';
+  const patches: string[] = [];
+  await page.route(/\/backend\/(?:v1\/)?users\/me\/preferences$/, (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/backend', '');
+    expect(route.request().method()).toBe('PATCH');
+    patches.push(path);
+    if (patches.length === 1) return route.fulfill({ status: 503, json: {} });
+    if (path === versioned) {
+      return route.fulfill({ status: 404, json: { message: 'Cannot PATCH ' + versioned } });
     }
     return route.continue();
   });
@@ -95,13 +100,13 @@ test('failed locale PATCH preserves cookie and retries safely', async ({ page })
   await expect(switcher).toHaveValue('uk');
   let cookie = (await page.context().cookies()).find((item) => item.name === 'gym-locale');
   expect(cookie?.value).toBe('uk');
-  expect(patches).toBe(1);
+  expect(patches).toEqual([versioned]);
 
   await switcher.selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   cookie = (await page.context().cookies()).find((item) => item.name === 'gym-locale');
   expect(cookie?.value).toBe('en');
-  expect(patches).toBe(2);
+  expect(patches).toEqual([versioned, versioned, legacy]);
 });
 
 test('English login translates validation and API authentication failures', async ({ page }) => {
