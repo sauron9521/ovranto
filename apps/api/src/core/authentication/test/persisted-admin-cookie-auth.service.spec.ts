@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { SessionRecord } from '@nestjs/authentication';
+import type { Prisma } from '#prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import {
   PersistedAdminCookieAuthService,
@@ -35,13 +36,18 @@ function issue(state: 'pending' | 'verified') {
 function setup() {
   const config = { get: () => origin, getOrThrow: () => origin };
   const challenges = { begin: vi.fn(), complete: vi.fn() };
-  const service = new PersistedAdminCookieAuthService(config as never, challenges as never);
+  const authority = { resolve: vi.fn() };
+  const service = new PersistedAdminCookieAuthService(
+    config as never,
+    challenges as never,
+    authority as never,
+  );
   const response = { append: vi.fn() };
   const request = {
     method: 'POST',
     headers: { origin, cookie: `__Host-admin-sid=${token}` },
   };
-  return { service, challenges, response, request };
+  return { service, challenges, authority, response, request };
 }
 
 describe('persisted Admin browser boundary', () => {
@@ -78,6 +84,43 @@ describe('persisted Admin browser boundary', () => {
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
     expect(response.append).not.toHaveBeenCalled();
+  });
+
+  it('resolves protected reads from the exact dedicated cookie in the caller transaction', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const required = ['admin.accounts.read'] as const;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    const principal = { userId: 'owner', sessionId };
+    authority.resolve.mockResolvedValue(principal);
+    for (const method of ['GET', 'HEAD']) {
+      const headers = { cookie: request.headers.cookie };
+      await expect(
+        service.resolveReadPrincipal(tx, { method, headers }, required, 'skip-locked'),
+      ).resolves.toEqual(principal);
+    }
+    expect(authority.resolve.mock.calls).toEqual([
+      [tx, sessionId, required, 'skip-locked'],
+      [tx, sessionId, required, 'skip-locked'],
+    ]);
+  });
+
+  it('denies untrusted reads before looking up a session', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const cookie = request.headers.cookie;
+    for (const input of [
+      request,
+      { method: 'GET', headers: { cookie, origin: 'https://app.example.test' } },
+      { method: 'GET', headers: { cookie, 'sec-fetch-site': 'cross-site' } },
+      { method: 'GET', headers: { cookie: `__Host-sid=${token}` } },
+      { method: 'GET', headers: { cookie: `${cookie}; ${cookie}` } },
+    ]) {
+      await expect(
+        service.resolveReadPrincipal(tx, input, ['admin.console.read']),
+      ).resolves.toBeNull();
+    }
+    expect(authority.resolve).not.toHaveBeenCalled();
   });
 
   it('issues only a secure host-only cookie and no raw token in the result', async () => {

@@ -13,6 +13,7 @@ import {
 } from '../../../src/core/accounts/public-api.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
+import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
 import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
@@ -119,7 +120,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     }
   }, 20_000);
 
-  it('issues pending and verified records using actual password and TOTP proof', async () => {
+  it('resolves protected reads only from live verified TOTP browser cookies', async () => {
     const owner = await enrolled();
     expect(await service.begin(owner.userId, 'incorrect')).toBeNull();
     const pending = (await service.begin(owner.userId, password))!;
@@ -131,6 +132,20 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       adminMfaFlow: 'membership-v2',
       adminMembershipEpoch: owner.membership.sessionEpoch,
     });
+    const browser = new PersistedAdminCookieAuthService(
+      app.get<AppConfigService>(ConfigService),
+      service,
+      app.get(PersistedAdminSessionAuthorityService),
+    );
+    const read = (cookie: string) =>
+      prisma.$transaction((tx) =>
+        browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
+          'admin.console.read',
+          'admin.accounts.read',
+        ]),
+      );
+    const pendingCookie = `__Host-admin-sid=${pending.token}`;
+    expect(await read(pendingCookie)).toBeNull();
     const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
     expect(verified.session.id).not.toBe(pending.session.id);
     expect(verified.session.createdAt).toEqual(pending.session.createdAt);
@@ -140,11 +155,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       mfa: 'verified',
       userId: owner.userId,
     });
-    const authority = app.get(PersistedAdminSessionAuthorityService);
     const principal = { userId: owner.userId, sessionId: verified.session.id };
-    expect(
-      await prisma.$transaction((tx) => authority.permits(tx, principal, ['admin.console.read'])),
-    ).toBe(true);
+    const verifiedCookie = `__Host-admin-sid=${verified.token}`;
+    expect(await read(verifiedCookie)).toEqual(principal);
+    expect(await read(pendingCookie)).toBeNull();
+    expect(await read(`__Host-sid=${verified.token}`)).toBeNull();
     expect(await service.complete(pending.token, codeAt(owner.secret))).toBeNull();
     expect(await successCount(owner.userId)).toBe(1);
 
@@ -156,6 +171,17 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       .get('/users/me')
       .set('Cookie', `__Host-sid=${verified.token}`);
     expect(ordinary.status).toBe(401);
+
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    expect(await read(verifiedCookie)).toBeNull();
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'ACTIVE', revokedAt: null, revokedById: null },
+    });
+    expect(await read(verifiedCookie)).toBeNull();
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
