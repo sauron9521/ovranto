@@ -113,7 +113,7 @@ export function useCreateWorkoutFromProgram(assignmentId: string) {
         programWorkoutId,
         () => `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
       );
-      const response = await api.POST('/workouts/from-program', {
+      const response = await api.POST('/v1/workouts/from-program', {
         body: { assignmentId, programWorkoutId },
         headers: { 'Idempotency-Key': key },
       });

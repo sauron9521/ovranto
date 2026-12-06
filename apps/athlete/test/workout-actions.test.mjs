@@ -55,7 +55,7 @@ test('workout lifecycle controls use typed endpoints and inline confirmations', 
     'utf8',
   );
   for (const action of ['start', 'complete', 'cancel']) {
-    assert.ok(mutations.includes(`webApi.POST('/workouts/{id}/${action}'`));
+    assert.ok(mutations.includes(`webApi.POST('/v1/workouts/{id}/${action}'`));
   }
   assert.match(ui, /useWorkoutActionMutation\(workout.id\)/);
   assert.match(ui, /mutation.mutateAsync\(action\)/);

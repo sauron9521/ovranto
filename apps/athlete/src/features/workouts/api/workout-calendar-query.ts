@@ -1,9 +1,10 @@
+import { readCompatibleApiRoute } from '@ovranto/api-client';
+import { calendarMonthBounds, type CalendarMonth } from '@ovranto/datetime';
 import { queryOptions } from '@tanstack/react-query';
 
 import { webApi } from '@shared/api/client';
 import { type WorkoutListItem } from '../lib/workouts-list';
 import { workoutQueryKeys } from '../lib/workout-query-keys';
-import { calendarMonthBounds, type CalendarMonth } from '@ovranto/datetime';
 
 export type CalendarFailure = 'request' | 'tooMany' | 'incomplete';
 
@@ -29,18 +30,23 @@ export function workoutCalendarQueryOptions(month: CalendarMonth) {
       const ids = new Set<string>();
       try {
         for (let page = 1; page <= MAX_PAGES; page++) {
-          const { data, response } = await webApi.GET('/workouts', {
+          const { data, response } = await readCompatibleApiRoute(
+            '/v1/workouts',
             signal,
-            params: {
-              query: {
-                page,
-                limit: PAGE_SIZE,
-                view: 'summary',
-                scheduledFrom: from,
-                scheduledTo: to,
-              },
-            },
-          });
+            (versioned) =>
+              webApi.GET(versioned ? '/v1/workouts' : '/workouts', {
+                signal,
+                params: {
+                  query: {
+                    page,
+                    limit: PAGE_SIZE,
+                    view: 'summary',
+                    scheduledFrom: from,
+                    scheduledTo: to,
+                  },
+                },
+              }),
+          );
           if (response.status !== 200 || !data) throw new CalendarRequestError(response.status);
           if (data.meta.totalPages > MAX_PAGES) {
             throw new CalendarRequestError(undefined, 'tooMany');

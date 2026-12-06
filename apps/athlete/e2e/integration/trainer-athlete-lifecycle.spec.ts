@@ -35,7 +35,13 @@ test('real API: trainer invitation, acceptance, termination and privacy', async 
     // Trainer invites the athlete through the real Web form.
     await trainerPage.goto('/trainer/athletes');
     await trainerPage.locator('#relationship-target-id').fill(athlete.id);
+    const invite = trainerPage.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/backend/v1/trainer-athletes',
+    );
     await trainerPage.getByRole('button', { name: 'Надіслати запрошення' }).click();
+    expect((await invite).status()).toBe(201);
     await expect(trainerPage.getByRole('button', { name: 'Скасувати запрошення' })).toBeVisible();
 
     const pendingResponse = await trainerPage.request.get(
@@ -59,10 +65,16 @@ test('real API: trainer invitation, acceptance, termination and privacy', async 
     await athletePage.goto('/athlete/trainers');
     await expect(athletePage.getByRole('button', { name: 'Прийняти запрошення' })).toBeVisible();
     await athletePage.getByRole('button', { name: 'Прийняти запрошення' }).click();
+    const accept = athletePage.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === `/backend/v1/trainer-athletes/${invitationId}/accept`,
+    );
     await athletePage
       .getByRole('form', { name: 'Підтвердження дії' })
       .getByRole('button', { name: 'Підтвердити' })
       .click();
+    expect((await accept).status()).toBe(200);
     await expect(athletePage.getByRole('button', { name: 'Завершити співпрацю' })).toBeVisible();
     expect(await relationship(athletePage, invitationId)).toMatchObject({
       status: 'ACTIVE',

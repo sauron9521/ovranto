@@ -25,8 +25,8 @@ test('protected detail route uses typed API and account-scoped invalidation', ()
   assert.ok(existsSync(new URL('../src/app/workouts/[id].tsx', import.meta.url)));
   assert.match(root, /name="workouts\/\[id\]"/);
   assert.match(query, /api\.GET\('\/v1\/workouts\/\{id\}'/);
-  assert.match(query, /api\.POST\('\/workouts\/\{id\}\/start'/);
-  assert.match(query, /api\.POST\('\/workouts\/\{id\}\/complete'/);
+  assert.match(query, /api\.POST\('\/v1\/workouts\/\{id\}\/start'/);
+  assert.match(query, /api\.POST\('\/v1\/workouts\/\{id\}\/complete'/);
   assert.match(query, /accountQueryKeys\.workoutDetail/);
   assert.match(query, /accountQueryKeys\.workouts\(request\.accountId\)/);
   assert.match(query, /isSessionExpired\(response\.response\.status\)/);

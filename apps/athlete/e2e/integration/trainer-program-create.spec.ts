@@ -57,7 +57,7 @@ test('real API: trainer creates a draft program, athlete and guest cannot create
 
     const createdPromise = trainerPage.waitForResponse(
       (response) =>
-        response.url().endsWith('/backend/training-programs') &&
+        response.url().endsWith('/backend/v1/training-programs') &&
         response.request().method() === 'POST',
     );
     await trainerPage.getByRole('button', { name: 'Створити чернетку' }).click();

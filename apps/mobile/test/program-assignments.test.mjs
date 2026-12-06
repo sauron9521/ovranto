@@ -35,7 +35,7 @@ test('assigned programs use typed API and never retry writes automatically', () 
   );
   assert.match(file, /GET\('\/v1\/training-programs\/assignments'/);
   assert.match(file, /GET\('\/v1\/training-programs\/assignments\/\{assignmentId\}'/);
-  assert.match(file, /POST\('\/workouts\/from-program'/);
+  assert.match(file, /POST\('\/v1\/workouts\/from-program'/);
   assert.match(file, /'Idempotency-Key': key/);
   assert.match(file, /getProgramWorkoutAttempt/);
   assert.match(file, /clearProgramWorkoutAttempt/);

@@ -135,7 +135,7 @@ test('program details loads version workouts; creation uses the typed API path',
   assert.match(mutations, /webApi.POST\(/);
   assert.match(
     mutations,
-    /'\/training-programs\/\{programId\}\/versions\/\{versionId\}\/workouts'/,
+    /'\/v1\/training-programs\/\{programId\}\/versions\/\{versionId\}\/workouts'/,
   );
   assert.match(mutations, /response.status !== 201/);
   assert.match(cache, /useAuthFailure\(\)/);

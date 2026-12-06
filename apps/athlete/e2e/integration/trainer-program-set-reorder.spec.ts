@@ -33,7 +33,7 @@ test('real API: trainer moves sets in both directions, persists order, and outsi
     const program: { id: string; versions: Array<{ id: string }> } = await created.json();
     const versionId = program.versions[0]!.id;
     const workoutsPath =
-      '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
+      '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
     const day = await ownerPage.request.post(workoutsPath, {
       headers: { origin },
       data: { weekNumber: 1, dayNumber: 1, title: 'День жиму ' + randomUUID() },

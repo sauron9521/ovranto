@@ -34,7 +34,7 @@ test('real API: edit and clear set targets, cancel/delete sets, and enforce trai
     const versionId = program.versions[0]!.id;
     const workoutTitle = 'План жиму ' + randomUUID();
     const workoutsPath =
-      '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
+      '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
     const day = await ownerPage.request.post(workoutsPath, {
       headers: { origin },
       data: { weekNumber: 1, dayNumber: 1, title: workoutTitle },

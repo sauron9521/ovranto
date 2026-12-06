@@ -32,7 +32,7 @@ export function useUpdateWorkoutSetMutation(workoutId: string) {
   return useMutation<WorkoutSetData, WorkoutSetMutationError, UpdateWorkoutSetInput>({
     mutationFn: async ({ setId, body }) => {
       try {
-        const { data, response } = await webApi.PATCH('/workouts/{id}/sets/{setId}', {
+        const { data, response } = await webApi.PATCH('/v1/workouts/{id}/sets/{setId}', {
           params: { path: { id: workoutId, setId } },
           body,
         });

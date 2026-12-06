@@ -42,7 +42,7 @@ export function useCreateProgramWorkoutMutation(programId: string, versionId: st
     mutationFn: async (body) => {
       try {
         const { response, data } = await webApi.POST(
-          '/training-programs/{programId}/versions/{versionId}/workouts',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts',
           { params: { path: { programId, versionId } }, body },
         );
         if (response.status !== 201 || !data) {
@@ -73,7 +73,7 @@ export function useEditProgramWorkoutMutation(programId: string, versionId: stri
     mutationFn: async ({ workoutId, body }) => {
       try {
         const { response, data } = await webApi.PATCH(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}',
           { params: { path: { programId, versionId, workoutId } }, body },
         );
         if (response.status !== 200 || !data) {
@@ -98,7 +98,7 @@ export function useDeleteProgramWorkoutMutation(programId: string, versionId: st
     mutationFn: async (workoutId) => {
       try {
         const { response, data } = await webApi.DELETE(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}',
           { params: { path: { programId, versionId, workoutId } } },
         );
         if (response.status !== 200 || !data) {

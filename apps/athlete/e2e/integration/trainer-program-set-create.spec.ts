@@ -35,7 +35,7 @@ test('real API: trainer adds validated sets to a program exercise; values persis
     const versionId = program.versions[0]!.id;
     const workoutTitle = 'День жиму ' + randomUUID();
     const workoutPath =
-      '/backend/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
+      '/backend/v1/training-programs/' + program.id + '/versions/' + versionId + '/workouts';
     const day = await ownerPage.request.post(workoutPath, {
       headers: { origin },
       data: { weekNumber: 1, dayNumber: 1, title: workoutTitle },

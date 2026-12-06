@@ -54,6 +54,7 @@ test('English dashboard shows real active workout title with localized actions',
 test('English dashboard shows upcoming workout after confirmed empty active list', async ({
   page,
 }) => {
+  const plannedRequests: URL[] = [];
   await page.route(
     (url) => ['/backend/workouts', '/backend/v1/workouts'].includes(url.pathname),
     (route) => {
@@ -65,6 +66,15 @@ test('English dashboard shows upcoming workout after confirmed empty active list
         });
       }
       if (url.searchParams.get('status') !== 'PLANNED') return route.continue();
+      if (url.searchParams.get('sort') === 'scheduledAtAsc') {
+        plannedRequests.push(url);
+        if (url.pathname === '/backend/v1/workouts') {
+          return route.fulfill({
+            status: 404,
+            json: { message: 'Cannot GET /v1/workouts' + url.search },
+          });
+        }
+      }
 
       return route.fulfill({
         status: 200,
@@ -86,6 +96,11 @@ test('English dashboard shows upcoming workout after confirmed empty active list
 
   await signInEnglish(page);
   await expect(page.getByRole('heading', { level: 2, name: 'Leg session' })).toBeVisible();
+  expect(plannedRequests[0]?.pathname).toBe('/backend/v1/workouts');
+  const legacyRequest = plannedRequests.findLast((url) => url.pathname === '/backend/workouts');
+  expect(legacyRequest).toBeDefined();
+  const attempts = plannedRequests.filter((url) => url.search === legacyRequest?.search);
+  expect(attempts[0]?.pathname).toBe('/backend/v1/workouts');
   await expect(page.getByText('Next scheduled workout')).toBeVisible();
   await expect(page.getByText(/Scheduled:/)).toBeVisible();
   await expect(page.getByText('Exercises: 5')).toBeVisible();

@@ -143,7 +143,7 @@ test('creation uses typed POST and RHF/Zod, with state and auth handling', async
   assert.match(form, /useCreateExerciseMutation\(\)/);
   assert.match(form, /mutation.mutateAsync\(buildCreateExercisePayload\(values, role\)\)/);
   assert.match(form, /mutation.isPending/);
-  assert.match(mutations, /webApi.POST\('\/exercises'/);
+  assert.match(mutations, /webApi.POST\('\/v1\/exercises'/);
   assert.match(mutations, /response.status !== 201/);
   assert.match(mutations, /useAuthFailure\(\)/);
   assert.match(mutations, /retry: false/);

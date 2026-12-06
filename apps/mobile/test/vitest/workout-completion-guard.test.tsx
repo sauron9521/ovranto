@@ -95,7 +95,7 @@ describe('workout transition session fencing', () => {
     const view = await mountTransition();
     await act(async () => view.result.current.mutate('complete'));
     await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
-    expect(post).toHaveBeenCalledExactlyOnceWith('/workouts/{id}/complete', {
+    expect(post).toHaveBeenCalledExactlyOnceWith('/v1/workouts/{id}/complete', {
       params: { path: { id: workoutId } },
     });
     expect(client.getQueryData(detailKey)).toEqual(done);

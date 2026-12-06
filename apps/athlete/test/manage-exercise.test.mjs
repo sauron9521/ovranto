@@ -127,7 +127,7 @@ test('owner-only UI uses typed mutation endpoints and inline confirmation', asyn
   assert.match(details, /canManageCustomExercise/);
   assert.match(details, /useArchiveExerciseMutation\(id\)/);
   assert.match(details, /archiveMutation.mutateAsync\(\)/);
-  assert.match(mutations, /webApi.DELETE\('\/exercises\/\{id\}'/);
+  assert.match(mutations, /webApi.DELETE\('\/v1\/exercises\/\{id\}'/);
   assert.match(mutations, /onSuccess: async \(\) => removeArchivedDetails\(id\)/);
   assert.match(mutations, /queryClient.removeQueries/);
   assert.match(mutations, /queryClient.setQueryData\(queryKey, exercise\)/);
@@ -143,7 +143,7 @@ test('owner-only UI uses typed mutation endpoints and inline confirmation', asyn
   assert.match(edit, /useEditExerciseMutation\(exercise.id\)/);
   assert.match(edit, /mutation.mutateAsync\(body\)/);
   assert.match(edit, /onSaved\(data\)/);
-  assert.match(mutations, /webApi.PATCH\('\/exercises\/\{id\}'/);
+  assert.match(mutations, /webApi.PATCH\('\/v1\/exercises\/\{id\}'/);
   assert.match(mutations, /response.status !== 200/);
   assert.doesNotMatch(edit, /webApi.PATCH|router.replace|queryClient/);
   assert.doesNotMatch(details + edit, /localStorage|sessionStorage|window.confirm/);

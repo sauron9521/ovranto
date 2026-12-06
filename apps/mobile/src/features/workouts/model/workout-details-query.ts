@@ -179,8 +179,8 @@ export function useWorkoutTransition(workoutId: string) {
       const params = { path: { id: workoutId } };
       const response =
         action === 'start'
-          ? await api.POST('/workouts/{id}/start', { params })
-          : await api.POST('/workouts/{id}/complete', { params });
+          ? await api.POST('/v1/workouts/{id}/start', { params })
+          : await api.POST('/v1/workouts/{id}/complete', { params });
 
       if (!isCurrent()) throw new Error('Сесія змінилася.');
       if (isSessionExpired(response.response.status)) {

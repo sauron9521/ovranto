@@ -99,7 +99,7 @@ test('set logging uses RHF, Zod and the typed PATCH endpoint, only during active
   assert.match(form, /zodResolver\(workoutSetFormSchema\)/);
   assert.match(form, /useUpdateWorkoutSetMutation\(workoutId\)/);
   assert.match(form, /mutation.mutateAsync\(\{/);
-  assert.match(mutation, /webApi.PATCH\('\/workouts\/\{id\}\/sets\/\{setId\}'/);
+  assert.match(mutation, /webApi.PATCH\('\/v1\/workouts\/\{id\}\/sets\/\{setId\}'/);
   assert.match(mutation, /response.status !== 200/);
   assert.match(mutation, /useAuthFailure\(\)/);
   assert.match(mutation, /workoutQueryKeys.detail\(workoutId\)/);

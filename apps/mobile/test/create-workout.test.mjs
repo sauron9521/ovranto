@@ -54,7 +54,7 @@ test('create route is protected and mutation only navigates after success', () =
   assert.match(screen, /useCreateWorkoutForm\(lifecycle\)/);
   assert.match(controller, /await createWorkout\.mutateAsync/);
   assert.match(controller, /router\.back\(\)/);
-  assert.match(model, /api\.POST\('\/workouts'/);
+  assert.match(model, /api\.POST\('\/v1\/workouts'/);
   assert.match(model, /accountQueryKeys\.workouts/);
 });
 

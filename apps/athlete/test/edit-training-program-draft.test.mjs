@@ -133,7 +133,7 @@ test('program detail/editor use typed paths and allow only active draft updates'
   assert.match(editor, /mutation.isError/);
   assert.match(editor, /form.reset/);
   assert.match(mutations, /PATCH\(/);
-  assert.match(mutations, /'\/training-programs\/\{programId\}\/versions\/\{versionId\}'/);
+  assert.match(mutations, /'\/v1\/training-programs\/\{programId\}\/versions\/\{versionId\}'/);
   assert.match(mutations, /response.status !== 200/);
   assert.match(mutations, /getUpdateTrainingProgramDraftError/);
   assert.match(mutations, /trainingProgramQueryKeys.detail\(programId\)/);

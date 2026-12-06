@@ -33,7 +33,7 @@ export function useAddProgramExerciseMutation(
     mutationFn: async (body) => {
       try {
         const { response, data } = await webApi.POST(
-          '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises',
+          '/v1/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/exercises',
           {
             params: { path: { programId, versionId, workoutId } },
             body,

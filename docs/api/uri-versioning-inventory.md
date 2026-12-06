@@ -92,7 +92,8 @@ existing handlers. Both forms share the athlete-scoped `Idempotency-Key`
 and the existing request fingerprint. Repeating a keyed request through
 the other URI returns the same workout, while a different payload or creation
 mode with the same key returns `409`. OpenAPI keeps the header optional.
-Clients continue to use their existing creation URLs and retry behavior.
+Athlete Web and Expo send creation requests to `/v1` with their existing
+retry and reconciliation behavior.
 
 The PostgreSQL tests send concurrent requests to separate API instances and
 verify that both forms return the same workout and persist one row for the key.
@@ -103,12 +104,12 @@ Editing a planned workout, starting it, updating a set, completing it and
 cancelling it support both URI forms. Together with creation and the GET
 routes, this gives every workout operation a `/v1` URI. The two forms share
 their existing handlers and per-handler rate limits, including the higher
-budget for set updates.
+budget for set updates. Athlete Web and Expo send lifecycle writes to `/v1`.
 
 HTTP tests cover owner isolation and state transitions. PostgreSQL tests cover
 completion racing with a set change and a set update racing with cancellation
-across URI forms. Clients continue to use their existing URLs and read-back
-reconciliation. Set-level conditional writes remain tracked in
+across URI forms. Client read-back reconciliation still checks the canonical
+workout state after an ambiguous set update. Set-level conditional writes remain tracked in
 [#344](https://github.com/sauron9521/ovranto/issues/344).
 
 ## Body measurement writes
@@ -135,7 +136,7 @@ relationship and selected-trainer visibility when granting access.
 PostgreSQL tests cover foreign and missing IDs, archived exercises and
 trainer visibility across URI forms. Re-granting through the other form
 uses the same relationship grant record. Repeating a revoke preserves its
-timestamp. Clients continue to use their existing write URLs.
+timestamp. Athlete Web uses `/v1` for exercise creation, editing and archiving.
 
 ## Training program writes
 
@@ -147,8 +148,8 @@ all 26 training program operations have `/v1` counterparts.
 Both forms share the existing handlers, owner and participant checks,
 rate limits and PostgreSQL constraints. Drafts can be edited and reordered.
 Published versions stay immutable. Assignment commands still enforce the
-trainer or athlete side and the existing state transitions. Client write
-URLs and retry behavior follow the current compatibility policy.
+trainer or athlete side and the existing state transitions. The Athlete Web
+editor and Trainer Web assignment flow send their writes to `/v1`.
 
 ## Trainer–athlete relationship writes
 
@@ -160,8 +161,8 @@ duplicate invitations and invalid transitions.
 
 PostgreSQL tests cover mixed-URI transitions and races, including termination
 of assignments, revocation of exercise access and creation of private exercise
-copies. The existing transaction commits those effects together. Clients keep
-using their existing write URLs and retry behavior.
+copies. The existing transaction commits those effects together. Athlete Web
+sends invitation and relationship writes to `/v1`.
 
 ## Trainer application and review writes
 
@@ -258,6 +259,28 @@ cache acknowledgement to the same verified account session.
 Each upload constructs browser-managed multipart data. Avatar URLs continue
 to use the API-relative form returned by the server, and Athlete Web
 re-reads the profile after a confirmed mutation.
+
+## Remaining client calls moved to v1
+
+Athlete Web and Expo use `/v1` for workout creation, edits, lifecycle commands,
+set updates and, on Expo, creation from an assigned program or a reviewed
+offline draft. Workout creation keeps the same idempotency key and body.
+A lost or ambiguous set response still triggers read-back reconciliation.
+
+Athlete Web uses `/v1` for exercise writes, invitations and relationship
+commands, and the trainer program editor. Trainer Web sends one versioned
+assignment POST for each confirmation. The newly migrated mutations send
+one versioned request per action. Deploy the API with both URI forms before
+releasing these clients. Existing callers' compatibility helpers and issued
+links retain their existing behavior.
+
+Athlete Web's calendar and next planned workout use the versioned GET with
+a legacy read only on an explicit missing-route response. The fallback
+keeps the same query filters, paging and abort signal. Admin Web's current
+session, user directory, user detail and inbox already prefer `/v1`.
+
+Client builds on staging, released-client adoption and retiring legacy
+routes are tracked separately under [#1000](https://github.com/sauron9521/ovranto/issues/1000).
 
 ## First implementation slice
 

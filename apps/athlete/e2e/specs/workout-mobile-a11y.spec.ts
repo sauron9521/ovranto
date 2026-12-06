@@ -156,7 +156,7 @@ test('saving on a narrow viewport advances only after API acknowledgement', asyn
   const workout = await openActiveWorkout(page);
   let submissions = 0;
 
-  await page.route('**/backend/workouts/' + workoutId + '/sets/*', async (route) => {
+  await page.route('**/backend/v1/workouts/' + workoutId + '/sets/*', async (route) => {
     submissions += 1;
     const body = route.request().postDataJSON() as {
       status: 'COMPLETED';

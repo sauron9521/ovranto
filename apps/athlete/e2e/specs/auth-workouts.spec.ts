@@ -389,7 +389,7 @@ test('athlete cannot view trainer-only programs even with a valid session', asyn
 test('program creation mutation handles 409 and 401 safely', async ({ page }) => {
   await signIn(page, 'trainer@example.test');
   let attempts = 0;
-  await page.route('**/backend/training-programs', (route) => {
+  await page.route('**/backend/v1/training-programs', (route) => {
     if (route.request().method() !== 'POST') return route.continue();
     attempts += 1;
     return route.fulfill({
@@ -623,7 +623,7 @@ test('Sonner notifies successful workout edit and start without duplicating form
     exercises: [],
   };
 
-  await page.route(new RegExp('/backend/(v1/)?workouts/' + id + '$'), (route) => {
+  await page.route(new RegExp('/backend/v1/workouts/' + id + '$'), (route) => {
     if (route.request().method() === 'PATCH') {
       return route.fulfill({
         status: 200,
@@ -637,7 +637,7 @@ test('Sonner notifies successful workout edit and start without duplicating form
       body: JSON.stringify(workout),
     });
   });
-  await page.route('**/backend/workouts/' + id + '/start', (route) =>
+  await page.route('**/backend/v1/workouts/' + id + '/start', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -668,7 +668,7 @@ test('workout edit mutation preserves unsaved values after a 409 conflict', asyn
   await signIn(page);
   const id = '00000000-0000-4000-8000-000000000101';
   let attempts = 0;
-  await page.route(new RegExp('/backend/(v1/)?workouts/' + id + '$'), (route) => {
+  await page.route(new RegExp('/backend/v1/workouts/' + id + '$'), (route) => {
     if (route.request().method() === 'PATCH') {
       attempts += 1;
       return route.fulfill({ status: 409, contentType: 'application/json', body: '{}' });

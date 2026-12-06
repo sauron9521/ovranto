@@ -26,8 +26,8 @@ describe('workout title edit and cancellation', () => {
   });
 
   it('uses typed PATCH/cancel endpoints with online gate and no automatic retry', () => {
-    expect(model).toContain("api.PATCH('/workouts/{id}'");
-    expect(model).toContain("api.POST('/workouts/{id}/cancel'");
+    expect(model).toContain("api.PATCH('/v1/workouts/{id}'");
+    expect(model).toContain("api.POST('/v1/workouts/{id}/cancel'");
     expect(model).toContain("networkMode: 'always'");
     expect(model).toContain('retry: false');
     expect(model).toContain('onlineManager.isOnline()');
