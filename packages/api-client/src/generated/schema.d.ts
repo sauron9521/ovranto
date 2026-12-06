@@ -1540,6 +1540,166 @@ export interface paths {
     patch: operations['TemplateFoldersController_update_v1'];
     trace?: never;
   };
+  '/workout-templates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WorkoutTemplatesController_list'];
+    put?: never;
+    post: operations['WorkoutTemplatesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/workout-templates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WorkoutTemplatesController_list_v1'];
+    put?: never;
+    post: operations['WorkoutTemplatesController_create_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workout-templates/reorder': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_reorder'];
+    trace?: never;
+  };
+  '/v1/workout-templates/reorder': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_reorder_v1'];
+    trace?: never;
+  };
+  '/workout-templates/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WorkoutTemplatesController_findOne'];
+    put?: never;
+    post?: never;
+    delete: operations['WorkoutTemplatesController_archive'];
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_update'];
+    trace?: never;
+  };
+  '/v1/workout-templates/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WorkoutTemplatesController_findOne_v1'];
+    put?: never;
+    post?: never;
+    delete: operations['WorkoutTemplatesController_archive_v1'];
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_update_v1'];
+    trace?: never;
+  };
+  '/workout-templates/{id}/move': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_move'];
+    trace?: never;
+  };
+  '/v1/workout-templates/{id}/move': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['WorkoutTemplatesController_move_v1'];
+    trace?: never;
+  };
+  '/workout-templates/{id}/clone': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WorkoutTemplatesController_clone'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/workout-templates/{id}/clone': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WorkoutTemplatesController_clone_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/avatars/{key}': {
     parameters: {
       query?: never;
@@ -10083,6 +10243,1144 @@ export interface operations {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_list: {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+        status?: 'active' | 'archived' | 'all';
+        folderId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            meta: {
+              total: number;
+              skip: number;
+              take: number;
+              totalPages: number;
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          notes?: string | null;
+          exercises: {
+            /** Format: uuid */
+            exerciseId: string;
+            notes?: string | null;
+            sets: {
+              /**
+               * @default WORKING
+               * @enum {string}
+               */
+              setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+              plannedReps?: number | null;
+              plannedWeightKg?: number | null;
+              plannedDurationSeconds?: number | null;
+              plannedDistanceMeters?: number | null;
+              restSeconds?: number | null;
+              targetRpe?: number | null;
+              targetRir?: number | null;
+              notes?: string | null;
+            }[];
+          }[];
+          /**
+           * Format: uuid
+           * @default null
+           */
+          folderId?: string | null;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_list_v1: {
+    parameters: {
+      query?: {
+        page?: number;
+        limit?: number;
+        status?: 'active' | 'archived' | 'all';
+        folderId?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+            meta: {
+              total: number;
+              skip: number;
+              take: number;
+              totalPages: number;
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_create_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          notes?: string | null;
+          exercises: {
+            /** Format: uuid */
+            exerciseId: string;
+            notes?: string | null;
+            sets: {
+              /**
+               * @default WORKING
+               * @enum {string}
+               */
+              setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+              plannedReps?: number | null;
+              plannedWeightKg?: number | null;
+              plannedDurationSeconds?: number | null;
+              plannedDistanceMeters?: number | null;
+              restSeconds?: number | null;
+              targetRpe?: number | null;
+              targetRir?: number | null;
+              notes?: string | null;
+            }[];
+          }[];
+          /**
+           * Format: uuid
+           * @default null
+           */
+          folderId?: string | null;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_reorder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          folderId: string | null;
+          expectedIds: string[];
+          templateIds: string[];
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_reorder_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          folderId: string | null;
+          expectedIds: string[];
+          templateIds: string[];
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+            }[];
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_findOne: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_archive: {
+    parameters: {
+      query: {
+        expectedRevision: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          notes?: string | null;
+          exercises: {
+            /** Format: uuid */
+            exerciseId: string;
+            notes?: string | null;
+            sets: {
+              /**
+               * @default WORKING
+               * @enum {string}
+               */
+              setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+              plannedReps?: number | null;
+              plannedWeightKg?: number | null;
+              plannedDurationSeconds?: number | null;
+              plannedDistanceMeters?: number | null;
+              restSeconds?: number | null;
+              targetRpe?: number | null;
+              targetRir?: number | null;
+              notes?: string | null;
+            }[];
+          }[];
+          expectedRevision: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_findOne_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_archive_v1: {
+    parameters: {
+      query: {
+        expectedRevision: string;
+      };
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_update_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          title: string;
+          notes?: string | null;
+          exercises: {
+            /** Format: uuid */
+            exerciseId: string;
+            notes?: string | null;
+            sets: {
+              /**
+               * @default WORKING
+               * @enum {string}
+               */
+              setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+              plannedReps?: number | null;
+              plannedWeightKg?: number | null;
+              plannedDurationSeconds?: number | null;
+              plannedDistanceMeters?: number | null;
+              restSeconds?: number | null;
+              targetRpe?: number | null;
+              targetRir?: number | null;
+              notes?: string | null;
+            }[];
+          }[];
+          expectedRevision: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_move: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          expectedRevision: string;
+          /** Format: uuid */
+          folderId: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_move_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          expectedRevision: string;
+          /** Format: uuid */
+          folderId: string | null;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_clone: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          expectedRevision: string;
+          /** Format: uuid */
+          folderId: string | null;
+          title: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
+          };
+        };
+      };
+    };
+  };
+  WorkoutTemplatesController_clone_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          expectedRevision: string;
+          /** Format: uuid */
+          folderId: string | null;
+          title: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            revision: string;
+            template: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              folderId: string | null;
+              title: string;
+              notes: string | null;
+              sortOrder: number;
+              /** Format: date-time */
+              archivedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              exercises: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                exerciseId: string;
+                exerciseNameSnapshot: string;
+                /** @enum {string} */
+                exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+                sortOrder: number;
+                notes: string | null;
+                sets: {
+                  /** Format: uuid */
+                  id: string;
+                  setNumber: number;
+                  /** @enum {string} */
+                  setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedWeightKg: string | null;
+                  plannedDurationSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  plannedDistanceMeters: string | null;
+                  restSeconds: number | null;
+                  /** @description Exact decimal serialized as a JSON string */
+                  targetRpe: string | null;
+                  targetRir: number | null;
+                  notes: string | null;
+                }[];
+              }[];
+            };
           };
         };
       };
