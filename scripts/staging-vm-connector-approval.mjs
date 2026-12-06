@@ -255,6 +255,7 @@ function collectLocalContext(review, reviewBytes, rehearsal = false) {
       'vm-lab-private-edge-approved.json',
       'vm-lab-connector-active.json',
       'vm-lab-connector-firewall.json',
+      'vm-lab-live-connector-approved.json',
     ])
       absent(join(hostPaths.private, name));
     const marker = '/run/ovranto-vm-lab/docker-boot-approved';
