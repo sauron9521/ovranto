@@ -12,6 +12,18 @@ export async function checkAdminStagingPreflight(settings, send = fetch) {
     { path: '/backend/health/live', status: 200, json: true },
     { path: '/backend/health/ready', status: 200, json: true },
     { path: '/backend/auth/admin-session', status: 401 },
+    { path: '/backend/v1/auth/admin-session', status: 401 },
+    {
+      path: '/trainer-applications',
+      status: 200,
+      contentType: 'text/html',
+      cacheControl: ['private', 'no-store'],
+    },
+    {
+      path: '/backend/v1/admin/trainer-applications',
+      status: 401,
+      cacheControl: ['no-store'],
+    },
   ];
   for (const check of checks) {
     const response = await send(origin + check.path, {
@@ -30,11 +42,21 @@ export async function checkAdminStagingPreflight(settings, send = fetch) {
         check.path + ' returned HTTP ' + response.status + ', expected ' + check.status,
       );
     }
-    if (
-      check.contentType &&
-      !response.headers?.get('content-type')?.toLowerCase().includes(check.contentType)
-    ) {
+    const mime = response.headers?.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+    if (check.contentType && mime !== check.contentType) {
       throw new Error(check.path + ' did not return HTML');
+    }
+    if (check.cacheControl) {
+      const directives = new Set(
+        response.headers
+          ?.get('cache-control')
+          ?.toLowerCase()
+          .split(',')
+          .map((directive) => directive.trim()),
+      );
+      if (directives.has('public') || !check.cacheControl.every((value) => directives.has(value))) {
+        throw new Error(check.path + ' did not return required Cache-Control directives');
+      }
     }
     if (check.json) {
       const payload = await response.json();

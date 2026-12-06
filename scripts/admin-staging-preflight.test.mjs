@@ -15,6 +15,9 @@ const expected = [
   ['/backend/health/live', 200, 'application/json'],
   ['/backend/health/ready', 200, 'application/json'],
   ['/backend/auth/admin-session', 401, 'application/json'],
+  ['/backend/v1/auth/admin-session', 401, 'application/json'],
+  ['/trainer-applications', 200, 'text/html', 'Private, No-Store, max-age=0'],
+  ['/backend/v1/admin/trainer-applications', 401, 'application/json', 'no-store'],
 ];
 
 function reply(path, overrides = {}) {
@@ -23,13 +26,16 @@ function reply(path, overrides = {}) {
   return {
     status: match[1],
     url: settings.origin + path,
-    headers: { get: () => match[2] + '; charset=utf-8' },
+    headers: new Headers({
+      'content-type': match[2] + '; charset=utf-8',
+      ...(match[3] && { 'cache-control': match[3] }),
+    }),
     json: async () => ({ status: 'ok' }),
     ...overrides,
   };
 }
 
-test('read-only anonymous preflight probes sign-in, Nest liveness/readiness and unauthenticated session in order', async () => {
+test('read-only anonymous preflight probes sign-in, health, session and the trainer queue', async () => {
   const calls = [];
   const send = async (url, init) => {
     const path = new URL(url).pathname;
@@ -88,6 +94,29 @@ test('HTTP failure, captive landing page, redirects, unhealthy or authenticated 
       message: /unhealthy/,
     },
     { path: '/backend/auth/admin-session', patch: { status: 200 }, message: /expected 401/ },
+    { path: '/backend/v1/auth/admin-session', patch: { status: 404 }, message: /expected 401/ },
+    {
+      path: '/trainer-applications',
+      patch: {
+        headers: new Headers({ 'content-type': 'text/html', 'cache-control': 'no-store' }),
+      },
+      message: /Cache-Control/,
+    },
+    {
+      path: '/backend/v1/admin/trainer-applications',
+      patch: { status: 200 },
+      message: /expected 401/,
+    },
+    {
+      path: '/backend/v1/admin/trainer-applications',
+      patch: { headers: new Headers({ 'cache-control': 'public, no-store' }) },
+      message: /Cache-Control/,
+    },
+    {
+      path: '/backend/v1/admin/trainer-applications',
+      patch: { headers: new Headers({ 'cache-control': 'private, max-age=0' }) },
+      message: /Cache-Control/,
+    },
   ];
   for (const { path, patch, message } of cases) {
     const calls = [];
