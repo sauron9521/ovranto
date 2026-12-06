@@ -1,0 +1,360 @@
+'use client';
+
+import type { Locale } from '@ovranto/i18n';
+import { Button, Input } from '@ovranto/ui-web';
+import { useLocale } from 'next-intl';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+
+import { getTrainerCopy } from '@/shared/i18n/copy';
+import type { DraftDay, DraftSchedule } from '@/shared/lib/program-draft-schedule';
+import {
+  validateDraftDay,
+  writeTrainerDraftDay,
+  type DayFieldErrors,
+  type DayFields,
+  type DraftDayWrite,
+  type DraftDayWriteResult,
+} from '../lib/write-trainer-draft-day';
+
+function fieldsFor(day: DraftDay | undefined, schedule: DraftSchedule): DayFields {
+  if (day) {
+    return {
+      weekNumber: String(day.weekNumber),
+      dayNumber: String(day.dayNumber),
+      title: day.title,
+      notes: day.notes ?? '',
+    };
+  }
+  const used = new Set(schedule.days.map((row) => (row.weekNumber - 1) * 7 + row.dayNumber));
+  let slot = 1;
+  while (used.has(slot)) slot += 1;
+  return {
+    weekNumber: String(Math.min(Math.ceil(slot / 7), schedule.durationWeeks ?? 52)),
+    dayNumber: String(((slot - 1) % 7) + 1),
+    title: '',
+    notes: '',
+  };
+}
+
+export function TrainerDraftScheduleEditor({
+  initial,
+  programTitle,
+}: {
+  initial: DraftSchedule;
+  programTitle: string;
+}) {
+  const t = getTrainerCopy(useLocale() as Locale);
+  const [schedule, setSchedule] = useState(initial);
+  const [selected, setSelected] = useState<string | null>(initial.days[0]?.id ?? null);
+  const [fields, setFields] = useState(() => fieldsFor(initial.days[0], initial));
+  const [errors, setErrors] = useState<DayFieldErrors>({});
+  const [outcome, setOutcome] = useState<DraftDayWriteResult['kind'] | null>(null);
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  const leaving = useRef(false);
+  const day = schedule.days.find((row) => row.id === selected);
+  const original = fieldsFor(day, schedule);
+  const dirty = (Object.keys(fields) as (keyof DayFields)[]).some(
+    (field) => fields[field] !== original[field],
+  );
+  const accessLost = outcome === 'unauthenticated' || outcome === 'unavailable';
+  const needsRefresh = outcome === 'conflict' || outcome === 'uncertain';
+  const blocked = pending || needsRefresh;
+
+  useEffect(() => {
+    if (!blocked && !accessLost) inFlight.current = false;
+  }, [blocked, accessLost, outcome]);
+
+  // Leaving through a standard browser action or a shell link must respect unsaved input.
+  useEffect(() => {
+    if (accessLost || (!dirty && !pending)) return;
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (leaving.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const onLink = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      )
+        return;
+      const link = event.target.closest('a[href]');
+      if (
+        !(link instanceof HTMLAnchorElement) ||
+        (link.target && link.target !== '_self') ||
+        link.hasAttribute('download') ||
+        link.getAttribute('href')?.startsWith('#')
+      )
+        return;
+      event.preventDefault();
+      if (!window.confirm(t.programDayLeave)) return;
+      leaving.current = true;
+      window.location.assign(link.href);
+    };
+    window.addEventListener('beforeunload', onUnload);
+    document.addEventListener('click', onLink, true);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      document.removeEventListener('click', onLink, true);
+    };
+  }, [accessLost, dirty, pending, t.programDayLeave]);
+
+  function select(next: DraftDay | undefined) {
+    if (inFlight.current || needsRefresh || (next?.id ?? null) === selected) return;
+    if (dirty && !window.confirm(t.programDayLeave)) return;
+    setSelected(next?.id ?? null);
+    setFields(fieldsFor(next, schedule));
+    setErrors({});
+    setOutcome(null);
+  }
+
+  function change(field: keyof DayFields, value: string) {
+    setFields((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
+    setOutcome(null);
+  }
+
+  async function apply(write: DraftDayWrite) {
+    if (inFlight.current || needsRefresh) return;
+    inFlight.current = true;
+    setPending(true);
+    setOutcome(null);
+    const result = await writeTrainerDraftDay(schedule, write);
+    setOutcome(result.kind);
+    if (result.kind === 'saved') {
+      setSchedule(result.schedule);
+      const next =
+        result.schedule.days.find((row) => row.id === result.workoutId) ?? result.schedule.days[0];
+      setSelected(next?.id ?? null);
+      setFields(fieldsFor(next, result.schedule));
+      setErrors({});
+    }
+    setPending(false);
+  }
+
+  async function save(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current || needsRefresh || !dirty) return;
+    const { errors: invalid, body } = validateDraftDay(fields, schedule.durationWeeks ?? 52);
+    setErrors(invalid);
+    if (Object.keys(invalid).length) return;
+    await apply(day ? { kind: 'edit', workoutId: day.id, body } : { kind: 'create', body });
+  }
+
+  function remove() {
+    if (!day || inFlight.current || needsRefresh) return;
+    if (window.confirm(t.programDayConfirmDelete))
+      void apply({ kind: 'delete', workoutId: day.id });
+  }
+
+  const detailHref = '/workspace/programs/' + schedule.programId;
+  const messages = {
+    invalid: t.programDayRejected,
+    conflict: t.programDayConflict,
+    uncertain: t.programDayUncertain,
+    rate_limited: t.programDraftRateLimited,
+    unavailable: t.programDayUnavailable,
+    unauthenticated: t.programAssignUnauthenticated,
+  };
+
+  if (accessLost) {
+    return (
+      <section className="space-y-4">
+        <h1 className="text-3xl font-semibold">{t.programEditSchedule}</h1>
+        <p role="alert">{messages[outcome]}</p>
+        <Button asChild variant="outline" size="touch">
+          <a href={outcome === 'unauthenticated' ? '/login' : '/workspace/programs'}>
+            {outcome === 'unauthenticated' ? t.loginLink : t.programLibraryBack}
+          </a>
+        </Button>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="program-schedule-title" className="space-y-6">
+      <div className="space-y-3">
+        <Button asChild variant="outline" size="touch">
+          <a href={detailHref}>{t.programDayBack}</a>
+        </Button>
+        <h1 id="program-schedule-title" className="text-3xl font-semibold break-words">
+          {programTitle}
+        </h1>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-[minmax(12rem,2fr)_minmax(0,3fr)]">
+        <section
+          aria-labelledby="program-day-list-title"
+          className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
+        >
+          <h2 id="program-day-list-title" className="text-xl font-semibold">
+            {t.programDayList}
+          </h2>
+          {schedule.days.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t.programDayEmpty}</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {schedule.days.map((row) => (
+                <li key={row.id} className="py-1">
+                  <button
+                    type="button"
+                    aria-pressed={row.id === selected}
+                    disabled={blocked}
+                    onClick={() => select(row)}
+                    className="flex min-h-11 w-full flex-col items-start rounded-lg px-3 py-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary disabled:opacity-60"
+                  >
+                    <span className="break-words font-medium">{row.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t.programDayWeek} {row.weekNumber} · {t.programDayNumber} {row.dayNumber}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            type="button"
+            size="touch"
+            variant="outline"
+            onClick={() => select(undefined)}
+            disabled={
+              blocked ||
+              selected === null ||
+              schedule.days.length === (schedule.durationWeeks ?? 52) * 7
+            }
+          >
+            {t.programDayAdd}
+          </Button>
+        </section>
+
+        <form
+          noValidate
+          method="post"
+          onSubmit={save}
+          className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
+        >
+          <h2 className="text-xl font-semibold">{day ? t.programDayEdit : t.programDayNew}</h2>
+          {day && (
+            <p className="text-sm text-muted-foreground">
+              {t.programDayExercises} {day.exerciseCount}
+            </p>
+          )}
+          <fieldset disabled={blocked} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor="program-day-name" className="text-sm font-medium">
+                {t.programDayName}
+              </label>
+              <Input
+                id="program-day-name"
+                name="title"
+                maxLength={120}
+                value={fields.title}
+                onChange={(event) => change('title', event.target.value)}
+                required
+                aria-invalid={errors.title || undefined}
+                aria-describedby={errors.title ? 'program-day-name-error' : undefined}
+              />
+              {errors.title && (
+                <p id="program-day-name-error" role="alert" className="text-sm text-destructive">
+                  {t.programDraftNameError}
+                </p>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(['weekNumber', 'dayNumber'] as const).map((field) => {
+                const id = 'program-day-' + field;
+                const max = field === 'weekNumber' ? (schedule.durationWeeks ?? 52) : 7;
+                return (
+                  <div key={field} className="space-y-1">
+                    <label htmlFor={id} className="text-sm font-medium">
+                      {field === 'weekNumber' ? t.programDayWeek : t.programDayNumber} (1–{max})
+                    </label>
+                    <Input
+                      id={id}
+                      name={field}
+                      inputMode="numeric"
+                      value={fields[field]}
+                      onChange={(event) => change(field, event.target.value)}
+                      required
+                      aria-invalid={errors[field] || undefined}
+                      aria-describedby={errors[field] ? id + '-error' : undefined}
+                    />
+                    {errors[field] && (
+                      <p id={id + '-error'} role="alert" className="text-sm text-destructive">
+                        {t.programDayNumberError} {max}.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="program-day-notes" className="text-sm font-medium">
+                {t.programDayNotes}
+              </label>
+              <textarea
+                id="program-day-notes"
+                name="notes"
+                rows={4}
+                maxLength={5000}
+                value={fields.notes}
+                onChange={(event) => change('notes', event.target.value)}
+                aria-invalid={errors.notes || undefined}
+                aria-describedby={errors.notes ? 'program-day-notes-error' : undefined}
+                className="block w-full rounded-lg border border-input bg-background p-3"
+              />
+              {errors.notes && (
+                <p id="program-day-notes-error" role="alert" className="text-sm text-destructive">
+                  {t.programDraftDescriptionError}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" size="touch" disabled={blocked || !dirty}>
+                {t.programDaySave}
+              </Button>
+              {day && (
+                <Button type="button" size="touch" variant="outline" onClick={remove}>
+                  {t.programDayDelete}
+                </Button>
+              )}
+            </div>
+          </fieldset>
+          <p role="status" className="text-sm text-muted-foreground empty:hidden">
+            {pending
+              ? t.programDaySaving
+              : outcome === 'saved'
+                ? t.programDaySaved
+                : dirty
+                  ? t.programDayDirty
+                  : null}
+          </p>
+          {outcome && outcome !== 'saved' && (
+            <p role="alert" className="text-sm text-destructive">
+              {messages[outcome]}
+            </p>
+          )}
+          {needsRefresh && (
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              onClick={() => {
+                leaving.current = true;
+                window.location.reload();
+              }}
+            >
+              {t.programDayReload}
+            </Button>
+          )}
+        </form>
+      </div>
+    </section>
+  );
+}

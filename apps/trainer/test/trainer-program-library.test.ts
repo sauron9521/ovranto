@@ -11,6 +11,7 @@ const origin = 'https://trainer-api.internal.test';
 const cookie = '__Host-session=opaque';
 const id = '123e4567-e89b-42d3-a456-426614174000';
 const latest = {
+  id: '123e4567-e89b-42d3-a456-426614174001',
   version: 1,
   title: 'Full body',
   status: 'DRAFT',

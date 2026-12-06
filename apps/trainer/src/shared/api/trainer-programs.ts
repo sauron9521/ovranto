@@ -1,10 +1,11 @@
+import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
+
 import type { TrainerAccess } from './server-capability';
 import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
 
 const PREVIEW_LIMIT = 5;
 const PAGE_SIZE = 12;
 const MAX_PAGE = 10_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TrainerProgramStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 type QueryValue = string | string[] | undefined;
@@ -21,6 +22,7 @@ type ProgramDetail = {
   kind: 'ready';
   status: TrainerProgramStatus;
   latest: {
+    id: string;
     version: number;
     title: string;
     description: string | null;
@@ -92,8 +94,7 @@ async function loadProgramPage(
     for (const item of data) {
       const version = item?.versions?.[0];
       if (
-        typeof item?.id !== 'string' ||
-        !UUID.test(item.id) ||
+        !isProgramUuid(item?.id) ||
         ids.has(item.id.toLowerCase()) ||
         !isProgramStatus(item.status) ||
         (status !== undefined && item.status !== status) ||
@@ -153,7 +154,7 @@ export async function loadTrainerProgram(
   send: typeof fetch = fetch,
 ): Promise<ProgramDetail | Failure | { kind: 'not_found' }> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
-  if (!UUID.test(programId)) return { kind: 'not_found' };
+  if (!isProgramUuid(programId)) return { kind: 'not_found' };
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
     const options = { params: { path: { programId } } };
@@ -174,6 +175,7 @@ export async function loadTrainerProgram(
       !Array.isArray(data.versions) ||
       data.versions.length !== 1 ||
       !latest ||
+      !isProgramUuid(latest.id) ||
       !Number.isSafeInteger(latest.version) ||
       latest.version < 1 ||
       typeof latest.title !== 'string' ||
@@ -188,11 +190,11 @@ export async function loadTrainerProgram(
       return { kind: 'unavailable' };
     }
 
-    const { version, title, description, durationWeeks, status } = latest;
+    const { id, version, title, description, durationWeeks, status } = latest;
     return {
       kind: 'ready',
       status: data.status,
-      latest: { version, title, description, durationWeeks, status },
+      latest: { id, version, title, description, durationWeeks, status },
     };
   } catch {
     return { kind: 'unavailable' };

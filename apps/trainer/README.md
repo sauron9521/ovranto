@@ -102,6 +102,21 @@ response it directs the trainer back to the draft list for verification.
 The API enforces the live trainer grant and ownership. The existing
 program editor, publication and assignment are separate workflows.
 
+## Trainer draft schedule editor (#365)
+
+An owned program with a current draft opens a focused schedule editor at
+`/workspace/programs/[programId]/edit`. Trainers can add, edit, move and
+delete days within the draft duration. A deletion confirmation identifies
+the exercises and sets that belong to the day.
+
+The editor fetches the current draft after an owner-scoped program read and
+uses the existing versioned workout routes. Each explicit save issues
+one write and applies the confirmed server response. Conflicts and uncertain
+responses keep the form visible and require a fresh read before another write.
+The editor warns about unsaved input before changing days or leaving.
+Published and archived programs remain accessible through the program summary.
+Exercise and set editing follow in separate slices.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

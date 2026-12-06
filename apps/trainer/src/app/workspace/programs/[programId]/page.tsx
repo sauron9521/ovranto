@@ -66,6 +66,13 @@ export default async function TrainerProgramPage({
               {t.programDurationWeeks}: {result.latest.durationWeeks}
             </p>
           )}
+          {result.status !== 'ARCHIVED' && result.latest.status === 'DRAFT' && (
+            <Button asChild size="touch">
+              <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/edit'}>
+                {t.programEditSchedule}
+              </a>
+            </Button>
+          )}
         </article>
       ) : (
         <div className="space-y-4">
