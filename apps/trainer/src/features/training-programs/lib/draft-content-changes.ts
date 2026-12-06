@@ -10,10 +10,17 @@ export type ContentChange = Extract<
 >;
 export const maxContentChanges = 50;
 
-// The projections have deterministic keys and ordering. Compare the complete
-// editable projection, not only the changed fields, on every confirmed save.
+// Compare the complete editable projection, preserving ordered arrays but not
+// incidental object property insertion order (local versus API-created rows).
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, entry: unknown) =>
+    entry && typeof entry === 'object' && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : entry,
+  );
+}
 export function sameSchedule(a: DraftSchedule, b: DraftSchedule): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return canonical(a) === canonical(b);
 }
 
 export function applyContentChange(schedule: DraftSchedule, change: ContentChange): DraftSchedule {

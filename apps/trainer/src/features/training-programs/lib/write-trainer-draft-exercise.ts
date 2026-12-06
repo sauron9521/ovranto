@@ -18,7 +18,7 @@ type ReorderBody =
   operations['TrainingProgramExercisesController_reorderExercises_v1']['requestBody']['content']['application/json'];
 
 export type DraftExerciseWrite =
-  | { kind: 'add'; exerciseId: string }
+  | { kind: 'add'; exerciseId: string; exerciseName?: string }
   | { kind: 'notes'; rowId: string; notes: string | null }
   | { kind: 'move'; rowId: string; direction: -1 | 1 }
   | { kind: 'remove'; rowId: string }

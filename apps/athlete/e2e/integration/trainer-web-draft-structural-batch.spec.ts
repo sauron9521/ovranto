@@ -316,6 +316,55 @@ test('Trainer draft structural batch creates, moves, reorders and removes a depe
     expect(final.version.workouts[0]!.exercises).toHaveLength(1);
     expect(final.version.workouts[0]!.exercises[0]!.sets).toHaveLength(1);
     expect(await read()).toEqual(final);
+    await page.goto(detail + '/edit');
+    const writes: Body[] = [];
+    const directWrites: string[] = [];
+    page.on('request', (request) => {
+      if (
+        !['POST', 'PATCH', 'DELETE'].includes(request.method()) ||
+        !request.url().includes('/backend/v1/training-programs/')
+      )
+        return;
+      if (request.method() === 'PATCH' && request.url().endsWith('/draft-content'))
+        writes.push(request.postDataJSON());
+      else directWrites.push(request.method());
+    });
+    await main.getByRole('button', { name: 'Add day', exact: true }).click();
+    await main.getByLabel('Day name').fill('Local nested day');
+    await main.getByRole('button', { name: 'Apply day changes' }).click();
+    const panel = main.getByRole('region', { name: 'Day exercises' });
+    const catalogName = original.version.workouts[0]!.exercises[0]!.exerciseNameSnapshot;
+    await panel.getByRole('searchbox').fill(catalogName);
+    await panel.getByRole('button', { name: 'Find exercises' }).click();
+    await panel.getByRole('button', { name: 'Add ' + catalogName, exact: true }).click();
+    const sets = main.getByRole('group', { name: 'Sets — ' + catalogName });
+    await sets.getByRole('button', { name: 'Add set' }).click();
+    await sets.getByLabel('Reps (1–1000)').fill('9');
+    await sets.getByLabel('Set notes').fill('Created with its parent day');
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
+    await expect(main.getByText('Local commands: 3/50')).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(directWrites).toEqual([]);
+    expect(await read()).toEqual(final);
+    await main.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      expectedRevision: final.revision,
+      changes: [{ kind: 'create-workout' }, { kind: 'create-exercise' }, { kind: 'create-set' }],
+    });
+    expect(directWrites).toEqual([]);
+    const saved = await read();
+    expect(saved.version.workouts.find((row) => row.title === 'Local nested day')).toMatchObject({
+      exercises: [
+        {
+          exerciseId: exercise!.id,
+          sets: [{ plannedReps: 9, notes: 'Created with its parent day' }],
+        },
+      ],
+    });
+    await page.reload();
+    await expect(main.getByRole('button', { name: /Local nested day.*Week/ })).toBeVisible();
     await page.goto(detail + '/preview');
     await expect(main.getByRole('heading', { name: 'Structural batch' })).toBeVisible();
     await expect(main.getByText('Server catalog snapshot')).toBeVisible();

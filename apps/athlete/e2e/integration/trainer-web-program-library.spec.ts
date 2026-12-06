@@ -157,7 +157,9 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       (button as HTMLButtonElement).click();
     });
     await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 1/ })).toBeVisible();
-    expect(dayWrites).toEqual(['POST']);
+    expect(dayWrites).toEqual([]);
+    await saveDraft.click();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
     await page.reload();
     await expect(notes).toHaveValue('Tempo work');
     await main.getByLabel('Quick schedule slot').selectOption('10');
@@ -165,7 +167,9 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await notes.fill('');
     await saveDay.click();
     await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 3/ })).toBeVisible();
-    expect(dayWrites).toEqual(['POST', 'PATCH']);
+    expect(dayWrites).toEqual([]);
+    await saveDraft.click();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
 
     const checkCanonicalDay = await withDisposableDatabase((db) =>
       db.query(
@@ -292,8 +296,8 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(saveDay).toBeDisabled();
     await inspector.getByRole('button', { name: 'Apply notes' }).click();
     await expect(inspector.getByRole('textbox', { name: 'Exercise notes' })).toHaveCount(0);
-    await expect(main.getByText('Locally changed rows: 1/50')).toBeVisible();
-    await expect(inspector.getByRole('button', { name: 'Add set' })).toBeDisabled();
+    await expect(main.getByText('Local commands: 2/50')).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'Add set' })).toBeEnabled();
     await saveDraft.click();
     await expect(main.getByText('Schedule saved.', { exact: true })).toBeVisible();
 
@@ -303,7 +307,7 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     const sets = inspector.getByRole('group', { name: 'Sets — ' + secondExercise });
     await sets.getByRole('button', { name: 'Add set' }).click();
     await sets.getByLabel('Reps (1–1000)').fill('0');
-    await sets.getByRole('button', { name: 'Save set' }).click();
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
     await expect(sets.getByRole('alert')).toContainText('Check numeric ranges');
     await sets.getByLabel('Reps (1–1000)').fill('8');
     await sets.getByLabel('Weight (kg) (0–999999.99)').fill('62.5');
@@ -311,13 +315,13 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await sets.getByLabel('Set notes').fill('Controlled tempo');
     await expect(saveDay).toBeDisabled();
     await expect(squat.getByRole('button', { name: 'Remove exercise' })).toBeDisabled();
-    await sets.getByRole('button', { name: 'Save set' }).click();
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
     const setOne = sets.getByRole('group', { name: 'Set 1', exact: true });
     const setTwo = sets.getByRole('group', { name: 'Set 2', exact: true });
     await expect(setOne).toContainText('Weight (kg): 62.5');
     await setOne.getByRole('button', { name: 'Duplicate set' }).click();
     await sets.getByLabel('Reps (1–1000)').fill('10');
-    await sets.getByRole('button', { name: 'Save set' }).click();
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
     await expect(setTwo).toContainText('Reps: 10');
     await setTwo.getByLabel('Position Set 2').selectOption('0');
     await expect(setOne).toContainText('Reps: 10');
@@ -332,8 +336,8 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       .getByRole('textbox', { name: 'Exercise notes' })
       .fill('Keep a controlled descent in the batch');
     await inspector.getByRole('button', { name: 'Apply notes' }).click();
-    await expect(main.getByText('Locally changed rows: 3/50')).toBeVisible();
-    await expect(setTwo.getByRole('button', { name: 'Duplicate set' })).toBeDisabled();
+    await expect(main.getByText('Local commands: 4/50')).toBeVisible();
+    await expect(setTwo.getByRole('button', { name: 'Duplicate set' })).toBeEnabled();
     const batchWrites: unknown[] = [];
     page.on('request', (request) => {
       if (request.method() === 'PATCH' && request.url().endsWith('/draft-content'))
@@ -343,11 +347,16 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
     });
-    await expect(main.getByText('Locally changed rows: 0/50')).toBeVisible();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
     expect(batchWrites).toHaveLength(1);
     expect(batchWrites[0]).toMatchObject({
       expectedRevision: expect.stringMatching(/^[a-f0-9]{64}$/),
-      changes: [{ kind: 'workout' }, { kind: 'exercise' }, { kind: 'set' }],
+      changes: [
+        { kind: 'create-set' },
+        { kind: 'create-set' },
+        { kind: 'workout' },
+        { kind: 'exercise' },
+      ],
     });
     await page.reload();
     await expect(notes).toHaveValue('Batch day note');
@@ -387,7 +396,10 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await (await dayDelete).accept();
     await deleting;
     await expect(schedule.getByText('Add your first training day.')).toBeVisible();
-    expect(dayWrites).toEqual(['POST', 'PATCH', 'DELETE']);
+    expect(dayWrites).toEqual([]);
+    await expect(main.getByText('Local commands: 1/50')).toBeVisible();
+    await saveDraft.click();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
     await main.getByRole('link', { name: 'Back to program' }).click();
     await main.getByRole('link', { name: 'Back to my programs' }).click();
     await expect(main.getByRole('link', { name: title })).toBeVisible();
@@ -461,7 +473,7 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(
       main.getByRole('heading', { name: 'Only drafts have an editable schedule' }),
     ).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Save day' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Apply day changes' })).toHaveCount(0);
     await page.goto(draftUrl + '/preview');
     await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(

@@ -123,27 +123,28 @@ describe('Trainer draft exercise editor lifecycle', () => {
     fireEvent.click(save);
     expect(writeTrainerDraftContent).toHaveBeenCalledTimes(1);
   });
-  it('blocks other writes while a set is edited and retains values after an uncertain write', async () => {
-    vi.mocked(writeTrainerDraftSet).mockResolvedValueOnce({ kind: 'uncertain' });
+  it('stages a new set without network writes and keeps local values after an uncertain batch', async () => {
+    vi.mocked(writeTrainerDraftContent).mockResolvedValueOnce({ kind: 'uncertain' });
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Add set' }));
     const reps = screen.getByLabelText('Reps (1–1000)') as HTMLInputElement;
-    const save = screen.getByRole('button', { name: 'Save set' }) as HTMLButtonElement;
+    const apply = screen.getByRole('button', { name: 'Apply set changes' });
     expect(
       (screen.getByRole('button', { name: 'Remove exercise' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     fireEvent.change(reps, { target: { value: '0' } });
-    fireEvent.click(save);
-    expect(writeTrainerDraftSet).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    expect(screen.getByRole('alert').textContent).toContain('Check numeric ranges');
     fireEvent.change(reps, { target: { value: '8' } });
-    await act(async () => {
-      fireEvent.click(save);
-    });
-    expect(writeTrainerDraftSet).toHaveBeenCalledTimes(1);
-    expect(reps.value).toBe('8');
+    fireEvent.click(apply);
+    expect(screen.getByText('Local commands: 1/50')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Set 1' }).textContent).toContain('Reps: 8');
+    expect(writeTrainerDraftSet).not.toHaveBeenCalled();
+    expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save draft' })));
+    expect(screen.getByRole('group', { name: 'Set 1' }).textContent).toContain('Reps: 8');
     expect(screen.getByRole('alert').textContent).toContain('may have succeeded');
-    fireEvent.click(save);
-    expect(writeTrainerDraftSet).toHaveBeenCalledTimes(1);
+    expect(writeTrainerDraftContent).toHaveBeenCalledTimes(1);
   });
   it('copies only saved day details and selects a free slot without writing', () => {
     mount();
@@ -153,7 +154,7 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect((screen.getByLabelText('Day name') as HTMLInputElement).value).toBe('Day one');
     expect((screen.getByLabelText('Quick schedule slot') as HTMLSelectElement).value).toBe('2');
     expect(screen.queryByRole('region', { name: 'Day exercises' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Apply day changes' })).toBeTruthy();
   });
   it('blocks copy while the day has unsaved changes', () => {
     mount();
@@ -162,7 +163,7 @@ describe('Trainer draft exercise editor lifecycle', () => {
       (screen.getByRole('button', { name: 'Copy day details only' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
-  it('selects only one exercise inspector and retains its identity across a canonical reorder', async () => {
+  it('selects only one exercise inspector and retains its identity across a local reorder', async () => {
     const initial: DraftSchedule = {
       ...schedule,
       days: [
@@ -198,14 +199,6 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect(squat.getAttribute('aria-pressed')).toBe('true');
     expect(within(panel).getByText('Squat notes')).toBeTruthy();
     expect(within(panel).queryByRole('group', { name: 'Sets — Bench press' })).toBeNull();
-    vi.mocked(writeTrainerDraftExercise).mockResolvedValueOnce({
-      kind: 'saved',
-      workoutId: initial.days[0]!.id,
-      schedule: {
-        ...initial,
-        days: [{ ...initial.days[0]!, exercises: [...initial.days[0]!.exercises].reverse() }],
-      },
-    });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Move up Squat' })));
     expect(squat.getAttribute('aria-pressed')).toBe('true');
     expect(within(panel).getByRole('group', { name: 'Sets — Squat' })).toBeTruthy();
@@ -284,11 +277,6 @@ describe('Trainer draft exercise editor lifecycle', () => {
       vi.fn(() => true),
     );
     try {
-      vi.mocked(writeTrainerDraftExercise).mockResolvedValueOnce({
-        kind: 'saved',
-        workoutId: initial.days[0]!.id,
-        schedule,
-      });
       await act(async () =>
         fireEvent.click(
           within(squat.closest('li')!).getByRole('button', { name: 'Remove exercise' }),
@@ -306,7 +294,7 @@ describe('Trainer draft exercise editor lifecycle', () => {
       vi.unstubAllGlobals();
     }
   });
-  it('accumulates across days, blocks structural writes, and discards only on confirmation', () => {
+  it('accumulates across days, allows structural edits, and discards only on confirmation', () => {
     const initial: DraftSchedule = {
       ...schedule,
       days: [
@@ -324,26 +312,26 @@ describe('Trainer draft exercise editor lifecycle', () => {
     );
     fireEvent.change(screen.getByLabelText('Day name'), { target: { value: 'Edited day one' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply day changes' }));
-    expect(screen.getByText('Locally changed rows: 1/50')).toBeTruthy();
+    expect(screen.getByText('Local commands: 1/50')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'Remove exercise' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    ).toBe(false);
     expect((screen.getByRole('button', { name: 'Add set' }) as HTMLButtonElement).disabled).toBe(
-      true,
+      false,
     );
     fireEvent.click(screen.getByRole('button', { name: /Day two.*Week 1/ }));
     fireEvent.change(screen.getByLabelText('Day name'), { target: { value: 'Edited day two' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply day changes' }));
-    expect(screen.getByText('Locally changed rows: 2/50')).toBeTruthy();
+    expect(screen.getByText('Local commands: 2/50')).toBeTruthy();
     expect(writeTrainerDraftContent).not.toHaveBeenCalled();
     const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
     vi.stubGlobal('confirm', confirm);
     try {
       const discard = screen.getByRole('button', { name: 'Discard local changes' });
       fireEvent.click(discard);
-      expect(screen.getByText('Locally changed rows: 2/50')).toBeTruthy();
+      expect(screen.getByText('Local commands: 2/50')).toBeTruthy();
       fireEvent.click(discard);
-      expect(screen.getByText('Locally changed rows: 0/50')).toBeTruthy();
+      expect(screen.getByText('Local commands: 0/50')).toBeTruthy();
       expect((screen.getByLabelText('Day name') as HTMLInputElement).value).toBe('Day two');
     } finally {
       vi.unstubAllGlobals();

@@ -206,7 +206,7 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await main.getByRole('link', { name: 'View archived draft' }).click();
     await expect(main.getByText('Original prescription')).toBeVisible();
     await page.goto(detail + '/edit');
-    await expect(main.getByRole('button', { name: 'Save day' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Apply day changes' })).toHaveCount(0);
     await page.goto(detail + '/settings');
     await expect(main.getByRole('button', { name: 'Save settings' })).toHaveCount(0);
     await page.goto(detail + '/versions/' + versionId);

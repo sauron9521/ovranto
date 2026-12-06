@@ -9,28 +9,20 @@ import { getTrainerCopy } from '@/shared/i18n/copy';
 import type { DraftDay, DraftSchedule } from '@/shared/lib/program-draft-schedule';
 import {
   validateDraftDay,
-  writeTrainerDraftDay,
   type DayFieldErrors,
   type DayFields,
-  type DraftDayWrite,
 } from '../lib/write-trainer-draft-day';
 import { duplicateTrainerDraftDay } from '../lib/duplicate-trainer-draft-day';
-import {
-  applyContentChange,
-  collectContentChanges,
-  maxContentChanges,
-  type ContentChange,
-} from '../lib/draft-content-changes';
+import { maxContentChanges } from '../lib/draft-content-changes';
+import { planDraftStructure } from '../lib/draft-structural-plan';
+import { replaceLocalDay, applyLocalExercise, applyLocalSet } from '../lib/local-draft-structure';
 import { writeTrainerDraftContent } from '../lib/write-trainer-draft-content';
 import type { DraftScheduleWriteResult } from '../lib/request-draft-schedule';
-import {
-  writeTrainerDraftExercise,
-  type DraftExerciseWrite,
-} from '../lib/write-trainer-draft-exercise';
+import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
 import { TrainerDraftExercises, type ExerciseNotes } from './trainer-draft-exercises';
 
 import type { SetEditor } from './trainer-draft-sets';
-import { writeTrainerDraftSet, type DraftSetWrite } from '../lib/write-trainer-draft-set';
+import type { DraftSetWrite } from '../lib/write-trainer-draft-set';
 
 function fieldsFor(day: DraftDay | undefined, schedule: DraftSchedule): DayFields {
   if (day) {
@@ -67,10 +59,8 @@ export function TrainerDraftScheduleEditor({
   const [schedule, setSchedule] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [revision, setRevision] = useState<string | null>(initialRevision);
-  const changeCount = useMemo(
-    () => collectContentChanges(baseline, schedule).length,
-    [baseline, schedule],
-  );
+  const plan = useMemo(() => planDraftStructure(baseline, schedule), [baseline, schedule]);
+  const changeCount = plan.kind === 'ready' ? plan.changes.length : 0;
   const staged = changeCount > 0;
   const [selected, setSelected] = useState<string | null>(initial.days[0]?.id ?? null);
   const [fields, setFields] = useState(() => fieldsFor(initial.days[0], initial));
@@ -171,8 +161,7 @@ export function TrainerDraftScheduleEditor({
   }, [accessLost, dirty, pending, t.programDayLeave]);
 
   function select(next: DraftDay | undefined) {
-    if (inFlight.current || needsRefresh || (next?.id ?? null) === selected || (!next && staged))
-      return;
+    if (inFlight.current || needsRefresh || (next?.id ?? null) === selected) return;
     if (formDirty && !window.confirm(t.programDayLeave)) return;
     setLimitReached(false);
     setSelected(next?.id ?? null);
@@ -190,7 +179,7 @@ export function TrainerDraftScheduleEditor({
       !day ||
       inFlight.current ||
       blocked ||
-      dirty ||
+      formDirty ||
       schedule.days.length >= (schedule.durationWeeks ?? 52) * 7
     )
       return;
@@ -262,11 +251,15 @@ export function TrainerDraftScheduleEditor({
     setPending(false);
   }
 
-  function stage(change: ContentChange) {
+  function stage(next: DraftSchedule) {
     if (inFlight.current || blocked) return false;
-    const next = applyContentChange(schedule, change);
-    if (collectContentChanges(baseline, next).length > maxContentChanges) {
+    const nextPlan = planDraftStructure(baseline, next);
+    if (nextPlan.kind === 'limit') {
       setLimitReached(true);
+      return false;
+    }
+    if (nextPlan.kind !== 'ready') {
+      setOutcome('invalid');
       return false;
     }
     setLimitReached(false);
@@ -311,49 +304,52 @@ export function TrainerDraftScheduleEditor({
       return;
     setLimitReached(false);
     setSchedule(baseline);
-    setFields(
-      fieldsFor(
-        baseline.days.find((row) => row.id === selected),
-        baseline,
-      ),
-    );
+    const next = baseline.days.find((row) => row.id === selected) ?? baseline.days[0];
+    setSelected(next?.id ?? null);
+    setCopySlot(null);
+    setWeekFilter(null);
+    setFields(fieldsFor(next, baseline));
     setExerciseNotes(null);
     setSetEditor(null);
     setErrors({});
     setOutcome(null);
   }
 
-  async function save(event: SubmitEvent<HTMLFormElement>) {
+  function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current || needsRefresh || setEditor !== null || notesDirty || !dayDirty) return;
+    if (inFlight.current || blocked || setEditor !== null || notesDirty || !dayDirty) return;
     const { errors: invalid, body } = validateDraftDay(fields, schedule.durationWeeks ?? 52);
     setErrors(invalid);
     if (Object.keys(invalid).length) return;
-    if (day && body.weekNumber === day.weekNumber && body.dayNumber === day.dayNumber) {
-      if (
-        stage({
-          kind: 'workout',
-          workoutId: day.id,
-          values: { title: body.title, notes: body.notes },
-        })
-      ) {
-        setFields({ ...fields, title: body.title, notes: body.notes ?? '' });
-        setErrors({});
-      }
-      return;
+    const next: DraftDay = {
+      id: day?.id ?? crypto.randomUUID(),
+      weekNumber: body.weekNumber,
+      dayNumber: body.dayNumber,
+      title: body.title,
+      notes: body.notes,
+      exercises: day?.exercises ?? [],
+    };
+    if (stage(replaceLocalDay(schedule, next))) {
+      setSelected(next.id);
+      setFields(fieldsFor(next, schedule));
+      setErrors({});
+      setWeekFilter(null);
+      setCopySlot(null);
     }
-    if (staged) return;
-    const write: DraftDayWrite = day
-      ? { kind: 'edit', workoutId: day.id, body }
-      : { kind: 'create', body };
-    await apply(() => writeTrainerDraftDay(schedule, write));
   }
-
   function remove() {
-    if (!day || inFlight.current || needsRefresh || staged || setEditor !== null || notesDirty)
-      return;
-    if (window.confirm(t.programDayConfirmDelete))
-      void apply(() => writeTrainerDraftDay(schedule, { kind: 'delete', workoutId: day.id }));
+    if (!day || inFlight.current || blocked || formDirty) return;
+    if (!window.confirm(t.programDayConfirmDelete)) return;
+    const next = { ...schedule, days: schedule.days.filter((row) => row.id !== day.id) };
+    if (stage(next)) {
+      setSelected(next.days[0]?.id ?? null);
+      setFields(fieldsFor(next.days[0], next));
+      setExerciseNotes(null);
+      setSetEditor(null);
+      setCopySlot(null);
+      setWeekFilter(null);
+      setErrors({});
+    }
   }
 
   function editExercise(next: ExerciseNotes | null) {
@@ -366,25 +362,12 @@ export function TrainerDraftScheduleEditor({
 
   function writeExercise(write: DraftExerciseWrite) {
     if (!day || dayDirty || setEditor !== null || (notesDirty && write.kind !== 'notes')) return;
-    if (write.kind === 'notes') {
-      if (
-        stage({
-          kind: 'exercise',
-          workoutId: day.id,
-          exerciseId: write.rowId,
-          values: { notes: write.notes },
-        })
-      )
-        setExerciseNotes(null);
-      return;
-    }
-    if (staged) return;
-    void apply(() => writeTrainerDraftExercise(schedule, day, write));
+    const next = applyLocalExercise(day, write);
+    if (next && stage(replaceLocalDay(schedule, next))) setExerciseNotes(null);
   }
 
   function editSet(next: SetEditor | null) {
-    if (inFlight.current || blocked || dayDirty || notesDirty || (staged && next?.setId === null))
-      return;
+    if (inFlight.current || blocked || dayDirty || notesDirty) return;
     if (
       next &&
       setEditor &&
@@ -407,21 +390,8 @@ export function TrainerDraftScheduleEditor({
           : write.kind !== 'add' || setEditor.setId !== null))
     )
       return;
-    if (write.kind === 'edit') {
-      if (
-        stage({
-          kind: 'set',
-          workoutId: day.id,
-          exerciseId: write.exerciseId,
-          setId: write.setId,
-          values: write.values,
-        })
-      )
-        setSetEditor(null);
-      return;
-    }
-    if (staged) return;
-    void apply(() => writeTrainerDraftSet(schedule, day, write));
+    const next = applyLocalSet(day, write);
+    if (next && stage(replaceLocalDay(schedule, next))) setSetEditor(null);
   }
 
   const detailHref = '/workspace/programs/' + schedule.programId;
@@ -616,7 +586,6 @@ export function TrainerDraftScheduleEditor({
               onClick={() => select(undefined)}
               disabled={
                 blocked ||
-                staged ||
                 selected === null ||
                 schedule.days.length === (schedule.durationWeeks ?? 52) * 7
               }
@@ -664,7 +633,6 @@ export function TrainerDraftScheduleEditor({
                 </label>
                 <select
                   id="program-day-quick-slot"
-                  disabled={staged}
                   className="w-full rounded border bg-background p-2"
                   value={slotValue}
                   onChange={(event) => {
@@ -706,7 +674,6 @@ export function TrainerDraftScheduleEditor({
                       <Input
                         id={id}
                         name={field}
-                        disabled={staged}
                         inputMode="numeric"
                         value={fields[field]}
                         onChange={(event) => change(field, event.target.value)}
@@ -750,20 +717,10 @@ export function TrainerDraftScheduleEditor({
                   size="touch"
                   disabled={blocked || setEditor !== null || notesDirty || !dayDirty}
                 >
-                  {day &&
-                  Number(fields.weekNumber) === day.weekNumber &&
-                  Number(fields.dayNumber) === day.dayNumber
-                    ? t.programBuilderApplyDay
-                    : t.programDaySave}
+                  {t.programBuilderApplyDay}
                 </Button>
                 {day && (
-                  <Button
-                    type="button"
-                    size="touch"
-                    variant="outline"
-                    disabled={staged}
-                    onClick={remove}
-                  >
+                  <Button type="button" size="touch" variant="outline" onClick={remove}>
                     {t.programDayDelete}
                   </Button>
                 )}
@@ -831,7 +788,6 @@ export function TrainerDraftScheduleEditor({
             day={day}
             trainerId={trainerId}
             blocked={blocked || dayDirty}
-            structureBlocked={staged}
             editing={exerciseNotes}
             notesDirty={notesDirty}
             onEdit={editExercise}
