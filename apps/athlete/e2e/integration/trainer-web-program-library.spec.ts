@@ -77,6 +77,8 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
 
     await page.goto(programs + '/' + foreignProgram + '/settings');
     await expect(main.getByRole('heading', { name: 'Program not found' })).toBeVisible();
+    await page.goto(programs + '/' + foreignProgram + '/preview');
+    await expect(main.getByRole('heading', { name: 'Program not found' })).toBeVisible();
 
     await page.goto(programs);
     await main.getByRole('link', { name: 'Create a program draft' }).click();
@@ -112,6 +114,10 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(main.getByText(description)).toBeVisible();
     await expect(main.getByText('Duration in weeks: 6')).toBeVisible();
     const draftUrl = page.url();
+    await main.getByRole('link', { name: 'Program preview' }).click();
+    await expect(page).toHaveURL(draftUrl + '/preview');
+    const validation = main.getByRole('region', { name: 'Pre-publication validation' });
+    await expect(validation.getByText('Add at least one training day.')).toBeVisible();
     await main.getByRole('link', { name: 'Edit schedule' }).click();
     await expect(page).toHaveURL(draftUrl + '/edit');
     const dayName = main.getByLabel('Day name');
@@ -266,6 +272,19 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(setOne).toContainText('Reps: 10');
     await expect(setOne).not.toContainText('Weight (kg):');
     await expect(setTwo).toContainText('Weight (kg): 62.5');
+    await main.getByRole('link', { name: 'Back to program' }).click();
+    await main.getByRole('link', { name: 'Program preview' }).click();
+    await expect(page).toHaveURL(draftUrl + '/preview');
+    await expect(validation.getByText('Structural issues: 1')).toBeVisible();
+    await expect(
+      validation.getByText(/Barbell Bench Press — Add at least one set to the exercise/),
+    ).toBeVisible();
+    const previewDay = main.getByRole('article', { name: 'Day 3 · Lower body' });
+    await expect(previewDay.getByText('Keep a controlled descent')).toBeVisible();
+    await expect(previewDay.getByText('62.5', { exact: true })).toBeVisible();
+    await expect(previewDay.getByText('Controlled tempo', { exact: true })).toHaveCount(2);
+    await main.getByRole('link', { name: 'Edit schedule' }).click();
+    await expect(page).toHaveURL(draftUrl + '/edit');
     const removeSet = page.waitForEvent('dialog');
     const removingSet = setTwo.getByRole('button', { name: 'Remove set' }).click();
     await (await removeSet).accept();
@@ -360,6 +379,10 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       main.getByRole('heading', { name: 'Only drafts have an editable schedule' }),
     ).toBeVisible();
     await expect(main.getByRole('button', { name: 'Save day' })).toHaveCount(0);
+    await page.goto(draftUrl + '/preview');
+    await expect(
+      main.getByRole('heading', { name: 'Preview is available for an active draft' }),
+    ).toBeVisible();
   } finally {
     await withDisposableDatabase(async (db) => {
       await db.query(

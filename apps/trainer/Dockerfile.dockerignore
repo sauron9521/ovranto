@@ -14,6 +14,7 @@ packages/*/**
 !packages/*/package.json
 !packages/design-tokens/**
 !packages/api-client/**
+!packages/domain/**
 !packages/datetime/**
 !packages/i18n/**
 !packages/ui-web/**

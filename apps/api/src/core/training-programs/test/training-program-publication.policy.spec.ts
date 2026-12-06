@@ -1,4 +1,5 @@
-import { assertPublishableVersion, ProgramPublicationError } from '../domain/publication.policy.js';
+import { ProgramPublicationError } from '../domain/publication.policy.js';
+import { assertPublishableVersion } from '../policies/assert-publication-structure.js';
 
 describe('assertPublishableVersion', () => {
   const validVersion = () => ({

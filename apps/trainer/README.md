@@ -138,6 +138,18 @@ a duration shorter than the schedule, and requires a matching server response
 before showing success. Conflicts and ambiguous writes require a fresh read;
 the API remains authoritative for concurrent changes and authorization.
 
+## Trainer draft preview (#365)
+
+The draft summary links to `/workspace/programs/[programId]/preview`. The
+protected, read-only server page projects one canonical draft version, groups
+scheduled days by week, and renders the full exercise/set prescription and
+notes. Counts represent scheduled weeks, days, exercises and sets. Structural
+blockers use the shared `@ovranto/domain` rules also used by the API publication
+policy. The preview shows all missing content and links to affected days.
+It is advisory: live exercise availability, authorization and concurrent
+changes are still verified transactionally at publication. No publication
+write is performed by the preview.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

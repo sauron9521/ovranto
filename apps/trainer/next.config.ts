@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
     : {}),
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ['@ovranto/api-client', '@ovranto/i18n', '@ovranto/ui-web'],
+  transpilePackages: ['@ovranto/api-client', '@ovranto/domain', '@ovranto/i18n', '@ovranto/ui-web'],
   async rewrites() {
     return [
       {

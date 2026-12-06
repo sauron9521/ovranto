@@ -1,3 +1,4 @@
+import { parseDraftPreview, type DraftPreview } from '@/shared/lib/program-draft-preview';
 import {
   isProgramUuid,
   parseDraftSchedule,
@@ -75,6 +76,23 @@ export function loadTrainerDraftSettings(
     programId,
     versionId,
     parseDraftSettings,
+    configuredOrigin,
+    send,
+  );
+}
+
+export function loadTrainerDraftPreview(
+  cookieHeader: string,
+  programId: string,
+  versionId: string,
+  configuredOrigin?: string,
+  send: typeof fetch = fetch,
+) {
+  return loadDraftProjection<DraftPreview>(
+    cookieHeader,
+    programId,
+    versionId,
+    parseDraftPreview,
     configuredOrigin,
     send,
   );

@@ -112,3 +112,26 @@ export function workoutReminderDueAt({ status, scheduledAt, now, timezone, setti
     ? due
     : null;
 }
+
+/**
+ * Structural publication checks only, in authoritative workout/exercise order.
+ * Live ownership, exercise availability and concurrency remain server concerns.
+ */
+export function programStructureIssues(version) {
+  if (version.workouts.length === 0) return [{ code: 'EMPTY_PROGRAM' }];
+  const issues = [];
+  for (const [workoutIndex, workout] of version.workouts.entries()) {
+    if (typeof version.durationWeeks === 'number' && workout.weekNumber > version.durationWeeks) {
+      issues.push({ code: 'WORKOUT_OUTSIDE_DURATION', workoutIndex });
+    }
+    if (workout.exercises.length === 0) {
+      issues.push({ code: 'EMPTY_WORKOUT', workoutIndex });
+    }
+    for (const [exerciseIndex, exercise] of workout.exercises.entries()) {
+      if (exercise.sets.length === 0) {
+        issues.push({ code: 'EMPTY_EXERCISE', workoutIndex, exerciseIndex });
+      }
+    }
+  }
+  return issues;
+}
