@@ -162,6 +162,19 @@ and immutable full snapshots. A current draft is shown separately, never as
 a published history item. Archived programs have no mutation controls.
 No API contract or database change is required.
 
+## Program-first assignment (#365)
+
+The program detail, published history and immutable version snapshot link to
+`/workspace/programs/[programId]/versions/[versionId]/assign`. The route
+verifies the current trainer grant and owned published version before reading
+active trainer-scoped clients (eight per page). Selection must belong to the
+current client page and pass a fresh collaboration check. The confirmation
+identifies the client and exact published version even if a newer draft exists.
+The existing single-attempt assignment action handles conflicts and ambiguous
+responses without automatic retries. The API remains authoritative for current
+eligibility and duplicate assignments. Archived programs and draft versions
+cannot be assigned.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only
