@@ -1,3 +1,5 @@
+import { draftContentRevision } from '../policies/draft-content-revision.js';
+import type { TrainingProgramVersionPayload } from '../types/training-program-payload.types.js';
 import { Prisma } from '#prisma/client';
 import { DraftVersionCreationConflict } from '../application/draft-version-creation.js';
 import { DraftVersionStateChanged } from '../application/draft-version-update.js';
@@ -545,7 +547,12 @@ describe('TrainingProgramVersionRepository', () => {
         (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
       );
 
-      const result = await repository.publishVersion('program-1', 'version-1', 'trainer-1');
+      const result = await repository.publishVersion(
+        'program-1',
+        'version-1',
+        'trainer-1',
+        draftContentRevision(validDraft as unknown as TrainingProgramVersionPayload),
+      );
 
       expect(capability.assertTrainerCapabilityForWrite).toHaveBeenCalledExactlyOnceWith(
         tx,
@@ -575,6 +582,30 @@ describe('TrainingProgramVersionRepository', () => {
         data: { status: 'PUBLISHED' },
       });
       expect(result).toEqual(publishedVersion);
+    });
+
+    it('rejects a stale reviewed revision under the version lock before any publication writes', async () => {
+      const revision = draftContentRevision(validDraft as unknown as TrainingProgramVersionPayload);
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ id: 'version-1' }]),
+        trainingProgramVersion: {
+          findUnique: vi.fn().mockResolvedValue({ ...validDraft, title: 'Changed after preview' }),
+          updateMany: vi.fn(),
+        },
+        trainingProgram: { updateMany: vi.fn() },
+      };
+      models.$transaction.mockImplementation(
+        (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
+      );
+      expect(
+        await repository.publishVersion('program-1', 'version-1', 'trainer-1', revision),
+      ).toBeNull();
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.trainingProgramVersion.findUnique.mock.invocationCallOrder[0]!,
+      );
+      expect(tx.trainingProgramVersion.updateMany).not.toHaveBeenCalled();
+      expect(tx.trainingProgram.updateMany).not.toHaveBeenCalled();
     });
 
     it('returns null when the version is no longer a draft', async () => {

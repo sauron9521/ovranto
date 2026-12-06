@@ -184,6 +184,15 @@ export class TrainingProgramsService {
     return this.versionService.updateDraftVersion(programId, versionId, actor, input);
   }
 
+  async publishReviewedVersion(
+    programId: string,
+    versionId: string,
+    actor: TrainingProgramActor,
+    expectedRevision: string,
+  ) {
+    return this.versionService.publishVersion(programId, versionId, actor, expectedRevision);
+  }
+
   async publishVersion(programId: string, versionId: string, actor: TrainingProgramActor) {
     return this.versionService.publishVersion(programId, versionId, actor);
   }

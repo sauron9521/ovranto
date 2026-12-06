@@ -78,3 +78,8 @@ export {
   saveTrainingProgramDraftSchema,
   type SaveTrainingProgramDraftDto,
 } from './dto/save-training-program-draft.dto.js';
+
+export {
+  publishReviewedVersionSchema,
+  type PublishReviewedVersionDto,
+} from './dto/publish-reviewed-version.dto.js';

@@ -7,7 +7,10 @@ import { getLocale } from 'next-intl/server';
 
 import { TrainerDraftPreview } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
-import { loadTrainerDraftPreview } from '@/shared/api/trainer-draft-schedule';
+import {
+  loadTrainerDraftPreview,
+  loadTrainerReviewedPreview,
+} from '@/shared/api/trainer-draft-schedule';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
@@ -50,7 +53,14 @@ export default async function TrainerDraftPreviewPage({
     );
   }
 
-  const result = await loadTrainerDraftPreview(cookieHeader, programId, program.latest.id);
+  const archived = program.status === 'ARCHIVED';
+  const result = archived
+    ? await loadTrainerDraftPreview(cookieHeader, programId, program.latest.id).then((result) =>
+        result.kind === 'ready'
+          ? { kind: 'ready' as const, value: { preview: result.value, revision: null } }
+          : result,
+      )
+    : await loadTrainerReviewedPreview(cookieHeader, programId, program.latest.id);
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden') {
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   }
@@ -66,7 +76,8 @@ export default async function TrainerDraftPreviewPage({
   return (
     <TrainerDraftPreview
       locale={locale}
-      preview={result.value}
+      preview={result.value.preview}
+      revision={result.value.revision}
       t={t}
       archived={program.status === 'ARCHIVED'}
       allowPublish={program.status !== 'ARCHIVED'}

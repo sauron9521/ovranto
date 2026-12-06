@@ -31,6 +31,8 @@ import {
 
 import {
   TrainingProgramsService,
+  publishReviewedVersionSchema,
+  type PublishReviewedVersionDto,
   saveTrainingProgramDraftSchema,
   type SaveTrainingProgramDraftDto,
   queryPublishedTrainingProgramVersionsSchema,
@@ -182,5 +184,27 @@ export class TrainingProgramVersionsController {
     @CurrentUser() actor: TrainingProgramActor,
   ) {
     return this.trainingProgramsService.publishVersion(programId, versionId, actor);
+  }
+  @StableHttpOperation(
+    'TrainingProgramVersionsController',
+    'publishReviewedVersion',
+    'Training Programs',
+  )
+  @Version([VERSION_NEUTRAL, '1'])
+  @Post(':programId/versions/:versionId/publish-reviewed')
+  @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
+  @HttpCode(HttpStatus.OK)
+  publishReviewedVersion(
+    @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
+    @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
+    @CurrentUser() actor: TrainingProgramActor,
+    @Body({ schema: publishReviewedVersionSchema }) body: PublishReviewedVersionDto,
+  ) {
+    return this.trainingProgramsService.publishReviewedVersion(
+      programId,
+      versionId,
+      actor,
+      body.expectedRevision,
+    );
   }
 }

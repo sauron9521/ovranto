@@ -1,6 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 
-import { PublishProgramUseCase } from './application/publish-program.use-case.js';
+import { draftContentRevision } from './policies/draft-content-revision.js';
+import {
+  PublicationConflict,
+  PublishProgramUseCase,
+} from './application/publish-program.use-case.js';
 import type { PublishProgramPort } from './application/ports/publish-program.port.js';
 import { assertPublishableVersion } from './policies/assert-publication-structure.js';
 import { trainerOwnedProgramWhere } from './policies/training-program-owner-read.policy.js';
@@ -18,7 +22,7 @@ export function createPublishProgramUseCase(
     async loadOwnedProgramStatus({ programId, actor }) {
       return (await crudService.findOne(programId, actor)).status;
     },
-    async loadOwnedVersion({ programId, versionId, actor }) {
+    async loadOwnedVersion({ programId, versionId, actor, expectedRevision }) {
       // Preserve the second fresh access check from the legacy findVersion path.
       await crudService.findOne(programId, actor);
       const version = await repository.findVersionById(versionId, {
@@ -28,10 +32,14 @@ export function createPublishProgramUseCase(
       if (!version) {
         throw new NotFoundException('Training program version not found');
       }
+      if (expectedRevision !== undefined && draftContentRevision(version) !== expectedRevision)
+        throw new PublicationConflict('STALE_VERSION');
       return version;
     },
-    publishAtomically({ programId, versionId, actor }) {
-      return repository.publishVersion(programId, versionId, actor.id);
+    publishAtomically({ programId, versionId, actor, expectedRevision }) {
+      return expectedRevision === undefined
+        ? repository.publishVersion(programId, versionId, actor.id)
+        : repository.publishVersion(programId, versionId, actor.id, expectedRevision);
     },
   };
   return new PublishProgramUseCase(port, assertPublishableVersion);

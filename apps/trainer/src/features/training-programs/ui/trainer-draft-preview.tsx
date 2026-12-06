@@ -1,5 +1,6 @@
 import type { Locale } from '@ovranto/i18n';
 import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
+import { isDraftRevision } from '@/shared/lib/program-draft-content';
 import { Button } from '@ovranto/ui-web';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { summarizeDraftPreview, type DraftPreview } from '@/shared/lib/program-draft-preview';
@@ -51,6 +52,7 @@ export function TrainerDraftPreview({
   preview,
   t,
   locale = 'en',
+  revision = null,
   published = false,
   archived = false,
   allowPublish = false,
@@ -59,6 +61,7 @@ export function TrainerDraftPreview({
   preview: DraftPreview;
   t: Copy;
   locale?: Locale;
+  revision?: string | null;
   published?: boolean;
   archived?: boolean;
   allowPublish?: boolean;
@@ -207,10 +210,11 @@ export function TrainerDraftPreview({
               })}
             </ul>
           )}
-          {allowPublish && issues.length === 0 && (
+          {allowPublish && issues.length === 0 && isDraftRevision(revision) && (
             <TrainerProgramLifecycle
               intent={{
                 kind: 'publish',
+                expectedRevision: revision,
                 programId: preview.programId,
                 versionId: preview.id,
                 version: preview.version,
