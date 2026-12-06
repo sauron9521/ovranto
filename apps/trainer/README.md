@@ -4,18 +4,24 @@ Independent **Trainer** Next.js 16 + React 19 application in the existing pnpm/T
 
 ## Current routes
 
-| Route                                            | Scope                                                             |
-| ------------------------------------------------ | ----------------------------------------------------------------- |
-| `/`                                              | Public product status and login link                              |
-| `/login`                                         | Browser-session sign-in with live trainer capability verification |
-| `/workspace`                                     | Protected dashboard, client list and recent owned programs        |
-| `/workspace/programs`                            | Paginated owner-scoped program library and status filter          |
-| `/workspace/programs/new`                        | Explicit creation of an initial program draft                     |
-| `/workspace/programs/[programId]`                | Owner-scoped summary of the latest version                        |
-| `/workspace/clients/[relationId]`                | Scoped client progress and assigned-program summaries             |
-| `/workspace/clients/[relationId]/select-program` | Published version selection and explicit assignment               |
+| Route                                                         | Scope                                                             |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `/`                                                           | Public product status and login link                              |
+| `/login`                                                      | Browser-session sign-in with live trainer capability verification |
+| `/workspace`                                                  | Protected dashboard, client list and recent owned programs        |
+| `/workspace/programs`                                         | Paginated owner-scoped program library and status filter          |
+| `/workspace/programs/new`                                     | Explicit creation of an initial program draft                     |
+| `/workspace/programs/[programId]`                             | Owner-scoped summary of the latest version                        |
+| `/workspace/programs/[programId]/edit`                        | Focused three-pane draft editor                                   |
+| `/workspace/programs/[programId]/settings`                    | Explicit draft metadata editing                                   |
+| `/workspace/programs/[programId]/preview`                     | Saved draft preview and validation; archived read-only review     |
+| `/workspace/programs/[programId]/versions`                    | Published history and draft link                                  |
+| `/workspace/programs/[programId]/versions/[versionId]`        | Immutable published snapshot                                      |
+| `/workspace/programs/[programId]/versions/[versionId]/assign` | Select client and explicitly assign version                       |
+| `/workspace/clients/[relationId]`                             | Scoped client progress and assigned-program summaries             |
+| `/workspace/clients/[relationId]/select-program`              | Published version selection and explicit assignment               |
 
-The full three-pane builder and broader coaching workflows are not exposed by these routes. Legacy trainer program editing still resides in [Athlete Web](../athlete/README.md); follow the controlled migration in ADR-005 rather than copying implementation.
+The focused program editor is available in Trainer Web. Legacy trainer program editing remains in [Athlete Web](../athlete/README.md) until the controlled cutover in ADR-005; broader coaching workflows and deployment acceptance remain separate.
 
 ## Local development
 
@@ -175,7 +181,23 @@ responses without automatic retries. The API remains authoritative for current
 eligibility and duplicate assignments. Archived programs and draft versions
 cannot be assigned.
 
-## Advanced draft builder (#365)
+## Focused draft builder (#365)
+
+The edit route uses a full-width shell with collapsible navigation. At desktop
+width the three panels show training days and day metadata, exercise ordering
+and catalog search, and the selected exercise's notes and sets. At narrower
+widths the panels stack in reading order with in-page jump links. Exercise
+selection is by stable row ID, survives canonical reorders and falls back to
+the first remaining exercise if the selected row is removed. Only the selected
+exercise has an active parameters inspector. Selection is locked while an
+unsaved note or set edit is open. A toolbar exposes program settings, saved
+preview, dirty/pending/confirmed feedback and conflict reconciliation.
+
+Writes remain explicit per day, note or set; this is not a transactional
+whole-program Save Draft or silent autosave. Existing API contracts,
+authorization and serialized mutation handling are unchanged. Publication and
+assignment remain separate confirmed actions. Visual sign-off and HTTPS
+staging cutover are still separate acceptance gates.
 
 Exercises and sets can be moved using desktop drag handles, explicit position
 selectors, or existing keyboard-accessible step controls. Exercise selection
@@ -359,7 +381,7 @@ in the browser-regression trigger.
 - This app has `robots: noindex` until a controlled release and verified auth. No production domain or deployment is enabled here.
 - Related milestones: #364 dashboard/client read models, #365 focused three-pane Program Builder, #366 assignment and feedback scope, #369 browser E2E/release gates. The implemented client progress, assignment reads and single-attempt assignment above are not evidence that all work in those milestones is complete.
 
-Architecture: [ADR-005](../../docs/architecture/adr-005-product-ownership-trainer-migration.md). Visual design: OVRANTO Premium Athletic Minimal, full Light/Dark, responsive sidebar; builder remains a separate step.
+Architecture: [ADR-005](../../docs/architecture/adr-005-product-ownership-trainer-migration.md). Visual design: OVRANTO Premium Athletic Minimal, full Light/Dark, responsive sidebar and focused editor; visual and release acceptance remain separate gates.
 
 ## DEP04 — Docker pilot
 

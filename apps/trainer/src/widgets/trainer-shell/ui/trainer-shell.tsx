@@ -30,6 +30,7 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const t = getTrainerCopy(locale);
+  const focusedBuilder = /^\/workspace\/programs\/[^/]+\/edit\/?$/.test(pathname);
   const programsActive =
     pathname === '/workspace/programs' || pathname.startsWith('/workspace/programs/');
   const navLink =
@@ -70,20 +71,27 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="hidden border-r border-border bg-card p-5 lg:flex lg:min-h-screen lg:flex-col">
-        <Link
-          href="/"
-          aria-label="OVRANTO PERFORMANCE PLATFORM"
-          className="mb-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <BrandLogo />
-        </Link>
-        {navigation}
-      </aside>
+    <div
+      className={
+        'min-h-screen bg-background text-foreground' +
+        (focusedBuilder ? '' : ' lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]')
+      }
+    >
+      {!focusedBuilder && (
+        <aside className="hidden border-r border-border bg-card p-5 lg:flex lg:min-h-screen lg:flex-col">
+          <Link
+            href="/"
+            aria-label="OVRANTO PERFORMANCE PLATFORM"
+            className="mb-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <BrandLogo />
+          </Link>
+          {navigation}
+        </aside>
+      )}
       <div className="min-w-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-4 sm:px-8">
-          <div className="flex items-center gap-3 lg:hidden">
+          <div className={'flex items-center gap-3' + (focusedBuilder ? '' : ' lg:hidden')}>
             <button
               type="button"
               aria-expanded={menuOpen}
@@ -98,7 +106,13 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
               <BrandLogo showTagline={false} />
             </Link>
           </div>
-          <p className="hidden text-sm font-semibold text-muted-foreground lg:block">
+          <p
+            className={
+              focusedBuilder
+                ? 'sr-only'
+                : 'hidden text-sm font-semibold text-muted-foreground lg:block'
+            }
+          >
             {t.pageEyebrow}
           </p>
           <div className="flex flex-wrap items-center gap-3">
@@ -108,11 +122,22 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
         </header>
         <div
           id="trainer-mobile-navigation"
-          className={menuOpen ? 'border-b border-border bg-card px-5 py-4 lg:hidden' : 'hidden'}
+          className={
+            menuOpen
+              ? 'border-b border-border bg-card px-5 py-4' + (focusedBuilder ? '' : ' lg:hidden')
+              : 'hidden'
+          }
         >
           {navigation}
         </div>
-        <main id="main-content" className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+        <main
+          id="main-content"
+          className={
+            focusedBuilder
+              ? 'mx-auto max-w-[100rem] px-3 py-5 sm:px-6'
+              : 'mx-auto max-w-6xl px-5 py-10 sm:px-8'
+          }
+        >
           {children}
         </main>
       </div>
