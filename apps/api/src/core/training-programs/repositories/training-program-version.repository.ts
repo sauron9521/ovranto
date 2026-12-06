@@ -1,3 +1,4 @@
+import { planDraftContentWrites, type DraftExerciseSnapshots } from './draft-content-write-plan.js';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import {
   ACCOUNT_CAPABILITIES_READER,
@@ -9,7 +10,6 @@ import { isWorkoutOutsideDuration } from '../domain/duration.policy.js';
 import { DraftVersionCreationConflict } from '../application/draft-version-creation.js';
 import {
   DraftVersionStateChanged,
-  normalizeDraftVersionChanges,
   type DraftVersionChanges,
 } from '../application/draft-version-update.js';
 import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
@@ -155,6 +155,7 @@ export class TrainingProgramVersionRepository {
     versionId: string,
     trainerId: string,
     input: SaveTrainingProgramDraftDto,
+    snapshots: DraftExerciseSnapshots = new Map(),
   ): Promise<TrainingProgramVersionPayload> {
     return this.prisma.$transaction(async (tx) => {
       // Same lock order as existing draft mutations and account moderation.
@@ -180,73 +181,8 @@ export class TrainingProgramVersionRepository {
       )
         throw new DraftVersionStateChanged();
 
-      // Validate every target and final duration before executing any mutation.
-      const targets = new Set<string>();
-      for (const change of input.changes) {
-        const key =
-          change.kind === 'metadata'
-            ? 'metadata'
-            : change.kind +
-              ':' +
-              (change.kind === 'workout'
-                ? change.workoutId
-                : change.kind === 'exercise'
-                  ? change.exerciseId
-                  : change.setId
-              ).toLowerCase();
-        if (targets.has(key))
-          throw new BadRequestException('A draft target may be changed only once per batch');
-        targets.add(key);
-        if (change.kind === 'metadata') {
-          if (
-            typeof change.values.durationWeeks === 'number' &&
-            current.workouts.some((row) =>
-              isWorkoutOutsideDuration(row.weekNumber, change.values.durationWeeks!),
-            )
-          )
-            throw new BadRequestException('A workout week cannot exceed the program duration');
-          continue;
-        }
-        const workout = current.workouts.find((row) => row.id === change.workoutId);
-        if (!workout) throw new DraftVersionStateChanged();
-        if (change.kind === 'workout') continue;
-        const exercise = workout.exercises.find((row) => row.id === change.exerciseId);
-        if (
-          !exercise ||
-          (change.kind === 'set' && !exercise.sets.some((row) => row.id === change.setId))
-        )
-          throw new DraftVersionStateChanged();
-      }
-      const normalizeNotes = <T extends { notes?: string | null }>(values: T): T =>
-        values.notes === undefined ? values : { ...values, notes: values.notes?.trim() || null };
-      for (const change of input.changes) {
-        switch (change.kind) {
-          case 'metadata':
-            await tx.trainingProgramVersion.update({
-              where: { id: versionId },
-              data: normalizeDraftVersionChanges(change.values),
-            });
-            break;
-          case 'workout':
-            await tx.trainingProgramWorkout.update({
-              where: { id: change.workoutId, versionId },
-              data: normalizeNotes(change.values),
-            });
-            break;
-          case 'exercise':
-            await tx.trainingProgramExercise.update({
-              where: { id: change.exerciseId, workoutId: change.workoutId },
-              data: normalizeNotes(change.values),
-            });
-            break;
-          case 'set':
-            await tx.trainingProgramSet.update({
-              where: { id: change.setId, programExerciseId: change.exerciseId },
-              data: normalizeNotes(change.values),
-            });
-            break;
-        }
-      }
+      const writes = planDraftContentWrites(tx, current, input.changes, snapshots);
+      for (const write of writes) await write();
       return tx.trainingProgramVersion.update({
         where: {
           id: versionId,

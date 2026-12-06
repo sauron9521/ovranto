@@ -228,6 +228,7 @@ describe('TrainingProgramsService', () => {
       versionRepositoryMock,
       crudService,
       createPublishProgramUseCase(versionRepositoryMock, crudService),
+      exercisesServiceMock,
     );
 
     const workoutService = new TrainingProgramWorkoutService(workoutRepositoryMock, accessService);

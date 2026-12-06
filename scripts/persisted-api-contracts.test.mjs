@@ -322,6 +322,36 @@ test('draft content save exposes a bounded revision-checked batch and canonical 
   assert.equal(body.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
   assert.equal(body.properties.changes.minItems, 1);
   assert.equal(body.properties.changes.maxItems, 50);
+  const variants = new Map(
+    body.properties.changes.items.oneOf.map((schema) => [schema.properties.kind.enum[0], schema]),
+  );
+  assert.deepEqual(
+    [...variants.keys()].sort(),
+    [
+      'metadata',
+      'workout',
+      'exercise',
+      'set',
+      'create-workout',
+      'move-workout',
+      'delete-workout',
+      'create-exercise',
+      'delete-exercise',
+      'reorder-exercises',
+      'create-set',
+      'delete-set',
+      'reorder-sets',
+    ].sort(),
+  );
+  for (const schema of variants.values()) assert.equal(schema.additionalProperties, false);
+  const catalog = variants.get('create-exercise').properties.values;
+  assert.deepEqual(Object.keys(catalog.properties).sort(), ['exerciseId', 'notes']);
+  assert.equal(
+    variants.get('reorder-exercises').properties.values.properties.exerciseIds.maxItems,
+    100,
+  );
+  assert.equal(variants.get('reorder-sets').properties.values.properties.setIds.maxItems, 100);
+
   const snapshot = read.responses['200'].content['application/json'].schema;
   assert.deepEqual(snapshot.required, ['revision', 'version']);
   assert.equal(snapshot.properties.revision.pattern, '^[a-f0-9]{64}$');

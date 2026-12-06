@@ -15279,6 +15279,104 @@ export interface operations {
               }
             | {
                 /** @enum {string} */
+                kind: 'create-workout';
+                workoutId: string & string;
+                values: {
+                  weekNumber: number;
+                  dayNumber: number;
+                  title: string;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'move-workout';
+                /** Format: uuid */
+                workoutId: string;
+                values: {
+                  weekNumber: number;
+                  dayNumber: number;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-workout';
+                /** Format: uuid */
+                workoutId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'create-exercise';
+                /** Format: uuid */
+                workoutId: string;
+                exerciseId: string & string;
+                values: {
+                  /** Format: uuid */
+                  exerciseId: string;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-exercise';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'reorder-exercises';
+                /** Format: uuid */
+                workoutId: string;
+                values: {
+                  exerciseIds: string[];
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'create-set';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                setId: string & string;
+                values: {
+                  /** @enum {string} */
+                  setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps?: number | null;
+                  plannedWeightKg?: number | null;
+                  plannedDurationSeconds?: number | null;
+                  plannedDistanceMeters?: number | null;
+                  restSeconds?: number | null;
+                  targetRpe?: number | null;
+                  targetRir?: number | null;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-set';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                /** Format: uuid */
+                setId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'reorder-sets';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                values: {
+                  setIds: string[];
+                };
+              }
+            | {
+                /** @enum {string} */
                 kind: 'workout';
                 /** Format: uuid */
                 workoutId: string;
@@ -15521,6 +15619,104 @@ export interface operations {
                   title?: string;
                   description?: string | null;
                   durationWeeks?: number | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'create-workout';
+                workoutId: string & string;
+                values: {
+                  weekNumber: number;
+                  dayNumber: number;
+                  title: string;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'move-workout';
+                /** Format: uuid */
+                workoutId: string;
+                values: {
+                  weekNumber: number;
+                  dayNumber: number;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-workout';
+                /** Format: uuid */
+                workoutId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'create-exercise';
+                /** Format: uuid */
+                workoutId: string;
+                exerciseId: string & string;
+                values: {
+                  /** Format: uuid */
+                  exerciseId: string;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-exercise';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'reorder-exercises';
+                /** Format: uuid */
+                workoutId: string;
+                values: {
+                  exerciseIds: string[];
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'create-set';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                setId: string & string;
+                values: {
+                  /** @enum {string} */
+                  setType?: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                  plannedReps?: number | null;
+                  plannedWeightKg?: number | null;
+                  plannedDurationSeconds?: number | null;
+                  plannedDistanceMeters?: number | null;
+                  restSeconds?: number | null;
+                  targetRpe?: number | null;
+                  targetRir?: number | null;
+                  notes?: string | null;
+                };
+              }
+            | {
+                /** @enum {string} */
+                kind: 'delete-set';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                /** Format: uuid */
+                setId: string;
+              }
+            | {
+                /** @enum {string} */
+                kind: 'reorder-sets';
+                /** Format: uuid */
+                workoutId: string;
+                /** Format: uuid */
+                exerciseId: string;
+                values: {
+                  setIds: string[];
                 };
               }
             | {

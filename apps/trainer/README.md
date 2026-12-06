@@ -225,11 +225,21 @@ current availability. No database migration is required.
 The API exposes GET and PATCH on
 `/v1/training-programs/{programId}/versions/{versionId}/draft-content`.
 GET returns the complete canonical owned editable draft and its opaque SHA-256
-revision. PATCH accepts `expectedRevision` and 1–50 distinct target changes:
-program metadata, existing workout title/notes, existing exercise notes,
-and existing set prescriptions. Omitted fields remain unchanged; explicit
-nullable values clear fields. All targets and the proposed duration are
-validated before writing under the trainer capability lock and draft row lock.
+revision. PATCH accepts `expectedRevision` and 1–50 ordered commands:
+program metadata, existing workout title/notes, exercise notes and set
+prescriptions; create/delete workouts, exercises and sets, move workouts
+to free slots, and reorder complete exercise/set lists. New rows carry
+client-generated lowercase UUID v4 IDs so later commands can refer to
+them. Catalog additions use server-resolved exercise snapshots, never
+client-supplied names/types. As with the existing add-exercise operation,
+catalog eligibility is checked before saving and publication revalidates it.
+Omitted fields remain unchanged; explicit nullable values clear fields.
+Under the trainer capability and draft row locks, the server plans all
+commands against the ordered working structure before executing writes.
+The final duration must cover all remaining days. Reorder arrays are bounded
+to 100 IDs, and the plan to 500 explicit model writes (excluding the final
+version update and database cascades). Occupied destinations, stale
+ancestry, and database ID collisions cannot partially commit.
 The server applies the whole batch in one transaction and returns the new
 snapshot and revision. A stale revision or changed draft returns conflict;
 the client must review a fresh snapshot rather than retry blindly.
@@ -242,7 +252,9 @@ revision only if the visible saved schedule and title still match. Conflict
 or ambiguous completion keeps staged values visible and blocks further
 writes; review requires an explicit discard confirmation. Local changes
 live only in memory and are guarded on navigation. There is no automatic
-merge, persistent draft recovery or structural batch editing yet.
+merge or persistent draft recovery yet. Structural commands are available
+in the API but are not yet staged by the editor. Full workout duplication
+still uses the existing dedicated atomic endpoint.
 The content revision covers the full saved projection, including legacy
 single-row writes; it is not a monotonic database sequence. No schema
 migration or new dependency is needed.

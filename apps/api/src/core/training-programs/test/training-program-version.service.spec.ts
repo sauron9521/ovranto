@@ -22,6 +22,7 @@ describe('TrainingProgramVersionService', () => {
     publishVersion: vi.fn(),
   };
   const crud = { findOne: vi.fn() };
+  const exerciseReader = { findAvailableForTrainingProgram: vi.fn() };
   const trainer: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
   const athlete: TrainingProgramActor = { id: 'athlete-1', role: 'ATHLETE' };
   const ownerWhere = {
@@ -60,6 +61,7 @@ describe('TrainingProgramVersionService', () => {
       repository as never,
       crud as never,
       createPublishProgramUseCase(repository as never, crud as never),
+      exerciseReader,
     );
     crud.findOne.mockResolvedValue({ id: ids[0], status: 'DRAFT' });
     repository.findVersionById.mockResolvedValue(draft());
@@ -113,6 +115,63 @@ describe('TrainingProgramVersionService', () => {
       revision: expect.stringMatching(/^[a-f0-9]{64}$/),
       version: draft(),
     });
+  });
+
+  it('resolves distinct catalog snapshots through the exercise reader before a structural batch', async () => {
+    const exercise = {
+      id: 'catalog-1',
+      name: 'Server exercise',
+      exerciseType: 'STRENGTH' as const,
+    };
+    exerciseReader.findAvailableForTrainingProgram.mockResolvedValue(exercise);
+    repository.saveDraftContent.mockResolvedValue(draft());
+    const input = {
+      expectedRevision: 'a'.repeat(64),
+      changes: [
+        {
+          kind: 'create-exercise' as const,
+          workoutId: 'workout-1',
+          exerciseId: 'new-1',
+          values: { exerciseId: exercise.id },
+        },
+        {
+          kind: 'create-exercise' as const,
+          workoutId: 'workout-1',
+          exerciseId: 'new-2',
+          values: { exerciseId: exercise.id },
+        },
+      ],
+    };
+    await service.saveDraftContent(...ids, trainer, input);
+    expect(exerciseReader.findAvailableForTrainingProgram).toHaveBeenCalledExactlyOnceWith(
+      exercise.id,
+      trainer,
+    );
+    expect(repository.saveDraftContent).toHaveBeenCalledExactlyOnceWith(
+      ...ids,
+      trainer.id,
+      input,
+      new Map([[exercise.id, exercise]]),
+    );
+  });
+
+  it('does not save a batch containing an unavailable catalog exercise', async () => {
+    exerciseReader.findAvailableForTrainingProgram.mockRejectedValue(new NotFoundException());
+    const input = {
+      expectedRevision: 'a'.repeat(64),
+      changes: [
+        {
+          kind: 'create-exercise' as const,
+          workoutId: 'workout-1',
+          exerciseId: 'new-1',
+          values: { exerciseId: 'foreign-exercise' },
+        },
+      ],
+    };
+    await expect(service.saveDraftContent(...ids, trainer, input)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(repository.saveDraftContent).not.toHaveBeenCalled();
   });
 
   it('lists versions only after a program ownership lookup', async () => {

@@ -4,7 +4,10 @@ import { fieldsForSet, validateSet, type SetValues } from '@/shared/lib/program-
 
 export type DraftContentBody =
   operations['TrainingProgramVersionsController_saveDraftContent_v1']['requestBody']['content']['application/json'];
-export type ContentChange = Exclude<DraftContentBody['changes'][number], { kind: 'metadata' }>;
+export type ContentChange = Extract<
+  DraftContentBody['changes'][number],
+  { kind: 'workout' | 'exercise' | 'set' }
+>;
 export const maxContentChanges = 50;
 
 // The projections have deterministic keys and ordering. Compare the complete
