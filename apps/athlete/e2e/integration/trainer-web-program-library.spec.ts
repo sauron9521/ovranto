@@ -113,6 +113,9 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await expect(main.getByRole('heading', { name: title })).toBeVisible();
     await expect(main.getByText(description)).toBeVisible();
     await expect(main.getByText('Duration in weeks: 6')).toBeVisible();
+    await expect(main.locator('time[datetime]')).toHaveCount(2);
+    const createdTimestamp = await main.locator('time[datetime]').first().getAttribute('datetime');
+    expect(createdTimestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const draftUrl = page.url();
     await main.getByRole('link', { name: 'Program preview' }).click();
     await expect(page).toHaveURL(draftUrl + '/preview');

@@ -19,7 +19,9 @@ const latest = {
   durationWeeks: 6,
 };
 const trainerId = '123e4567-e89b-42d3-a456-426614174002';
-const record = { id, trainerId, status: 'DRAFT', versions: [latest] };
+const createdAt = '2026-12-01T10:00:00.000Z',
+  updatedAt = '2026-12-06T12:00:00.000Z';
+const record = { id, trainerId, status: 'DRAFT', versions: [latest], createdAt, updatedAt };
 
 describe('Trainer program library', () => {
   it('normalizes invalid input and preserves a filter across page links', () => {
@@ -42,7 +44,7 @@ describe('Trainer program library', () => {
       loadTrainerPrograms(cookie, { page: 2, status: 'DRAFT' }, origin, send),
     ).resolves.toEqual({
       kind: 'ready',
-      programs: [{ id, status: 'DRAFT', title: 'Full body' }],
+      programs: [{ id, status: 'DRAFT', title: 'Full body', updatedAt }],
       total: 13,
       totalPages: 2,
     });
@@ -88,6 +90,13 @@ describe('Trainer program library', () => {
         expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
         return Response.json(record);
       }),
-    ).resolves.toEqual({ kind: 'ready', trainerId, status: 'DRAFT', latest });
+    ).resolves.toEqual({ kind: 'ready', trainerId, status: 'DRAFT', latest, createdAt, updatedAt });
+  });
+  it('keeps valid program data usable when display timestamps are missing or invalid', async () => {
+    await expect(
+      loadTrainerProgram(cookie, id, origin, async () =>
+        Response.json({ ...record, createdAt: '2026-02-30T10:00:00Z', updatedAt: null }),
+      ),
+    ).resolves.toMatchObject({ kind: 'ready', createdAt: null, updatedAt: null });
   });
 });

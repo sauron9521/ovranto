@@ -1,3 +1,4 @@
+import { readProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 
 import type { TrainerAccess } from './server-capability';
@@ -11,7 +12,12 @@ export type TrainerProgramStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 type QueryValue = string | string[] | undefined;
 type ListQuery = { page: number; status?: TrainerProgramStatus };
 type Failure = Exclude<TrainerAccess, { kind: 'allowed' }>;
-type ProgramSummary = { id: string; title: string; status: TrainerProgramStatus };
+type ProgramSummary = {
+  id: string;
+  title: string;
+  status: TrainerProgramStatus;
+  updatedAt: string | null;
+};
 type ProgramPage = {
   kind: 'ready';
   programs: ProgramSummary[];
@@ -21,6 +27,8 @@ type ProgramPage = {
 type ProgramDetail = {
   kind: 'ready';
   trainerId: string;
+  createdAt: string | null;
+  updatedAt: string | null;
   status: TrainerProgramStatus;
   latest: {
     id: string;
@@ -108,7 +116,12 @@ async function loadProgramPage(
         return { kind: 'unavailable' };
       }
       ids.add(item.id.toLowerCase());
-      programs.push({ id: item.id, title: version.title, status: item.status });
+      programs.push({
+        id: item.id,
+        title: version.title,
+        status: item.status,
+        updatedAt: readProgramTimestamp(item.updatedAt),
+      });
     }
 
     return {
@@ -196,6 +209,8 @@ export async function loadTrainerProgram(
     return {
       kind: 'ready',
       trainerId: data.trainerId,
+      createdAt: readProgramTimestamp(data.createdAt),
+      updatedAt: readProgramTimestamp(data.updatedAt),
       status: data.status,
       latest: { id, version, title, description, durationWeeks, status },
     };

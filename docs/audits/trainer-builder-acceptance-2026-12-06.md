@@ -20,7 +20,39 @@ Baseline: main `b0125285`, following merged #1424–#1432 (program builder, life
 
 Source inventory: legacy `apps/athlete/src/features/training-programs/ui/` (trainer-programs-list, trainer-program-details, training-program-workouts, program-workout-item, program-exercise-item, program-set-item and form components); Trainer `apps/trainer/src/app/workspace/programs/` and `features/training-programs/`. Existing API/identity retained. No second program database or parallel assignment implementation.
 
-Remaining differences: legacy displays created/updated timestamps and exercise type snapshot; Trainer's current projections do not expose all of these display fields. The implemented builder uses explicit per-entity saves and a responsive three-column layout, but the right pane is day metadata while set forms are inline with exercises. It is not yet the exact signed-off selected-parameter pane or a single whole-draft Save Draft operation. Review those differences against #386/#389 rather than declaring visual parity. The server remains authoritative for exercise availability at publication. No claim of RHF/TanStack Query implementation parity: Trainer uses local state and canonical no-store API projections.
+## Final local acceptance increment
+
+Updated baseline: main `c37d6271`, after #1435–#1441. The original comparison
+above records the earlier migration scope. The current focused workspace
+has three panes (days/metadata, exercises/order, selected exercise/sets);
+keyboard and drag controls, responsive navigation, explicit Save Draft and
+dirty/leave guards are implemented. Field and structural edits accumulate
+locally and compile to a revision-checked atomic batch. Opt-in browser
+recovery supports unchanged-baseline restoration and explicit safe
+non-overlapping field merges; divergent structural or overlapping edits
+are not force-replayed.
+
+This increment restores the missing display metadata: program creation
+and update timestamps in detail, update timestamps in the library,
+version timestamps and the saved exercise type in preview and published
+snapshots. Dates are localized and explicitly UTC; invalid or missing
+display fields remain unavailable rather than being invented. Exercise
+type is read from the saved version, not the live catalog. Display data
+does not participate in local editable projections or recovery storage.
+
+Remaining differences: program settings and full saved-day duplication
+are separate confirmed operations, not commands inside the same local
+batch. Cyclic day-slot swaps require an intermediate saved move. Recovery
+is optional, browser-local, and includes applied changes only. The
+bounded library response exposes the latest version, not the complete
+legacy version list; Trainer provides dedicated paginated version history
+instead of treating the single returned item as a total version count.
+The implementation uses local state and canonical no-store API projections;
+no claim of RHF/TanStack Query implementation parity is made. Exercise
+availability is still authoritative on the server at publication.
+The local save revision check does not pin the separate publish action to
+the exact content revision last viewed; review that concurrency contract
+before release acceptance.
 
 ## Compatibility mapping (proposed only)
 
@@ -34,11 +66,19 @@ All three legacy paths remain unchanged. Preserve authenticated owner checks and
 
 ## Evidence and remaining gates
 
-The merged feature PRs and their CI provide historical implementation evidence. This slice adds archived-draft access without mutation controls, direct latest published view, removal of a stale builder-coming-soon label, locale-specific component regressions, and extends the real API lifecycle E2E with direct URL checks, archived permissions, mobile dark Ukrainian and desktop light English screenshots plus horizontal overflow checks. Browser screenshots are evidence for review, not automatic visual approval.
+The earlier slice added archived-draft read-only access, direct latest
+published view, and mobile dark Ukrainian / desktop light English browser
+evidence. The focused builder and unified save/recovery increments add
+keyboard selection and reorder, staged creation, one transactional write,
+concurrent revision rejection, confirmed recovery and immutable history.
+The current increment verifies display metadata using localized unit tests
+and actual API lifecycle/library browser assertions. See the associated
+PR for fresh local test outcomes. Browser screenshots are evidence for
+review, not automatic visual approval.
 
 Before #367 route cleanup:
 
-- Complete #365 visual and metadata acceptance, including keyboard navigation, responsive editing and dirty-state guards; compare with approved #386 design.
+- Complete #365/#386/#389 owner visual and device acceptance against the approved design, including phone sequential navigation, keyboard and both themes. Confirm residual separate settings/duplication workflows and publication concurrency semantics. Local metadata coverage is implemented; do not infer deployment acceptance.
 - Finish #366 remaining templates/folders and feedback, and review client management parity (#364).
 - Verify #369 release readiness on the actual HTTPS Trainer host, permission matrix including revoked grants, host-only session behavior and ordinary Athlete functionality; confirm staging rollout and rollback.
 - Review old deep links and cross-product login recovery, obtain explicit owner GO, then add temporary compatibility links/redirects in a separate PR. Remove old UI only after a successful cutover.

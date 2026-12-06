@@ -1,9 +1,19 @@
+import {
+  readExerciseType,
+  type ExerciseType,
+  readProgramTimestamp,
+} from './program-display-metadata';
 import { programStructureIssues } from '@ovranto/domain';
 import { parseVersionSchedule, type DraftSchedule } from './program-draft-schedule';
 import type { DraftSettings } from './program-draft-settings';
 
 export type DraftPreview = DraftSchedule &
-  Pick<DraftSettings, 'title' | 'description'> & { version: number };
+  Pick<DraftSettings, 'title' | 'description'> & {
+    version: number;
+    createdAt: string | null;
+    updatedAt: string | null;
+    exerciseTypes: Record<string, ExerciseType>;
+  };
 
 export function parseDraftPreview(
   value: unknown,
@@ -32,7 +42,28 @@ export function parseVersionPreview(
     version < 1
   )
     return null;
-  return { ...schedule, title, description, version };
+  // Keep display-only metadata separate from the editable projection used
+  // by revision comparisons and local recovery.
+  const wire = value as {
+    createdAt?: unknown;
+    updatedAt?: unknown;
+    workouts: { exercises: { id: string; exerciseTypeSnapshot?: unknown }[] }[];
+  };
+  const exerciseTypes: Record<string, ExerciseType> = {};
+  for (const day of wire.workouts)
+    for (const exercise of day.exercises) {
+      const type = readExerciseType(exercise.exerciseTypeSnapshot);
+      if (type) exerciseTypes[exercise.id] = type;
+    }
+  return {
+    ...schedule,
+    title,
+    description,
+    version,
+    createdAt: readProgramTimestamp(wire.createdAt),
+    updatedAt: readProgramTimestamp(wire.updatedAt),
+    exerciseTypes,
+  };
 }
 
 export function summarizeDraftPreview(preview: DraftPreview) {
