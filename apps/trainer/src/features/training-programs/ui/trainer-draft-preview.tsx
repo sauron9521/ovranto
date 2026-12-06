@@ -5,6 +5,8 @@ import { setNumberFields, type DraftSet } from '@/shared/lib/program-draft-set';
 
 import { TrainerProgramLifecycle } from './trainer-program-lifecycle';
 
+import { programAssignmentHref } from '@/shared/lib/program-assignment-path';
+
 type Copy = ReturnType<typeof getTrainerCopy>;
 
 function PreviewSet({ set, t }: { set: DraftSet; t: Copy }) {
@@ -48,11 +50,13 @@ export function TrainerDraftPreview({
   t,
   published = false,
   allowPublish = false,
+  allowAssign = false,
 }: {
   preview: DraftPreview;
   t: Copy;
   published?: boolean;
   allowPublish?: boolean;
+  allowAssign?: boolean;
 }) {
   const { weeks, counts, issues } = summarizeDraftPreview(preview);
   const detailHref = '/workspace/programs/' + encodeURIComponent(preview.programId);
@@ -78,6 +82,13 @@ export function TrainerDraftPreview({
           </Button>
         )}
       </div>
+      {published && allowAssign && (
+        <Button asChild size="touch">
+          <a href={programAssignmentHref(preview.programId, preview.id)}>
+            {t.programAssignChooseClient}
+          </a>
+        </Button>
+      )}
       <header className="space-y-2">
         <p className="text-sm text-muted-foreground">
           {published ? t.programHistorySnapshot : t.programPreviewHeading} ·{' '}

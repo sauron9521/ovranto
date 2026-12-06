@@ -8,6 +8,7 @@ import { getLocale } from 'next-intl/server';
 import { TrainerProgramLifecycle } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
+import { programAssignmentHref } from '@/shared/lib/program-assignment-path';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 
@@ -72,6 +73,13 @@ export default async function TrainerProgramPage({
               {t.programHistoryHeading}
             </a>
           </Button>
+          {result.status === 'PUBLISHED' && result.latest.status === 'PUBLISHED' && (
+            <Button asChild size="touch">
+              <a href={programAssignmentHref(programId, result.latest.id)}>
+                {t.programAssignChooseClient}
+              </a>
+            </Button>
+          )}
           {result.status === 'PUBLISHED' && result.latest.status === 'PUBLISHED' && (
             <TrainerProgramLifecycle
               intent={{

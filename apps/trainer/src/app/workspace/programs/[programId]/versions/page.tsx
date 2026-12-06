@@ -8,6 +8,7 @@ import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { loadTrainerVersionHistory } from '@/shared/api/trainer-program-versions';
 import { parseVersionCursor } from '@/shared/api/trainer-program-selector';
+import { programAssignmentHref } from '@/shared/lib/program-assignment-path';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 
@@ -90,6 +91,14 @@ export default async function VersionHistoryPage({
                       {t.programHistoryOpen} {version.version}
                     </a>
                   </Button>
+                  {program.status === 'PUBLISHED' && (
+                    <Button asChild size="touch" variant="outline">
+                      <a href={programAssignmentHref(programId, version.id)}>
+                        {t.programAssignChooseClient} · {t.clientAssignmentVersion}{' '}
+                        {version.version}
+                      </a>
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

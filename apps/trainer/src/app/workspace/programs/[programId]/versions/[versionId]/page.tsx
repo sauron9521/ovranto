@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { getLocale } from 'next-intl/server';
 import { TrainerDraftPreview } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
+import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { loadTrainerPublishedVersion } from '@/shared/api/trainer-program-versions';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
@@ -42,5 +43,23 @@ export default async function PublishedVersionPage({
         </Button>
       </section>
     );
-  return <TrainerDraftPreview preview={result.preview} t={t} published />;
+  const program = await loadTrainerProgram(cookie, programId);
+  if (program.kind === 'unauthenticated' || program.kind === 'forbidden')
+    return <WorkspaceAccessNotice kind={program.kind} t={t} />;
+  if (program.kind !== 'ready')
+    return (
+      <section>
+        <h1>
+          {program.kind === 'not_found' ? t.programDetailNotFound : t.programDetailUnavailable}
+        </h1>
+      </section>
+    );
+  return (
+    <TrainerDraftPreview
+      preview={result.preview}
+      t={t}
+      published
+      allowAssign={program.status === 'PUBLISHED'}
+    />
+  );
 }
