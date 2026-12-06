@@ -34,6 +34,12 @@ export class WorkoutsRepository extends WorkoutQueriesRepository {
     );
   }
 
+  createFromTemplate(input: Parameters<WorkoutCreationRepository['createFromTemplate']>[0]) {
+    return this.createWithConflictHandling(input.idempotency.key, () =>
+      this.creationRepository.createFromTemplate(input),
+    );
+  }
+
   createFromProgram(input: Parameters<WorkoutCreationRepository['createFromProgram']>[0]) {
     return this.createWithConflictHandling(input.idempotency?.key, () =>
       this.creationRepository.createFromProgram(input),

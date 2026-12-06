@@ -2660,6 +2660,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workouts/from-template': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WorkoutsController_createFromTemplate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/workouts/from-template': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WorkoutsController_createFromTemplate_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/trainer-dashboard/overview': {
     parameters: {
       query?: never;
@@ -15227,6 +15259,228 @@ export interface operations {
           assignmentId: string;
           /** Format: uuid */
           programWorkoutId: string;
+          /** Format: date-time */
+          scheduledAt?: string | null;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            notes: string | null;
+            /** Format: uuid */
+            athleteId: string;
+            /** Format: uuid */
+            createdById: string;
+            /** @enum {string} */
+            status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+            /** Format: date-time */
+            scheduledAt: string | null;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: uuid */
+            programAssignmentId: string | null;
+            /** Format: uuid */
+            programWorkoutId: string | null;
+            exercises: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              workoutId: string;
+              /** Format: uuid */
+              exerciseId: string;
+              exerciseNameSnapshot: string;
+              /** @enum {string} */
+              exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+              sortOrder: number;
+              notes: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              sets: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                workoutExerciseId: string;
+                setNumber: number;
+                /** @enum {string} */
+                setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                /** @enum {string} */
+                status: 'PENDING' | 'COMPLETED' | 'SKIPPED';
+                plannedReps: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                plannedWeightKg: string | null;
+                plannedDurationSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                plannedDistanceMeters: string | null;
+                actualReps: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                actualWeightKg: string | null;
+                actualDurationSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                actualDistanceMeters: string | null;
+                restSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                targetRpe: string | null;
+                targetRir: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                rpe: string | null;
+                rir: number | null;
+                /** Format: date-time */
+                completedAt: string | null;
+                notes: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+    };
+  };
+  WorkoutsController_createFromTemplate: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Required. Reuse the same key and exact request for retries. */
+        'Idempotency-Key': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          templateId: string;
+          expectedRevision: string;
+          /** Format: date-time */
+          scheduledAt?: string | null;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            notes: string | null;
+            /** Format: uuid */
+            athleteId: string;
+            /** Format: uuid */
+            createdById: string;
+            /** @enum {string} */
+            status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+            /** Format: date-time */
+            scheduledAt: string | null;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: uuid */
+            programAssignmentId: string | null;
+            /** Format: uuid */
+            programWorkoutId: string | null;
+            exercises: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              workoutId: string;
+              /** Format: uuid */
+              exerciseId: string;
+              exerciseNameSnapshot: string;
+              /** @enum {string} */
+              exerciseTypeSnapshot: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+              sortOrder: number;
+              notes: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              /** Format: date-time */
+              updatedAt: string;
+              sets: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                workoutExerciseId: string;
+                setNumber: number;
+                /** @enum {string} */
+                setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
+                /** @enum {string} */
+                status: 'PENDING' | 'COMPLETED' | 'SKIPPED';
+                plannedReps: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                plannedWeightKg: string | null;
+                plannedDurationSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                plannedDistanceMeters: string | null;
+                actualReps: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                actualWeightKg: string | null;
+                actualDurationSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                actualDistanceMeters: string | null;
+                restSeconds: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                targetRpe: string | null;
+                targetRir: number | null;
+                /** @description Exact decimal encoded as a JSON string by Prisma.Decimal */
+                rpe: string | null;
+                rir: number | null;
+                /** Format: date-time */
+                completedAt: string | null;
+                notes: string | null;
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                updatedAt: string;
+              }[];
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+    };
+  };
+  WorkoutsController_createFromTemplate_v1: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Required. Reuse the same key and exact request for retries. */
+        'Idempotency-Key': string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          templateId: string;
+          expectedRevision: string;
           /** Format: date-time */
           scheduledAt?: string | null;
         };
