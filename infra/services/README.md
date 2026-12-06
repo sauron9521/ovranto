@@ -256,3 +256,13 @@ probes; it treats worker disappearance during that transaction as a
 requested cancellation only. Unexpected worker loss, live sandbox mismatch,
 and any cleanup failure remain errors. `CONNECTOR_REHEARSAL_STOPPED_CLEANLY`
 is emitted only after exact cleanup succeeds.
+
+The supervisor uses `KillMode=mixed`: the initial SIGTERM is delivered only
+to the main Node.js process, so its bounded synchronous child commands are
+not killed during an ordinary stop. The 45-second stop deadline and final
+whole-cgroup SIGKILL remain in force. Yielding at cancellation checkpoints
+lets the signal handler run between commands. Failure diagnostics contain
+only fixed phase/category labels, not raw exceptions, secrets or command
+arguments. A separate user-systemd fixture reproduced the child SIGTERM
+failure with `control-group` and completed with `mixed`; the actual VM
+rehearsal must still be retested.
