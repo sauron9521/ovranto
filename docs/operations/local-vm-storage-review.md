@@ -36,8 +36,8 @@ The offline calculation in
 [`scripts/staging-vm-storage.mjs`](../../scripts/staging-vm-storage.mjs)
 rejects invalid inputs and insufficient capacity. It cannot authenticate
 host observations, reserve disk, monitor usage or authorize deployment.
-No live installer imports it, and no environment variable or fallback
-can bypass the existing home-hosted staging gate.
+The separate lab-only install action imports it; no environment variable or
+fallback can bypass the existing home-hosted staging gate.
 
 Before integrating a lab installer profile: independently bind VM
 identity and exact disk/source mount; review realpath, ownership,
@@ -91,4 +91,46 @@ metadata growth independently; the absence of libvirt-listed snapshots
 alone is insufficient. The assessment uses the smaller of the reported
 and filesystem-allocated disk sizes, is not a reservation, and has no
 privileged installation integration. No automatic deployment or retry.
-The live commands still require validation on the actual VM and notebook.
+The paired collectors passed on the actual notebook and VM on December 6.
+The synthetic PostgreSQL storage test reached approximately 373 MiB
+additional measured use, then returned to baseline. These observations
+are not a measured full-stack peak or deployment acceptance.
+
+## Explicit lab first-install profile
+
+The existing manual entrypoint accepts a distinct `install-local-lab`
+action. Ordinary `install-local` still requires the original home
+profile, dedicated mount and 40 GiB minimum. No automatic fallback.
+
+A separate root-owned install approval must use confirmation
+`INSTALL_SIGNED_VM_LAB_ONLY` and include a `lab` object with the
+independently reviewed domain UUID, current guest boot ID, exact
+virtual disk capacity in bytes, and `syntheticOnly: true`. All signed
+release, recovery, lock, model, firewall, migration and probe gates
+remain required. The ordinary home approval is not accepted by the
+lab action or vice versa.
+
+Before approval consumption and throughout trusted execution, recheck
+the guest identity, boot ID, disk, canonical Docker root, ext4 mounts,
+and capacity with the root-owned 0600
+`/etc/ovranto/staging-home/vm-lab-host-observation.json` collected on
+the notebook and independently reviewed by the operator. The host
+observation must be at most five minutes old at every check. Require
+30 GiB guest headroom throughout first install (stricter than the
+proposed 15 GiB operational stop threshold) and 12 GiB backing reserve
+after remaining potential growth. A stale or insufficient observation
+stops execution; it never authorizes automatic cleanup or retry.
+Refresh the observation through independent administrator review
+before expiry; no automatic host communication or privileged import
+is introduced here. Measurements do not reserve space, constrain
+concurrent host consumers or continuously monitor running services.
+
+The lab uses the same locked project and private input paths on its
+isolated VM, requires an empty Docker project and only default Docker
+networks, and writes a distinct `vm-lab-acceptance.json` wrapper.
+Normal home receipt consumers cannot use it. Both receipt paths block
+another first install. Lab reboot/resume, ingress activation and
+runtime storage monitoring remain separate acceptance work. No
+production or public staging authorization. Actual installed-code
+review, private input preparation, release-bound recovery review and
+live first-install acceptance are still required.
