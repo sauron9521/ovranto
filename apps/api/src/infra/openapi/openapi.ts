@@ -109,6 +109,11 @@ export function createOpenApiDocument(app: INestApplication) {
       'post',
     ],
     [
+      '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}/duplicate',
+      'TrainingProgramWorkoutsController_duplicateWorkout',
+      'post',
+    ],
+    [
       '/training-programs/{programId}/versions/{versionId}/workouts/{workoutId}',
       'TrainingProgramWorkoutsController_updateWorkout',
       'patch',

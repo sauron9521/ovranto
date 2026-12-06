@@ -12,6 +12,7 @@ import { TrainingProgramAccessService } from './training-program-access.service.
 
 import type {
   CreateTrainingProgramWorkoutInput,
+  DuplicateTrainingProgramWorkoutInput,
   TrainingProgramActor,
   UpdateTrainingProgramWorkoutInput,
 } from '../types/training-program.types.js';
@@ -46,6 +47,41 @@ export class TrainingProgramWorkoutService {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
+      throw error;
+    }
+  }
+
+  async duplicateWorkout(
+    actor: TrainingProgramActor,
+    programId: string,
+    versionId: string,
+    workoutId: string,
+    input: DuplicateTrainingProgramWorkoutInput,
+  ) {
+    const version = await this.accessService.assertEditableDraft(actor, programId, versionId);
+    if (!version.workouts.some((workout) => workout.id === workoutId)) {
+      throw new NotFoundException('Workout not found.');
+    }
+    if (version.durationWeeks !== null && input.weekNumber > version.durationWeeks) {
+      throw new BadRequestException('Workout week exceeds program duration.');
+    }
+    try {
+      const result = await this.repository.duplicateWorkout(
+        programId,
+        versionId,
+        actor.id,
+        workoutId,
+        input,
+      );
+      if (!result)
+        throw new ConflictException(
+          'The source workout or destination is no longer eligible. Reload and try again.',
+        );
+      return result;
+    } catch (error) {
+      if (this.isPrismaError(error, 'P2002') || this.isPrismaError(error, 'P2025')) {
+        throw new ConflictException('The draft or destination changed. Reload and try again.');
+      }
       throw error;
     }
   }

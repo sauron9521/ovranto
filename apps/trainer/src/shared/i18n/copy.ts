@@ -206,6 +206,13 @@ export const trainerCopy = {
     programDayCopyDetails: 'Копіювати лише дані дня',
     programDayCopyDetailsHint:
       'Назва й примітки будуть перенесені в новий день. Вправи й підходи не копіюються.',
+    programDayDuplicateFull: 'Повне дублювання дня',
+    programDayDuplicateHint:
+      'Копіює збережені вправи, підходи, цілі та примітки в новий день. Оригінал не змінюється.',
+    programDayDuplicateSlot: 'День для копії',
+    programDayDuplicateAction: 'Дублювати день',
+    programDayDuplicateConfirm: 'Створити повну копію дня в',
+    programDayDuplicateNoSlot: 'Немає вільних днів у розкладі.',
     programSettingsHeading: 'Налаштування програми',
     programSettingsReadOnly: 'Налаштування можна змінювати лише в чернетці',
     programSettingsSave: 'Зберегти налаштування',
@@ -531,6 +538,13 @@ export const trainerCopy = {
     programDayCopyDetails: 'Copy day details only',
     programDayCopyDetailsHint:
       'Prefills a new day with the title and notes only. Exercises and sets are not copied.',
+    programDayDuplicateFull: 'Duplicate entire day',
+    programDayDuplicateHint:
+      'Copies saved exercises, sets, targets and notes to a new day. The original is unchanged.',
+    programDayDuplicateSlot: 'Destination for copy',
+    programDayDuplicateAction: 'Duplicate day',
+    programDayDuplicateConfirm: 'Create a full copy of the day at',
+    programDayDuplicateNoSlot: 'There are no free slots in the schedule.',
     programSettingsHeading: 'Program settings',
     programSettingsReadOnly: 'Only drafts have editable settings',
     programSettingsSave: 'Save settings',
