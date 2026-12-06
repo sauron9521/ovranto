@@ -41,5 +41,20 @@ export function homeTunnelCandidate({ teamName, audiences }) {
 // Compare the independently collected effective configuration projection with
 // the reviewed contract. No caller-supplied JSON proves the cloud state.
 export function validateHomeTunnelCandidate(configuration, identity) {
-  assert.deepEqual(configuration, homeTunnelCandidate(identity));
+  // Cloudflare may serialize disabled WARP routing and omit default false
+  // noTLSVerify. Normalize only these documented/observed safe forms.
+  // All other fields and the exact route order remain fail-closed.
+  assert.ok(configuration && typeof configuration === 'object');
+  const normalized = structuredClone(configuration);
+  if (Object.hasOwn(normalized, 'warp-routing')) {
+    assert.deepEqual(normalized['warp-routing'], { enabled: false });
+    delete normalized['warp-routing'];
+  }
+  assert.ok(Array.isArray(normalized.ingress));
+  for (const route of normalized.ingress) {
+    if (route.originRequest && !Object.hasOwn(route.originRequest, 'noTLSVerify')) {
+      route.originRequest.noTLSVerify = false;
+    }
+  }
+  assert.deepEqual(normalized, homeTunnelCandidate(identity));
 }

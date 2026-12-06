@@ -139,7 +139,10 @@ export async function auditHomeAccess(review, get) {
   const base = '/accounts/' + review.accountId;
   const payload = await get(base + '/cfd_tunnel/' + review.tunnelId + '/configurations');
   const tunnel = payload.result;
-  assert.equal(tunnel.account_id, review.accountId);
+  // account_id is optional in the documented response and absent in the
+  // actual dashboard-managed response. The fixed authenticated GET path
+  // is account-scoped; an explicitly returned account must still match.
+  if (Object.hasOwn(tunnel, 'account_id')) assert.equal(tunnel.account_id, review.accountId);
   assert.equal(tunnel.tunnel_id, review.tunnelId);
   assert.equal(tunnel.source, 'cloudflare');
   assert.ok(Number.isSafeInteger(tunnel.version) && tunnel.version >= 0);
