@@ -112,7 +112,7 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
       const path = new URL(request.url()).pathname;
       if (
         request.method() === 'POST' &&
-        (/\/publish$/.test(path) || /\/versions\/drafts$/.test(path))
+        (/\/publish-reviewed$/.test(path) || /\/versions\/drafts$/.test(path))
       )
         writes.push(path);
     });
@@ -126,9 +126,32 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await validation.getByRole('button', { name: 'Publish version' }).click();
     await validation.getByRole('button', { name: 'Cancel' }).click();
     expect(writes).toEqual([]);
+    // Change a nested value after the trainer reviewed the preview.
+    await validation.getByRole('button', { name: 'Publish version' }).click();
+    const changed = await page.request.patch(
+      exercisePath +
+        '/' +
+        exerciseId +
+        '/sets/' +
+        (await addedSet.json()).workouts[0].exercises[0].sets[0].id,
+      { headers: { origin }, data: { plannedReps: 9 } },
+    );
+    expect(changed.status()).toBe(200);
+    const stale = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url() === versionPath + '/publish-reviewed',
+    );
+    await validation.getByRole('button', { name: 'Confirm', exact: true }).click();
+    expect((await stale).status()).toBe(409);
+    await expect(validation.getByRole('alert')).toContainText('The program state changed');
+    const stillDraft = await page.request.get(versionPath);
+    expect(await stillDraft.json()).toMatchObject({ status: 'DRAFT', publishedAt: null });
+    await validation.getByRole('link', { name: 'Review program' }).click();
+    await expect(page).toHaveURL(detail + '/preview');
+    await expect(main.getByText('9', { exact: true })).toBeVisible();
+    writes.length = 0;
     await validation.getByRole('button', { name: 'Publish version' }).click();
     const publishResponse = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && r.url() === versionPath + '/publish',
+      (r) => r.request().method() === 'POST' && r.url() === versionPath + '/publish-reviewed',
     );
     await validation.getByRole('button', { name: 'Confirm', exact: true }).evaluate((button) => {
       (button as HTMLButtonElement).click();
@@ -136,7 +159,7 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     });
     expect((await publishResponse).status()).toBe(200);
     await expect(validation.getByRole('status')).toHaveText('Version published.');
-    expect(writes).toEqual([new URL(versionPath + '/publish').pathname]);
+    expect(writes).toEqual([new URL(versionPath + '/publish-reviewed').pathname]);
     await validation.getByRole('link', { name: 'Review program' }).click();
     await expect(page).toHaveURL(detail);
     await expect(main.getByRole('link', { name: 'Edit schedule' })).toHaveCount(0);

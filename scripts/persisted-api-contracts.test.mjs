@@ -282,7 +282,18 @@ test('all training program operations have matching v1 contracts', () => {
       operations++;
     }
   }
-  assert.equal(operations, 29);
+  assert.equal(operations, 30);
+  for (const prefix of ['', '/v1']) {
+    const reviewed =
+      openapi.paths[prefix + '/training-programs/{programId}/versions/{versionId}/publish-reviewed']
+        .post;
+    const schema = reviewed.requestBody.content['application/json'].schema;
+    assert.equal(reviewed.requestBody.required, true);
+    assert.deepEqual(schema.required, ['expectedRevision']);
+    assert.equal(schema.additionalProperties, false);
+    assert.equal(schema.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+    assert.ok(reviewed.responses['200']);
+  }
 });
 
 test('workout duplication exposes only the destination and a complete version response', () => {

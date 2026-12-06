@@ -296,6 +296,20 @@ unavailable, and abrupt closure before applying form changes is not covered.
 There is no automatic upload, cross-device recovery, or arbitrary structural
 three-way merge.
 
+## Reviewed publication
+
+The editable preview reads the version and its exact revision from the
+same owner-scoped draft-content response. The confirmation action sends
+that revision to POST
+`/v1/training-programs/{programId}/versions/{versionId}/publish-reviewed`.
+It never substitutes a fresh revision or falls back to the legacy publish
+endpoint. The server compares the revision before publication and again
+after locking the draft in the transaction; structural, ownership and
+exercise eligibility checks remain authoritative. A stale revision
+returns conflict and requires a fresh preview and explicit confirmation.
+The legacy publish endpoint remains available for existing clients during
+migration. Archived previews remain read-only.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

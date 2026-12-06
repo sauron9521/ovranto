@@ -25,6 +25,7 @@ describe('TrainingProgramVersionsController', () => {
     saveDraftContent: vi.fn(),
     updateDraftVersion: vi.fn(),
     publishVersion: vi.fn(),
+    publishReviewedVersion: vi.fn(),
   };
   let controller: TrainingProgramVersionsController;
   const actor: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
@@ -45,6 +46,28 @@ describe('TrainingProgramVersionsController', () => {
     await controller.publishVersion('program-1', 'version-1', actor);
 
     expect(service.publishVersion).toHaveBeenCalledWith('program-1', 'version-1', actor);
+  });
+
+  it('forwards the required reviewed revision without changing the owner context', async () => {
+    const revision = 'a'.repeat(64);
+    await controller.publishReviewedVersion('program-1', 'version-1', actor, {
+      expectedRevision: revision,
+    });
+    expect(service.publishReviewedVersion).toHaveBeenCalledExactlyOnceWith(
+      'program-1',
+      'version-1',
+      actor,
+      revision,
+    );
+    expect(
+      Reflect.getMetadata(
+        HTTP_CODE_METADATA,
+        Object.getOwnPropertyDescriptor(
+          TrainingProgramVersionsController.prototype,
+          'publishReviewedVersion',
+        )?.value,
+      ),
+    ).toBe(200);
   });
 
   it('lists versions without changing the actor or program ID', async () => {
@@ -106,6 +129,11 @@ describe('TrainingProgramVersionsController', () => {
     ['saveDraftContent', ':programId/versions/:versionId/draft-content', RequestMethod.PATCH],
     ['updateDraftVersion', ':programId/versions/:versionId', RequestMethod.PATCH],
     ['publishVersion', ':programId/versions/:versionId/publish', RequestMethod.POST],
+    [
+      'publishReviewedVersion',
+      ':programId/versions/:versionId/publish-reviewed',
+      RequestMethod.POST,
+    ],
   ] as const)('preserves route metadata for %s', (handler, path, method) => {
     const action = TrainingProgramVersionsController.prototype[handler];
     expect(Reflect.getMetadata(PATH_METADATA, action)).toBe(path);

@@ -50,9 +50,13 @@ instead of treating the single returned item as a total version count.
 The implementation uses local state and canonical no-store API projections;
 no claim of RHF/TanStack Query implementation parity is made. Exercise
 availability is still authoritative on the server at publication.
-The local save revision check does not pin the separate publish action to
-the exact content revision last viewed; review that concurrency contract
-before release acceptance.
+Publication concurrency is now guarded in Trainer Web: the editable
+preview is loaded with its exact server revision in one response and
+publication requires that revision. The server checks it before attempting
+publication and again under the locked authoritative transaction. A stale
+review returns conflict without publishing; the trainer must review the
+current draft. The separate legacy publish endpoint remains compatible
+during migration and does not require a revision.
 
 ## Compatibility mapping (proposed only)
 
@@ -78,7 +82,7 @@ review, not automatic visual approval.
 
 Before #367 route cleanup:
 
-- Complete #365/#386/#389 owner visual and device acceptance against the approved design, including phone sequential navigation, keyboard and both themes. Confirm residual separate settings/duplication workflows and publication concurrency semantics. Local metadata coverage is implemented; do not infer deployment acceptance.
+- Complete #365/#386/#389 owner visual and device acceptance against the approved design, including phone sequential navigation, keyboard and both themes. Confirm residual separate settings/duplication workflows and revision-checked publication on staging. Local metadata coverage is implemented; do not infer deployment acceptance.
 - Finish #366 remaining templates/folders and feedback, and review client management parity (#364).
 - Verify #369 release readiness on the actual HTTPS Trainer host, permission matrix including revoked grants, host-only session behavior and ordinary Athlete functionality; confirm staging rollout and rollback.
 - Review old deep links and cross-product login recovery, obtain explicit owner GO, then add temporary compatibility links/redirects in a separate PR. Remove old UI only after a successful cutover.

@@ -95,7 +95,9 @@ export function TrainerProgramLifecycle({
                 ? '/login'
                 : result.kind === 'unavailable'
                   ? '/workspace/programs'
-                  : detail
+                  : publish && result.kind === 'conflict'
+                    ? detail + '/preview'
+                    : detail
             }
           >
             {result.kind === 'unauthenticated'

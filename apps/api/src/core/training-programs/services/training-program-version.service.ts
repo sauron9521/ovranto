@@ -226,9 +226,19 @@ export class TrainingProgramVersionService {
   // ===========================================================================
   // PUBLISH VERSION
   // ===========================================================================
-  async publishVersion(programId: string, versionId: string, actor: TrainingProgramActor) {
+  async publishVersion(
+    programId: string,
+    versionId: string,
+    actor: TrainingProgramActor,
+    expectedRevision?: string,
+  ) {
     try {
-      return await this.publication.execute({ programId, versionId, actor });
+      return await this.publication.execute({
+        programId,
+        versionId,
+        actor,
+        ...(expectedRevision === undefined ? {} : { expectedRevision }),
+      });
     } catch (error) {
       return rethrowPublicationHttpError(error);
     }
