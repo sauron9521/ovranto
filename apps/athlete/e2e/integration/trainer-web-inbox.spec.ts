@@ -118,7 +118,18 @@ test('Trainer Inbox shares read state, protects live client targets and revokes 
       }
       await expectNoAxeWcagViolations(page);
     }
-    await page.getByRole('button', { name: 'Mark as read: Coaching invitation accepted' }).click();
+    const oneRead = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        new URL(response.url()).pathname === `/backend/v1/notifications/${notice}/read`,
+    );
+    await readOne.click();
+    const itemResponse = await oneRead;
+    expect(itemResponse.status()).toBe(200);
+    expect(itemResponse.request().headers()).toMatchObject({
+      'x-inbox-owner': user,
+      'x-inbox-audience': 'trainer',
+    });
     await expect(page.getByRole('link', { name: 'Notifications (20 unread)' })).toBeVisible();
     // Use the Athlete origin and its independent cookie to prove cross-app parity.
     const ctx = await browser.newContext();
@@ -157,7 +168,13 @@ test('Trainer Inbox shares read state, protects live client targets and revokes 
     await page.getByRole('combobox', { name: 'Category' }).selectOption('ALL');
     await page.getByRole('checkbox', { name: 'Unread only' }).check();
     await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Mark all as read' }).click();
+    const allRead = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/backend/v1/notifications/read-all',
+    );
+    await readAll.click();
+    expect((await allRead).status()).toBe(204);
     await expect(page.getByText('No notifications to show.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Notifications (0 unread)' })).toBeVisible();
     await page.getByRole('combobox', { name: 'Language' }).selectOption('uk');

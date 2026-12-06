@@ -1,4 +1,8 @@
-import { readCompatibleApiRoute, type operations } from '@ovranto/api-client';
+import {
+  readCompatibleApiRoute,
+  writeCompatibleApiRoute,
+  type operations,
+} from '@ovranto/api-client';
 import { webApi } from '@shared/api/client';
 
 export type InboxPage =
@@ -67,12 +71,16 @@ export function fetchInbox(
 
 export function markInboxRead(owner: string, id?: string) {
   return requestInbox(async () => {
+    const headers = ownerHeader(owner);
     const result = id
-      ? await webApi.PATCH('/notifications/{id}/read', {
-          params: { path: { id } },
-          headers: ownerHeader(owner),
-        })
-      : await webApi.POST('/notifications/read-all', { headers: ownerHeader(owner) });
+      ? await writeCompatibleApiRoute(
+          'PATCH',
+          { template: '/notifications/{id}/read', pathParams: { id } },
+          (path) => webApi.PATCH(path, { params: { path: { id } }, headers }),
+        )
+      : await writeCompatibleApiRoute('POST', '/notifications/read-all', (path) =>
+          webApi.POST(path, { headers }),
+        );
     if (!result.response.ok) throw new InboxRequestError(result.response.status);
   });
 }

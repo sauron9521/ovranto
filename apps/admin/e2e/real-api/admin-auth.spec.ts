@@ -51,7 +51,13 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     ).toBeVisible();
     await expect(owner.locator('main')).not.toContainText('Private browser fixture note');
     await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
+    const read = owner.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        /^\/backend\/v1\/admin\/notifications\/[^/]+\/read$/.test(new URL(response.url()).pathname),
+    );
     await owner.getByRole('button', { name: 'Позначити прочитаним', exact: true }).click();
+    expect((await read).status()).toBe(200);
     await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 0' })).toBeVisible();
     await expect(
       owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),

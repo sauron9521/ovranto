@@ -72,7 +72,12 @@ This does not introduce a retry policy for preference updates.
 The user and Admin inboxes accept both URI forms for marking one notification
 or all visible notifications read. Each pair shares its existing handler,
 authorization and visibility rules. OpenAPI identifies the new operations
-with the `_v1` suffix. Clients continue to use their existing write URLs.
+with the `_v1` suffix. Athlete Web, Trainer Web, Admin Web and Expo prefer
+`/v1` for both writes. The client tries the legacy URI once only when the
+API reports that the exact versioned method and URI are missing. Item writes
+match the serialized notification ID. Both forms retain the expected-owner
+header and Trainer audience header where applicable. Expo also checks its
+verified account scope and connectivity before using the legacy URI.
 
 PostgreSQL tests exercise concurrent single-item writes across URI forms and
 verify that a repeat bulk write preserves existing read timestamps. Each
