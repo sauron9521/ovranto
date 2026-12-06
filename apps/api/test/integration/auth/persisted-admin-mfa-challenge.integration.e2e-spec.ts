@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '../../../src/common/config/app-config.types.js';
+import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import {
   ADMIN_MEMBERSHIP_READER,
   type AdminMembershipReader,
@@ -19,6 +20,10 @@ import { PersistedAdminSessionAuthorityService } from '../../../src/core/authent
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
+import {
+  ADMIN_BROWSER_SIGN_OUT,
+  type AdminBrowserSignOut,
+} from '../../../src/interfaces/admin/authentication/admin-browser-sign-out.provider.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -86,8 +91,13 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   beforeAll(async () => {
     useTestDatabase();
     const { AppModule } = await import('../../../src/app.module.js');
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const signOut: AdminBrowserSignOut = (req, res) => browser.signOut(req, res);
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ADMIN_BROWSER_SIGN_OUT)
+      .useValue(signOut)
+      .compile();
     app = module.createNestApplication();
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
     const config = app.get<AppConfigService>(ConfigService);
@@ -189,7 +199,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await read(verifiedCookie)).toBeNull();
   });
 
-  it('signs out only the presented membership-v2 browser session', async () => {
+  it('signs out only the presented membership-v2 browser session over HTTP', async () => {
     const owner = await enrolled();
     const pending = (await service.begin(owner.userId, password))!;
     const rotating = (await service.begin(owner.userId, password))!;
@@ -215,14 +225,28 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       });
       preserved.push({ id, token });
     }
-    const signOut = (token: string) =>
-      browser.signOut(
-        { method: 'POST', headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` } },
-        { append: vi.fn() },
-      );
+    const http = request(app.getHttpServer());
+    const ordinaryCookie = `__Host-sid=${preserved[0]!.token}`;
+    const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
+    const signOut = async (token: string, path = '/v1/auth/admin-sign-out') => {
+      const response = await http
+        .post(path)
+        .set('Origin', adminOrigin)
+        .set('Cookie', `${ordinaryCookie}; __Host-admin-sid=${token}`)
+        .expect('Cache-Control', 'no-store')
+        .expect(204);
+      expect(response.text).toBe('');
+      expect(response.headers['set-cookie']).toEqual([cleared]);
+    };
     const exists = (id: string) => prisma.session.count({ where: { id } });
 
-    await signOut(rotating.token);
+    await http
+      .post('/v1/auth/admin-sign-out')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', `__Host-admin-sid=${verified.token}`)
+      .expect(403)
+      .expect((response) => expect(response.headers['set-cookie']).toBeUndefined());
+    await signOut(rotating.token, '/auth/admin-sign-out');
     expect(await exists(verified.session.id)).toBe(1);
     await prisma.adminMembership.update({
       where: { userId: owner.userId },
@@ -242,6 +266,13 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       await signOut(token);
       expect(await exists(id)).toBe(1);
     }
+    const missing = await http
+      .post('/v1/auth/admin-sign-out')
+      .set('Origin', adminOrigin)
+      .set('Cookie', ordinaryCookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(204);
+    expect(missing.headers['set-cookie']).toEqual([cleared]);
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {

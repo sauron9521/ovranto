@@ -576,3 +576,19 @@ issued by a completed rotation remains a separate session. A future browser
 caller must serialize sign-out with proof submission. This private operation
 preserves ordinary cookies, other Admin sessions and legacy rows. Public
 route wiring, activity renewal and bulk revocation remain separate slices.
+
+## R4d.2c.4d — HTTP composition for browser sign-out
+
+The existing `POST /auth/admin-sign-out` and `POST /v1/auth/admin-sign-out`
+routes delegate through one Admin browser sign-out provider. The API module
+binds it to the current Admin session facade, preserving the existing success
+and 401 responses. The route retains its origin guard, cache policy, status
+and version metadata. Broad session revocation remains a separate command.
+
+The PostgreSQL HTTP acceptance test selects the membership-v2 command in a
+dedicated Nest test composition and exercises both routes. That command
+returns 204 for repeated or missing cookies, expires only the dedicated Admin
+cookie and deletes only the matching membership-v2 session. This is the
+response behavior to validate on staging before cutover. The API module
+continues to select the existing provider. The live binding requires the
+coordinated Admin migration and approved cutover.
