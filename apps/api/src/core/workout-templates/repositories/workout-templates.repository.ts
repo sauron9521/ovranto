@@ -1,3 +1,4 @@
+import { invalidateTemplateShares } from './invalidate-template-shares.js';
 import {
   BadRequestException,
   ConflictException,
@@ -243,6 +244,7 @@ export class WorkoutTemplatesRepository {
       const exercises = await this.nested(tx, ownerId, input);
       // Complete replacement of private prescription rows. No external links to
       // child IDs exist; workout application must always copy the snapshot.
+      await invalidateTemplateShares(tx, ownerId, [id]);
       await tx.workoutTemplateExercise.deleteMany({
         where: { templateId: id, template: { ownerId, archivedAt: null } },
       });
@@ -264,6 +266,7 @@ export class WorkoutTemplatesRepository {
       const row = await this.owned(tx, ownerId, id, input.expectedRevision);
       if (row.folderId === input.folderId) return templateSnapshot(row);
       const sortOrder = await this.position(tx, ownerId, input.folderId);
+      await invalidateTemplateShares(tx, ownerId, [id]);
       return templateSnapshot(
         await tx.workoutTemplate.update({
           where: { id, ownerId, archivedAt: null },
@@ -311,6 +314,7 @@ export class WorkoutTemplatesRepository {
   archive(ownerId: string, id: string, expectedRevision: string) {
     return this.write(ownerId, async (tx) => {
       await this.owned(tx, ownerId, id, expectedRevision);
+      await invalidateTemplateShares(tx, ownerId, [id]);
       return templateSnapshot(
         await tx.workoutTemplate.update({
           where: { id, ownerId, archivedAt: null },
@@ -350,6 +354,7 @@ export class WorkoutTemplatesRepository {
       const offset = Math.max(-1, ...rows.map((row) => row.sortOrder)) + 1;
       if (offset + rows.length > intMax)
         throw new ConflictException('Template order exceeds supported range');
+      await invalidateTemplateShares(tx, ownerId, ids);
       for (const [i, id] of input.templateIds.entries())
         await tx.workoutTemplate.update({
           where: { id, ...where },
