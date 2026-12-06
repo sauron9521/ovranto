@@ -23,6 +23,7 @@ import {
   projectRuntime,
   readLocalAcceptance,
   validateAcceptanceIdentity,
+  writeLocalAcceptance,
 } from './staging-home-acceptance.mjs';
 import {
   createTrustedIsolationCommands,
@@ -42,6 +43,19 @@ import {
 import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
 import { loadHomeModel, project } from './staging-home-model.mjs';
 import { createHomeHealth } from './staging-home-health.mjs';
+import {
+  verifyVmLabCapacity,
+  labHostObservationName,
+  labReceiptName,
+} from './staging-vm-install-profile.mjs';
+import {
+  validateVmLabReceipt,
+  validateVmLabLifecycleApproval,
+  vmLabApprovalName,
+  prepareVmLabFirewall,
+  vmLabFirewallPreparation,
+  validateVmLabFirewallPreparation,
+} from './staging-vm-lifecycle-policy.mjs';
 
 const table = 'ovranto_staging_home';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -99,7 +113,13 @@ export function inspectResumeRuntime(record, commands) {
 // A missing table is restored at most once, only before any container
 // starts. Existing drift is never overwritten or flushed. Compare the
 // restored policy against durable acceptance before allowing start.
-export function createResumeIsolation(record, commands, inspect, assertClosed) {
+export function createResumeIsolation(
+  record,
+  commands,
+  inspect,
+  assertClosed,
+  { allowRestore = true } = {},
+) {
   let prepared;
   let attempted = false;
   return {
@@ -109,6 +129,7 @@ export function createResumeIsolation(record, commands, inspect, assertClosed) {
       if (prepared) assert.deepEqual(current.identity, prepared);
       const present = commands.listTables().some((t) => t.family === 'inet' && t.name === table);
       if (!present) {
+        assert.ok(allowRestore, 'VM lab firewall must be prepared offline');
         assert.equal(attempted, false, 'Firewall disappeared during resume');
         assert.ok(
           Object.values(current.observed.containers).every((c) => !c.running),
@@ -175,52 +196,191 @@ function assertClosed() {
   assertMissing('/run/ovranto-staging-home-edge');
 }
 
+// The boot guard itself remains a separately installed, manual owner control.
+const bootMarker = '/run/ovranto-vm-lab/docker-boot-approved';
+const bootIdPath = '/proc/sys/kernel/random/boot_id';
+function systemctl(unit, property) {
+  verifyOwnedPath('/usr/bin/systemctl', 'executable');
+  return execFileSync('/usr/bin/systemctl', ['show', '--property=' + property, '--value', unit], {
+    encoding: 'utf8',
+    timeout: 10000,
+    env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' },
+  }).trim();
+}
+function vmIdentity() {
+  verifyOwnedPath('/usr/bin/systemd-detect-virt', 'executable');
+  const sectors = Number(readFileSync('/sys/class/block/vda/size', 'utf8').trim());
+  assert.ok(Number.isSafeInteger(sectors) && sectors > 0);
+  return {
+    uuid: readFileSync('/sys/class/dmi/id/product_uuid', 'utf8').trim().toLowerCase(),
+    bootId: readFileSync(bootIdPath, 'utf8').trim(),
+    diskCapacityBytes: sectors * 512,
+    virtualization: execFileSync('/usr/bin/systemd-detect-virt', [], {
+      encoding: 'utf8',
+      timeout: 10000,
+      env: { PATH: '/usr/bin:/bin' },
+    }).trim(),
+  };
+}
+function assertLabClosed() {
+  assertClosed();
+  assertMissing(join(hostPaths.private, 'local-acceptance.json'));
+  assert.equal(systemctl('caddy.service', 'LoadState'), 'masked');
+  assert.equal(systemctl('caddy.service', 'ActiveState'), 'inactive');
+}
+function consumeApproval(approvalPath, consumed) {
+  linkSync(approvalPath, consumed);
+  unlinkSync(approvalPath);
+  const directory = openSync(hostPaths.private, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    fsyncSync(directory);
+  } finally {
+    closeSync(directory);
+  }
+}
+
 export async function resumeTrustedHome() {
+  return operateTrustedRuntime('home', 'resume');
+}
+
+export async function operateTrustedVmLab(action) {
+  assert.ok(['prepare-boot', 'resume', 'maintenance'].includes(action));
+  return operateTrustedRuntime('vm-lab', action);
+}
+
+async function operateTrustedRuntime(profile, action) {
   verifyTrustedHomePaths();
+  const isLab = profile === 'vm-lab';
   return withExclusiveHomeLock(hostPaths.lock, async () => {
     let authorized = false;
+    const identity = isLab ? vmIdentity() : undefined;
+    const lab = isLab
+      ? readLocalAcceptance(join(hostPaths.private, labReceiptName), verifyOwnedPath)
+      : undefined;
+    const record = isLab
+      ? validateVmLabReceipt(lab, identity)
+      : readLocalAcceptance(join(hostPaths.private, 'local-acceptance.json'), verifyOwnedPath);
+    const closed = isLab ? assertLabClosed : assertClosed;
+    closed();
+    const bootId = readFileSync(bootIdPath, 'utf8').trim();
+    const approvalPath = join(
+      hostPaths.private,
+      isLab ? vmLabApprovalName : 'resume-approved.json',
+    );
+    const approval = readApproval(approvalPath);
+    if (isLab) validateVmLabLifecycleApproval(approval, lab, identity, action);
+    else validateResumeApproval(approval, record, bootId);
     const guard = () => {
       assert.ok(authorized);
       verifyTrustedHomePaths();
-      assertClosed();
+      closed();
+      if (isLab) {
+        assert.deepEqual(vmIdentity(), identity);
+        assert.ok(Date.now() < Date.parse(approval.expiresAt));
+        if (action !== 'prepare-boot') assertLiveBoot();
+      }
     };
-    const record = readLocalAcceptance(
-      join(hostPaths.private, 'local-acceptance.json'),
-      verifyOwnedPath,
-    );
-    assertClosed();
-    const bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
-    const approvalPath = join(hostPaths.private, 'resume-approved.json');
-    const approval = readApproval(approvalPath);
-    validateResumeApproval(approval, record, bootId);
-    // A fresh independently reviewed release-bound recovery drill is still required.
-    verifyHomeRecoveryReview(record.request, {
-      guard: verifyTrustedHomePaths,
-      verifyPath: verifyOwnedPath,
-      privateDirectory: hostPaths.private,
-    });
-    const consumed = join(hostPaths.private, 'resume-consumed-' + approval.approvalId + '.json');
-    // Exclusive link: previously consumed IDs cannot be reused. Crash after
-    // link but before unlink fails closed because the source has two links.
-    linkSync(approvalPath, consumed);
-    unlinkSync(approvalPath);
-    const approvalDirectory = openSync(
-      hostPaths.private,
-      constants.O_RDONLY | constants.O_DIRECTORY,
-    );
-    try {
-      fsyncSync(approvalDirectory);
-    } finally {
-      closeSync(approvalDirectory);
+    const assertOffline = () => {
+      guard();
+      assert.equal(systemctl('docker.service', 'ActiveState'), 'inactive');
+      assert.equal(systemctl('docker.socket', 'ActiveState'), 'inactive');
+      assertMissing(bootMarker);
+      assert.equal(systemctl('containerd.service', 'ActiveState'), 'active');
+      verifyOwnedPath('/usr/bin/ctr', 'executable');
+      assert.equal(
+        execFileSync(
+          '/usr/bin/ctr',
+          [
+            '--address',
+            '/run/containerd/containerd.sock',
+            '--namespace',
+            'moby',
+            'tasks',
+            'list',
+            '--quiet',
+          ],
+          {
+            encoding: 'utf8',
+            timeout: 10000,
+            maxBuffer: 1024 * 1024,
+            env: { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        ).trim(),
+        '',
+      );
+    };
+    const assertLiveBoot = () => {
+      assert.equal(systemctl('docker.service', 'ActiveState'), 'active');
+      verifyOwnedPath(bootMarker, 'file');
+      assert.equal(lstatSync(bootMarker).mode & 0o7777, 0o600);
+      assert.equal(readFileSync(bootMarker, 'utf8').trim(), bootId);
+    };
+    const verifyCapacity = () => {
+      for (const binary of [
+        '/usr/bin/findmnt',
+        '/usr/bin/lsblk',
+        '/usr/bin/systemctl',
+        '/usr/bin/systemd-detect-virt',
+      ])
+        verifyOwnedPath(binary, 'executable');
+      for (const directory of [
+        '/srv',
+        '/srv/ovranto/staging',
+        '/var/lib/docker',
+        '/var/lib/containerd',
+      ])
+        verifyOwnedPath(directory, 'directory');
+      const host = readLocalAcceptance(
+        join(hostPaths.private, labHostObservationName),
+        verifyOwnedPath,
+      );
+      verifyVmLabCapacity({ ...lab.lab, bootId }, host);
+    };
+    const preparationPath = isLab
+      ? join(hostPaths.private, 'vm-lab-firewall-prepared-' + identity.bootId + '.json')
+      : undefined;
+    if (isLab && action !== 'prepare-boot') {
+      assertLiveBoot();
+      if (identity.bootId !== lab.lab.bootId) {
+        const preparation = readLocalAcceptance(preparationPath, verifyOwnedPath);
+        validateVmLabFirewallPreparation(preparation, lab, identity);
+      }
+      if (action === 'resume') verifyCapacity();
     }
+    if (action !== 'maintenance')
+      verifyHomeRecoveryReview(record.request, {
+        guard: verifyTrustedHomePaths,
+        verifyPath: verifyOwnedPath,
+        privateDirectory: hostPaths.private,
+      });
+    const consumed = join(
+      hostPaths.private,
+      (isLab ? 'vm-lab-lifecycle-consumed-' : 'resume-consumed-') + approval.approvalId + '.json',
+    );
+    consumeApproval(approvalPath, consumed);
     authorized = true;
     const commands = createTrustedIsolationCommands({
-      guard,
+      guard: isLab && action === 'prepare-boot' ? assertOffline : guard,
       verifyPath: verifyOwnedPath,
       paths: hostPaths,
     });
+    if (isLab && action === 'prepare-boot') {
+      assertMissing(preparationPath);
+      prepareVmLabFirewall(record, commands, assertOffline);
+      assertOffline();
+      writeLocalAcceptance(preparationPath, vmLabFirewallPreparation(lab, identity));
+      return {
+        firewallPrepared: true,
+        dockerStarted: false,
+        ingressEnabled: false,
+        bootAuthorized: false,
+      };
+    }
     const inspect = () => inspectResumeRuntime(record, commands);
-    const isolation = createResumeIsolation(record, commands, inspect, assertClosed);
+    const isolation = createResumeIsolation(record, commands, inspect, closed, {
+      allowRestore: !isLab,
+    });
     const docker = (args, env, mode) => {
       guard();
       const config = join(hostPaths.dockerConfig, 'config.json');
@@ -230,7 +390,10 @@ export async function resumeTrustedHome() {
       if (mode === 'existing') {
         assert.ok(
           Object.values(record.accepted.containers).some((c) =>
-            isDeepStrictEqual(args, existingContainerCommand('start', c.id)),
+            isDeepStrictEqual(
+              args,
+              existingContainerCommand(action === 'maintenance' ? 'stop' : 'start', c.id),
+            ),
           ),
         );
       } else validateHomeCommand(args, mode);
@@ -267,8 +430,41 @@ export async function resumeTrustedHome() {
       prefix: context.prefix,
       environment: context.environment,
     });
+    if (isLab) {
+      // Dedicated VM only; reject unrelated containers, volumes or networks.
+      const acceptedIds = Object.values(record.accepted.containers)
+        .map((c) => c.id)
+        .sort();
+      const list = (args) => {
+        guard();
+        assert.equal(readFileSync(join(hostPaths.dockerConfig, 'config.json'), 'utf8'), '{}\n');
+        assert.deepEqual(readdirSync(hostPaths.dockerConfig), ['config.json']);
+        return execFileSync('/usr/bin/docker', ['--host', 'unix:///var/run/docker.sock', ...args], {
+          cwd: hostPaths.code,
+          env,
+          encoding: 'utf8',
+          timeout: 30000,
+          maxBuffer: 1024 * 1024,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .sort();
+      };
+      assert.deepEqual(list(['ps', '-aq', '--no-trunc']), acceptedIds);
+      assert.deepEqual(
+        list(['volume', 'ls', '-q']),
+        ['avatars', 'staging-db', 'staging-redis'].map((v) => project + '_' + v).sort(),
+      );
+      assert.deepEqual(
+        list(['network', 'ls', '--format', '{{.Name}}']),
+        ['bridge', 'host', 'none', project + '_default'].sort(),
+      );
+      await isolation.check();
+    }
     return runHomeLifecycle(
-      { project, action: 'resume', confirmation: 'OPERATE_ACCEPTED_HOME_RUNTIME' },
+      { project, action, confirmation: 'OPERATE_ACCEPTED_HOME_RUNTIME' },
       record.accepted,
       {
         withLock: (callback) => callback(), // already inside the sole trusted lock
@@ -278,10 +474,14 @@ export async function resumeTrustedHome() {
           inspect();
         },
         inspect: () => inspect().observed,
-        closeIngress: assertClosed,
+        closeIngress: closed,
         assertIsolation: () => isolation.check(),
         executeDocker: async (args) => {
           await isolation.check();
+          if (isLab) {
+            assertLiveBoot();
+            if (action === 'resume') verifyCapacity();
+          }
           return docker(args, env, 'existing');
         },
         waitHealthy: async (id) => {
@@ -297,6 +497,7 @@ export async function resumeTrustedHome() {
           throw new Error('Accepted container readiness timeout');
         },
         probeRuntime: async () => {
+          if (isLab) verifyCapacity();
           await health.probeApi();
           await health.probeWeb();
           health.assertComplete();
@@ -309,9 +510,24 @@ export async function resumeTrustedHome() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    assert.deepEqual(process.argv.slice(2), ['resume-local']);
-    await resumeTrustedHome();
-    process.stdout.write('Accepted local resume PASS; ingress remains closed.\n');
+    const [command, ...extra] = process.argv.slice(2);
+    assert.equal(extra.length, 0);
+    if (command === 'resume-local') {
+      await resumeTrustedHome();
+      process.stdout.write('Accepted local resume PASS; ingress remains closed.\n');
+    } else {
+      const action = {
+        'prepare-vm-boot': 'prepare-boot',
+        'resume-vm-lab': 'resume',
+        'maintenance-vm-lab': 'maintenance',
+      }[command];
+      await operateTrustedVmLab(action);
+      process.stdout.write(
+        'Accepted VM lab ' +
+          action +
+          ' PASS; no automatic boot, migration or ingress authorization.\n',
+      );
+    }
   } catch {
     process.stderr.write(
       'Accepted local resume rejected; inspect state manually; no ingress authorization.\n',

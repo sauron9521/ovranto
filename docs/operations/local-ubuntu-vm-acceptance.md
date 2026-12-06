@@ -171,3 +171,69 @@ trial is evidence of INF09c.2–6 completion. The current VM gate remains
 BLOCKED; no host installation or VM creation is authorized here.
 INF09d (staging VPS) requires separate owner authorization and current
 cost review; INF09e external staging evidence remains pending.
+
+### INF09c.5 — manual accepted VM lab lifecycle candidate
+
+The signed installer package may include the separate VM lab actions in
+`scripts/staging-home-resume.mjs`. They read only the root-owned
+`vm-lab-acceptance.json` wrapper, not a promoted home receipt. The original
+installation boot ID and receipt are immutable. A new operation binds the
+actual KVM UUID, disk capacity, current boot ID and SHA-256 of the full
+wrapper (UTF-8 compact JSON, using Node JSON.stringify). The operator
+must independently review the installed code and exact lab identity.
+
+Each action requires a separate root-owned 0600
+`/etc/ovranto/staging-home/vm-lab-lifecycle-approved.json` record with
+schemaVersion 1, project ovranto-staging-home, confirmation
+OPERATE_ACCEPTED_VM_LAB_ONLY, action, receiptSha256, uuid, bootId,
+approvalId (unique UUID), issuedAt and expiresAt (canonical UTC ISO,
+maximum one hour). The exclusive operation lock and consumed approval
+records prevent replay. An approval is not a daemon or ingress grant.
+
+- On the accepted running lab, use `maintenance-vm-lab` with action
+  maintenance to stop only existing accepted containers, in reverse
+  dependency order. Preserve all volumes, network, images and receipt.
+  Independently record the stopped state, migration ledger, synthetic
+  authenticated state and storage markers before reboot.
+- After a new boot, verify the existing boot guard is closed and both
+  Docker service and socket are inactive. Keep containerd active; the
+  offline gate refuses any remaining Docker (moby namespace) tasks. Use `prepare-vm-boot` with
+  action prepare-boot. It checks or restores only the accepted nftables
+  table without accessing Docker or writing the boot authorization
+  marker. Existing policy drift is refused, never overwritten. A successful
+  preparation publishes an exclusive root-owned boot-specific proof; a
+  consumed approval alone is not a success record. New-boot lifecycle
+  operations require that proof.
+- Only after successful offline preparation, independently review the
+  effective boot guard and manually authorize the daemon for this boot.
+  Start Docker, check that all eight accepted containers remain stopped
+  with restart policy no, and verify the expected bridge. Do not enable
+  automatic application startup or bypass the guard.
+- Independently collect a fresh host observation using the existing host
+  collector, review its UUID, capacity, timestamp and reserve, and
+  atomically publish the reviewed JSON to the root-owned 0600
+  vm-lab-host-observation.json file. The resume action validates actual
+  guest capacity against this observation before starting containers,
+  before each start and before runtime probes. Stale observations fail
+  closed; refresh requires separate manual owner review.
+- Use `resume-vm-lab` with action resume. The program refuses a missing
+  or changed firewall, checks the existing runtime identities, isolated
+  model and fresh release-bound recovery evidence, starts accepted IDs
+  only and reuses bounded health and SMTP probes. It does not execute a
+  migration, seed, build, pull, recreate, restore or rollback.
+- A failed action retains the consumed approval and current runtime
+  state. Inspect manually before issuing another approval. Verify the
+  post-reboot migration ledger, data and authenticated read/write
+  independently. No home lifecycle, public edge or boot automation is
+  authorized by this candidate.
+
+Use the trusted installed Node binary and clean environment, for example:
+
+```sh
+sudo env -i PATH=/usr/bin:/bin /usr/local/bin/node \
+  /opt/ovranto/staging-home/scripts/staging-home-resume.mjs maintenance-vm-lab
+```
+
+The repository tests exercise policy and adapter contracts; actual boot
+guard behavior, offline nftables restore, Docker bridge recreation and
+persistence in the real guest remain separate acceptance evidence.
