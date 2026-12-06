@@ -1,3 +1,7 @@
+import { WorkoutTemplatesModule } from '../../../src/core/workout-templates/workout-templates.module.js';
+import { TemplateFoldersService } from '../../../src/core/workout-templates/public-api.js';
+import { SharedWorkoutTemplatesApiModule } from '../../../src/interfaces/shared/workout-templates/shared-workout-templates-api.module.js';
+import { TemplateFoldersController } from '../../../src/interfaces/shared/workout-templates/controllers/template-folders.controller.js';
 import { enableUriVersioning } from '#common/http/uri-versioning';
 import { readFileSync } from 'node:fs';
 import { MODULE_METADATA } from '@nestjs/common/constants';
@@ -379,6 +383,13 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       [AvatarPublicController],
     ],
     [AccountsModule, SharedApiModule, SharedAccountsApiModule, UsersService, [UsersController]],
+    [
+      WorkoutTemplatesModule,
+      SharedApiModule,
+      SharedWorkoutTemplatesApiModule,
+      TemplateFoldersService,
+      [TemplateFoldersController],
+    ],
     [AccountsModule, SharedApiModule, SharedAccountsApiModule, AvatarSelfFacade, [UsersController]],
     [
       AccountsModule,

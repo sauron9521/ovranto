@@ -33,6 +33,8 @@ describe('PrivateApiNoStoreMiddleware', () => {
     '/admin/trainer-applications',
     '/admin/trainer-applications/123/approve',
     '/training-programs/abc',
+    '/template-folders',
+    '/v1/template-folders/reorder',
     '/v1/training-programs/abc',
     '/v1/training-programs/assignments',
     '/body-measurements/statistics',

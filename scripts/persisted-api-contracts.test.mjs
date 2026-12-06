@@ -389,3 +389,43 @@ test('all OpenAPI operations have distinct IDs', () => {
     byId.set(id, route);
   }
 });
+
+test('private template folder operations retain matching authenticated v1 contracts', () => {
+  for (const [path, method, id] of [
+    ['/template-folders', 'get', 'list'],
+    ['/template-folders', 'post', 'create'],
+    ['/template-folders/reorder', 'patch', 'reorder'],
+    ['/template-folders/{id}', 'get', 'findOne'],
+    ['/template-folders/{id}', 'patch', 'update'],
+    ['/template-folders/{id}', 'delete', 'archive'],
+  ]) {
+    const legacy = openapi.paths[path][method],
+      versioned = openapi.paths['/v1' + path][method];
+    assert.equal(legacy.operationId, 'TemplateFoldersController_' + id);
+    assert.equal(versioned.operationId, legacy.operationId + '_v1');
+    assert.deepEqual(versioned.responses, legacy.responses);
+    assert.deepEqual(versioned.security, legacy.security);
+    assert.ok(legacy.security.some((item) => Object.hasOwn(item, 'sessionCookie')));
+    assert.ok(legacy.security.some((item) => Object.hasOwn(item, 'accessToken')));
+  }
+  const create =
+    openapi.paths['/v1/template-folders'].post.requestBody.content['application/json'].schema;
+  assert.deepEqual(Object.keys(create.properties), ['name']);
+  assert.equal(create.additionalProperties, false);
+  const reorder =
+    openapi.paths['/v1/template-folders/reorder'].patch.requestBody.content['application/json']
+      .schema;
+  assert.deepEqual(reorder.required, ['expectedIds', 'folderIds']);
+  assert.equal(reorder.properties.folderIds.maxItems, 100);
+  const response =
+    openapi.paths['/v1/template-folders/{id}'].get.responses['200'].content['application/json']
+      .schema;
+  assert.deepEqual(response.required, [
+    'id',
+    'name',
+    'sortOrder',
+    'archivedAt',
+    'createdAt',
+    'updatedAt',
+  ]);
+});

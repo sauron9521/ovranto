@@ -1,0 +1,210 @@
+import { randomUUID } from 'node:crypto';
+import { PasswordHasher } from '@nestjs/authentication';
+import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../../../src/app.module.js';
+import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
+import { PrismaService } from '../../../src/infra/database/index.js';
+import { useTestDatabase } from '../../utility/test-db-helper.js';
+
+describe('Template folders (HTTP + PostgreSQL)', () => {
+  let app: INestApplication, prisma: PrismaService;
+  let ownerId: string, otherId: string, ownerToken: string, otherToken: string, ownerCookie: string;
+  const password = 'StrongPassword123!';
+  const prefix = '/v1/template-folders';
+  const origin = () => process.env.APP_URL ?? 'http://127.0.0.1:3200';
+  const http = () => request(app.getHttpServer());
+  const auth = (token = ownerToken) => 'Bearer ' + token;
+  beforeAll(async () => {
+    useTestDatabase();
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = module.createNestApplication();
+    enableUriVersioning(app);
+    app.useGlobalPipes(new StandardSchemaValidationPipe());
+    await app.init();
+    prisma = app.get(PrismaService);
+    const hash = await app.get(PasswordHasher).hash(password);
+    const owner = await prisma.user.create({
+      data: { email: randomUUID() + '@example.test', passwordHash: hash, role: 'ATHLETE' },
+    });
+    const other = await prisma.user.create({
+      data: { email: randomUUID() + '@example.test', passwordHash: hash, role: 'TRAINER' },
+    });
+    ownerId = owner.id;
+    otherId = other.id;
+    const first = await http()
+      .post('/auth/token')
+      .send({ email: owner.email, password })
+      .expect(200);
+    const second = await http()
+      .post('/auth/token')
+      .send({ email: other.email, password })
+      .expect(200);
+    ownerToken = String(first.body.accessToken);
+    otherToken = String(second.body.accessToken);
+    const session = await http()
+      .post('/auth/login')
+      .send({ email: owner.email, password })
+      .expect(200);
+    const raw = session.headers['set-cookie'];
+    ownerCookie =
+      (Array.isArray(raw) ? raw : [raw])
+        .map((value: string) => value.split(';')[0] ?? '')
+        .find((value: string) => value.startsWith('__Host-sid=')) ?? '';
+    expect(ownerCookie).not.toBe('');
+  }, 30000);
+  afterAll(async () => {
+    try {
+      if (prisma) {
+        const ids = [ownerId, otherId].filter(Boolean);
+        await prisma.workoutTemplate.deleteMany({ where: { ownerId: { in: ids } } });
+        await prisma.templateFolder.deleteMany({ where: { ownerId: { in: ids } } });
+        await prisma.user.deleteMany({ where: { id: { in: ids } } });
+      }
+    } finally {
+      await app?.close();
+    }
+  }, 20000);
+  it('authenticates both surfaces and isolates private folders', async () => {
+    await http().get(prefix).expect('Cache-Control', 'no-store').expect(401);
+    await http()
+      .post(prefix)
+      .set('Authorization', auth())
+      .send({ name: 'Injected', ownerId: otherId })
+      .expect(400);
+    const res = await http()
+      .post(prefix)
+      .set('Authorization', auth())
+      .send({ name: '  Strength  ' })
+      .expect('Cache-Control', 'no-store')
+      .expect(201);
+    const id = String(res.body.id);
+    expect(res.body).toMatchObject({ name: 'Strength', sortOrder: 0, archivedAt: null });
+    expect(res.body).not.toHaveProperty('ownerId');
+    const own = await http().get('/template-folders').set('Cookie', ownerCookie).expect(200);
+    expect(own.body.data).toEqual([res.body]);
+    const foreign = await http().get(prefix).set('Authorization', auth(otherToken)).expect(200);
+    expect(foreign.body.data).toEqual([]);
+    await http()
+      .get(prefix + '/' + id)
+      .set('Authorization', auth(otherToken))
+      .expect(404);
+    await http()
+      .patch(prefix + '/' + id)
+      .set('Authorization', auth(otherToken))
+      .send({ name: 'Foreign edit' })
+      .expect(404);
+    await http()
+      .delete(prefix + '/' + id)
+      .set('Authorization', auth(otherToken))
+      .expect(404);
+    await http()
+      .patch(prefix + '/' + id)
+      .set('Cookie', ownerCookie)
+      .set('Origin', origin())
+      .send({ name: 'Strength updated' })
+      .expect(200);
+    const saved = await http()
+      .get(prefix + '/' + id)
+      .set('Authorization', auth())
+      .expect(200);
+    expect(saved.body.name).toBe('Strength updated');
+  });
+  it('serializes concurrent creation and rejects stale and foreign reorder requests', async () => {
+    const created = await Promise.all(
+      ['Cardio', 'Mobility'].map((name) =>
+        http().post(prefix).set('Authorization', auth()).send({ name }),
+      ),
+    );
+    for (const res of created) expect(res.status).toBe(201);
+    expect(new Set(created.map((res) => res.body.sortOrder)).size).toBe(2);
+    const all = await http()
+      .get(prefix + '?limit=100')
+      .set('Authorization', auth())
+      .expect(200);
+    const ids = (all.body.data as { id: string }[]).map((row) => row.id);
+    expect(ids).toHaveLength(3);
+    const paged = await http()
+      .get(prefix + '?page=2&limit=2')
+      .set('Authorization', auth())
+      .expect(200);
+    expect(paged.body.meta).toEqual({ total: 3, skip: 2, take: 2, totalPages: 2 });
+    expect(paged.body.data).toEqual([all.body.data[2]]);
+    await http()
+      .get(prefix + '?limit=101')
+      .set('Authorization', auth())
+      .expect(400);
+    const foreign = await http()
+      .post(prefix)
+      .set('Authorization', auth(otherToken))
+      .send({ name: 'Other folder' })
+      .expect(201);
+    await http()
+      .patch(prefix + '/reorder')
+      .set('Authorization', auth())
+      .send({ expectedIds: ids, folderIds: [ids[0], ids[1], foreign.body.id] })
+      .expect(400);
+    const desired = [...ids].reverse();
+    const reordered = await http()
+      .patch(prefix + '/reorder')
+      .set('Authorization', auth())
+      .send({ expectedIds: ids, folderIds: desired })
+      .expect(200);
+    expect(
+      (reordered.body.data as { id: string; sortOrder: number }[]).map((row) => [
+        row.id,
+        row.sortOrder,
+      ]),
+    ).toEqual(desired.map((id, i) => [id, i]));
+    await http()
+      .patch(prefix + '/reorder')
+      .set('Authorization', auth())
+      .send({ expectedIds: ids, folderIds: ids })
+      .expect(409);
+    const latest = await http().get(prefix).set('Authorization', auth()).expect(200);
+    expect(latest.body.data).toEqual(reordered.body.data);
+  });
+  it('archives only empty owned folders, keeps archive readable and blocks edits', async () => {
+    const folder = await prisma.templateFolder.findFirstOrThrow({
+      where: { ownerId, archivedAt: null },
+    });
+    const template = await prisma.workoutTemplate.create({
+      data: { ownerId, folderId: folder.id, title: 'Existing template', sortOrder: 0 },
+    });
+    await http()
+      .delete(prefix + '/' + folder.id)
+      .set('Authorization', auth())
+      .expect(409);
+    await prisma.workoutTemplate.update({
+      where: { id: template.id },
+      data: { archivedAt: new Date() },
+    });
+    const res = await http()
+      .delete(prefix + '/' + folder.id)
+      .set('Authorization', auth())
+      .expect(200);
+    expect(res.body.archivedAt).toEqual(expect.any(String));
+    await http()
+      .patch(prefix + '/' + folder.id)
+      .set('Authorization', auth())
+      .send({ name: 'Forbidden edit' })
+      .expect(409);
+    await http()
+      .delete(prefix + '/' + folder.id)
+      .set('Authorization', auth())
+      .expect(409);
+    await http()
+      .get(prefix + '/' + folder.id)
+      .set('Authorization', auth())
+      .expect(200);
+    const archived = await http()
+      .get(prefix + '?status=archived')
+      .set('Authorization', auth())
+      .expect(200);
+    expect(archived.body.data).toEqual([res.body]);
+    expect(
+      (await prisma.workoutTemplate.findUniqueOrThrow({ where: { id: template.id } })).folderId,
+    ).toBe(folder.id);
+  });
+});
