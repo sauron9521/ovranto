@@ -32,6 +32,7 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
     ['complete', RequestMethod.POST, ':id/complete', undefined],
     ['cancel', RequestMethod.POST, ':id/cancel', undefined],
     ['createFromProgram', RequestMethod.POST, 'from-program', undefined],
+    ['createFromTemplate', RequestMethod.POST, 'from-template', undefined],
   ] as const)('preserves %s route and operation identity', (name, method, path, limit) => {
     const handler = WorkoutsController.prototype[name];
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
@@ -60,12 +61,12 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
     for (const name of ['start', 'complete', 'cancel'] as const) {
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, controller[name])).toBe(200);
     }
-    for (const name of ['create', 'createFromProgram'] as const) {
+    for (const name of ['create', 'createFromProgram', 'createFromTemplate'] as const) {
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, controller[name])).toBeUndefined();
     }
   });
 
-  it('registers ten unique verb/path pairs', () => {
+  it('registers eleven unique verb/path pairs', () => {
     const routes = Object.getOwnPropertyNames(WorkoutsController.prototype)
       .filter((name) => name !== 'constructor')
       .map((name) => {
@@ -75,7 +76,7 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
         const path = Reflect.getMetadata(PATH_METADATA, handler) as string;
         return `${method}:workouts/${path}`;
       });
-    expect(routes).toHaveLength(10);
+    expect(routes).toHaveLength(11);
     expect(new Set(routes).size).toBe(routes.length);
   });
 });

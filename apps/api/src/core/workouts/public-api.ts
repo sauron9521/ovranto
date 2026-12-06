@@ -20,3 +20,8 @@ export {
   type WorkoutExportQuery,
 } from './dto/workout.schemas.js';
 export type { CreateWorkoutFromProgramInput, WorkoutActor } from './types/workout.types.js';
+
+export {
+  createWorkoutFromTemplateSchema,
+  type CreateWorkoutFromTemplateInput,
+} from './dto/create-workout-from-template.dto.js';

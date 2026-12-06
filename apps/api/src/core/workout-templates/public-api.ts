@@ -27,3 +27,4 @@ export {
   type WorkoutTemplateListDto,
   type ReorderWorkoutTemplatesDto,
 } from './dto/workout-template.dto.js';
+export { readOwnedTemplateForWorkout } from './repositories/template-workout-source.js';

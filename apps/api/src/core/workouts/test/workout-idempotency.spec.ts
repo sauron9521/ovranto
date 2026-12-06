@@ -103,4 +103,16 @@ describe('workoutIdempotency', () => {
     expect(() => workoutIdempotency('ключ12345678', 'manual', {})).toThrow(BadRequestException);
     expect(() => workoutIdempotency('a'.repeat(129), 'manual', {})).toThrow(BadRequestException);
   });
+  it('isolates template application and binds the expected revision', () => {
+    const body = { templateId: 'template', expectedRevision: 'a'.repeat(64) };
+    const template = workoutIdempotency(key, 'from-template', body);
+    expect(template?.fingerprint).not.toBe(workoutIdempotency(key, 'manual', body)?.fingerprint);
+    expect(template?.fingerprint).not.toBe(
+      workoutIdempotency(key, 'from-program', body)?.fingerprint,
+    );
+    expect(template?.fingerprint).not.toBe(
+      workoutIdempotency(key, 'from-template', { ...body, expectedRevision: 'b'.repeat(64) })
+        ?.fingerprint,
+    );
+  });
 });
