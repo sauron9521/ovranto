@@ -85,31 +85,53 @@ export const sandbox = Object.freeze({
   RestrictAddressFamilies: 'AF_UNIX AF_INET AF_NETLINK',
   IPAddressDeny: 'any',
 });
+// Exact review of the blocked static candidate, including all directives.
+// Checking selected lines alone permits unexpected pre/post commands or overrides.
+export const connectorCandidateExec =
+  '/usr/bin/cloudflared tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:20241 --edge-ip-version 4 --loglevel info run --token-file %d/tunnel-token';
 export function verifyCandidateUnit(text) {
-  assert.ok(!/^\[Install\]/m.test(text));
+  assert.equal(typeof text, 'string');
+  assert.ok(!/[\r\x00]/.test(text));
   const lines = text.split('\n');
-  for (const [k, v] of Object.entries(sandbox))
-    assert.deepEqual(
-      lines.filter((l) => l.startsWith(k + '=')),
-      [k + '=' + v],
-    );
-  assert.deepEqual(
-    lines.filter((l) => l.startsWith('IPAddressAllow=')).flatMap((l) => l.slice(15).split(' ')),
-    egressIps,
-  );
-  assert.deepEqual(
-    lines.filter((l) => l.startsWith('ExecStartPre=')),
-    ['ExecStartPre=/usr/bin/false'],
-  );
-  for (const required of [
+  // systemd joins continuation lines even across intervening comments.
+  assert.ok(lines.every((line) => !line.trimEnd().endsWith('\\')));
+  const directives = lines.filter((line) => line !== '' && !line.startsWith('#'));
+  const groups = [
+    egressIps.slice(0, 2),
+    egressIps.slice(2, 12),
+    egressIps.slice(12, 22),
+    egressIps.slice(22, 28),
+    egressIps.slice(28),
+  ];
+  const hardening = Object.entries(sandbox)
+    .filter(([key]) => !['User', 'Group'].includes(key))
+    .map(([key, value]) => key + '=' + value);
+  assert.deepEqual(directives, [
+    '[Unit]',
+    'Description=OVRANTO bounded VM lab Cloudflare connector candidate',
     'Requisite=ovranto-vm-lab-private-edge.service docker.service',
+    'After=ovranto-vm-lab-private-edge.service docker.service network-online.target',
     'PartOf=ovranto-vm-lab-private-edge.service docker.service',
+    '[Service]',
+    'Type=exec',
+    'User=ovranto-tunnel',
+    'Group=ovranto-tunnel',
+    'Environment=PATH=/usr/bin:/bin',
+    'Environment=HOME=/nonexistent',
+    'Environment=LANG=C',
+    'Environment=LC_ALL=C',
+    'UnsetEnvironment=NODE_OPTIONS NODE_PATH TUNNEL_TOKEN TUNNEL_TOKEN_FILE TUNNEL_ORIGIN_CERT TUNNEL_CONFIG HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy',
+    'LoadCredential=tunnel-token:/etc/ovranto/tunnel-credentials/token',
+    'ExecStartPre=/usr/bin/false',
+    'ExecStart=' + connectorCandidateExec,
     'Restart=no',
     'RuntimeMaxSec=900',
-    'LoadCredential=tunnel-token:/etc/ovranto/tunnel-credentials/token',
-    'ExecStart=/usr/bin/cloudflared tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:20241 --edge-ip-version 4 --loglevel info run --token-file %d/tunnel-token',
-  ])
-    assert.equal(lines.filter((l) => l === required).length, 1);
+    'TimeoutStartSec=60s',
+    'TimeoutStopSec=15s',
+    'UMask=0077',
+    ...hardening,
+    ...groups.map((group) => 'IPAddressAllow=' + group.join(' ')),
+  ]);
 }
 // A failed systemd-run setup must not count as a denied network probe.
 // The child shell alone converts the known nc connection failure into success.

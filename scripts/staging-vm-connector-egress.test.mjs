@@ -19,6 +19,16 @@ test('candidate service is deliberately non-activatable, manually bounded and us
     unit.replace('IPAddressDeny=any', 'IPAddressDeny=none'),
     unit + '\n[Install]\nWantedBy=multi-user.target\n',
     unit.replace('127.0.0.53/32', '127.0.0.0/8'),
+    unit + '\nExecStartPost=/usr/bin/true\n',
+    unit + '\nEnvironmentFile=/tmp/other\n',
+    unit + '\n[Service]\nUser=root\n',
+    unit + '\nLoadCredential=other:/tmp/other\n',
+    unit.replace('Type=exec', 'Type=simple'),
+    unit.replace('TimeoutStopSec=15s', 'TimeoutStopSec=infinity'),
+    unit.replace('PartOf=', 'Wants='),
+    unit.replace('ExecStartPre=/usr/bin/false', 'ExecStartPre=/usr/bin/false\\\n# comment\n true'),
+    unit.replace('ExecStartPre=', ' ExecStartPre='),
+    unit.replace('ExecStartPre=', 'ExecStartPre=\r'),
   ])
     assert.throws(() => verifyCandidateUnit(changed));
 });
