@@ -135,6 +135,8 @@ export function collectVmGuestStorage(expectedUuid, run = execute, fs = defaultF
   const m = mount(run, '/');
   assert.equal(m.target, '/');
   assert.deepEqual(mount(run, root), m);
+  assert.equal(fs.realpath('/var/lib/containerd'), '/var/lib/containerd');
+  assert.deepEqual(mount(run, '/var/lib/containerd'), m);
   assert.deepEqual(mount(run, '/srv'), m);
   assert.match(m.source, /^\/dev\/[A-Za-z0-9_/-]+$/);
   const { blockdevices } = JSON.parse(
