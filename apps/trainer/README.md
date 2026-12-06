@@ -193,11 +193,13 @@ exercise has an active parameters inspector. Selection is locked while an
 unsaved note or set edit is open. A toolbar exposes program settings, saved
 preview, dirty/pending/confirmed feedback and conflict reconciliation.
 
-Writes remain explicit per day, note or set; this is not a transactional
-whole-program Save Draft or silent autosave. Existing API contracts,
-authorization and serialized mutation handling are unchanged. Publication and
+Existing day title/notes, exercise notes and existing set prescriptions now
+apply locally and accumulate across days. Save Draft commits up to 50 changed
+rows in one revision-checked transaction. Structural writes are blocked while
+local changes exist. Program settings, creation, deletion, moving and
+duplication still use separate explicit server operations. Publication and
 assignment remain separate confirmed actions. Visual sign-off and HTTPS
-staging cutover are still separate acceptance gates.
+staging cutover remain separate acceptance gates.
 
 Exercises and sets can be moved using desktop drag handles, explicit position
 selectors, or existing keyboard-accessible step controls. Exercise selection
@@ -232,11 +234,18 @@ The server applies the whole batch in one transaction and returns the new
 snapshot and revision. A stale revision or changed draft returns conflict;
 the client must review a fresh snapshot rather than retry blindly.
 
-This foundation does not yet stage local edits in Trainer Web. Adding,
-removing, moving or duplicating nested rows still uses the existing explicit
-operations. The content revision covers ordered IDs and the full saved
-projection, including legacy single-row writes; it is not a monotonic
-database sequence. No schema migration or new dependency is needed.
+Trainer Web loads the revision with the owned draft, tracks a confirmed
+baseline and working projection, coalesces edits by row, and omits reverted
+fields. Save Draft sends one PATCH and checks the complete returned editable
+projection. After a structural write, the next batch first obtains a new
+revision only if the visible saved schedule and title still match. Conflict
+or ambiguous completion keeps staged values visible and blocks further
+writes; review requires an explicit discard confirmation. Local changes
+live only in memory and are guarded on navigation. There is no automatic
+merge, persistent draft recovery or structural batch editing yet.
+The content revision covers the full saved projection, including legacy
+single-row writes; it is not a monotonic database sequence. No schema
+migration or new dependency is needed.
 
 ## Trainer individual client progress (#364, API #487)
 

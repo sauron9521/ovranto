@@ -7,7 +7,7 @@ import { getLocale } from 'next-intl/server';
 
 import { TrainerDraftScheduleEditor } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
-import { loadTrainerDraftSchedule } from '@/shared/api/trainer-draft-schedule';
+import { loadTrainerDraftContent } from '@/shared/api/trainer-draft-schedule';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
@@ -49,7 +49,7 @@ export default async function TrainerDraftSchedulePage({
     );
   }
 
-  const result = await loadTrainerDraftSchedule(cookieHeader, programId, program.latest.id);
+  const result = await loadTrainerDraftContent(cookieHeader, programId, program.latest.id);
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden') {
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   }
@@ -64,8 +64,9 @@ export default async function TrainerDraftSchedulePage({
   }
   return (
     <TrainerDraftScheduleEditor
-      initial={result.schedule}
-      programTitle={program.latest.title}
+      initial={result.value.schedule}
+      initialRevision={result.value.revision}
+      programTitle={result.value.title}
       trainerId={program.trainerId}
     />
   );

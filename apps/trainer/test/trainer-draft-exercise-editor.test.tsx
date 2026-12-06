@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { searchTrainerExercises } from '../src/features/training-programs/lib/search-trainer-exercises';
 import { writeTrainerDraftExercise } from '../src/features/training-programs/lib/write-trainer-draft-exercise';
+import { writeTrainerDraftContent } from '../src/features/training-programs/lib/write-trainer-draft-content';
 import { writeTrainerDraftSet } from '../src/features/training-programs/lib/write-trainer-draft-set';
 import { TrainerDraftScheduleEditor } from '../src/features/training-programs/ui/trainer-draft-schedule-editor';
 import type { DraftSchedule } from '../src/shared/lib/program-draft-schedule';
@@ -20,6 +21,11 @@ vi.mock('../src/features/training-programs/lib/write-trainer-draft-set', () => (
   writeTrainerDraftSet: vi.fn(),
 }));
 
+vi.mock('../src/features/training-programs/lib/write-trainer-draft-content', () => ({
+  writeTrainerDraftContent: vi.fn(),
+}));
+
+const revision = 'a'.repeat(64);
 const uuid = (suffix: number) => '123e4567-e89b-42d3-a456-42661417400' + suffix;
 const schedule: DraftSchedule = {
   id: uuid(1),
@@ -47,12 +53,20 @@ const schedule: DraftSchedule = {
 
 function mount() {
   render(
-    <TrainerDraftScheduleEditor initial={schedule} programTitle="Strength" trainerId={uuid(6)} />,
+    <TrainerDraftScheduleEditor
+      initial={schedule}
+      initialRevision={revision}
+      programTitle="Strength"
+      trainerId={uuid(6)}
+    />,
   );
 }
 
 describe('Trainer draft exercise editor lifecycle', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
 
   it('ignores a previous catalog response after the search input changes', async () => {
     let resolve!: (result: Awaited<ReturnType<typeof searchTrainerExercises>>) => void;
@@ -74,22 +88,40 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect(screen.queryByText('Stale squat')).toBeNull();
   });
 
-  it('preserves unsaved notes and blocks a repeated write after an unexpected failure', async () => {
-    vi.mocked(writeTrainerDraftExercise).mockRejectedValueOnce(new Error('unexpected'));
+  it('stages notes without a write and preserves local values after an uncertain save', async () => {
+    vi.mocked(writeTrainerDraftContent).mockResolvedValueOnce({ kind: 'uncertain' });
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Edit notes' }));
-    const input = screen.getByRole('textbox', { name: 'Exercise notes' }) as HTMLTextAreaElement;
+    const input = screen.getByRole('textbox', { name: 'Exercise notes' });
     fireEvent.change(input, { target: { value: 'Do not lose this' } });
-    const save = screen.getByRole('button', { name: 'Save notes' }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Apply notes' }));
+    expect(screen.getByText('Do not lose this')).toBeTruthy();
+    expect(writeTrainerDraftExercise).not.toHaveBeenCalled();
+    expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+    const save = screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement;
     await act(async () => {
       fireEvent.click(save);
+      fireEvent.click(save);
     });
-    expect(input.value).toBe('Do not lose this');
+    expect(screen.getByText('Do not lose this')).toBeTruthy();
     expect(save.disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('may have succeeded');
     expect(screen.getByRole('button', { name: 'Review schedule' })).toBeTruthy();
+    expect(writeTrainerDraftContent).toHaveBeenCalledTimes(1);
+    expect(writeTrainerDraftContent).toHaveBeenCalledWith(
+      schedule,
+      expect.objectContaining({
+        days: [
+          expect.objectContaining({
+            exercises: [expect.objectContaining({ notes: 'Do not lose this' })],
+          }),
+        ],
+      }),
+      'Strength',
+      revision,
+    );
     fireEvent.click(save);
-    expect(writeTrainerDraftExercise).toHaveBeenCalledTimes(1);
+    expect(writeTrainerDraftContent).toHaveBeenCalledTimes(1);
   });
   it('blocks other writes while a set is edited and retains values after an uncertain write', async () => {
     vi.mocked(writeTrainerDraftSet).mockResolvedValueOnce({ kind: 'uncertain' });
@@ -150,7 +182,12 @@ describe('Trainer draft exercise editor lifecycle', () => {
       ],
     };
     render(
-      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+      <TrainerDraftScheduleEditor
+        initial={initial}
+        initialRevision={revision}
+        programTitle="Strength"
+        trainerId={uuid(6)}
+      />,
     );
     const panel = screen.getByRole('region', { name: 'Exercise parameters' });
     const bench = screen.getByRole('button', { name: 'Bench press' });
@@ -193,7 +230,12 @@ describe('Trainer draft exercise editor lifecycle', () => {
       ],
     };
     render(
-      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+      <TrainerDraftScheduleEditor
+        initial={initial}
+        initialRevision={revision}
+        programTitle="Strength"
+        trainerId={uuid(6)}
+      />,
     );
     const squat = screen.getByRole('button', { name: 'Squat' }) as HTMLButtonElement;
     const panel = screen.getByRole('region', { name: 'Exercise parameters' });
@@ -228,7 +270,12 @@ describe('Trainer draft exercise editor lifecycle', () => {
       ],
     };
     render(
-      <TrainerDraftScheduleEditor initial={initial} programTitle="Strength" trainerId={uuid(6)} />,
+      <TrainerDraftScheduleEditor
+        initial={initial}
+        initialRevision={revision}
+        programTitle="Strength"
+        trainerId={uuid(6)}
+      />,
     );
     const squat = screen.getByRole('button', { name: 'Squat' });
     fireEvent.click(squat);
@@ -255,6 +302,49 @@ describe('Trainer draft exercise editor lifecycle', () => {
           name: 'Sets — Bench press',
         }),
       ).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('accumulates across days, blocks structural writes, and discards only on confirmation', () => {
+    const initial: DraftSchedule = {
+      ...schedule,
+      days: [
+        schedule.days[0]!,
+        { ...schedule.days[0]!, id: uuid(9), dayNumber: 2, title: 'Day two', exercises: [] },
+      ],
+    };
+    render(
+      <TrainerDraftScheduleEditor
+        initial={initial}
+        initialRevision={revision}
+        programTitle="Strength"
+        trainerId={uuid(6)}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Day name'), { target: { value: 'Edited day one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply day changes' }));
+    expect(screen.getByText('Locally changed rows: 1/50')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Remove exercise' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole('button', { name: 'Add set' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Day two.*Week 1/ }));
+    fireEvent.change(screen.getByLabelText('Day name'), { target: { value: 'Edited day two' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply day changes' }));
+    expect(screen.getByText('Locally changed rows: 2/50')).toBeTruthy();
+    expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('confirm', confirm);
+    try {
+      const discard = screen.getByRole('button', { name: 'Discard local changes' });
+      fireEvent.click(discard);
+      expect(screen.getByText('Locally changed rows: 2/50')).toBeTruthy();
+      fireEvent.click(discard);
+      expect(screen.getByText('Locally changed rows: 0/50')).toBeTruthy();
+      expect((screen.getByLabelText('Day name') as HTMLInputElement).value).toBe('Day two');
     } finally {
       vi.unstubAllGlobals();
     }
