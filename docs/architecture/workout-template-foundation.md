@@ -3,7 +3,7 @@
 Implementation scope: additive persistence and pure ownership/state policy.
 The library is independent of TrainingProgramVersion and Workout. Athlete
 and Trainer clients will use the same server-side models and owner identity.
-There is no REST endpoint or user-facing template editor in this increment.
+The initial increment (#301) added no REST endpoint. The shared folder API below is the first #302 increment; the template editor is not yet implemented.
 
 ## Data model
 
@@ -51,6 +51,42 @@ strict Zod validation before writes; resolve exercise catalog visibility
 and snapshots on the server using existing authorization contracts.
 Archive is the normal removal path. Hard delete, unarchive, nested folders,
 sharing and assignment are outside this increment.
+
+## Shared folder API (#302, increment 1)
+
+The authenticated shared adapter exposes these owner-scoped routes under
+both `/v1/template-folders` and the neutral compatibility path:
+
+| Method | Path suffix | Behavior                                           |
+| ------ | ----------- | -------------------------------------------------- |
+| GET    | /           | Paginated list, status active/archived/all         |
+| POST   | /           | Create with a trimmed name, append active position |
+| GET    | /:id        | Read an owned folder, including archive            |
+| PATCH  | /:id        | Rename an active folder                            |
+| DELETE | /:id        | Archive only when no active templates remain       |
+| PATCH  | /reorder    | Exact permutation of every active folder           |
+
+Default listing is active, page 1, limit 20; maximum limit is 100 and page
+is bounded to 10,000. At most 100 active folders per owner. Archived rows
+remain readable and do not count toward that cap. Results expose no owner
+ID or private nested data. Reads are no-store; cookie and bearer clients
+use the same authenticated account. The repository checks current account
+capability on reads and inside the write transaction. All writes acquire
+the existing Account lock before accessing folder rows; no user-supplied
+owner or role is accepted.
+
+Reorder requires both expectedIds (the current ordered active list) and
+folderIds (the desired exact permutation). Stale order returns 409;
+invalid permutation returns 400. Positions are moved to noncolliding
+temporary values and then compacted in one transaction. No retry occurs
+after conflicts. Foreign/missing folders return the same 404, archived
+writes or nonempty archive requests return 409. Future template create,
+move and archive operations must acquire the same owner lock and check
+folder state, so folder archival cannot race with template placement.
+
+Template content CRUD, clone, move and template ordering are the next
+#302 increment. No template sharing, Workout creation or frontend library
+is introduced here. No new database migration is needed.
 
 ## Delivery sequence
 
