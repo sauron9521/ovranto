@@ -8,8 +8,8 @@ const origin = 'http://localhost:3202';
 const programs = origin + '/workspace/programs';
 const password = 'BrowserTest123!';
 
-test('Trainer Web lists, filters and creates owned program drafts', async ({ page }) => {
-  test.setTimeout(150_000);
+test('Trainer Web manages its own drafts and training days', async ({ page }) => {
+  test.setTimeout(180_000);
   const email = 'trainer-library-' + randomUUID() + '@example.test';
   const reviewer = randomUUID();
   const foreignTrainer = randomUUID();
@@ -71,6 +71,8 @@ test('Trainer Web lists, filters and creates owned program drafts', async ({ pag
     await expect(page.getByText('Foreign library fixture')).toHaveCount(0);
     await page.goto(programs + '/' + foreignProgram);
     await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
+    await page.goto(programs + '/' + foreignProgram + '/edit');
+    await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
 
     await page.goto(programs);
     await page.getByRole('link', { name: 'Create a program draft' }).click();
@@ -105,6 +107,69 @@ test('Trainer Web lists, filters and creates owned program drafts', async ({ pag
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
     await expect(page.getByText(description)).toBeVisible();
     await expect(page.getByText('Duration in weeks: 6')).toBeVisible();
+    const draftUrl = page.url();
+    await page.getByRole('link', { name: 'Edit schedule' }).click();
+    await expect(page).toHaveURL(draftUrl + '/edit');
+    const dayName = page.getByLabel('Day name');
+    const week = page.getByLabel('Week (1–6)');
+    const dayNumber = page.getByLabel('Day (1–7)');
+    const notes = page.getByLabel('Notes (optional)');
+    const saveDay = page.getByRole('button', { name: 'Save day' });
+    const schedule = page.getByRole('region', { name: 'Training days' });
+    const dayWrites: string[] = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes('/backend/v1/training-programs/') && /\/workouts(\/[^/]+)?$/.test(path)) {
+        dayWrites.push(request.method());
+      }
+    });
+
+    await dayName.fill('Lower body');
+    await week.fill('7');
+    await saveDay.click();
+    await expect(page.getByText('Enter a whole number from 1 to 6.')).toBeVisible();
+    expect(dayWrites).toEqual([]);
+    await week.fill('2');
+    await notes.fill('Tempo work');
+
+    const leave = page.waitForEvent('dialog');
+    const goBack = page.getByRole('link', { name: 'Back to program' }).click();
+    const leaveWarning = await leave;
+    expect(leaveWarning.message()).toContain('unsaved changes');
+    await leaveWarning.dismiss();
+    await goBack;
+    await expect(dayName).toHaveValue('Lower body');
+    await expect(page).toHaveURL(draftUrl + '/edit');
+
+    await saveDay.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 1/ })).toBeVisible();
+    expect(dayWrites).toEqual(['POST']);
+    await page.reload();
+    await expect(notes).toHaveValue('Tempo work');
+    await dayNumber.fill('3');
+    await notes.fill('');
+    await saveDay.click();
+    await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 3/ })).toBeVisible();
+    expect(dayWrites).toEqual(['POST', 'PATCH']);
+
+    const checkCanonicalDay = await withDisposableDatabase((db) =>
+      db.query(
+        'SELECT w."week_number", w."day_number", w."notes" FROM "training_program_workouts" w JOIN "training_program_versions" v ON v."id" = w."version_id" JOIN "training_programs" p ON p."id" = v."program_id" WHERE p."trainer_id" = $1',
+        [trainer],
+      ),
+    );
+    expect(checkCanonicalDay.rows).toEqual([{ week_number: 2, day_number: 3, notes: null }]);
+
+    const dayDelete = page.waitForEvent('dialog');
+    const deleting = page.getByRole('button', { name: 'Delete day' }).click();
+    await (await dayDelete).accept();
+    await deleting;
+    await expect(schedule.getByText('Add your first training day.')).toBeVisible();
+    expect(dayWrites).toEqual(['POST', 'PATCH', 'DELETE']);
+    await page.getByRole('link', { name: 'Back to program' }).click();
     await page.getByRole('link', { name: 'Back to my programs' }).click();
     await expect(page.getByRole('link', { name: title })).toBeVisible();
 
@@ -166,6 +231,17 @@ test('Trainer Web lists, filters and creates owned program drafts', async ({ pag
     await expect(page).toHaveURL(programs + '?status=DRAFT&page=2');
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByRole('link', { name: 'Older draft' })).toBeVisible();
+
+    const archived = await page.request.delete(
+      origin + '/backend/v1/training-programs/' + draftUrl.split('/').at(-1),
+      { headers: { origin } },
+    );
+    expect(archived.status()).toBe(200);
+    await page.goto(draftUrl + '/edit');
+    await expect(
+      page.getByRole('heading', { name: 'Only drafts have an editable schedule' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save day' })).toHaveCount(0);
   } finally {
     await withDisposableDatabase(async (db) => {
       await db.query(
