@@ -164,16 +164,91 @@ There is no foreign key to the mutable template. Later template changes
 cannot mutate existing Workout history. Assignment-based template
 application and user-facing controls are separate follow-ups.
 
+## Relationship-scoped sharing foundation (#304, increment 1)
+
+This increment adds dormant persistence and a pure policy contract only.
+No endpoint, service provider or existing source reader uses the share
+receipt to authorize cross-account access. Personal library and Workout
+creation remain owner-only. #304 remains open.
+
+A WorkoutTemplateShare records one trainer-issued grant to one athlete
+through one exact TrainerAthleteRelationship, pinned to a reviewed
+canonical template revision. Composite foreign keys enforce that the
+template belongs to the recorded trainer and that both participants
+match the recorded relationship. A partial unique index permits one
+unrevoked receipt per template/relationship; historical revoked receipts
+are retained. Regrant requires a new receipt after explicit revocation of
+the prior open receipt. A new relationship ID never inherits an old grant.
+The DB checks distinct participants, canonical lowercase SHA-256 revision,
+and paired revocation timestamp/participant (not earlier than grant).
+The receipt records issuance and explicit revocation metadata; it is not
+a complete access/application audit log. No hard-delete/unrevoke API is
+planned. Referential restrictions protect receipt parents from hard
+deletion; ordinary account soft deletion remains unchanged.
+
+### Authorization contract for the next increment
+
+| Intent     | Required current scope                                                                                                                                                           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grant      | Ordinary eligible Trainer, owned active template, exact reviewed revision, active exact relationship, eligible athlete and shareable prescription                                |
+| Read/apply | Exact recipient with ordinary capability, current eligible Trainer, exact active relationship, unrevoked receipt, same owned active template revision and shareable prescription |
+| Revoke     | Either ordinary eligible participant, own unrevoked receipt; relationship need not still be active and Trainer approval is not required to revoke                                |
+
+All other actors are denied, including unrelated trainers and ordinary
+Admin sessions. Source content reads must not reveal missing/foreign or
+inaccessible grants via distinguishable response bodies. The grant does
+not extend to folders, other templates, athlete-private catalog entries,
+template mutation or other athlete data. A shareable prescription must
+be complete and bounded, with current nonarchived GLOBAL or that
+Trainer's TRAINER_CUSTOM exercises; do not implicitly disclose
+ATHLETE_CUSTOM exercises. Current catalog and account checks are required
+even for a matching receipt.
+
+A grant pins the existing full template revision (including ordering and
+metadata); subsequent source changes invalidate access. Before activating
+the APIs, integrate explicit invalidation/revocation on source mutation
+so an old grant cannot revive if a projection later matches again.
+Relationship termination denies access using the exact relationship ID,
+regardless of whether a historical receipt has an explicit revocation
+timestamp. Loss of account or Trainer capability denies effective access;
+the next increment must decide and test whether restoring capability may
+resume a still-unrevoked grant or requires a fresh grant. Do not treat
+the receipt's null revokedAt as a sufficient authorization decision.
+
+### Transaction and activation gates
+
+Future grant/revoke/read/apply adapters must use current persisted
+capabilities and scoped rows, not session role claims. Reuse the existing
+owner write lock for template state and serialize with catalog archive,
+relationship termination and revocation. Explicitly analyze lock order
+against the existing relationship-first termination/assignment paths;
+avoid waiting for an account lock while holding a resource lock needed
+by a writer already holding that account. Use deterministic ordering
+and existing fail-closed contested-lock patterns where necessary.
+Re-read authoritative rows under locks before granting or applying.
+The policy itself does not implement locking or enforce database-level
+state transitions. Database integrity tests alone are not authorization
+or concurrency acceptance.
+
+The future shared application path must reuse Workout idempotency and
+copy independent snapshots. Revocation must not modify already created
+Workouts. Same-key replay is scoped to the eligible Workout owner and
+must not return new source content. Audit grant/revoke and application
+actions without exposing notes or unrelated personal data. Before public
+activation, review #288 permission matrix residual gates, test concurrent
+grant/apply versus revocation/termination/archive/capability loss, and
+verify owner-only endpoint regressions. No release approval in this PR.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
 2. #302: owner-scoped CRUD, bounded reads, clone, reorder, archive.
 3. #303: atomic application to Workout with independent snapshots and the
    existing idempotency key/fingerprint semantics.
-4. #304: relationship-scoped assignment/read/revocation and auditing.
+4. #304: relationship-scoped sharing persistence and policy (increment 1);
+   transactional grant/revoke, recipient read/application and auditing follow.
 5. #366: Trainer UI using the shared contracts; Athlete clients reuse them.
 
-Changing a template must never change saved Workout history. This foundation
-adds no assignment or sharing grant, new API surface, separate identity, or
-release approval. Migration is forward-only and additive; review on staging
-before production deployment.
+Changing a template must never change saved Workout history. The sharing
+foundation adds no active authorization or new API surface. Migration is
+forward-only and additive; review on staging before production deployment.
