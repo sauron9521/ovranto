@@ -7,6 +7,7 @@ import { SharedNotificationsApiModule } from './notifications/shared-notificatio
 import { SharedTrainerAthleteRelationshipsApiModule } from './trainer-athlete-relationships/shared-trainer-athlete-relationships-api.module.js';
 import { SharedTrainerOnboardingApiModule } from './trainer-onboarding/shared-trainer-onboarding-api.module.js';
 import { SharedTrainingProgramsApiModule } from './training-programs/shared-training-programs-api.module.js';
+import { SharedWorkoutTemplatesApiModule } from './workout-templates/shared-workout-templates-api.module.js';
 import { SharedAccountsApiModule } from './accounts/shared-accounts-api.module.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { SharedAccountsApiModule } from './accounts/shared-accounts-api.module.j
     SharedTrainerAthleteRelationshipsApiModule,
     SharedExercisesApiModule,
     SharedTrainingProgramsApiModule,
+    SharedWorkoutTemplatesApiModule,
   ],
 })
 export class SharedApiModule {}
