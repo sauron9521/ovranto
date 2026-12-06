@@ -18,7 +18,7 @@ describe('Trainer browser sign-in safety', () => {
 
     expect(result).toBe('authenticated');
     expect(requests.map((request) => request.input)).toEqual([
-      '/backend/auth/login',
+      '/backend/v1/auth/login',
       '/backend/v1/users/me/capabilities',
     ]);
     for (const { init } of requests) {
@@ -41,7 +41,7 @@ describe('Trainer browser sign-in safety', () => {
     const result = await signInTrainer('trainer@example.test', 'secret', async (input) => {
       const path = String(input);
       requests.push(path);
-      if (path === '/backend/auth/login') return Response.json({ mfaRequired: false });
+      if (path === '/backend/v1/auth/login') return Response.json({ mfaRequired: false });
       if (path === '/backend/v1/users/me/capabilities') {
         return Response.json({ message: 'Cannot GET /v1/users/me/capabilities' }, { status: 404 });
       }
@@ -50,10 +50,30 @@ describe('Trainer browser sign-in safety', () => {
 
     expect(result).toBe('authenticated');
     expect(requests).toEqual([
-      '/backend/auth/login',
+      '/backend/v1/auth/login',
       '/backend/v1/users/me/capabilities',
       '/backend/users/me/capabilities',
     ]);
+  });
+
+  it('uses one legacy login with the same body and cookie policy when v1 login is absent', async () => {
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const result = await signInTrainer('trainer@example.test', 'secret', async (input, init) => {
+      const path = String(input);
+      requests.push({ path, init });
+      if (path === '/backend/v1/auth/login') {
+        return Response.json({ message: 'Cannot POST /v1/auth/login' }, { status: 404 });
+      }
+      if (path === '/backend/auth/login') return Response.json({ mfaRequired: false });
+      return Response.json({ athlete: true, trainer: true, admin: false });
+    });
+    expect(result).toBe('authenticated');
+    expect(requests.map(({ path }) => path)).toEqual([
+      '/backend/v1/auth/login',
+      '/backend/auth/login',
+      '/backend/v1/users/me/capabilities',
+    ]);
+    expect(requests[1]?.init).toEqual(requests[0]?.init);
   });
 
   it.each([
@@ -89,9 +109,9 @@ describe('Trainer browser sign-in safety', () => {
       });
       expect(result).toBe(expected);
       expect(paths).toEqual([
-        '/backend/auth/login',
+        '/backend/v1/auth/login',
         '/backend/v1/users/me/capabilities',
-        '/backend/auth/sign-out',
+        '/backend/v1/auth/sign-out',
       ]);
     },
   );
@@ -105,7 +125,7 @@ describe('Trainer browser sign-in safety', () => {
         : new Response(null, { status: 204 });
     });
     expect(result).toBe('mfaRequired');
-    expect(requests).toEqual(['/backend/auth/login', '/backend/auth/sign-out']);
+    expect(requests).toEqual(['/backend/v1/auth/login', '/backend/v1/auth/sign-out']);
   });
 
   it('fails closed on malformed sign-in, API outage, invalid JSON or missing session', async () => {

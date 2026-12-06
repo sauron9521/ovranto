@@ -14,7 +14,7 @@ describe('Trainer session termination', () => {
 
     expect(result).toBe('signedOut');
     expect(requests).toHaveLength(1);
-    expect(requests[0]?.path).toBe('/backend/auth/sign-out');
+    expect(requests[0]?.path).toBe('/backend/v1/auth/sign-out');
     expect(requests[0]?.init).toEqual({
       method: 'POST',
       credentials: 'same-origin',

@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -48,9 +49,11 @@ export function SignInForm() {
     setError(null);
 
     try {
-      const { data, response } = await webApi.POST('/auth/login', {
-        body: { email: values.email, password: values.password },
-      });
+      const { data, response } = await postCompatibleApiRoute('/auth/login', (path) =>
+        webApi.POST(path, {
+          body: { email: values.email, password: values.password },
+        }),
+      );
 
       if (response.status !== 200 || !data) {
         setError(loginError(getLoginErrorKey(response.status)));
@@ -60,7 +63,7 @@ export function SignInForm() {
       if (data.mfaRequired) {
         // A pending MFA challenge must never unlock private routes.
         try {
-          await webApi.POST('/auth/sign-out');
+          await postCompatibleApiRoute('/auth/sign-out', (path) => webApi.POST(path));
         } catch {
           // Best effort; user still remains on this public route.
         }

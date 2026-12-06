@@ -1,6 +1,10 @@
 'use client';
 
-import { createBrowserSessionClient, readCompatibleApiRoute } from '@ovranto/api-client';
+import {
+  createBrowserSessionClient,
+  postCompatibleApiRoute,
+  readCompatibleApiRoute,
+} from '@ovranto/api-client';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -8,6 +12,12 @@ import { useState, type FormEvent } from 'react';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 
 const api = createBrowserSessionClient({ baseUrl: '/backend' });
+
+function clearAdminSession() {
+  return postCompatibleApiRoute('/auth/admin-sign-out', (path) => api.POST(path)).catch(
+    () => undefined,
+  );
+}
 
 export default function AdminSignInPage() {
   const router = useRouter();
@@ -25,9 +35,11 @@ export default function AdminSignInPage() {
     setError('');
 
     try {
-      const signedIn = await api.POST('/auth/admin-login', {
-        body: { email: email.trim(), password },
-      });
+      const signedIn = await postCompatibleApiRoute('/auth/admin-login', (path) =>
+        api.POST(path, {
+          body: { email: email.trim(), password },
+        }),
+      );
 
       if (signedIn.response.status !== 200 || !signedIn.data) {
         setError(admin('signInFailed'));
@@ -36,7 +48,7 @@ export default function AdminSignInPage() {
 
       if (signedIn.data.mfaRequired) {
         // A pending MFA session must never grant Admin UI access.
-        await api.POST('/auth/admin-sign-out').catch(() => undefined);
+        await clearAdminSession();
         setError(admin('mfaRequired'));
         return;
       }
@@ -47,7 +59,7 @@ export default function AdminSignInPage() {
         (versioned) => api.GET(versioned ? '/v1/auth/admin-session' : '/auth/admin-session'),
       );
       if (verified.response.status !== 200 || verified.data?.role !== 'ADMIN') {
-        await api.POST('/auth/admin-sign-out').catch(() => undefined);
+        await clearAdminSession();
         setError(admin('forbidden'));
         return;
       }

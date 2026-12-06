@@ -15,9 +15,16 @@ test('English recovery keeps account existence private', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'OVRANTO' })).toBeVisible();
 
-  let forgotRequests = 0;
-  await page.route('**/backend/auth/password-reset/forgot', (route) => {
-    forgotRequests += 1;
+  const paths: string[] = [];
+  const legacyPath = '/auth/password-reset/forgot';
+  const versionedPath = '/v1' + legacyPath;
+  await page.route('**/backend' + versionedPath, (route) => {
+    paths.push(versionedPath);
+    return route.fulfill({ status: 404, json: { message: 'Cannot POST ' + versionedPath } });
+  });
+  await page.route('**/backend' + legacyPath, (route) => {
+    paths.push(legacyPath);
+    expect(route.request().postDataJSON()).toEqual({ email: 'not-registered@example.test' });
     return route.fulfill({ status: 202, json: {} });
   });
 
@@ -27,12 +34,12 @@ test('English recovery keeps account existence private', async ({ page }) => {
     'If an account exists for that email address',
   );
   await expect(page.getByRole('link', { name: 'Back to sign in' })).toBeVisible();
-  expect(forgotRequests).toBe(1);
+  expect(paths).toEqual([versionedPath, legacyPath]);
 });
 
 test('English recovery rate limits hide API response bodies', async ({ page }) => {
   await page.context().addCookies([englishCookie]);
-  await page.route('**/backend/auth/password-reset/forgot', (route) =>
+  await page.route('**/backend/v1/auth/password-reset/forgot', (route) =>
     route.fulfill({ status: 429, json: { message: 'internal account details' } }),
   );
 
@@ -47,7 +54,7 @@ test('reset strips token from URL and localizes errors', async ({ page }) => {
   await page.context().addCookies([englishCookie]);
   const token = 'opaque-recovery-token-e2e';
   let calls = 0;
-  await page.route('**/backend/auth/password-reset/reset', async (route) => {
+  await page.route('**/backend/v1/auth/password-reset/reset', async (route) => {
     calls += 1;
     const body = route.request().postDataJSON() as { token: string; password: string };
     expect(body.token).toBe(token);

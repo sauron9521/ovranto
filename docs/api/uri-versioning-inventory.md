@@ -190,8 +190,8 @@ All 17 documented authentication operations are available under both URI
 forms. The 15 writes cover registration, sign-in, email verification and
 resend, password reset, bearer token issuance, rotation and revocation,
 ordinary session revocation and sign-out, and Admin sign-in and sign-out
-(including revoking all Admin sessions). Clients and email links keep their
-existing URLs.
+(including revoking all Admin sessions). The API accepts legacy requests and
+existing email links continue to open the same pages.
 
 Each pair shares the handler, validation, cookie or bearer policy, origin
 checks, and existing rate limit keys. Auth responses set
@@ -205,6 +205,19 @@ and refresh token across URI forms. Redis tests cover shared account-level
 recovery and resend quotas and their behavior when the connection drops.
 The canonical contract test checks all 115 documented product operations
 for matching `/v1` operations. Health probes stay version-neutral.
+
+## Browser authentication rollout
+
+Athlete, Trainer and Admin Web prefer `/v1/auth` for the authentication
+writes they issue through the same-origin proxy. This covers browser sign-in,
+sign-out and pending MFA cleanup as well as Athlete registration, email
+verification and password recovery.
+
+A client issues one legacy POST only when the versioned request returns 404
+with the exact Nest missing-route message for that POST. A resource 404,
+validation or authorization error, rate limit, server error or transport
+failure ends the attempt. The proxy and session cookie scopes still apply
+to both URI forms. Mobile bearer flows and existing links retain their URLs.
 
 ## First implementation slice
 

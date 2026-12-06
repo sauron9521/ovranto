@@ -1,5 +1,6 @@
 'use client';
 
+import { postCompatibleApiRoute } from '@ovranto/api-client';
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -57,9 +58,11 @@ export function SignUpForm() {
     setError(null);
     try {
       // The backend owns password strength, email uniqueness and verification delivery.
-      const { data, response } = await webApi.POST('/auth/register', {
-        body: { email: values.email, password: values.password },
-      });
+      const { data, response } = await postCompatibleApiRoute('/auth/register', (path) =>
+        webApi.POST(path, {
+          body: { email: values.email, password: values.password },
+        }),
+      );
       if (response.status !== 201 || !data) {
         setError(registrationError(getRegistrationErrorKey(response.status)));
         return;

@@ -1,4 +1,6 @@
-import { readCompatibleFetchRoute } from '@ovranto/api-client';
+import { postCompatibleFetchRoute, readCompatibleFetchRoute } from '@ovranto/api-client';
+
+import { signOutTrainer } from './trainer-sign-out';
 
 export type TrainerSignInResult =
   | 'authenticated'
@@ -21,20 +23,6 @@ function validGrants(value: unknown): value is Grants {
   );
 }
 
-async function clearSession(send: typeof fetch) {
-  try {
-    await send('/backend/auth/sign-out', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: { accept: 'application/json' },
-    });
-  } catch {
-    // Best effort only: server route and API authorization remain fail-closed.
-  }
-}
-
 /**
  * Existing Nest identity, session cookie and CSRF origin validation remain
  * authoritative. Browser requests use only the fixed same-origin /backend
@@ -48,14 +36,16 @@ export async function signInTrainer(
   let loginSucceeded = false;
 
   try {
-    const login = await send('/backend/auth/login', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    const login = await postCompatibleFetchRoute('/auth/login', (path) =>
+      send('/backend' + path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      }),
+    );
 
     if (login.status === 401) return 'invalidCredentials';
     if (login.status === 403) return 'security';
@@ -70,12 +60,12 @@ export async function signInTrainer(
       !('mfaRequired' in response) ||
       typeof response.mfaRequired !== 'boolean'
     ) {
-      await clearSession(send);
+      await signOutTrainer(send);
       return 'unavailable';
     }
 
     if (response.mfaRequired) {
-      await clearSession(send);
+      await signOutTrainer(send);
       return 'mfaRequired';
     }
 
@@ -91,24 +81,24 @@ export async function signInTrainer(
     );
 
     if (grantsResponse.status !== 200) {
-      await clearSession(send);
+      await signOutTrainer(send);
       return 'unavailable';
     }
 
     const grants: unknown = await grantsResponse.json();
     if (!validGrants(grants)) {
-      await clearSession(send);
+      await signOutTrainer(send);
       return 'unavailable';
     }
 
     if (grants.admin || !grants.trainer) {
-      await clearSession(send);
+      await signOutTrainer(send);
       return 'notApproved';
     }
 
     return 'authenticated';
   } catch {
-    if (loginSucceeded) await clearSession(send);
+    if (loginSucceeded) await signOutTrainer(send);
     return 'unavailable';
   }
 }

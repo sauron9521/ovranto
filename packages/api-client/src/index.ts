@@ -6,6 +6,8 @@ export type { paths, components, operations } from './generated/schema.js';
 export {
   classifyHttpFailure,
   parseRetryAfterSeconds,
+  postCompatibleApiRoute,
+  postCompatibleFetchRoute,
   readCompatibleApiRoute,
   readCompatibleFetchRoute,
 } from './errors';

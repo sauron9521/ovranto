@@ -68,10 +68,13 @@ test('verification only consumes email token after explicit user action', async 
   assert.match(page, /robots: \{ index: false, follow: false \}/);
   assert.match(component, /window\.history\.replaceState/);
   assert.match(component, /onClick=\{handleVerify\}/);
-  assert.match(component, /webApi\.POST\('\/auth\/email\/verify'/);
+  assert.match(
+    component,
+    /postCompatibleApiRoute\('\/auth\/email\/verify', \(path\) =>\s*webApi\.POST\(path/,
+  );
   assert.match(component, /body: \{ token \}/);
   assert.match(component, /response\.status !== 200/);
-  assert.match(contract, /'\/auth\/email\/verify': \{/);
+  assert.match(contract, /'\/v1\/auth\/email\/verify': \{/);
   assert.match(
     contract,
     /EmailVerificationController_verifyEmail: \{[\s\S]*?requestBody: \{[\s\S]*?'application\/json': \{\s*token: string;/,
@@ -99,13 +102,16 @@ test('resend uses only authenticated cookie session and never asks for arbitrary
   );
 
   assert.match(component, /onClick=\{handleResend\}/);
-  assert.match(component, /webApi\.POST\('\/auth\/email\/verification'\)/);
+  assert.match(
+    component,
+    /postCompatibleApiRoute\('\/auth\/email\/verification', \(path\) =>\s*webApi\.POST\(path/,
+  );
   assert.match(component, /response\.status !== 202/);
   assert.match(component, /state === 'submitted'/);
   assert.match(component, /href="\/login"/);
   assert.match(app, /robots: \{ index: false, follow: false \}/);
   assert.match(app, /getTranslations\('web\.verification'\)/);
-  assert.match(contract, /'\/auth\/email\/verification': \{/);
+  assert.match(contract, /'\/v1\/auth\/email\/verification': \{/);
   assert.match(contract, /EmailVerificationController_resend:/);
   assert.doesNotMatch(component, /name="email"|body:.*email|localStorage|sessionStorage/);
   assert.match(component, /getResendErrorKey\(response\.status\)/);

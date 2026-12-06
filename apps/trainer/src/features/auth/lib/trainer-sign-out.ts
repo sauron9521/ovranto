@@ -1,3 +1,5 @@
+import { postCompatibleFetchRoute } from '@ovranto/api-client';
+
 export type TrainerSignOutResult = 'signedOut' | 'unavailable';
 
 /**
@@ -7,13 +9,15 @@ export type TrainerSignOutResult = 'signedOut' | 'unavailable';
  */
 export async function signOutTrainer(send: typeof fetch = fetch): Promise<TrainerSignOutResult> {
   try {
-    const response = await send('/backend/auth/sign-out', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: { accept: 'application/json' },
-    });
+    const response = await postCompatibleFetchRoute('/auth/sign-out', (path) =>
+      send('/backend' + path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: { accept: 'application/json' },
+      }),
+    );
 
     if (response.status === 204 || response.status === 401) return 'signedOut';
     return 'unavailable';

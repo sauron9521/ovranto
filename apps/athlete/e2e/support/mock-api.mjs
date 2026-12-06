@@ -190,7 +190,7 @@ const server = createServer(async (request, response) => {
       return response.end(avatarImage);
     }
 
-    if (request.method === 'POST' && route === '/auth/login') {
+    if (request.method === 'POST' && (route === '/v1/auth/login' || route === '/auth/login')) {
       const body = await readBody(request);
       const account = accounts[body.email];
       if (!account || body.password !== password) {
@@ -220,7 +220,10 @@ const server = createServer(async (request, response) => {
     }
 
     const session = getSession(request);
-    if (request.method === 'POST' && route === '/auth/sign-out') {
+    if (
+      request.method === 'POST' &&
+      (route === '/v1/auth/sign-out' || route === '/auth/sign-out')
+    ) {
       const token = (request.headers.cookie ?? '')
         .split(';')
         .map((item) => item.trim())
