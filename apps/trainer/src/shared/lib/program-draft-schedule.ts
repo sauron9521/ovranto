@@ -2,11 +2,16 @@ import type { operations } from '@ovranto/api-client';
 
 type FindVersion = operations['TrainingProgramVersionsController_findVersion_v1'];
 type ApiVersion = FindVersion['responses'][200]['content']['application/json'];
+type ApiWorkout = ApiVersion['workouts'][number];
 
-export type DraftDay = Pick<
-  ApiVersion['workouts'][number],
-  'id' | 'weekNumber' | 'dayNumber' | 'title' | 'notes'
-> & { exerciseCount: number };
+export type DraftExercise = Pick<
+  ApiWorkout['exercises'][number],
+  'id' | 'exerciseId' | 'exerciseNameSnapshot' | 'notes'
+> & { setCount: number };
+
+export type DraftDay = Pick<ApiWorkout, 'id' | 'weekNumber' | 'dayNumber' | 'title' | 'notes'> & {
+  exercises: DraftExercise[];
+};
 
 export type DraftSchedule = Pick<ApiVersion, 'id' | 'programId' | 'durationWeeks'> & {
   days: DraftDay[];
@@ -66,7 +71,41 @@ export function parseDraftSchedule(
     ids.add(row.id.toLowerCase());
     slots.add(slot);
     const { id, weekNumber, dayNumber, title, notes } = row;
-    days.push({ id, weekNumber, dayNumber, title, notes, exerciseCount: row.exercises.length });
+    const exercises: DraftExercise[] = [];
+    const exerciseIds = new Set<string>();
+    let previousOrder = -1;
+    for (const exercise of row.exercises as ApiWorkout['exercises']) {
+      if (
+        !exercise ||
+        !isProgramUuid(exercise.id) ||
+        exerciseIds.has(exercise.id.toLowerCase()) ||
+        exercise.workoutId !== id ||
+        !isProgramUuid(exercise.exerciseId) ||
+        typeof exercise.exerciseNameSnapshot !== 'string' ||
+        !exercise.exerciseNameSnapshot.trim() ||
+        (exercise.notes !== null && typeof exercise.notes !== 'string') ||
+        !Number.isSafeInteger(exercise.sortOrder) ||
+        exercise.sortOrder <= previousOrder ||
+        !Array.isArray(exercise.sets)
+      )
+        return null;
+      exerciseIds.add(exercise.id.toLowerCase());
+      previousOrder = exercise.sortOrder;
+      const {
+        id: exerciseRowId,
+        exerciseId,
+        exerciseNameSnapshot,
+        notes: exerciseNotes,
+      } = exercise;
+      exercises.push({
+        id: exerciseRowId,
+        exerciseId,
+        exerciseNameSnapshot,
+        notes: exerciseNotes,
+        setCount: exercise.sets.length,
+      });
+    }
+    days.push({ id, weekNumber, dayNumber, title, notes, exercises });
   }
 
   return {

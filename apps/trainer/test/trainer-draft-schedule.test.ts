@@ -11,7 +11,16 @@ const programId = '123e4567-e89b-42d3-a456-426614174000';
 const versionId = '123e4567-e89b-42d3-a456-426614174001';
 const workoutId = '123e4567-e89b-42d3-a456-426614174002';
 const body = { title: 'Lower body', weekNumber: 2, dayNumber: 1, notes: null };
-const row = { ...body, id: workoutId, versionId, exercises: [{ id: 'internal-exercise-payload' }] };
+const exercise = {
+  id: '123e4567-e89b-42d3-a456-426614174004',
+  workoutId,
+  exerciseId: '123e4567-e89b-42d3-a456-426614174005',
+  exerciseNameSnapshot: 'Bench press',
+  sortOrder: 0,
+  notes: null,
+  sets: [{ id: 'unprojected-set-details' }],
+};
+const row = { ...body, id: workoutId, versionId, exercises: [exercise] };
 const version = { id: versionId, programId, status: 'DRAFT', durationWeeks: 2, workouts: [row] };
 const scope = { programId, id: versionId };
 
@@ -36,15 +45,32 @@ describe('Trainer draft days', () => {
     });
   });
 
-  it('projects the current draft, sorts days and does not forward exercise data', () => {
-    const other = { ...row, id: '123e4567-e89b-42d3-a456-426614174003', weekNumber: 1 };
+  it('projects the current draft, sorts days and projects only exercise summaries', () => {
+    const other = {
+      ...row,
+      id: '123e4567-e89b-42d3-a456-426614174003',
+      weekNumber: 1,
+      exercises: [],
+    };
     const schedule = parseDraftSchedule(
       { ...version, workouts: [row, other] },
       programId,
       versionId,
     );
     expect(schedule?.days.map((day) => day.id)).toEqual([other.id, workoutId]);
-    expect(schedule?.days[1]).toEqual({ ...body, id: workoutId, exerciseCount: 1 });
+    expect(schedule?.days[1]).toEqual({
+      ...body,
+      id: workoutId,
+      exercises: [
+        {
+          id: exercise.id,
+          exerciseId: exercise.exerciseId,
+          exerciseNameSnapshot: exercise.exerciseNameSnapshot,
+          notes: null,
+          setCount: 1,
+        },
+      ],
+    });
     expect(
       parseDraftSchedule({ ...version, status: 'PUBLISHED' }, programId, versionId),
     ).toBeNull();

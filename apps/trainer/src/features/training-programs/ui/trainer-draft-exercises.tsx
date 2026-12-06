@@ -1,0 +1,281 @@
+'use client';
+
+import type { Locale } from '@ovranto/i18n';
+import { Button, Input } from '@ovranto/ui-web';
+import { useLocale } from 'next-intl';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+
+import { getTrainerCopy } from '@/shared/i18n/copy';
+import type { DraftDay } from '@/shared/lib/program-draft-schedule';
+
+import { searchTrainerExercises } from '../lib/search-trainer-exercises';
+import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
+
+type Search = { term: string; page: number; revision: number };
+type Results =
+  | { kind: 'loading' | 'error' }
+  | ({ kind: 'ready' } & Awaited<ReturnType<typeof searchTrainerExercises>>);
+
+export type ExerciseNotes = { id: string; value: string };
+
+export function TrainerDraftExercises({
+  day,
+  trainerId,
+  blocked,
+  editing,
+  notesDirty,
+  onEdit,
+  onWrite,
+}: {
+  day: DraftDay;
+  trainerId: string;
+  blocked: boolean;
+  editing: ExerciseNotes | null;
+  notesDirty: boolean;
+  onEdit: (notes: ExerciseNotes | null) => void;
+  onWrite: (write: DraftExerciseWrite) => void;
+}) {
+  const t = getTrainerCopy(useLocale() as Locale);
+  const [term, setTerm] = useState('');
+  const searchRevision = useRef(0);
+  const [query, setQuery] = useState<Search | null>(null);
+  const [results, setResults] = useState<Results | null>(null);
+  const canReorder = day.exercises.length <= 100;
+
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    void searchTrainerExercises(query.term, query.page, trainerId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted && query.revision === searchRevision.current) {
+          setResults({ kind: 'ready', ...data });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && query.revision === searchRevision.current) {
+          setResults({ kind: 'error' });
+        }
+      });
+    return () => controller.abort();
+  }, [query, trainerId]);
+
+  function search(page: number) {
+    const value = term.trim();
+    if (blocked || !value) return;
+    const revision = ++searchRevision.current;
+    setResults({ kind: 'loading' });
+    setQuery({ term: value, page, revision });
+  }
+
+  function saveNotes(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!blocked && notesDirty && editing) {
+      onWrite({ kind: 'notes', rowId: editing.id, notes: editing.value.trim() || null });
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="program-exercise-title"
+      className="min-w-0 space-y-4 rounded-xl border bg-card p-5"
+    >
+      <h2 id="program-exercise-title" className="text-xl font-semibold">
+        {t.programExerciseHeading}
+      </h2>
+      {day.exercises.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t.programExerciseEmpty}</p>
+      ) : (
+        <ol aria-label={t.programExerciseOrder} className="divide-y divide-border">
+          {day.exercises.map((exercise, index) => (
+            <li key={exercise.id} className="space-y-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium break-words">{exercise.exerciseNameSnapshot}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t.programExerciseSets} {exercise.setCount}
+                </p>
+              </div>
+              {exercise.notes && editing?.id !== exercise.id && (
+                <p className="text-sm break-words whitespace-pre-wrap">{exercise.notes}</p>
+              )}
+              <div className="flex flex-wrap gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={blocked || editing?.id === exercise.id}
+                  onClick={() => onEdit({ id: exercise.id, value: exercise.notes ?? '' })}
+                >
+                  {t.programExerciseEditNotes}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={blocked || notesDirty || !canReorder || index === 0}
+                  aria-label={t.programExerciseMoveUp + ' ' + exercise.exerciseNameSnapshot}
+                  onClick={() => onWrite({ kind: 'move', rowId: exercise.id, direction: -1 })}
+                >
+                  {t.programExerciseMoveUp}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={
+                    blocked || notesDirty || !canReorder || index === day.exercises.length - 1
+                  }
+                  aria-label={t.programExerciseMoveDown + ' ' + exercise.exerciseNameSnapshot}
+                  onClick={() => onWrite({ kind: 'move', rowId: exercise.id, direction: 1 })}
+                >
+                  {t.programExerciseMoveDown}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={blocked || notesDirty}
+                  onClick={() => {
+                    if (window.confirm(t.programExerciseConfirmDelete))
+                      onWrite({ kind: 'remove', rowId: exercise.id });
+                  }}
+                >
+                  {t.programExerciseRemove}
+                </Button>
+              </div>
+              {editing?.id === exercise.id && (
+                <form method="post" onSubmit={saveNotes} className="space-y-2">
+                  <label htmlFor={'exercise-notes-' + exercise.id} className="text-sm font-medium">
+                    {t.programExerciseNotes}
+                  </label>
+                  <textarea
+                    id={'exercise-notes-' + exercise.id}
+                    rows={3}
+                    maxLength={5000}
+                    disabled={blocked}
+                    value={editing.value}
+                    name="notes"
+                    onChange={(event) => onEdit({ id: exercise.id, value: event.target.value })}
+                    className="block w-full rounded-lg border border-input bg-background p-2"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" size="touch" disabled={blocked || !notesDirty}>
+                      {t.programExerciseSaveNotes}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="touch"
+                      disabled={blocked}
+                      onClick={() => onEdit(null)}
+                    >
+                      {t.programExerciseCancelNotes}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          search(1);
+        }}
+        method="get"
+        className="space-y-2"
+      >
+        <label htmlFor="program-exercise-search" className="text-sm font-medium">
+          {t.programExerciseSearch}
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            id="program-exercise-search"
+            type="search"
+            maxLength={100}
+            value={term}
+            disabled={blocked}
+            onChange={(event) => {
+              searchRevision.current += 1;
+              setTerm(event.target.value);
+              setResults(null);
+              setQuery(null);
+            }}
+            className="min-w-0 flex-1"
+          />
+          <Button type="submit" size="touch" variant="outline" disabled={blocked || !term.trim()}>
+            {t.programExerciseSearchAction}
+          </Button>
+        </div>
+      </form>
+      {results?.kind === 'loading' && (
+        <p role="status" className="text-sm">
+          {t.programExerciseSearching}
+        </p>
+      )}
+      {results?.kind === 'error' && (
+        <p role="alert" className="text-sm text-destructive">
+          {t.programExerciseSearchError}
+        </p>
+      )}
+      {results?.kind === 'ready' && query && (
+        <div className="space-y-2">
+          {results.items.length === 0 ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t.programExerciseNoMatches}
+            </p>
+          ) : (
+            <ul aria-label={t.programExerciseResults} className="divide-y divide-border">
+              {results.items.map((entry) => {
+                const added = day.exercises.some((exercise) => exercise.exerciseId === entry.id);
+                return (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="min-w-0 break-words">{entry.name}</span>
+                    <Button
+                      type="button"
+                      size="touch"
+                      variant="outline"
+                      disabled={blocked || notesDirty || added}
+                      onClick={() => onWrite({ kind: 'add', exerciseId: entry.id })}
+                      aria-label={
+                        (added ? t.programExerciseAdded : t.programExerciseAdd) + ' ' + entry.name
+                      }
+                    >
+                      {added ? t.programExerciseAdded : t.programExerciseAdd}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {(query.page > 1 || query.page < results.pages) && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={blocked || query.page === 1}
+                onClick={() => search(query.page - 1)}
+              >
+                {t.previousPage}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={blocked || query.page >= results.pages}
+                onClick={() => search(query.page + 1)}
+              >
+                {t.nextPage}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

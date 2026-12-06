@@ -163,6 +163,42 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     );
     expect(checkCanonicalDay.rows).toEqual([{ week_number: 2, day_number: 3, notes: null }]);
 
+    const exercisePanel = page.getByRole('region', { name: 'Day exercises' });
+    const search = exercisePanel.getByRole('searchbox', { name: 'Search the exercise catalog' });
+    const order = exercisePanel.getByRole('list', { name: 'Exercise order' });
+    const firstExercise = 'Barbell Bench Press';
+    const secondExercise = 'Barbell Back Squat';
+    for (const name of [firstExercise, secondExercise]) {
+      await search.fill(name);
+      await exercisePanel.getByRole('button', { name: 'Find exercises' }).click();
+      const add = exercisePanel.getByRole('button', { name: 'Add ' + name, exact: true });
+      await add.click();
+      await expect(order.getByText(name, { exact: true })).toBeVisible();
+      await expect(
+        exercisePanel.getByRole('button', { name: 'Added ' + name, exact: true }),
+      ).toBeDisabled();
+    }
+
+    const squat = order.getByRole('listitem').filter({ hasText: secondExercise });
+    await squat.getByRole('button', { name: 'Move up ' + secondExercise }).press('Enter');
+    await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
+    await squat.getByRole('button', { name: 'Edit notes' }).click();
+    await squat.getByRole('textbox', { name: 'Exercise notes' }).fill('Keep a controlled descent');
+    await expect(saveDay).toBeDisabled();
+    await squat.getByRole('button', { name: 'Save notes' }).click();
+    await expect(squat.getByRole('textbox', { name: 'Exercise notes' })).toHaveCount(0);
+
+    await page.reload();
+    await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
+    await expect(squat.getByText('Keep a controlled descent')).toBeVisible();
+    const removeExercise = page.waitForEvent('dialog');
+    const removing = squat.getByRole('button', { name: 'Remove exercise' }).click();
+    await (await removeExercise).accept();
+    await removing;
+    await expect(squat).toHaveCount(0);
+    await expect(order.getByRole('listitem')).toHaveCount(1);
+    await expect(order.getByText(firstExercise, { exact: true })).toBeVisible();
+
     const dayDelete = page.waitForEvent('dialog');
     const deleting = page.getByRole('button', { name: 'Delete day' }).click();
     await (await dayDelete).accept();
