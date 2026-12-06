@@ -35,6 +35,11 @@ export function AdminInboxScreen() {
           <p className="text-sm text-muted-foreground">{t('unreadExplanation')}</p>
           {session.unavailable || query.isError ? <p role="alert">{t('unavailable')}</p> : null}
           {mutation.isError ? <p role="alert">{t('saveError')}</p> : null}
+          {session.canOpen ? (
+            <Link href="/trainer-applications" prefetch={false} className={button}>
+              {t('openReviewQueue')}
+            </Link>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <button
               className={button}
@@ -87,7 +92,6 @@ export function AdminInboxScreen() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <h2 className="font-semibold">{t('reviewTitle')}</h2>
                     <p className="text-sm text-muted-foreground">{t('reviewDescription')}</p>
-                    <p className="text-sm text-muted-foreground">{t('reviewRoutePending')}</p>
                     <p className="text-xs text-muted-foreground">
                       <time dateTime={item.createdAt}>
                         {new Intl.DateTimeFormat(locale, {

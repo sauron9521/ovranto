@@ -15,12 +15,14 @@ Admin uses a dedicated admin-purpose cookie and session verification, independen
 
 ## Current routes
 
-| Route         | Scope                                  |
-| ------------- | -------------------------------------- |
-| `/sign-in`    | Dedicated Admin authentication         |
-| `/`           | Protected overview with live readiness |
-| `/users`      | Allowlisted operator account directory |
-| `/users/[id]` | Allowlisted read-only account detail   |
+| Route                   | Scope                                    |
+| ----------------------- | ---------------------------------------- |
+| `/sign-in`              | Dedicated Admin authentication           |
+| `/`                     | Protected overview with live readiness   |
+| `/users`                | Allowlisted operator account directory   |
+| `/users/[id]`           | Allowlisted read-only account detail     |
+| `/notifications`        | Permission-scoped Admin notifications    |
+| `/trainer-applications` | Allowlisted pending trainer applications |
 
 Backend moderation APIs and internal account-status primitives do not imply corresponding Admin UI functionality. See [Admin permissions](../../docs/api/admin-permissions.md) for server-side authorization and the manual staging checks below before release.
 
@@ -34,7 +36,7 @@ Ukrainian and English copy is sourced from `@ovranto/i18n`.
 **Overview** and **Users** link to real routes; the latter is a server-rendered,
 read-only account directory restricted to explicitly allowlisted Super Admin
 operators. Ordinary ADMIN sessions see no records. Roles, Exercise catalog,
-Moderation, Audit and Settings stay non-interactive placeholders until server-side
+Audit and Settings stay non-interactive placeholders until server-side
 permissions and corresponding APIs are implemented. Overview shows live API readiness, while the Users route renders only
 PII-minimized account rows for explicitly authorized operators. No synthetic
 KPIs, privileged mutations or unrelated account fields are rendered. Unauthorized
@@ -64,6 +66,15 @@ localization, and 401/403/404 error states. Both `ACTIVE` and `SUSPENDED` status
 state (never inferred in the UI). No account mutation,
 role assignment or durable audit history is enabled. Production operational rollout
 still needs independent staging/security checks.
+
+## Trainer application queue (#581)
+
+The overview and notifications link to `/trainer-applications`. The server
+verifies the Admin session and reads `GET /v1/admin/trainer-applications`.
+The API independently requires current operator permissions. The queue shows
+the oldest pending applications, up to the API's limit of 50. At that limit,
+the displayed count is a lower bound. Viewing the queue and marking a
+notification as read leave application decisions untouched.
 
 ## Mandatory manual staging checks before deploying an operational console
 

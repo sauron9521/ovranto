@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@ovranto/api-client', '@ovranto/i18n', '@ovranto/ui-web'],
   async headers() {
-    return ['/users', '/users/:id', '/notifications'].map((source) => ({
+    return ['/users', '/users/:id', '/notifications', '/trainer-applications'].map((source) => ({
       source,
       headers: [
         { key: 'Cache-Control', value: 'private, no-store, max-age=0' },

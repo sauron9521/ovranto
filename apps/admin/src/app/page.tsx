@@ -35,13 +35,7 @@ export default async function AdminHomePage() {
   // Both reads are intentionally *after* the server-side authorization check.
   const [readiness, cookieStore] = await Promise.all([readAdminHealth(), cookies()]);
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
-  const planned = [
-    t('navRoles'),
-    t('navExercises'),
-    t('navModeration'),
-    t('navAudit'),
-    t('navSettings'),
-  ];
+  const planned = [t('navRoles'), t('navExercises'), t('navAudit'), t('navSettings')];
 
   const navigation = (
     <nav aria-label={t('navigationLabel')} className="space-y-1.5">
@@ -57,6 +51,13 @@ export default async function AdminHomePage() {
         className="flex min-h-11 items-center rounded-lg px-4 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {t('navUsers')}
+      </Link>
+      <Link
+        href="/trainer-applications"
+        prefetch={false}
+        className="flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {t('trainerReview.title')}
       </Link>
       {planned.map((label) => (
         <span
