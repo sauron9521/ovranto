@@ -175,10 +175,6 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await page.getByLabel('Program name').fill(newTitle);
     await page.getByLabel('Description (optional)').fill('');
     const settingsWeeks = page.getByLabel('Duration in weeks (optional)');
-    await settingsWeeks.fill('1');
-    await settingsSave.click();
-    await expect(page.getByRole('alert')).toContainText('Last scheduled week: 2');
-    await settingsWeeks.fill('4');
     const settingsWrites: string[] = [];
     page.on('request', (request) => {
       if (
@@ -187,6 +183,14 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
       )
         settingsWrites.push(request.method());
     });
+    await settingsWeeks.fill('1');
+    await settingsSave.click();
+    await expect(settingsWeeks).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Last scheduled week: 2.' }),
+    ).toBeVisible();
+    expect(settingsWrites).toEqual([]);
+    await settingsWeeks.fill('4');
     await settingsSave.evaluate((button) => {
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
