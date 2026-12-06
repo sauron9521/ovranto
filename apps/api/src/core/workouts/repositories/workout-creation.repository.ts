@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
 import { PrismaService } from '#infra/database/index';
@@ -6,7 +6,10 @@ import {
   ACCOUNT_CAPABILITIES_READER,
   type AccountCapabilitiesReader,
 } from '#core/accounts/public-api';
-import { assertWorkoutAthlete } from '../policies/workout-access.policy.js';
+import { readOwnedTemplateForWorkout } from '#core/workout-templates/public-api';
+import type { CreateWorkoutFromTemplateInput } from '../dto/create-workout-from-template.dto.js';
+import type { WorkoutIdempotency } from '../utils/workout-idempotency.js';
+import { assertWorkoutAthlete, ownedWorkoutReadWhere } from '../policies/workout-access.policy.js';
 import {
   buildExerciseVisibilityWhere,
   workoutExerciseReferenceSelect,
@@ -94,6 +97,86 @@ export class WorkoutCreationRepository {
       // The actor's User/Profile locks acquired before exercise access
       // validation remain held through the INSERT and transaction commit.
       return tx.workout.create({ data, select: workoutSelect });
+    });
+  }
+
+  async createFromTemplate(
+    input: CreateWorkoutFromTemplateInput & { athleteId: string; idempotency: WorkoutIdempotency },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      assertWorkoutAthlete(
+        await this.accountCapabilities.getAccountCapabilitiesForWrite(tx, input.athleteId),
+      );
+      // A concurrent keyed request may have committed while this request waited
+      // for the owner lock. Reconcile BEFORE checking mutable source state.
+      const replay = await tx.workout.findFirst({
+        where: { ...ownedWorkoutReadWhere(input.athleteId), idempotencyKey: input.idempotency.key },
+        select: { id: true, idempotencyFingerprint: true },
+      });
+      if (replay) {
+        if (replay.idempotencyFingerprint !== input.idempotency.fingerprint)
+          throw new ConflictException(
+            'Idempotency-Key was already used for a different workout request.',
+          );
+        return tx.workout.findFirstOrThrow({
+          where: { ...ownedWorkoutReadWhere(input.athleteId), id: replay.id },
+          select: workoutSelect,
+        });
+      }
+      const template = await readOwnedTemplateForWorkout(
+        tx,
+        input.athleteId,
+        input.templateId,
+        input.expectedRevision,
+      );
+      if (
+        template.exercises.length === 0 ||
+        template.exercises.length > 40 ||
+        template.exercises.some((ex) => ex.sets.length === 0 || ex.sets.length > 50) ||
+        template.exercises.reduce((sum, ex) => sum + ex.sets.length, 0) > 200
+      )
+        throw new BadRequestException(
+          'Template must contain exercises with sets within supported limits',
+        );
+      const ids = [...new Set(template.exercises.map((ex) => ex.exerciseId))];
+      const locked = await lockExerciseReferences(tx, ids);
+      if (locked.length !== ids.length || locked.some((ex) => ex.isArchived))
+        throw new BadRequestException('One or more exercises are not available');
+      const available = await tx.exercise.findMany({
+        where: {
+          AND: [
+            { id: { in: ids }, isArchived: false },
+            buildExerciseVisibilityWhere(
+              { id: input.athleteId, role: 'ATHLETE' },
+              { activeTrainerIds: [], activeAthleteIds: [] },
+            ),
+          ],
+        },
+        select: workoutExerciseReferenceSelect,
+      });
+      if (available.length !== ids.length)
+        throw new BadRequestException('One or more exercises are not available');
+      // Copy saved snapshots rather than resolving names from the current catalog.
+      // No source FK, child IDs, actual performance, or program linkage is copied.
+      return tx.workout.create({
+        data: {
+          title: template.title,
+          notes: template.notes,
+          scheduledAt: input.scheduledAt ?? null,
+          idempotencyKey: input.idempotency.key,
+          idempotencyFingerprint: input.idempotency.fingerprint,
+          athlete: { connect: { id: input.athleteId } },
+          createdBy: { connect: { id: input.athleteId } },
+          exercises: {
+            create: template.exercises.map(({ id: _id, exerciseId, sets, ...exercise }) => ({
+              ...exercise,
+              exercise: { connect: { id: exerciseId } },
+              sets: { create: sets.map(({ id: _setId, ...set }) => set) },
+            })),
+          },
+        },
+        select: workoutSelect,
+      });
     });
   }
 

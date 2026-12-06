@@ -209,6 +209,7 @@ export function createOpenApiDocument(app: INestApplication) {
     ['/workouts', 'WorkoutsController_findMany'],
     ['/workouts', 'WorkoutsController_create', 'post'],
     ['/workouts/from-program', 'WorkoutsController_createFromProgram', 'post'],
+    ['/workouts/from-template', 'WorkoutsController_createFromTemplate', 'post'],
     ['/users/me', 'UsersController_me'],
     ['/users/me', 'UsersController_updateMe', 'patch'],
     ['/users/me/avatar', 'UsersController_uploadAvatar', 'post'],
