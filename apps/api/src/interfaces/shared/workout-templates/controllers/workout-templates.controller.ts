@@ -20,6 +20,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
+import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import {
   arraySchema,
   dateTimeSchema,
@@ -85,7 +86,12 @@ type Actor = { id: string };
 @Controller('workout-templates')
 export class WorkoutTemplatesController {
   constructor(private readonly service: WorkoutTemplatesService) {}
-  @StableHttpOperation('WorkoutTemplatesController', 'list', 'Workout Templates')
+  @StableHttpOperation(
+    'WorkoutTemplatesController',
+    'list',
+    'Workout Templates',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: list })
@@ -115,7 +121,12 @@ export class WorkoutTemplatesController {
   ) {
     return this.service.reorder(actor.id, body);
   }
-  @StableHttpOperation('WorkoutTemplatesController', 'findOne', 'Workout Templates')
+  @StableHttpOperation(
+    'WorkoutTemplatesController',
+    'findOne',
+    'Workout Templates',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id')
   @ApiOkResponse({ schema: snapshot })
