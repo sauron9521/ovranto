@@ -7,6 +7,7 @@ import {
   receiptDigest,
 } from './staging-home-resume.mjs';
 import { firewallDigest } from './staging-home-acceptance.mjs';
+import { prepareVmLabFirewall } from './staging-vm-lifecycle-policy.mjs';
 
 const project = 'ovranto-staging-home';
 const table = 'ovranto_staging_home';
@@ -139,4 +140,38 @@ test('manual resume unit has no boot enablement or automatic retry', () => {
   assert.match(unit, /^AssertPathExists=\/etc\/ovranto\/staging-home\/resume-approved.json$/m);
   assert.match(unit, /^ReadWritePaths=\/etc\/ovranto\/staging-home$/m);
   assert.doesNotMatch(unit, /^\[Install\]|^ExecStartPre=|^ExecStop=|^Restart=/m);
+});
+
+test('VM lab offline preparation restores only missing accepted firewall and refuses drift', () => {
+  const f = fixture();
+  f.commands.caddyUid = () => 997;
+  let offline = true;
+  const guard = () => assert.ok(offline);
+  prepareVmLabFirewall(f.record, f.commands, guard);
+  assert.deepEqual(f.events, ['check', 'apply']);
+  prepareVmLabFirewall(f.record, f.commands, guard);
+  assert.deepEqual(f.events, ['check', 'apply']);
+  f.rows[1].rule.expr[0].value++;
+  assert.throws(() => prepareVmLabFirewall(f.record, f.commands, guard));
+  assert.deepEqual(f.events, ['check', 'apply']);
+  const g = fixture();
+  g.commands.caddyUid = () => 997;
+  g.commands.checkRules = () => {
+    offline = false;
+  };
+  assert.throws(() => prepareVmLabFirewall(g.record, g.commands, guard));
+  assert.deepEqual(g.events, []);
+});
+test('VM lab live lifecycle never restores a missing firewall', async () => {
+  const f = fixture();
+  const isolation = createResumeIsolation(f.record, f.commands, f.inspect, () => {}, {
+    allowRestore: false,
+  });
+  await assert.rejects(isolation.check(), /prepared offline/);
+  assert.deepEqual(f.events, []);
+  f.present(true);
+  await isolation.check();
+  f.present(false);
+  await assert.rejects(isolation.check());
+  assert.deepEqual(f.events, []);
 });

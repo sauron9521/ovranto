@@ -12,6 +12,13 @@ import {
 } from './staging-home-addresses.mjs';
 import { components } from './full-stack-release.mjs';
 import { inspectResumeRuntime } from './staging-home-resume.mjs';
+import {
+  validateVmLabReceipt,
+  validateVmLabLifecycleApproval,
+  vmLabReceiptDigest,
+  vmLabFirewallPreparation,
+  validateVmLabFirewallPreparation,
+} from './staging-vm-lifecycle-policy.mjs';
 import { canonicalRepository, legacyRepository, artifactIdentity } from './repository-identity.mjs';
 import {
   projectRuntime,
@@ -320,4 +327,97 @@ test('resume inventory accepts the exact stopped runtime but rejects actual IP, 
   api.HostConfig.PortBindings = {};
   f.network.Containers['d'.repeat(64)] = {};
   assert.throws(() => inspectResumeRuntime(record, commands));
+});
+
+test('VM lab receipt and action approval bind the whole wrapper, KVM identity and current boot', () => {
+  const f = fixture();
+  const record = buildLocalAcceptance(f.summary, f.request, f.observed, f.digest, 997);
+  const lab = {
+    profile: 'INF09c-bounded-vm',
+    lab: {
+      uuid: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      bootId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      diskCapacityBytes: 50 * 1024 ** 3,
+      syntheticOnly: true,
+    },
+    receipt: record,
+    homeLifecycleAuthorized: false,
+    ingressAuthorized: false,
+  };
+  const identity = {
+    uuid: lab.lab.uuid,
+    bootId: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+    diskCapacityBytes: lab.lab.diskCapacityBytes,
+    virtualization: 'kvm',
+  };
+  const now = Date.parse('2026-12-06T14:00:00Z');
+  const approval = {
+    schemaVersion: 1,
+    project,
+    confirmation: 'OPERATE_ACCEPTED_VM_LAB_ONLY',
+    action: 'prepare-boot',
+    receiptSha256: vmLabReceiptDigest(lab),
+    uuid: identity.uuid,
+    bootId: identity.bootId,
+    approvalId: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+    issuedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
+  assert.equal(validateVmLabReceipt(lab, identity), record);
+  validateVmLabLifecycleApproval(approval, lab, identity, 'prepare-boot', now);
+  for (const action of ['resume', 'maintenance']) {
+    validateVmLabLifecycleApproval({ ...approval, action }, lab, identity, action, now);
+    assert.throws(() => validateVmLabLifecycleApproval(approval, lab, identity, action, now));
+  }
+  for (const bad of [
+    { ...approval, confirmation: 'RESUME_ACCEPTED_LOCAL_STAGING' },
+    { ...approval, receiptSha256: '0'.repeat(64) },
+    { ...approval, bootId: lab.lab.bootId },
+    { ...approval, approvalId: '../../wrong' },
+    { ...approval, expiresAt: new Date(now).toISOString() },
+    { ...approval, expiresAt: new Date(now + 3_600_000).toISOString() },
+    { ...approval, autoBoot: true },
+  ])
+    assert.throws(() => validateVmLabLifecycleApproval(bad, lab, identity, 'prepare-boot', now));
+  for (const bad of [
+    { ...identity, uuid: identity.bootId },
+    { ...identity, virtualization: 'none' },
+    { ...identity, diskCapacityBytes: 1 },
+  ])
+    assert.throws(() => validateVmLabReceipt(lab, bad));
+  for (const bad of [
+    record,
+    { ...lab, homeLifecycleAuthorized: true },
+    { ...lab, ingressAuthorized: true },
+    { ...lab, lab: { ...lab.lab, syntheticOnly: false } },
+    { ...lab, receipt: { ...record, bootAuthorized: true } },
+  ])
+    assert.throws(() => validateVmLabReceipt(bad, identity));
+  const preparation = vmLabFirewallPreparation(lab, identity, now);
+  validateVmLabFirewallPreparation(preparation, lab, identity, now);
+  for (const bad of [
+    { ...preparation, bootAuthorized: true },
+    { ...preparation, firewallSha256: '0'.repeat(64) },
+    { ...preparation, receiptSha256: '0'.repeat(64) },
+    { ...preparation, preparedAt: new Date(now + 1).toISOString() },
+  ])
+    assert.throws(() => validateVmLabFirewallPreparation(bad, lab, identity, now));
+  assert.throws(() =>
+    validateVmLabFirewallPreparation(
+      preparation,
+      lab,
+      { ...identity, bootId: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' },
+      now,
+    ),
+  );
+  const sameBoot = { ...identity, bootId: lab.lab.bootId };
+  assert.throws(() =>
+    validateVmLabLifecycleApproval(
+      { ...approval, bootId: sameBoot.bootId },
+      lab,
+      sameBoot,
+      'prepare-boot',
+      now,
+    ),
+  );
 });
