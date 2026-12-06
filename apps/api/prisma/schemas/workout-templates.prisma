@@ -1,0 +1,90 @@
+// Private reusable prescriptions. Actual Workout history is deliberately
+// independent; future application creates a fresh immutable snapshot.
+model TemplateFolder {
+  id         String    @id @default(uuid(4))
+  ownerId    String    @map("owner_id")
+  name       String    @db.VarChar(120)
+  sortOrder  Int       @map("sort_order")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  owner     User              @relation("TemplateFolderOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  templates WorkoutTemplate[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Composite reference prevents a template from joining another owner's folder.
+  @@unique([id, ownerId])
+  @@unique([ownerId, sortOrder], where: raw("archived_at IS NULL"), map: "template_folders_active_order_key")
+  @@index([ownerId, archivedAt, sortOrder, id])
+  @@map("template_folders")
+}
+
+model WorkoutTemplate {
+  id         String    @id @default(uuid(4))
+  ownerId    String    @map("owner_id")
+  folderId   String?   @map("folder_id")
+  title      String    @db.VarChar(120)
+  notes      String?   @db.Text
+  sortOrder  Int       @map("sort_order")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+
+  owner     User                      @relation("WorkoutTemplateOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  folder    TemplateFolder?           @relation(fields: [folderId, ownerId], references: [id, ownerId], onDelete: Restrict)
+  exercises WorkoutTemplateExercise[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // PostgreSQL NULL uniqueness requires a separate root-list index.
+  @@unique([ownerId, sortOrder], where: raw("folder_id IS NULL AND archived_at IS NULL"), map: "workout_templates_active_root_order_key")
+  @@unique([ownerId, folderId, sortOrder], where: raw("folder_id IS NOT NULL AND archived_at IS NULL"), map: "workout_templates_active_folder_order_key")
+  @@index([ownerId, folderId, archivedAt, sortOrder, id])
+  @@index([folderId, ownerId])
+  @@map("workout_templates")
+}
+
+model WorkoutTemplateExercise {
+  id                   String       @id @default(uuid(4))
+  templateId           String       @map("template_id")
+  exerciseId           String       @map("exercise_id")
+  exerciseNameSnapshot String       @map("exercise_name_snapshot") @db.VarChar(120)
+  exerciseTypeSnapshot ExerciseType @map("exercise_type_snapshot")
+  sortOrder            Int          @map("sort_order")
+  notes                String?      @db.Text
+
+  template WorkoutTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exercise Exercise             @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
+  sets     WorkoutTemplateSet[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([templateId, sortOrder])
+  @@index([exerciseId])
+  @@map("workout_template_exercises")
+}
+
+model WorkoutTemplateSet {
+  id                 String         @id @default(uuid(4))
+  templateExerciseId String         @map("template_exercise_id")
+  setNumber          Int            @map("set_number")
+  setType            WorkoutSetType @default(WORKING) @map("set_type")
+
+  plannedReps            Int?     @map("planned_reps")
+  plannedWeightKg        Decimal? @map("planned_weight_kg") @db.Decimal(8, 2)
+  plannedDurationSeconds Int?     @map("planned_duration_seconds")
+  plannedDistanceMeters  Decimal? @map("planned_distance_meters") @db.Decimal(10, 2)
+  restSeconds            Int?     @map("rest_seconds")
+  targetRpe              Decimal? @map("target_rpe") @db.Decimal(3, 1)
+  targetRir              Int?     @map("target_rir")
+  notes                  String?  @db.Text
+
+  templateExercise WorkoutTemplateExercise @relation(fields: [templateExerciseId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([templateExerciseId, setNumber])
+  @@map("workout_template_sets")
+}

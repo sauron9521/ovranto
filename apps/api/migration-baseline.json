@@ -42,6 +42,7 @@
     "trainer-athletes.prisma",
     "training-programs.prisma",
     "users.prisma",
+    "workout-templates.prisma",
     "workouts.prisma"
   ],
   "current_baseline": {
