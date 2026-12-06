@@ -110,7 +110,7 @@ describe('TrainingProgramVersionsController', () => {
       operationId: `TrainingProgramVersionsController_${handler}`,
       tags: ['Training Programs'],
     });
-    const readOverride = handler === 'findVersions' || handler === 'findPublishedVersions';
+    const readOverride = method === RequestMethod.GET;
     expect(Reflect.getMetadata('THROTTLER:LIMITdefault', action)).toBe(
       readOverride ? 60 : undefined,
     );

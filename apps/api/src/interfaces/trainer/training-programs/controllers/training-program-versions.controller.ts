@@ -97,7 +97,12 @@ export class TrainingProgramVersionsController {
     return this.trainingProgramsService.createNextDraft(programId, actor);
   }
 
-  @StableHttpOperation('TrainingProgramVersionsController', 'findVersion', 'Training Programs')
+  @StableHttpOperation(
+    'TrainingProgramVersionsController',
+    'findVersion',
+    'Training Programs',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })

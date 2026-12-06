@@ -37,6 +37,12 @@ The canonical baseline remains 95 paths / 117 operations, 79 audience-owned. All
 | GET /training-programs/{programId}                                                                                  | `TrainingProgramsController_findOne`                          | Trainer        |     200 |     10 |
 | DELETE /training-programs/{programId}                                                                               | `TrainingProgramsController_archive`                          | Trainer        |     200 |     10 |
 
+The table records the migration baseline, not current runtime policy. The
+Trainer settings workflow subsequently adopted the existing bounded read
+budget (60/IP/min) for the program and version detail GET routes, matching
+the list reads. Mutation budgets, authentication, ownership and historical
+throttler keys remain unchanged.
+
 ## Authorization and consumers
 
 - Program CRUD and version reads/writes require the persisted Trainer capability and program ownership via TrainingProgramCrudService; publication retains its existing use case and error mapping. Published versions remain immutable; archived programs cannot be edited or assigned.

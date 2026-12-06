@@ -74,7 +74,12 @@ export class TrainingProgramsController {
     return this.trainingProgramsService.findMany(actor, query);
   }
 
-  @StableHttpOperation('TrainingProgramsController', 'findOne', 'Training Programs')
+  @StableHttpOperation(
+    'TrainingProgramsController',
+    'findOne',
+    'Training Programs',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
