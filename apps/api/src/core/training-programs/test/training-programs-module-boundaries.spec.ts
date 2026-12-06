@@ -5,6 +5,7 @@ import { ExercisesModule } from '#core/exercises/exercises.module';
 import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';
 import { AccountsModule } from '#core/accounts/accounts.module';
 import { saveTrainingProgramDraftSchema } from '../dto/save-training-program-draft.dto.js';
+import { publishReviewedVersionSchema } from '../dto/publish-reviewed-version.dto.js';
 import * as publicApi from '../public-api.js';
 import {
   addTrainingProgramExerciseSchema,
@@ -93,6 +94,7 @@ describe('TrainingProgramsModule public boundary', () => {
     const expected = {
       TrainingProgramsService,
       saveTrainingProgramDraftSchema,
+      publishReviewedVersionSchema,
       addTrainingProgramExerciseSchema,
       cancelTrainingProgramAssignmentSchema,
       createTrainingProgramAssignmentSchema,

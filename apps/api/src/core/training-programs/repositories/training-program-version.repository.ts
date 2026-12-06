@@ -339,7 +339,12 @@ export class TrainingProgramVersionRepository {
     });
   }
 
-  async publishVersion(programId: string, versionId: string, trainerId: string) {
+  async publishVersion(
+    programId: string,
+    versionId: string,
+    trainerId: string,
+    expectedRevision?: string,
+  ) {
     return this.prisma
       .$transaction(async (tx) => {
         await this.accountCapabilities.assertTrainerCapabilityForWrite(tx, trainerId);
@@ -372,6 +377,12 @@ export class TrainingProgramVersionRepository {
         if (!currentVersion || currentVersion.status !== 'DRAFT') {
           return null;
         }
+
+        if (
+          expectedRevision !== undefined &&
+          draftContentRevision(currentVersion) !== expectedRevision
+        )
+          return null;
 
         assertPublishableVersion(currentVersion);
 

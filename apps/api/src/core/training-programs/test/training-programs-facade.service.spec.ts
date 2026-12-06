@@ -226,4 +226,14 @@ describe('TrainingProgramsService facade delegation', () => {
     version.publishVersion.mockRejectedValue(conflict);
     await expect(service.publishVersion(programId, versionId, actor)).rejects.toBe(conflict);
   });
+  it('forwards reviewed publication revision unchanged', async () => {
+    const revision = 'a'.repeat(64);
+    await service.publishReviewedVersion(programId, versionId, actor, revision);
+    expect(version.publishVersion).toHaveBeenCalledExactlyOnceWith(
+      programId,
+      versionId,
+      actor,
+      revision,
+    );
+  });
 });

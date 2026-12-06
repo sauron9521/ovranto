@@ -1,4 +1,8 @@
-import { parseDraftContent, type DraftContent } from '@/shared/lib/program-draft-content';
+import {
+  isDraftRevision,
+  parseDraftContent,
+  type DraftContent,
+} from '@/shared/lib/program-draft-content';
 import { parseDraftPreview, type DraftPreview } from '@/shared/lib/program-draft-preview';
 import {
   isProgramUuid,
@@ -121,6 +125,36 @@ export async function loadTrainerDraftContent(
     if (result.response.status !== 200) return { kind: 'unavailable' };
     const value = parseDraftContent(result.data, programId, versionId);
     return value ? { kind: 'ready', value } : { kind: 'unavailable' };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+export async function loadTrainerReviewedPreview(
+  cookieHeader: string,
+  programId: string,
+  versionId: string,
+  configuredOrigin?: string,
+  send: typeof fetch = fetch,
+): Promise<Result<{ preview: DraftPreview; revision: string }>> {
+  if (!cookieHeader) return { kind: 'unauthenticated' };
+  if (!isProgramUuid(programId) || !isProgramUuid(versionId)) return { kind: 'read_only' };
+  try {
+    const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
+    const result = await api.GET(
+      '/v1/training-programs/{programId}/versions/{versionId}/draft-content',
+      { params: { path: { programId, versionId } } },
+    );
+    if (result.response.status === 401) return { kind: 'unauthenticated' };
+    if (result.response.status === 403) return { kind: 'forbidden' };
+    if (result.response.status === 404 || result.response.status === 409)
+      return { kind: 'read_only' };
+    if (result.response.status !== 200 || !isDraftRevision(result.data?.revision))
+      return { kind: 'unavailable' };
+    const preview = parseDraftPreview(result.data.version, programId, versionId);
+    return preview
+      ? { kind: 'ready', value: { preview, revision: result.data.revision } }
+      : { kind: 'unavailable' };
   } catch {
     return { kind: 'unavailable' };
   }
