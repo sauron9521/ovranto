@@ -73,6 +73,27 @@ export default async function TrainerProgramPage({
               {t.programHistoryHeading}
             </a>
           </Button>
+          {result.latest.status === 'PUBLISHED' && (
+            <Button asChild variant="outline" size="touch">
+              <a
+                href={
+                  '/workspace/programs/' +
+                  encodeURIComponent(programId) +
+                  '/versions/' +
+                  encodeURIComponent(result.latest.id)
+                }
+              >
+                {t.programLatestSnapshot}
+              </a>
+            </Button>
+          )}
+          {result.status === 'ARCHIVED' && result.latest.status === 'DRAFT' && (
+            <Button asChild variant="outline" size="touch">
+              <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/preview'}>
+                {t.programArchivedDraftHeading}
+              </a>
+            </Button>
+          )}
           {result.status === 'PUBLISHED' && result.latest.status === 'PUBLISHED' && (
             <Button asChild size="touch">
               <a href={programAssignmentHref(programId, result.latest.id)}>

@@ -43,7 +43,7 @@ export default async function TrainerDraftPreviewPage({
     );
   }
   const detailHref = '/workspace/programs/' + encodeURIComponent(programId);
-  if (program.status === 'ARCHIVED' || program.latest.status !== 'DRAFT') {
+  if (program.latest.status !== 'DRAFT') {
     return (
       <ScheduleNotice title={t.programPreviewReadOnly} href={detailHref} label={t.programDayBack} />
     );
@@ -62,7 +62,14 @@ export default async function TrainerDraftPreviewPage({
       />
     );
   }
-  return <TrainerDraftPreview preview={result.value} t={t} allowPublish />;
+  return (
+    <TrainerDraftPreview
+      preview={result.value}
+      t={t}
+      archived={program.status === 'ARCHIVED'}
+      allowPublish={program.status !== 'ARCHIVED'}
+    />
+  );
 }
 
 function ScheduleNotice({ title, href, label }: { title: string; href: string; label: string }) {

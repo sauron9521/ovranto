@@ -30,7 +30,7 @@ function PreviewSet({ set, t }: { set: DraftSet; t: Copy }) {
       <p className="font-medium">
         {t.programSetSingle} {set.setNumber} · {types[set.setType]}
       </p>
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 break-words">
         {setNumberFields
           .filter((field) => set[field] !== null)
           .map((field) => (
@@ -49,12 +49,14 @@ export function TrainerDraftPreview({
   preview,
   t,
   published = false,
+  archived = false,
   allowPublish = false,
   allowAssign = false,
 }: {
   preview: DraftPreview;
   t: Copy;
   published?: boolean;
+  archived?: boolean;
   allowPublish?: boolean;
   allowAssign?: boolean;
 }) {
@@ -66,7 +68,7 @@ export function TrainerDraftPreview({
         <Button asChild variant="outline" size="touch">
           <a href={detailHref}>{t.programDayBack}</a>
         </Button>
-        {!published && (
+        {!published && !archived && (
           <>
             <Button asChild variant="outline" size="touch">
               <a href={detailHref + '/settings'}>{t.programSettingsHeading}</a>
@@ -82,7 +84,7 @@ export function TrainerDraftPreview({
           </Button>
         )}
       </div>
-      {published && allowAssign && (
+      {published && !archived && allowAssign && (
         <Button asChild size="touch">
           <a href={programAssignmentHref(preview.programId, preview.id)}>
             {t.programAssignChooseClient}
@@ -91,8 +93,12 @@ export function TrainerDraftPreview({
       )}
       <header className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          {published ? t.programHistorySnapshot : t.programPreviewHeading} ·{' '}
-          {t.clientAssignmentVersion}: {preview.version} ·{' '}
+          {published
+            ? t.programHistorySnapshot
+            : archived
+              ? t.programArchivedDraftHeading
+              : t.programPreviewHeading}{' '}
+          · {t.clientAssignmentVersion}: {preview.version} ·{' '}
           {published ? t.programStatusPublished : t.programStatusDraft}
         </p>
         <h1 id="preview-title" className="text-3xl font-semibold break-words">
@@ -120,7 +126,7 @@ export function TrainerDraftPreview({
           </div>
         ))}
       </dl>
-      {!published && (
+      {!published && !archived && (
         <section
           className="space-y-3 rounded-xl border border-border bg-card p-4"
           aria-labelledby="preview-validation-title"
@@ -185,6 +191,7 @@ export function TrainerDraftPreview({
         </section>
       )}
       {published && <p className="text-sm text-muted-foreground">{t.programHistoryImmutable}</p>}
+      {archived && <p className="text-sm text-muted-foreground">{t.programArchivedDraftHint}</p>}
       {weeks.length === 0 && <p>{t.programDayEmpty}</p>}
       {weeks.map((week) => (
         <section

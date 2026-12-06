@@ -166,6 +166,10 @@ export const trainerCopy = {
     programPreviewEmptyExercise: 'Додайте щонайменше один підхід до вправи.',
     programPreviewOutsideDuration: 'Тиждень виходить за межі тривалості програми.',
     programHistoryHeading: 'Історія версій',
+    programArchivedDraftHeading: 'Архівна чернетка',
+    programArchivedDraftOpen: 'Переглянути чернетку',
+    programArchivedDraftHint: 'Програму архівовано. Чернетка доступна лише для перегляду.',
+    programLatestSnapshot: 'Переглянути останню опубліковану версію',
     programHistorySnapshot: 'Опублікована версія',
     programHistoryImmutable:
       'Опубліковані версії не можна редагувати. Зміни вносяться в нову чернетку.',
@@ -497,6 +501,11 @@ export const trainerCopy = {
     programPreviewEmptyExercise: 'Add at least one set to the exercise.',
     programPreviewOutsideDuration: 'The week exceeds the program duration.',
     programHistoryHeading: 'Version history',
+    programArchivedDraftHeading: 'Archived draft',
+    programArchivedDraftOpen: 'View archived draft',
+    programArchivedDraftHint:
+      'This program is archived. Its draft is available for read-only review.',
+    programLatestSnapshot: 'View latest published version',
     programHistorySnapshot: 'Published version',
     programHistoryImmutable: 'Published versions are immutable. Make changes in a new draft.',
     programHistoryEmpty: 'No published versions yet.',

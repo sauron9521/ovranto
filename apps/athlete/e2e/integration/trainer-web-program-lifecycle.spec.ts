@@ -136,6 +136,10 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await validation.getByRole('link', { name: 'Review program' }).click();
     await expect(page).toHaveURL(detail);
     await expect(main.getByRole('link', { name: 'Edit schedule' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'View latest published version' })).toHaveAttribute(
+      'href',
+      new URL(detail + '/versions/' + versionId).pathname,
+    );
     await main.getByRole('link', { name: 'Version history' }).click();
     await expect(page).toHaveURL(detail + '/versions');
     await main.getByRole('link', { name: 'View version 1' }).click();
@@ -189,8 +193,59 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await expect(main.getByRole('heading', { name: 'Changed draft only' })).toBeVisible();
     await expect(main.getByRole('button', { name: 'Create next draft' })).toHaveCount(0);
     await expect(main.getByRole('link', { name: 'Program preview' })).toHaveCount(0);
+    await main.getByRole('link', { name: 'Archived draft', exact: true }).click();
+    await expect(page).toHaveURL(detail + '/preview');
+    await expect(
+      main.getByText('This program is archived. Its draft is available for read-only review.'),
+    ).toBeVisible();
+    await expect(main.getByText('Original prescription')).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Edit schedule' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: 'Program settings' })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Publish version' })).toHaveCount(0);
+    await page.goto(detail + '/versions');
+    await main.getByRole('link', { name: 'View archived draft' }).click();
+    await expect(main.getByText('Original prescription')).toBeVisible();
+    await page.goto(detail + '/edit');
+    await expect(main.getByRole('button', { name: 'Save day' })).toHaveCount(0);
+    await page.goto(detail + '/settings');
+    await expect(main.getByRole('button', { name: 'Save settings' })).toHaveCount(0);
     await page.goto(detail + '/versions/' + versionId);
     await expect(main.getByRole('heading', { name: title })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.context().addCookies([
+      { name: 'gym-locale', value: 'uk', url: origin },
+      { name: 'ovranto-theme', value: 'dark', url: origin },
+    ]);
+    await page.goto(detail + '/preview');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(
+      main.getByText('Програму архівовано. Чернетка доступна лише для перегляду.'),
+    ).toBeVisible();
+    await expect(main.getByText('Original prescription')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await test.info().attach('archived-draft-mobile-uk-dark', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.context().addCookies([
+      { name: 'gym-locale', value: 'en', url: origin },
+      { name: 'ovranto-theme', value: 'light', url: origin },
+    ]);
+    await page.goto(detail + '/preview');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveClass(/light/);
+    await expect(main.getByText('Original prescription')).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await test.info().attach('archived-draft-desktop-en-light', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
   } finally {
     await withDisposableDatabase(async (db) => {
       await db.query(
