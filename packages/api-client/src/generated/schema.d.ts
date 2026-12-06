@@ -1700,6 +1700,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/template-shares': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplateSharesController_list'];
+    put?: never;
+    post: operations['TemplateSharesController_grant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/template-shares': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplateSharesController_list_v1'];
+    put?: never;
+    post: operations['TemplateSharesController_grant_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/template-shares/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['TemplateSharesController_revoke'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/template-shares/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['TemplateSharesController_revoke_v1'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/avatars/{key}': {
     parameters: {
       query?: never;
@@ -11413,6 +11477,276 @@ export interface operations {
                 }[];
               }[];
             };
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_list: {
+    parameters: {
+      query: {
+        direction: 'issued' | 'received';
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              templateId: string;
+              /** Format: uuid */
+              relationshipId: string;
+              /** Format: uuid */
+              trainerId: string;
+              /** Format: uuid */
+              athleteId: string;
+              revision: string;
+              /** Format: date-time */
+              grantedAt: string;
+              /** Format: date-time */
+              revokedAt: string | null;
+              /** Format: uuid */
+              revokedById: string | null;
+            }[];
+            meta: {
+              total: number;
+              skip: number;
+              take: number;
+              totalPages: number;
+            };
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_grant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          templateId: string;
+          /** Format: uuid */
+          relationshipId: string;
+          expectedRevision: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: uuid */
+            relationshipId: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            revision: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: uuid */
+            revokedById: string | null;
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_list_v1: {
+    parameters: {
+      query: {
+        direction: 'issued' | 'received';
+        page?: number;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              templateId: string;
+              /** Format: uuid */
+              relationshipId: string;
+              /** Format: uuid */
+              trainerId: string;
+              /** Format: uuid */
+              athleteId: string;
+              revision: string;
+              /** Format: date-time */
+              grantedAt: string;
+              /** Format: date-time */
+              revokedAt: string | null;
+              /** Format: uuid */
+              revokedById: string | null;
+            }[];
+            meta: {
+              total: number;
+              skip: number;
+              take: number;
+              totalPages: number;
+            };
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_grant_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          templateId: string;
+          /** Format: uuid */
+          relationshipId: string;
+          expectedRevision: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: uuid */
+            relationshipId: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            revision: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: uuid */
+            revokedById: string | null;
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_revoke: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: uuid */
+            relationshipId: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            revision: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: uuid */
+            revokedById: string | null;
+          };
+        };
+      };
+    };
+  };
+  TemplateSharesController_revoke_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            templateId: string;
+            /** Format: uuid */
+            relationshipId: string;
+            /** Format: uuid */
+            trainerId: string;
+            /** Format: uuid */
+            athleteId: string;
+            revision: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: uuid */
+            revokedById: string | null;
           };
         };
       };

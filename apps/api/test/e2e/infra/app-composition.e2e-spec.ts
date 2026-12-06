@@ -1,3 +1,5 @@
+import { TemplateSharesController } from '../../../src/interfaces/shared/workout-templates/controllers/template-shares.controller.js';
+import { TemplateSharesService } from '../../../src/core/workout-templates/public-api.js';
 import { WorkoutTemplatesController } from '../../../src/interfaces/shared/workout-templates/controllers/workout-templates.controller.js';
 import { WorkoutTemplatesService } from '../../../src/core/workout-templates/public-api.js';
 import { WorkoutTemplatesModule } from '../../../src/core/workout-templates/workout-templates.module.js';
@@ -390,14 +392,21 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       SharedApiModule,
       SharedWorkoutTemplatesApiModule,
       TemplateFoldersService,
-      [TemplateFoldersController, WorkoutTemplatesController],
+      [TemplateFoldersController, WorkoutTemplatesController, TemplateSharesController],
     ],
     [
       WorkoutTemplatesModule,
       SharedApiModule,
       SharedWorkoutTemplatesApiModule,
       WorkoutTemplatesService,
-      [TemplateFoldersController, WorkoutTemplatesController],
+      [TemplateFoldersController, WorkoutTemplatesController, TemplateSharesController],
+    ],
+    [
+      WorkoutTemplatesModule,
+      SharedApiModule,
+      SharedWorkoutTemplatesApiModule,
+      TemplateSharesService,
+      [TemplateFoldersController, WorkoutTemplatesController, TemplateSharesController],
     ],
     [AccountsModule, SharedApiModule, SharedAccountsApiModule, AvatarSelfFacade, [UsersController]],
     [

@@ -239,16 +239,76 @@ activation, review #288 permission matrix residual gates, test concurrent
 grant/apply versus revocation/termination/archive/capability loss, and
 verify owner-only endpoint regressions. No release approval in this PR.
 
+## Shared grant and revocation API (#304, increment 2)
+
+The shared authenticated adapter now exposes receipt management under
+both the neutral and v1 paths. These routes do not return a template's
+content or permit a recipient to apply a grant.
+
+| Method | Path                 | Behavior                                                                              |
+| ------ | -------------------- | ------------------------------------------------------------------------------------- |
+| POST   | /template-shares     | Issue a grant for an owned active template, active relationship and reviewed revision |
+| GET    | /template-shares     | Paginated issued or received receipt metadata                                         |
+| DELETE | /template-shares/:id | Revoke an owned participant receipt                                                   |
+
+The create DTO accepts only templateId, relationshipId and
+expectedRevision. The authenticated actor and authoritative relationship
+determine both participant IDs. Each template may have at most 100
+unrevoked receipts. Duplicate open grants return 409, not silent
+replacement. List requires direction (issued/received) and uses page 1,
+limit 20 by default (maximum 100, page bounded to 10,000). It includes
+revoked and historical receipts, never nested content, names or notes.
+An unrevoked receipt does not imply effective authorization. Receipt
+metadata may remain visible to an eligible participant after the
+relationship ends. Both participants may revoke; repeat revocation
+returns the preserved original receipt, never overwrites its audit.
+
+Grant uses the existing Account capability reader inside the transaction,
+locks both participants in deterministic ID order using the existing
+skip-locked contract, then locks referenced exercise rows in sorted
+order and the exact active relationship using FOR SHARE SKIP LOCKED.
+A contested or missing account fails closed; a contested relationship
+returns 409 and a contested/unavailable catalog reference returns 400.
+No retry or authorization fallback. This avoids reverse blocking waits
+against relationship-first and catalog-first paths. It does not change
+existing account, relationship or catalog locking contracts. The trainer
+must still have current ordinary Trainer capability and the athlete
+ordinary Athlete capability. Own active template and exact revision,
+complete bounded content, current GLOBAL or owned TRAINER_CUSTOM
+references are checked before receipt insertion.
+
+Content replacement, actual move, archive and non-no-op reorder revoke
+all affected open receipts under the same owner lock in the same
+transaction before source writes. Failed mutations roll back revocation.
+Cloning does not copy receipts. No-op move/reorder does not revoke.
+A reorder that rewrites all positions invalidates all rewritten rows,
+even when an individual row's final position stays the same. The
+revocation actor is the owner for source-driven invalidation; the
+receipt records actor/time but does not distinguish automatic source
+invalidation from manual revocation. A reasoned application audit
+remains a follow-up. New grants require a fresh reviewed revision and
+receipt ID. Already created Workouts are unaffected.
+
+Recipient content access and application remain disabled; the personal
+template endpoints are unchanged and owner-only. The next increment must
+implement exact-relationship, current-capability and source/catalog
+checks under transaction locks for read/application and verify
+revocation races. Decide restoration behavior for unrevoked receipts
+after a temporary capability loss or catalog suspension before enabling
+content access. Terminated relationships cannot carry grants into a
+new relationship ID. #288 acceptance remains a release gate; this
+increment does not authorize general cross-account content reads.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
 2. #302: owner-scoped CRUD, bounded reads, clone, reorder, archive.
 3. #303: atomic application to Workout with independent snapshots and the
    existing idempotency key/fingerprint semantics.
-4. #304: relationship-scoped sharing persistence and policy (increment 1);
-   transactional grant/revoke, recipient read/application and auditing follow.
+4. #304: relationship-scoped persistence/policy and grant/revoke metadata API;
+   recipient read/application and application audit follow.
 5. #366: Trainer UI using the shared contracts; Athlete clients reuse them.
 
 Changing a template must never change saved Workout history. The sharing
-foundation adds no active authorization or new API surface. Migration is
+API manages receipts but adds no cross-account content authorization. Migration is
 forward-only and additive; review on staging before production deployment.

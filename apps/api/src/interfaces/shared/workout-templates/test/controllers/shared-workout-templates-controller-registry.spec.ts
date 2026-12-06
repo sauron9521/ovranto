@@ -1,3 +1,4 @@
+import { TemplateSharesController } from '../../controllers/template-shares.controller.js';
 import { WorkoutTemplatesController } from '../../controllers/workout-templates.controller.js';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { SharedWorkoutTemplatesApiModule } from '../../shared-workout-templates-api.module.js';
@@ -7,7 +8,7 @@ describe('Workout templates HTTP composition', () => {
   it('registers the controller only in its shared adapter', () => {
     expect(
       Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, SharedWorkoutTemplatesApiModule),
-    ).toEqual([TemplateFoldersController, WorkoutTemplatesController]);
+    ).toEqual([TemplateFoldersController, WorkoutTemplatesController, TemplateSharesController]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, WorkoutTemplatesModule)).toEqual([]);
   });
 });

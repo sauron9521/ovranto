@@ -35,6 +35,8 @@ describe('PrivateApiNoStoreMiddleware', () => {
     '/training-programs/abc',
     '/template-folders',
     '/workout-templates',
+    '/template-shares',
+    '/v1/template-shares/abc',
     '/v1/workout-templates/abc',
     '/v1/template-folders/reorder',
     '/v1/training-programs/abc',

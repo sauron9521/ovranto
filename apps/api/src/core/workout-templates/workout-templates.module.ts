@@ -1,3 +1,5 @@
+import { TemplateSharesRepository } from './repositories/template-shares.repository.js';
+import { TemplateSharesService } from './services/template-shares.service.js';
 import { WorkoutTemplatesRepository } from './repositories/workout-templates.repository.js';
 import { WorkoutTemplatesService } from './services/workout-templates.service.js';
 import { Module } from '@nestjs/common';
@@ -12,8 +14,10 @@ import { TemplateFoldersService } from './services/template-folders.service.js';
     TemplateFoldersService,
     WorkoutTemplatesRepository,
     WorkoutTemplatesService,
+    TemplateSharesRepository,
+    TemplateSharesService,
   ],
   controllers: [],
-  exports: [TemplateFoldersService, WorkoutTemplatesService],
+  exports: [TemplateFoldersService, WorkoutTemplatesService, TemplateSharesService],
 })
 export class WorkoutTemplatesModule {}
