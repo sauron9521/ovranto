@@ -66,6 +66,9 @@ model User {
   endedTrainerAthleteRelationships TrainerAthleteRelationship[] @relation("TrainerAthleteEndedBy")
 
   // Training Programs
+  templateFolders TemplateFolder[] @relation("TemplateFolderOwner")
+  workoutTemplates WorkoutTemplate[] @relation("WorkoutTemplateOwner")
+
   createdTrainingPrograms TrainingProgram[] @relation("TrainingProgramTrainer")
 
   receivedProgramAssignments TrainingProgramAssignment[] @relation("ProgramAssignmentAthlete")
