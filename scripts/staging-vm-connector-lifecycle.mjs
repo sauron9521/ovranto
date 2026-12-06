@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate as yieldTurn, setTimeout as delay } from 'node:timers/promises';
 import {
   verifyTrustedHomePaths,
   verifyOwnedPath,
@@ -192,6 +192,7 @@ function verifyInstalledRehearsal(main) {
   assert.equal(unit(rehearsalUnit, 'DropInPaths'), '');
   assert.equal(unit(rehearsalUnit, 'User'), 'root');
   assert.equal(unit(rehearsalUnit, 'Group'), 'root');
+  assert.equal(unit(rehearsalUnit, 'KillMode'), 'mixed');
   if (main) {
     assert.equal(unit(rehearsalUnit, 'ActiveState'), 'active');
     assert.equal(unit(rehearsalUnit, 'MainPID'), String(process.pid));
@@ -273,8 +274,14 @@ function stopRequested() {
 function checkStop() {
   if (stopRequested()) throw new RehearsalStopped();
 }
-function monitor(state, workerInvocation) {
+// Yield before querying systemd so a pending SIGTERM handler can run even
+// when the preceding root command was synchronous. Never interrupt cleanup.
+async function checkpoint() {
+  await yieldTurn();
   checkStop();
+}
+async function monitor(state, workerInvocation) {
+  await checkpoint();
   const context = state.context;
   edgeGuard(context);
   assert.deepEqual(readActive(), state);
@@ -299,6 +306,7 @@ function monitor(state, workerInvocation) {
   } catch (error) {
     // Only disappearance during an actual stop transaction is cancellation.
     // Any live worker identity/BPF mismatch or unrequested exit still fails.
+    await yieldTurn();
     if (stopRequested() && ['inactive', 'deactivating'].includes(unit(workerUnit, 'ActiveState')))
       throw new RehearsalStopped();
     throw error;
@@ -317,9 +325,11 @@ async function prepare() {
   return withExclusiveHomeLock(hostPaths.lock, async () => {
     verifyInstalledRehearsal(true);
     assertWorkerStopped();
+    phase = 'review';
     const context = await reviewCurrentConnectorContext(true);
+    await checkpoint();
     edgeGuard(context);
-    assert.equal(stopping, false);
+    phase = 'prepare-resources';
     const approval = consumeConnectorApproval(hostPaths.private, context);
     const state = {
       schemaVersion: 1,
@@ -340,14 +350,16 @@ async function prepare() {
       approvalId: state.approvalId,
       policySha256: digest(policy()),
     });
-    assert.equal(stopping, false);
+    await checkpoint();
     changeAcl('directory', context, 'grant');
     changeAcl('socket', context, 'grant');
     verifyOwnedPath('/usr/bin/sleep', 'executable');
-    assert.equal(stopping, false);
+    await checkpoint();
+    phase = 'worker-start';
     run('/usr/bin/systemd-run', workerArguments());
+    await checkpoint();
     const workerInvocation = unit(workerUnit, 'InvocationID');
-    monitor(state, workerInvocation);
+    await monitor(state, workerInvocation);
     console.log('CONNECTOR_REHEARSAL_RESOURCES_READY');
     return { state, workerInvocation };
   });
@@ -395,6 +407,18 @@ async function cleanup() {
   });
 }
 let stopping = false;
+let phase = 'startup';
+// Log only fixed stage/category values, never raw exception messages, command
+// arguments, stderr, credential contents, paths or assertion actual/expected.
+export function rehearsalFailureCategory(error) {
+  if (error?.signal === 'SIGTERM') return 'child-sigterm';
+  if (error?.signal === 'SIGKILL') return 'child-sigkill';
+  if (error?.code === 'ERR_ASSERTION') return 'assertion';
+  if (error?.code === 'ENOENT') return 'missing';
+  if (error?.code === 'ETIMEDOUT') return 'timeout';
+  if (Number.isInteger(error?.status)) return 'child-exit';
+  return 'other';
+}
 async function rehearse() {
   process.on('SIGTERM', () => {
     stopping = true;
@@ -405,34 +429,42 @@ async function rehearse() {
   let cancelled = false;
   try {
     const { state, workerInvocation } = await prepare();
+    phase = 'origin-probes';
     // Exercise the exact five private TLS origins and blocked paths under
     // the dedicated UID while the rehearsal resources are present.
     for (const [host, path] of Object.entries(probePaths)) {
-      checkStop();
-      monitor(state, workerInvocation);
+      await checkpoint();
+      await monitor(state, workerInvocation);
       assert.equal(run('/usr/bin/systemd-run', offlineProbeArgs(host, path), 30000), '200');
+      await checkpoint();
       assert.equal(
         run('/usr/bin/systemd-run', offlineProbeArgs(host, '/internal/metrics'), 30000),
         '404',
       );
     }
-    checkStop();
+    await checkpoint();
+    phase = 'cloud-recheck';
     await verifyCurrentConnectorCloud(state.context);
-    monitor(state, workerInvocation);
+    await monitor(state, workerInvocation);
     console.log('CONNECTOR_REHEARSAL_CLOUD_AND_ORIGIN_PASS');
+    phase = 'hold';
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
-      checkStop();
+      await checkpoint();
       await delay(1000);
-      monitor(state, workerInvocation);
+      await monitor(state, workerInvocation);
     }
-    checkStop();
+    await checkpoint();
     console.log('CONNECTOR_REHEARSAL_PASS; no tunnel connection');
   } catch (error) {
-    if (!(error instanceof RehearsalStopped)) throw error;
+    if (!(error instanceof RehearsalStopped)) {
+      console.error('CONNECTOR_REHEARSAL_STAGE_FAILURE', phase, rehearsalFailureCategory(error));
+      throw error;
+    }
     // Do not report a clean cancellation until exact cleanup has succeeded.
     cancelled = true;
   } finally {
+    phase = 'cleanup';
     await cleanup();
   }
   if (cancelled) console.log('CONNECTOR_REHEARSAL_STOPPED_CLEANLY; no tunnel connection');
@@ -443,9 +475,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (process.argv[2] === 'rehearse-local') await rehearse();
     else {
       assert.equal(process.argv[2], 'cleanup-rehearsal');
+      phase = 'stop-post-cleanup';
       await cleanup();
     }
-  } catch {
+  } catch (error) {
+    console.error('CONNECTOR_REHEARSAL_FAILURE', phase, rehearsalFailureCategory(error));
     // Fail closed if exact restoration cannot be proven. Nonblocking avoids
     // a stop-job ordering deadlock with PartOf/After on the private edge.
     try {

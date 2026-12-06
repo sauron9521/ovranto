@@ -16,6 +16,7 @@ const SENSITIVE_API_ROOTS = new Set([
   'admin',
   'training-programs',
   'template-folders',
+  'workout-templates',
   'exercises',
   'avatars',
 ]);

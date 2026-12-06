@@ -9,3 +9,21 @@ export {
   type TemplateFolderListDto,
   type ReorderTemplateFoldersDto,
 } from './dto/template-folder.dto.js';
+export { WorkoutTemplatesService } from './services/workout-templates.service.js';
+export {
+  workoutTemplateIdSchema,
+  createWorkoutTemplateSchema,
+  updateWorkoutTemplateSchema,
+  moveWorkoutTemplateSchema,
+  cloneWorkoutTemplateSchema,
+  archiveWorkoutTemplateSchema,
+  workoutTemplateListSchema,
+  reorderWorkoutTemplatesSchema,
+  type CreateWorkoutTemplateDto,
+  type UpdateWorkoutTemplateDto,
+  type MoveWorkoutTemplateDto,
+  type CloneWorkoutTemplateDto,
+  type ArchiveWorkoutTemplateDto,
+  type WorkoutTemplateListDto,
+  type ReorderWorkoutTemplatesDto,
+} from './dto/workout-template.dto.js';

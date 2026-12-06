@@ -3,7 +3,7 @@
 Implementation scope: additive persistence and pure ownership/state policy.
 The library is independent of TrainingProgramVersion and Workout. Athlete
 and Trainer clients will use the same server-side models and owner identity.
-The initial increment (#301) added no REST endpoint. The shared folder API below is the first #302 increment; the template editor is not yet implemented.
+The initial increment (#301) added persistence. The shared folder and template APIs below implement #302; the frontend editor is not yet implemented.
 
 ## Data model
 
@@ -84,9 +84,57 @@ writes or nonempty archive requests return 409. Future template create,
 move and archive operations must acquire the same owner lock and check
 folder state, so folder archival cannot race with template placement.
 
-Template content CRUD, clone, move and template ordering are the next
-#302 increment. No template sharing, Workout creation or frontend library
-is introduced here. No new database migration is needed.
+Template content CRUD is implemented in the second increment below.
+
+## Shared workout template API (#302, increment 2)
+
+Both neutral and v1 paths expose the following authenticated operations
+under `/workout-templates`:
+
+| Method | Path suffix | Behavior                                        |
+| ------ | ----------- | ----------------------------------------------- |
+| GET    | /           | Paginated summaries in root or owned folder     |
+| POST   | /           | Create a complete template                      |
+| GET    | /:id        | Read full ordered content and revision          |
+| PATCH  | /:id        | Replace title, notes and complete prescription  |
+| PATCH  | /:id/move   | Move to an active owned folder or root          |
+| POST   | /:id/clone  | Copy active template with new nested identities |
+| DELETE | /:id        | Archive with expectedRevision query parameter   |
+| PATCH  | /reorder    | Exact active-list permutation                   |
+
+List defaults and page bounds match folders. Omit folderId to list the
+root; provide an owned folder ID to list that folder. Each root or folder
+list is limited to 100 active templates. A template contains at most 40
+exercises, 50 sets per exercise and 200 sets total (the total is checked
+by the repository before nested writes). Empty prescriptions are allowed
+as drafts. List summaries exclude nested content; detail reads the
+canonical ordered snapshot under repeatable read.
+
+Create and update accept catalog IDs, ordered sets and notes, not owner
+IDs, exercise snapshots, actual performance, positions or child IDs.
+Only current global and owner-created nonarchived exercises are eligible.
+The transaction acquires the same Account lock used for folder mutations,
+then locks referenced exercise rows in stable ID order and uses the
+existing visibility predicate and minimal exercise selector. Snapshot
+names/types are server-derived. Cloning rechecks eligibility and preserves
+the saved snapshots and exact decimal prescriptions with fresh IDs.
+
+Update, move, clone and archive require the SHA-256 revision returned
+from detail or the previous mutation. Compare against the locked current
+projection, including nested values, order and IDs; stale writes return 409. Full content replacement deletes/recreates private nested rows in
+one transaction. Child IDs are deliberately not stable across replacement;
+the top-level template ID is stable. Future application must copy content,
+not reference these mutable child IDs. A no-op replacement may still
+produce a new revision. Reorder uses expectedIds and templateIds and
+collision-free temporary positions, just like folders. Move and clone
+append to the destination. Missing or foreign templates/folders are
+indistinguishable 404s, archived writes and stale revisions return 409.
+Unavailable exercises and invalid input return 400. No automatic retries.
+
+The API does not support shared relationship-scoped exercise references,
+unarchive, permanent deletion, cross-device local drafts, or applying a
+template to a Workout yet. Existing Workout history is not modified.
+No migration or dependency change is required for this increment.
 
 ## Delivery sequence
 

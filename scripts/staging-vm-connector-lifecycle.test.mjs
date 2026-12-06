@@ -10,6 +10,7 @@ import {
   verifyFirewallState,
   workerArguments,
   hasRehearsalStopJob,
+  rehearsalFailureCategory,
   rehearsalUnit,
   workerUnit,
 } from './staging-vm-connector-lifecycle.mjs';
@@ -110,6 +111,9 @@ test('rehearsal unit is manually bounded, requires fresh owner approval, and sup
   assert.match(unit, /^RuntimeMaxSec=120$/m);
   assert.match(unit, /^ExecStopPost=.* cleanup-rehearsal$/m);
   assert.match(unit, /^Restart=no$/m);
+  assert.match(unit, /^KillMode=mixed$/m);
+  assert.match(unit, /^TimeoutStopSec=45s$/m);
+  assert.doesNotMatch(unit, /^KillMode=control-group$/m);
   assert.doesNotMatch(
     unit,
     /^\[Install\]|^WantedBy=|^Requires=|^Wants=|^LoadCredential=|^ExecStart=.*cloudflared/m,
@@ -150,4 +154,23 @@ test('ordered systemd stop recognizes only this supervisor stop job while worker
     `124 ${rehearsalUnit} stop unknown`,
   ])
     assert.equal(hasRehearsalStopJob(output), false);
+});
+
+test('failure diagnostics expose only fixed categories, never child args, stderr or assertion values', () => {
+  assert.equal(
+    rehearsalFailureCategory({ signal: 'SIGTERM', stderr: 'secret-token' }),
+    'child-sigterm',
+  );
+  assert.equal(
+    rehearsalFailureCategory({ signal: 'SIGKILL', message: 'private' }),
+    'child-sigkill',
+  );
+  assert.equal(
+    rehearsalFailureCategory({ code: 'ERR_ASSERTION', actual: 'private-token' }),
+    'assertion',
+  );
+  assert.equal(rehearsalFailureCategory({ status: 1, message: 'private-command' }), 'child-exit');
+  assert.equal(rehearsalFailureCategory({ code: 'secret-token' }), 'other');
+  assert.equal(rehearsalFailureCategory({ code: 'ENOENT' }), 'missing');
+  assert.equal(rehearsalFailureCategory({ code: 'ETIMEDOUT' }), 'timeout');
 });
