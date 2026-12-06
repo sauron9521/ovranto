@@ -101,6 +101,30 @@ export const trainerCopy = {
     programSetRest: 'Відпочинок (с)',
     programSetNotes: 'Нотатки підходу',
     programSetInvalid: 'Перевірте діапазони та точність чисел. Порожні поля необов’язкові.',
+    programRecoveryHeading: 'Відновлення чернетки',
+    programRecoveryOptIn: 'Зберігати резервну копію застосованих змін у цьому браузері',
+    programRecoveryPrivacy:
+      'Локальна копія може містити нотатки. Використовуйте лише на довіреному пристрої. Копія доступна до 7 днів і видаляється при збереженні, скасуванні або виході з облікового запису. Незастосовані поля не зберігаються.',
+    programRecoveryProblem:
+      'Не вдалося оновити резервну копію: сховище недоступне, переповнене або копію змінено в іншій вкладці. Поточні зміни залишаються в редакторі.',
+    programRecoveryReady:
+      'Збережені на сервері поля не змінилися. Ви можете відновити локальну чернетку.',
+    programRecoveryAlreadySaved:
+      'Локальні зміни вже відповідають серверній чернетці. Повторний запис не потрібен.',
+    programRecoveryMerge:
+      'Непересічні зміни можна об’єднати без перезапису новіших полів сервера. Перевірте результат перед відновленням.',
+    programRecoveryConflict:
+      'Є несумісні зміни. Автоматичне об’єднання заблоковано. Перегляньте обидві копії та скопіюйте потрібні значення вручну перед відкиданням локальної копії.',
+    programRecoveryLocal: 'Локальна копія',
+    programRecoveryServer: 'Поточна серверна копія',
+    programRecoveryMerged: 'Запропонований результат',
+    programRecoveryRestore: 'Відновити локальну чернетку',
+    programRecoveryApplyMerge: 'Відновити об’єднані зміни',
+    programRecoveryDiscard: 'Відкинути копію та відкрити серверну чернетку',
+    programRecoveryNoWrite:
+      'Відновлення не записує дані на сервер. Збереження потребує окремого натискання Save Draft.',
+    programRecoveryReviewConfirm:
+      'Завантажити актуальну серверну версію для порівняння з резервною копією? Незастосовані поля буде втрачено.',
     programBuilderSaveDraft: 'Зберегти чернетку',
     programBuilderDiscard: 'Скасувати локальні зміни',
     programBuilderDiscardConfirm: 'Відкинути незбережені локальні зміни?',
@@ -450,6 +474,29 @@ export const trainerCopy = {
     programSetRest: 'Rest (s)',
     programSetNotes: 'Set notes',
     programSetInvalid: 'Check numeric ranges and precision. Blank fields are optional.',
+    programRecoveryHeading: 'Draft recovery',
+    programRecoveryOptIn: 'Keep a recovery copy of applied edits in this browser',
+    programRecoveryPrivacy:
+      'The local copy may contain notes. Use only on a trusted device. Copies are recoverable for up to 7 days and removed on save, discard or sign-out. Unapplied form fields are not included.',
+    programRecoveryProblem:
+      'Recovery copy could not be updated: storage may be unavailable, full or changed in another tab. Current edits remain in the editor.',
+    programRecoveryReady: 'Saved server fields are unchanged. You can restore your local draft.',
+    programRecoveryAlreadySaved:
+      'Local edits already match the server draft. No repeat write is needed.',
+    programRecoveryMerge:
+      'Non-overlapping field edits can be combined without overwriting newer server fields. Review the result before restoring.',
+    programRecoveryConflict:
+      'Changes overlap or involve divergent structure. Automatic merge is blocked. Review both copies and manually copy needed values before discarding the local copy.',
+    programRecoveryLocal: 'Local copy',
+    programRecoveryServer: 'Current server copy',
+    programRecoveryMerged: 'Proposed merged draft',
+    programRecoveryRestore: 'Restore local draft',
+    programRecoveryApplyMerge: 'Restore merged edits',
+    programRecoveryDiscard: 'Discard copy and open server draft',
+    programRecoveryNoWrite:
+      'Restoring does not write to the server. Saving requires a separate Save Draft action.',
+    programRecoveryReviewConfirm:
+      'Load the latest server draft for comparison with the recovery copy? Unapplied fields will be lost.',
     programBuilderSaveDraft: 'Save draft',
     programBuilderDiscard: 'Discard local changes',
     programBuilderDiscardConfirm: 'Discard unsaved local changes?',
