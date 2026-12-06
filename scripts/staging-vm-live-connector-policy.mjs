@@ -62,8 +62,14 @@ export function verifyConnectorPortPolicy(output, uid, edgeIps, egressIps) {
       assert.deepEqual(expr[4], { accept: null });
     } else {
       exact(expr[2], ['reject']);
-      if (expr[2].reject !== null)
-        assert.deepEqual(expr[2].reject, { type: 'icmpx', expr: 'port-unreachable' });
+      if (expr[2].reject !== null) {
+        const reject = expr[2].reject;
+        exact(reject, ['type', 'expr']);
+        assert.equal(reject.type, 'icmpx');
+        // Linux UAPI enum nft_reject_inet_code: PORT_UNREACH = 1.
+        // nftables 1.0.9 with -nn serializes this exact value numerically.
+        assert.ok(reject.expr === 'port-unreachable' || reject.expr === 1);
+      }
     }
     const counter = expr[spec ? 3 : 1];
     exact(counter, ['counter']);

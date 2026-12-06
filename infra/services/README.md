@@ -338,3 +338,10 @@ instantaneous enforcement of all remote configuration changes; this is
 an owner-only synthetic pilot, not authorization for production, beta
 users or real data. Do not start the real worker directly or generate
 live consent until the owner explicitly approves that pilot.
+
+The isolated VM network-namespace diagnostic confirmed that nftables
+1.0.9 with `-nn` represents the final ICMPX port-unreachable rejection
+as `{ "type": "icmpx", "expr": 1 }`. The validator accepts this exact
+Linux UAPI code or its symbolic spelling; all other non-default reject
+codes, types, additional fields and the remaining policy checks stay
+strict. The VM rehearsal must be repeated after installing the fix.

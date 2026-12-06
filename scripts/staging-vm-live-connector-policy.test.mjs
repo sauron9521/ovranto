@@ -85,3 +85,21 @@ test('refuses substituted table, priority, UID, destination, protocol, port, ord
     assert.throws(() => verify(r));
   }
 });
+
+test('accepts the observed nftables 1.0.9 numeric ICMPX port-unreachable encoding only', () => {
+  const r = rows();
+  r[8].rule.expr[2].reject = { type: 'icmpx', expr: 1 };
+  verify(r);
+  for (const expr of [0, 2, 3, 4, -1, '1', 'host-unreachable', null, true]) {
+    r[8].rule.expr[2].reject = { type: 'icmpx', expr };
+    assert.throws(() => verify(r));
+  }
+  for (const reject of [
+    { type: 'icmp', expr: 1 },
+    { type: 'tcp reset', expr: 1 },
+    { type: 'icmpx', expr: 1, extra: true },
+  ]) {
+    r[8].rule.expr[2].reject = reject;
+    assert.throws(() => verify(r));
+  }
+});
