@@ -64,6 +64,13 @@ describe('PrismaSessionStore', () => {
     });
   });
 
+  it('rejects a missing or malformed session ID before scoped Admin deletion', async () => {
+    await store.discardPersistedAdminSession('');
+    await store.discardPersistedAdminSession('invalid');
+    await store.discardPersistedAdminSession(undefined as never);
+    expect(prisma.session.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('returns undefined when the session does not exist', async () => {
     prisma.session.findUnique.mockResolvedValue(null);
 

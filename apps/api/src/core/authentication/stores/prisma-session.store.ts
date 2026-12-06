@@ -13,6 +13,8 @@ import {
 } from '#common/auth/admin-session-lifetime.policy';
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
+import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
+import { PERSISTED_ADMIN_MFA_FLOW } from '../policies/persisted-admin-session.policy.js';
 import {
   assertPasswordOnlyCredentialOwner,
   lockActiveCredentialOwner,
@@ -80,6 +82,22 @@ export class PrismaSessionStore implements SessionStore {
     });
 
     return result.count > 0;
+  }
+
+  /** Discard the exact session ID derived from the dedicated Admin cookie. */
+  async discardPersistedAdminSession(id: string): Promise<void> {
+    if (typeof id !== 'string' || id.length !== 43 || /[^A-Za-z0-9_-]/.test(id)) return;
+
+    await this.prisma.session.deleteMany({
+      where: {
+        id,
+        mfa: { in: ['pending', 'verified'] },
+        AND: [
+          { metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE } },
+          { metadata: { path: ['adminMfaFlow'], equals: PERSISTED_ADMIN_MFA_FLOW } },
+        ],
+      },
+    });
   }
 
   async listUserSessions(userId: string): Promise<SessionRecord[]> {

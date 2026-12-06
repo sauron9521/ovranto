@@ -37,17 +37,20 @@ function setup() {
   const config = { get: () => origin, getOrThrow: () => origin };
   const challenges = { begin: vi.fn(), complete: vi.fn() };
   const authority = { resolve: vi.fn() };
+  const sessions = { discardPersistedAdminSession: vi.fn<(id: string) => Promise<void>>() };
+  sessions.discardPersistedAdminSession.mockResolvedValue(undefined);
   const service = new PersistedAdminCookieAuthService(
     config as never,
     challenges as never,
     authority as never,
+    sessions,
   );
   const response = { append: vi.fn() };
   const request = {
     method: 'POST',
     headers: { origin, cookie: `__Host-admin-sid=${token}` },
   };
-  return { service, challenges, authority, response, request };
+  return { service, challenges, authority, sessions, response, request };
 }
 
 describe('persisted Admin browser boundary', () => {
@@ -68,8 +71,8 @@ describe('persisted Admin browser boundary', () => {
     expect(readPersistedAdminCookie({ ...request, headers: { cookie } })).toBe(token);
   });
 
-  it('requires a trusted explicit POST Origin before proof', async () => {
-    const { service, challenges, response } = setup();
+  it('requires a trusted explicit POST Origin before proof or sign-out', async () => {
+    const { service, challenges, sessions, response } = setup();
     for (const request of [
       { method: 'GET', headers: { origin } },
       { method: 'POST', headers: {} },
@@ -80,9 +83,11 @@ describe('persisted Admin browser boundary', () => {
         service.begin('owner', 'password', request, response as never),
       ).rejects.toThrow();
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
+      await expect(service.signOut(request, response as never)).rejects.toThrow();
     }
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
+    expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
     expect(response.append).not.toHaveBeenCalled();
   });
 
@@ -121,6 +126,50 @@ describe('persisted Admin browser boundary', () => {
       ).resolves.toBeNull();
     }
     expect(authority.resolve).not.toHaveBeenCalled();
+  });
+
+  it('expires only the Admin cookie after exact-token sign-out completes', async () => {
+    const { service, sessions, request, response } = setup();
+    let finish!: () => void;
+    const deletion = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    sessions.discardPersistedAdminSession.mockReturnValue(deletion);
+    const signingOut = service.signOut(request, response as never);
+
+    expect(sessions.discardPersistedAdminSession).toHaveBeenCalledExactlyOnceWith(
+      createHash('sha256').update(token).digest('base64url'),
+    );
+    expect(response.append).not.toHaveBeenCalled();
+    finish();
+    await signingOut;
+    expect(response.append).toHaveBeenCalledExactlyOnceWith(
+      'Set-Cookie',
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    );
+  });
+
+  it.each([
+    undefined,
+    `__Host-sid=${token}`,
+    `__Host-admin-sid=${token}; __Host-admin-sid=${token}`,
+  ])('clears a missing or ambiguous Admin cookie without touching storage', async (cookie) => {
+    const { service, sessions, response } = setup();
+    await service.signOut({ method: 'POST', headers: { origin, cookie } }, response as never);
+    expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
+    expect(response.append).toHaveBeenCalledExactlyOnceWith(
+      'Set-Cookie',
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    );
+  });
+
+  it('propagates sign-out storage failures before clearing the cookie', async () => {
+    const { service, sessions, request, response } = setup();
+    sessions.discardPersistedAdminSession.mockRejectedValueOnce(new Error('storage unavailable'));
+    await expect(service.signOut(request, response as never)).rejects.toThrow(
+      'storage unavailable',
+    );
+    expect(response.append).not.toHaveBeenCalled();
   });
 
   it('issues only a secure host-only cookie and no raw token in the result', async () => {

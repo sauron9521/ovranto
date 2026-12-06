@@ -17,8 +17,10 @@ import {
 } from '../policies/persisted-admin-session.policy.js';
 import type { PersistedAdminMfaChallengeService } from './persisted-admin-mfa-challenge.service.js';
 import type { PersistedAdminSessionAuthorityService } from './persisted-admin-session-authority.service.js';
+import type { PrismaSessionStore } from '../stores/prisma-session.store.js';
 
 const cookieName = '__Host-admin-sid';
+const cookieAttributes = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 type BrowserRequest = Pick<Request, 'headers' | 'method'>;
 type CookieResponse = Pick<Response, 'append'>;
@@ -28,6 +30,10 @@ function isCanonicalToken(token: string): boolean {
   return (
     tokenPattern.test(token) && Buffer.from(token, 'base64url').toString('base64url') === token
   );
+}
+
+function sessionIdFromToken(token: string): string {
+  return createHash('sha256').update(token).digest('base64url');
 }
 
 /** Read one exact dedicated cookie, rejecting duplicate or malformed values. */
@@ -55,7 +61,7 @@ function proofCookie(proof: IssuedProof, state: 'pending' | 'verified'): string 
   const touched = session.lastActiveAt.getTime();
   if (
     !isCanonicalToken(token) ||
-    session.id !== createHash('sha256').update(token).digest('base64url') ||
+    session.id !== sessionIdFromToken(token) ||
     session.mfa !== state ||
     metadata?.purpose !== 'admin' ||
     metadata.adminMfaFlow !== PERSISTED_ADMIN_MFA_FLOW ||
@@ -79,7 +85,7 @@ function proofCookie(proof: IssuedProof, state: 'pending' | 'verified'): string 
   if (!Number.isFinite(seconds) || seconds <= 0) {
     throw new Error('Expired persisted Admin cookie issuance');
   }
-  return `${cookieName}=${token}; Max-Age=${seconds}; Path=/; Secure; HttpOnly; SameSite=Strict`;
+  return `${cookieName}=${token}; Max-Age=${seconds}; ${cookieAttributes}`;
 }
 
 /**
@@ -94,6 +100,7 @@ export class PersistedAdminCookieAuthService {
     config: AppConfigService,
     private readonly challenges: PersistedAdminMfaChallengeService,
     private readonly authority: PersistedAdminSessionAuthorityService,
+    private readonly sessions: Pick<PrismaSessionStore, 'discardPersistedAdminSession'>,
   ) {
     const url = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL'));
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -118,8 +125,7 @@ export class PersistedAdminCookieAuthService {
 
     const token = readPersistedAdminCookie(request);
     if (!token) return null;
-    const sessionId = createHash('sha256').update(token).digest('base64url');
-    return this.authority.resolve(tx, sessionId, required, lockMode);
+    return this.authority.resolve(tx, sessionIdFromToken(token), required, lockMode);
   }
 
   private assertTrustedWrite(request: BrowserRequest): void {
@@ -130,7 +136,7 @@ export class PersistedAdminCookieAuthService {
       request.headers.origin !== this.origin ||
       !isAllowedAdminOrigin(request.headers, this.origin)
     ) {
-      throw new ForbiddenException('Administrative MFA request origin not trusted');
+      throw new ForbiddenException('Administrative request origin not trusted');
     }
   }
 
@@ -152,5 +158,14 @@ export class PersistedAdminCookieAuthService {
     if (rotated.token === token) throw new Error('Persisted Admin cookie was not rotated');
     response.append('Set-Cookie', proofCookie(rotated, 'verified'));
     return { mfaRequired: false };
+  }
+
+  async signOut(request: BrowserRequest, response: CookieResponse): Promise<void> {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    if (token) {
+      await this.sessions.discardPersistedAdminSession(sessionIdFromToken(token));
+    }
+    response.append('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieAttributes}`);
   }
 }
