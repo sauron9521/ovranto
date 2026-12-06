@@ -150,6 +150,18 @@ It is advisory: live exercise availability, authorization and concurrent
 changes are still verified transactionally at publication. No publication
 write is performed by the preview.
 
+## Trainer publication and version lifecycle (#365)
+
+The active draft preview offers publication after the structural checks pass.
+Publication and next-draft creation require explicit confirmation and use
+single-attempt versioned POSTs. Any uncertain or rejected response requires a
+fresh program read rather than an automatic retry. The API still decides
+eligibility and clones the latest published version under its existing locks.
+The program detail links to bounded published history (20 per cursor page)
+and immutable full snapshots. A current draft is shown separately, never as
+a published history item. Archived programs have no mutation controls.
+No API contract or database change is required.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only

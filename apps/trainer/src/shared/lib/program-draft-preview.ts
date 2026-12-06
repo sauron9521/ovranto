@@ -1,5 +1,5 @@
 import { programStructureIssues } from '@ovranto/domain';
-import { parseDraftSchedule, type DraftSchedule } from './program-draft-schedule';
+import { parseVersionSchedule, type DraftSchedule } from './program-draft-schedule';
 import type { DraftSettings } from './program-draft-settings';
 
 export type DraftPreview = DraftSchedule &
@@ -10,7 +10,16 @@ export function parseDraftPreview(
   programId: string,
   versionId: string,
 ): DraftPreview | null {
-  const schedule = parseDraftSchedule(value, programId, versionId);
+  return parseVersionPreview(value, programId, versionId, 'DRAFT');
+}
+
+export function parseVersionPreview(
+  value: unknown,
+  programId: string,
+  versionId: string,
+  status: 'DRAFT' | 'PUBLISHED',
+): DraftPreview | null {
+  const schedule = parseVersionSchedule(value, programId, versionId, status);
   if (!schedule || !value || typeof value !== 'object') return null;
   const { title, description, version } = value as Partial<DraftPreview>;
   if (

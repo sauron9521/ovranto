@@ -3,6 +3,8 @@ import { getTrainerCopy } from '@/shared/i18n/copy';
 import { summarizeDraftPreview, type DraftPreview } from '@/shared/lib/program-draft-preview';
 import { setNumberFields, type DraftSet } from '@/shared/lib/program-draft-set';
 
+import { TrainerProgramLifecycle } from './trainer-program-lifecycle';
+
 type Copy = ReturnType<typeof getTrainerCopy>;
 
 function PreviewSet({ set, t }: { set: DraftSet; t: Copy }) {
@@ -41,7 +43,17 @@ function PreviewSet({ set, t }: { set: DraftSet; t: Copy }) {
   );
 }
 
-export function TrainerDraftPreview({ preview, t }: { preview: DraftPreview; t: Copy }) {
+export function TrainerDraftPreview({
+  preview,
+  t,
+  published = false,
+  allowPublish = false,
+}: {
+  preview: DraftPreview;
+  t: Copy;
+  published?: boolean;
+  allowPublish?: boolean;
+}) {
   const { weeks, counts, issues } = summarizeDraftPreview(preview);
   const detailHref = '/workspace/programs/' + encodeURIComponent(preview.programId);
   return (
@@ -50,17 +62,27 @@ export function TrainerDraftPreview({ preview, t }: { preview: DraftPreview; t: 
         <Button asChild variant="outline" size="touch">
           <a href={detailHref}>{t.programDayBack}</a>
         </Button>
-        <Button asChild variant="outline" size="touch">
-          <a href={detailHref + '/settings'}>{t.programSettingsHeading}</a>
-        </Button>
-        <Button asChild size="touch">
-          <a href={detailHref + '/edit'}>{t.programEditSchedule}</a>
-        </Button>
+        {!published && (
+          <>
+            <Button asChild variant="outline" size="touch">
+              <a href={detailHref + '/settings'}>{t.programSettingsHeading}</a>
+            </Button>
+            <Button asChild size="touch">
+              <a href={detailHref + '/edit'}>{t.programEditSchedule}</a>
+            </Button>
+          </>
+        )}
+        {published && (
+          <Button asChild variant="outline" size="touch">
+            <a href={detailHref + '/versions'}>{t.programHistoryHeading}</a>
+          </Button>
+        )}
       </div>
       <header className="space-y-2">
         <p className="text-sm text-muted-foreground">
-          {t.programPreviewHeading} · {t.programLatestVersion}: {preview.version} ·{' '}
-          {t.programStatusDraft}
+          {published ? t.programHistorySnapshot : t.programPreviewHeading} ·{' '}
+          {t.clientAssignmentVersion}: {preview.version} ·{' '}
+          {published ? t.programStatusPublished : t.programStatusDraft}
         </p>
         <h1 id="preview-title" className="text-3xl font-semibold break-words">
           {preview.title}
@@ -87,57 +109,71 @@ export function TrainerDraftPreview({ preview, t }: { preview: DraftPreview; t: 
           </div>
         ))}
       </dl>
-      <section
-        className="space-y-3 rounded-xl border border-border bg-card p-4"
-        aria-labelledby="preview-validation-title"
-      >
-        <h2 id="preview-validation-title" className="text-xl font-semibold">
-          {t.programPreviewValidation}
-        </h2>
-        <p className="font-medium">
-          {issues.length
-            ? t.programPreviewIssues + ': ' + issues.length
-            : t.programPreviewStructureValid}
-        </p>
-        <p className="text-sm text-muted-foreground">{t.programPreviewAdvisory}</p>
-        {issues.length > 0 && (
-          <ul className="space-y-2 text-sm" aria-label={t.programPreviewIssues}>
-            {issues.map((issue) => {
-              if (issue.code === 'EMPTY_PROGRAM')
-                return <li key={issue.code}>{t.programPreviewEmptyProgram}</li>;
-              const day = preview.days[issue.workoutIndex]!;
-              const label =
-                t.programDayWeek +
-                ' ' +
-                day.weekNumber +
-                ' · ' +
-                t.programDayNumber +
-                ' ' +
-                day.dayNumber +
-                ' — ' +
-                day.title;
-              const exercise =
-                issue.code === 'EMPTY_EXERCISE' ? day.exercises[issue.exerciseIndex]! : null;
-              return (
-                <li
-                  key={issue.code + ':' + day.id + ':' + (exercise?.id ?? '')}
-                  className="break-words"
-                >
-                  <a className="underline underline-offset-4" href={'#preview-day-' + day.id}>
-                    {label}
-                  </a>
-                  {' — '}
-                  {issue.code === 'EMPTY_WORKOUT'
-                    ? t.programPreviewEmptyWorkout
-                    : issue.code === 'WORKOUT_OUTSIDE_DURATION'
-                      ? t.programPreviewOutsideDuration
-                      : exercise?.exerciseNameSnapshot + ' — ' + t.programPreviewEmptyExercise}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {!published && (
+        <section
+          className="space-y-3 rounded-xl border border-border bg-card p-4"
+          aria-labelledby="preview-validation-title"
+        >
+          <h2 id="preview-validation-title" className="text-xl font-semibold">
+            {t.programPreviewValidation}
+          </h2>
+          <p className="font-medium">
+            {issues.length
+              ? t.programPreviewIssues + ': ' + issues.length
+              : t.programPreviewStructureValid}
+          </p>
+          <p className="text-sm text-muted-foreground">{t.programPreviewAdvisory}</p>
+          {issues.length > 0 && (
+            <ul className="space-y-2 text-sm" aria-label={t.programPreviewIssues}>
+              {issues.map((issue) => {
+                if (issue.code === 'EMPTY_PROGRAM')
+                  return <li key={issue.code}>{t.programPreviewEmptyProgram}</li>;
+                const day = preview.days[issue.workoutIndex]!;
+                const label =
+                  t.programDayWeek +
+                  ' ' +
+                  day.weekNumber +
+                  ' · ' +
+                  t.programDayNumber +
+                  ' ' +
+                  day.dayNumber +
+                  ' — ' +
+                  day.title;
+                const exercise =
+                  issue.code === 'EMPTY_EXERCISE' ? day.exercises[issue.exerciseIndex]! : null;
+                return (
+                  <li
+                    key={issue.code + ':' + day.id + ':' + (exercise?.id ?? '')}
+                    className="break-words"
+                  >
+                    <a className="underline underline-offset-4" href={'#preview-day-' + day.id}>
+                      {label}
+                    </a>
+                    {' — '}
+                    {issue.code === 'EMPTY_WORKOUT'
+                      ? t.programPreviewEmptyWorkout
+                      : issue.code === 'WORKOUT_OUTSIDE_DURATION'
+                        ? t.programPreviewOutsideDuration
+                        : exercise?.exerciseNameSnapshot + ' — ' + t.programPreviewEmptyExercise}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {allowPublish && issues.length === 0 && (
+            <TrainerProgramLifecycle
+              intent={{
+                kind: 'publish',
+                programId: preview.programId,
+                versionId: preview.id,
+                version: preview.version,
+              }}
+              t={t}
+            />
+          )}
+        </section>
+      )}
+      {published && <p className="text-sm text-muted-foreground">{t.programHistoryImmutable}</p>}
       {weeks.length === 0 && <p>{t.programDayEmpty}</p>}
       {weeks.map((week) => (
         <section
