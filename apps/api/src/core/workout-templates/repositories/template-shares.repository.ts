@@ -1,3 +1,4 @@
+import { readReceivedTemplate } from './shared-template-workout-source.js';
 import {
   BadRequestException,
   ConflictException,
@@ -166,6 +167,18 @@ export class TemplateSharesRepository {
       return {
         data,
         meta: { total, skip, take: query.limit, totalPages: Math.ceil(total / query.limit) },
+      };
+    });
+  }
+  content(actorId: string, id: string) {
+    return this.transaction(async (tx) => {
+      const { receipt, template } = await readReceivedTemplate(tx, this.capabilities, actorId, id);
+      return {
+        shareId: receipt.id,
+        revision: receipt.revision,
+        title: template.title,
+        notes: template.notes,
+        exercises: template.exercises,
       };
     });
   }

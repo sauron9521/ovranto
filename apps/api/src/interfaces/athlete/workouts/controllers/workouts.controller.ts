@@ -37,6 +37,8 @@ import {
   WorkoutsService,
   createWorkoutFromProgramSchema,
   createWorkoutFromTemplateSchema,
+  createWorkoutFromSharedTemplateSchema,
+  type CreateWorkoutFromSharedTemplateInput,
   type CreateWorkoutFromTemplateInput,
   createWorkoutSchema,
   queryWorkoutsSchema,
@@ -227,5 +229,22 @@ export class WorkoutsController {
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.workoutsService.createFromTemplate(actor, body, idempotencyKey);
+  }
+  @StableHttpOperation('WorkoutsController', 'createFromSharedTemplate', 'Workouts')
+  @Version([VERSION_NEUTRAL, '1'])
+  @Post('from-shared-template')
+  @ApiCreatedResponse({ schema: workoutResponseSchema })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'Required. Reuse the same key and exact request for retries.',
+  })
+  createFromSharedTemplate(
+    @CurrentUser() actor: WorkoutActor,
+    @Body({ schema: createWorkoutFromSharedTemplateSchema })
+    body: CreateWorkoutFromSharedTemplateInput,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.workoutsService.createFromSharedTemplate(actor, body, idempotencyKey);
   }
 }

@@ -37,3 +37,5 @@ export {
   type GrantTemplateShareDto,
   type TemplateShareListDto,
 } from './dto/template-share.dto.js';
+
+export { readReceivedTemplate } from './repositories/shared-template-workout-source.js';

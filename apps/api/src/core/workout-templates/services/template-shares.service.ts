@@ -11,6 +11,9 @@ export class TemplateSharesService {
   list(actorId: string, input: TemplateShareListDto) {
     return this.repository.list(actorId, input);
   }
+  content(actorId: string, id: string) {
+    return this.repository.content(actorId, id);
+  }
   revoke(actorId: string, id: string) {
     return this.repository.revoke(actorId, id);
   }
