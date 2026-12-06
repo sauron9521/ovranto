@@ -62,11 +62,16 @@ export default async function VersionHistoryPage({
         <p>{result.kind === 'not_found' ? t.programDetailNotFound : t.programDetailUnavailable}</p>
       ) : (
         <>
-          {program.status !== 'ARCHIVED' && program.latest.status === 'DRAFT' && (
+          {program.latest.status === 'DRAFT' && (
             <p className="rounded-lg border p-4">
-              {t.programHistoryCurrentDraft}: {t.clientAssignmentVersion} {program.latest.version} ·{' '}
+              {program.status === 'ARCHIVED'
+                ? t.programArchivedDraftHeading
+                : t.programHistoryCurrentDraft}
+              : {t.clientAssignmentVersion} {program.latest.version} ·{' '}
               <a className="underline" href={detail + '/preview'}>
-                {t.programPreviewHeading}
+                {program.status === 'ARCHIVED'
+                  ? t.programArchivedDraftOpen
+                  : t.programPreviewHeading}
               </a>
             </p>
           )}

@@ -148,4 +148,26 @@ describe('draft preview', () => {
     expect(screen.queryByRole('button', { name: 'Publish version' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Pre-publication validation' })).toBeNull();
   });
+  it.each(['uk', 'en'] as const)(
+    'renders an archived draft with no mutation or editing links in %s',
+    (locale) => {
+      const copy = getTrainerCopy(locale);
+      render(
+        <TrainerDraftPreview
+          preview={parseDraftPreview(raw, programId, id)!}
+          t={copy}
+          archived
+          allowPublish
+          allowAssign
+        />,
+      );
+      expect(screen.getByText(copy.programArchivedDraftHint)).toBeTruthy();
+      expect(screen.getByText('Slow tempo')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: copy.programEditSchedule })).toBeNull();
+      expect(screen.queryByRole('link', { name: copy.programSettingsHeading })).toBeNull();
+      expect(screen.queryByRole('button', { name: copy.programPublishAction })).toBeNull();
+      expect(screen.queryByRole('link', { name: copy.programAssignChooseClient })).toBeNull();
+      expect(screen.queryByRole('region', { name: copy.programPreviewValidation })).toBeNull();
+    },
+  );
 });

@@ -56,7 +56,7 @@ function Shell({ children, locale, initialTheme, workspace }: ShellProps & { wor
       >
         {t.programs}
       </Link>
-      {([t.athletes, t.builder] as const).map((label) => (
+      {([t.athletes] as const).map((label) => (
         <span
           key={label}
           aria-disabled="true"
