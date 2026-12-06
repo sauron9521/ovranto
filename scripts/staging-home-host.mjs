@@ -10,6 +10,7 @@ const project = 'ovranto-staging-home';
 const reserved = new Set([80, 443, 3000, 3001, 3002, 3003, 3004]);
 const gib = 1024 ** 3;
 const dockerRoot = '/srv/docker';
+const vmDockerRoot = '/var/lib/docker';
 const cleanEnv = { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' };
 
 function execute(command, args) {
@@ -59,21 +60,25 @@ export function listeningPorts(text) {
   });
 }
 
-export function validateHomeHostInventory(inventory) {
+export function validateHomeHostInventory(inventory, profile = 'home') {
+  assert.ok(profile === 'home' || profile === 'vm-lab');
+  const lab = profile === 'vm-lab';
+  const expectedRoot = lab ? vmDockerRoot : dockerRoot;
+  const mountTarget = lab ? '/' : '/srv';
   assert.equal(inventory.dockerActive, 'active');
   assert.equal(inventory.dockerEnabled, 'enabled');
-  assert.equal(inventory.dockerRoot, dockerRoot);
-  assert.equal(inventory.canonicalDockerRoot, dockerRoot);
-  assert.equal(inventory.srvMount.target, '/srv');
+  assert.equal(inventory.dockerRoot, expectedRoot);
+  assert.equal(inventory.canonicalDockerRoot, expectedRoot);
+  assert.equal(inventory.srvMount.target, mountTarget);
   assert.equal(inventory.srvMount.fstype, 'ext4');
   assert.match(inventory.srvMount['maj:min'], /^\d+:\d+$/);
   for (const mount of [inventory.dockerMount, inventory.stagingMount]) {
-    assert.equal(mount.target, '/srv');
+    assert.equal(mount.target, mountTarget);
     assert.equal(mount.fstype, 'ext4');
     assert.equal(mount['maj:min'], inventory.srvMount['maj:min']);
     assert.equal(mount.source, inventory.srvMount.source);
   }
-  assert.ok(Number.isSafeInteger(inventory.freeBytes) && inventory.freeBytes >= 40 * gib);
+  assert.ok(Number.isSafeInteger(inventory.freeBytes) && inventory.freeBytes >= (lab ? 30 : 40) * gib);
   assert.ok(
     Array.isArray(inventory.ports) &&
       inventory.ports.every((p) => Number.isInteger(p) && p > 0 && p <= 65535),
@@ -92,6 +97,11 @@ export function validateHomeHostInventory(inventory) {
     );
     assert.deepEqual(inventory.labeled[resource], []);
   }
+  if (lab) {
+    assert.deepEqual(inventory.containers, []);
+    assert.deepEqual(inventory.volumes, []);
+    assert.deepEqual([...inventory.networks].sort(), ['bridge', 'host', 'none']);
+  }
   assertHomeSubnetAvailable(inventory.existingCidrs);
   return { project, firstInstallInventory: 'PASS', deploymentAuthorized: false };
 }
@@ -99,12 +109,14 @@ export function validateHomeHostInventory(inventory) {
 export function collectHomeHostInventory(
   run = execute,
   filesystem = { realpath: realpathSync, statfs: statfsSync },
+  profile = 'home',
 ) {
+  assert.ok(profile === 'home' || profile === 'vm-lab');
   // Always address the local Unix socket explicitly; no inherited context,
   // DOCKER_HOST, TLS configuration, Compose settings or registry credentials.
   const docker = (...args) => run('docker', ['--host', 'unix:///var/run/docker.sock', ...args]);
   const root = docker('info', '--format', '{{.DockerRootDir}}');
-  assert.equal(root, dockerRoot);
+  assert.equal(root, profile === 'vm-lab' ? vmDockerRoot : dockerRoot);
   const canonical = filesystem.realpath(root);
   assert.equal(canonical, root);
   const staging = '/srv/ovranto/staging';
