@@ -576,7 +576,7 @@
       "empty": "No notifications to display.",
       "reviewTitle": "Trainer application requires review",
       "reviewDescription": "A trainer application is awaiting authorized review.",
-      "reviewRoutePending": "The dedicated review workspace is not available yet. This notice does not grant approval access.",
+      "openReviewQueue": "Open trainer application queue",
       "previous": "Previous",
       "next": "Next"
     },
@@ -603,7 +603,6 @@
     "navUsers": "Users",
     "navRoles": "Roles & permissions",
     "navExercises": "Exercise catalog",
-    "navModeration": "Moderation",
     "navAudit": "Audit log",
     "navSettings": "Settings",
     "navSoon": "Coming soon",
@@ -618,6 +617,18 @@
     "plannedModulesTitle": "Planned modules",
     "unavailableFeatures": "Exercise, category, and account management are not available yet.",
     "navOpen": "Open",
+    "trainerReview": {
+      "title": "Trainer applications",
+      "back": "Back to overview",
+      "pending": "Pending applications: {count, number}",
+      "atLeastPending": "Pending applications: at least {count, number}. Showing the oldest {count, number}.",
+      "empty": "There are no trainer applications awaiting review.",
+      "applicantId": "Applicant ID {id}",
+      "noNote": "The applicant did not leave a note.",
+      "unauthenticated": "A separate administrator session is required.",
+      "forbidden": "You do not have access to the trainer application queue.",
+      "unavailable": "The trainer application queue is unavailable. Try again later."
+    },
     "users": {
       "title": "Users",
       "intro": "Protected read-only directory for authorized operators. Search and pagination run on the server.",
