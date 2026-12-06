@@ -9,6 +9,7 @@ import {
   validateRehearsalState,
   verifyFirewallState,
   workerArguments,
+  hasRehearsalStopJob,
   rehearsalUnit,
   workerUnit,
 } from './staging-vm-connector-lifecycle.mjs';
@@ -131,4 +132,22 @@ test('rehearsal unit is manually bounded, requires fresh owner approval, and sup
     'utf8',
   );
   assert.match(candidate, /^ExecStartPre=\/usr\/bin\/false$/m);
+});
+
+test('ordered systemd stop recognizes only this supervisor stop job while worker stops first', () => {
+  assert.equal(
+    hasRehearsalStopJob(`123 ${workerUnit} stop running\n124 ${rehearsalUnit} stop waiting`),
+    true,
+  );
+  assert.equal(hasRehearsalStopJob(`124 ${rehearsalUnit} stop running`), true);
+  for (const output of [
+    '',
+    `123 ${workerUnit} stop running`,
+    `124 ${rehearsalUnit} start running`,
+    `124 ${rehearsalUnit} restart waiting`,
+    `124 ${rehearsalUnit}.other stop waiting`,
+    `bad ${rehearsalUnit} stop waiting`,
+    `124 ${rehearsalUnit} stop unknown`,
+  ])
+    assert.equal(hasRehearsalStopJob(output), false);
 });

@@ -247,22 +247,62 @@ function assertWorkerStopped() {
   assert.equal(unit(workerUnit, 'ActiveState'), 'inactive');
   assert.ok(['0', ''].includes(unit(workerUnit, 'MainPID')));
 }
+// After= orders the worker stop BEFORE the supervisor receives SIGTERM.
+// Recognize only this unit's real stop job, not an unrelated worker exit.
+export function hasRehearsalStopJob(output) {
+  return output.split('\n').some((line) => {
+    const [id, name, type, state, ...extra] = line.trim().split(/\s+/);
+    return (
+      /^[1-9][0-9]*$/.test(id) &&
+      name === rehearsalUnit &&
+      type === 'stop' &&
+      ['waiting', 'running'].includes(state) &&
+      !extra.length
+    );
+  });
+}
+class RehearsalStopped extends Error {}
+function stopRequested() {
+  return (
+    stopping ||
+    hasRehearsalStopJob(
+      run('/usr/bin/systemctl', ['list-jobs', '--no-legend', '--no-pager', '--plain']),
+    )
+  );
+}
+function checkStop() {
+  if (stopRequested()) throw new RehearsalStopped();
+}
 function monitor(state, workerInvocation) {
+  checkStop();
   const context = state.context;
   edgeGuard(context);
   assert.deepEqual(readActive(), state);
-  assert.equal(unit(workerUnit, 'ActiveState'), 'active');
-  assert.match(workerInvocation, /^[a-f0-9]{32}$/);
-  assert.notEqual(workerInvocation, '0'.repeat(32));
-  assert.equal(unit(workerUnit, 'InvocationID'), workerInvocation);
-  const pid = unit(workerUnit, 'MainPID');
-  assert.match(pid, /^[1-9][0-9]*$/);
-  assert.equal(realpathSync('/proc/' + pid + '/exe'), '/usr/bin/sleep');
-  assert.equal(unit(workerUnit, 'User'), 'ovranto-tunnel');
-  assert.equal(unit(workerUnit, 'ControlGroup'), '/system.slice/' + workerUnit);
-  verifyBpfAttachment(
-    run('/usr/sbin/bpftool', ['-j', 'cgroup', 'show', '/sys/fs/cgroup/system.slice/' + workerUnit]),
-  );
+  try {
+    assert.equal(unit(workerUnit, 'ActiveState'), 'active');
+    assert.match(workerInvocation, /^[a-f0-9]{32}$/);
+    assert.notEqual(workerInvocation, '0'.repeat(32));
+    assert.equal(unit(workerUnit, 'InvocationID'), workerInvocation);
+    const pid = unit(workerUnit, 'MainPID');
+    assert.match(pid, /^[1-9][0-9]*$/);
+    assert.equal(realpathSync('/proc/' + pid + '/exe'), '/usr/bin/sleep');
+    assert.equal(unit(workerUnit, 'User'), 'ovranto-tunnel');
+    assert.equal(unit(workerUnit, 'ControlGroup'), '/system.slice/' + workerUnit);
+    verifyBpfAttachment(
+      run('/usr/sbin/bpftool', [
+        '-j',
+        'cgroup',
+        'show',
+        '/sys/fs/cgroup/system.slice/' + workerUnit,
+      ]),
+    );
+  } catch (error) {
+    // Only disappearance during an actual stop transaction is cancellation.
+    // Any live worker identity/BPF mismatch or unrequested exit still fails.
+    if (stopRequested() && ['inactive', 'deactivating'].includes(unit(workerUnit, 'ActiveState')))
+      throw new RehearsalStopped();
+    throw error;
+  }
   const commands = isolation(context);
   assert.equal(firewallDigest(commands.readRules()), context.firewallSha256);
   assert.ok(tablePresent(commands));
@@ -362,12 +402,13 @@ async function rehearse() {
   process.on('SIGINT', () => {
     stopping = true;
   });
+  let cancelled = false;
   try {
     const { state, workerInvocation } = await prepare();
     // Exercise the exact five private TLS origins and blocked paths under
     // the dedicated UID while the rehearsal resources are present.
     for (const [host, path] of Object.entries(probePaths)) {
-      if (stopping) throw new Error('Rehearsal stopped');
+      checkStop();
       monitor(state, workerInvocation);
       assert.equal(run('/usr/bin/systemd-run', offlineProbeArgs(host, path), 30000), '200');
       assert.equal(
@@ -375,18 +416,26 @@ async function rehearse() {
         '404',
       );
     }
+    checkStop();
     await verifyCurrentConnectorCloud(state.context);
     monitor(state, workerInvocation);
     console.log('CONNECTOR_REHEARSAL_CLOUD_AND_ORIGIN_PASS');
     const deadline = Date.now() + 10000;
-    while (!stopping && Date.now() < deadline) {
+    while (Date.now() < deadline) {
+      checkStop();
       await delay(1000);
       monitor(state, workerInvocation);
     }
-    if (!stopping) console.log('CONNECTOR_REHEARSAL_PASS; no tunnel connection');
+    checkStop();
+    console.log('CONNECTOR_REHEARSAL_PASS; no tunnel connection');
+  } catch (error) {
+    if (!(error instanceof RehearsalStopped)) throw error;
+    // Do not report a clean cancellation until exact cleanup has succeeded.
+    cancelled = true;
   } finally {
     await cleanup();
   }
+  if (cancelled) console.log('CONNECTOR_REHEARSAL_STOPPED_CLEANLY; no tunnel connection');
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {

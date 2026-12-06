@@ -248,3 +248,11 @@ approval/journal paths until reviewed cleanup. This is bounded rehearsal,
 not continuous enforcement or proof of real tunnel connectivity; actual
 normal exit and interrupted-stop acceptance in the VM are required before
 a separately reviewed live connector can be activated.
+
+The worker's systemd `After=` dependency reverses stop ordering: a normal
+stop may remove the worker before the supervisor receives SIGTERM. The
+supervisor detects its own queued/running stop job and cancels further
+probes; it treats worker disappearance during that transaction as a
+requested cancellation only. Unexpected worker loss, live sandbox mismatch,
+and any cleanup failure remain errors. `CONNECTOR_REHEARSAL_STOPPED_CLEANLY`
+is emitted only after exact cleanup succeeds.
