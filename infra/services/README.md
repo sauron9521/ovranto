@@ -185,3 +185,33 @@ or persistent boot policy. The port preflight also checks actual ingress and egr
 attachments on a credential-free transient service with the same sandbox.
 The live connector approval/cleanup gate and live-unit attachment check
 remain separate requirements.
+
+### Bounded connector approval contract (candidate stays blocked)
+
+The separate `staging-vm-connector-approval.mjs` gate binds a five-minute,
+one-use owner approval to the accepted synthetic VM receipt, current boot,
+active private edge invocation, owner-only socket directory and socket inode,
+CA and Caddy configuration, connector unit and executable, tunnel credential
+hash, exact private Access review and a fresh read-only Cloudflare configuration
+version. It requires the same local observations before and after the API audit,
+a single reviewed owner identity across the five Access applications, and
+matching account/tunnel identity in the standard Cloudflared token envelope.
+See the upstream [TunnelToken definition](https://github.com/cloudflare/cloudflared/blob/master/connection/connection.go).
+The credential values and hashes are never printed. The operator must provision
+separate root-only 0600 `connector-access-review.json` and
+`connector-access-read-token` files under `/etc/ovranto/staging-home`; no copy
+or permission change is performed by this code. Do not provision them in the
+connector user's home or put them in the installer bundle.
+
+The `review-local` CLI checks readiness without writing an approval. The
+explicit `approve-local START_BOUNDED_VM_CONNECTOR_ONLY` command writes a
+short-lived exclusive approval; `check-local` re-audits the live state and
+checks an existing approval. The consumption helper creates and syncs an
+exclusive consumed link before unlinking the pending approval, and refuses
+replay or interrupted consumption. It must be called only under the trusted
+operation lock after a fresh audit. The current candidate unit deliberately
+still blocks activation; a separate reviewed integration must install the
+activation and cleanup hooks, live-unit BPF verification and bounded remote
+drift monitoring. Do not issue an approval for live use until that integration
+is installed, because its changed unit digest invalidates the current one.
+The contract grants no production, automatic boot or general ingress authority.
