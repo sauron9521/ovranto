@@ -193,4 +193,12 @@ describe('Trainer draft exercise operations', () => {
       vi.unstubAllGlobals();
     }
   });
+  it('rejects a partial or duplicate permutation without a request', async () => {
+    const send = vi.fn<typeof fetch>();
+    for (const exerciseIds of [[first.id], [first.id, first.id], [first.id, second.id]])
+      expect(
+        await writeTrainerDraftExercise(scope, day, { kind: 'reorder', exerciseIds }, send),
+      ).toEqual({ kind: 'invalid' });
+    expect(send).not.toHaveBeenCalled();
+  });
 });

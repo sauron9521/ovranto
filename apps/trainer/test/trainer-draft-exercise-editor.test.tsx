@@ -113,4 +113,21 @@ describe('Trainer draft exercise editor lifecycle', () => {
     fireEvent.click(save);
     expect(writeTrainerDraftSet).toHaveBeenCalledTimes(1);
   });
+  it('copies only saved day details and selects a free slot without writing', () => {
+    mount();
+    const copy = screen.getByRole('button', { name: 'Copy day details only' }) as HTMLButtonElement;
+    expect(copy.disabled).toBe(false);
+    fireEvent.click(copy);
+    expect((screen.getByLabelText('Day name') as HTMLInputElement).value).toBe('Day one');
+    expect((screen.getByLabelText('Quick schedule slot') as HTMLSelectElement).value).toBe('2');
+    expect(screen.queryByRole('region', { name: 'Day exercises' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save day' })).toBeTruthy();
+  });
+  it('blocks copy while the day has unsaved changes', () => {
+    mount();
+    fireEvent.change(screen.getByLabelText('Day name'), { target: { value: 'Unsaved' } });
+    expect(
+      (screen.getByRole('button', { name: 'Copy day details only' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
 });

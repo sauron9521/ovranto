@@ -175,6 +175,18 @@ responses without automatic retries. The API remains authoritative for current
 eligibility and duplicate assignments. Archived programs and draft versions
 cannot be assigned.
 
+## Advanced draft builder (#365)
+
+Exercises and sets can be moved using desktop drag handles, explicit position
+selectors, or existing keyboard-accessible step controls. Exercise selection
+supports moving multiple rows together while preserving their relative order.
+Each reorder submits one complete permutation to the existing API and verifies
+the returned canonical order; stale or uncertain responses require review.
+Controls are disabled while edits or requests are pending. The day list has a
+week filter and the day editor offers a free-slot selector. Copy day details
+prefills a new day with title and notes only, without writing until Save.
+Full workout-tree duplication requires a separate atomic server operation.
+
 ## Trainer individual client progress (#364, API #487)
 
 The protected dynamic `/workspace/clients/[relationId]` route is linked only
