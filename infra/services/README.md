@@ -266,3 +266,27 @@ only fixed phase/category labels, not raw exceptions, secrets or command
 arguments. A separate user-systemd fixture reproduced the child SIGTERM
 failure with `control-group` and completed with `mixed`; the actual VM
 rehearsal must still be retested.
+
+### Live connector consent boundary (preactivation contract)
+
+The credential-free rehearsal passed normal and requested-stop acceptance
+on the synthetic VM (see issue #351). A rehearsal approval does not grant
+live access. `staging-vm-live-connector-approval.mjs` defines a separate
+five-minute, single-use, owner-only synthetic live-tunnel consent schema,
+with a maximum 900-second runtime. It binds the reviewed local/cloud
+context and exact guardian unit/code, active worker unit/start gate,
+worker configuration and port-policy digests. It rejects the blocked
+candidate as an active worker and stores live consumption in a distinct
+exclusive durable record. Rehearsal, edge startup and VM maintenance
+reject a pending live consent file. The blocked candidate validator now
+checks every directive, including unexpected environment or executable
+entries and continuation lines.
+
+No live approval CLI or guardian activation is provided by this contract.
+Do not generate a live consent file manually or install/start the blocked
+candidate. The next integration must independently collect the trusted
+artifact digests and enforce the consent before starting a real worker;
+pre-start and periodic cloud review, exact firewall/ACL cleanup and
+external Access/JWT acceptance are still required. Remote config review
+is point-in-time, not proof of continuous authorization. No production or
+beta ingress authorization is implied.

@@ -229,6 +229,7 @@ function assertLabClosed() {
     'vm-lab-connector-active.json',
     'vm-lab-connector-firewall.json',
     'vm-lab-connector-approved.json',
+    'vm-lab-live-connector-approved.json',
   ])
     assertMissing(join(hostPaths.private, name));
   assert.equal(systemctl('caddy.service', 'LoadState'), 'masked');
