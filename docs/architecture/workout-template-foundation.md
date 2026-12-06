@@ -355,6 +355,48 @@ marked closed before this increment; this change implements its residual
 recipient read/application and successful-application audit scope, not
 release approval.
 
+## Trainer template library (#366, increment 1)
+
+Trainer Web exposes a protected, uncached library at
+`/workspace/templates` with a navigation entry and Ukrainian/English
+copy. The server first checks the current Trainer capability, then
+loads owner-scoped versioned folder and template lists through the
+existing cookie transport. The selected folder is checked by its own
+detail route before its template list is fetched. Unexpected response
+shape, missing/foreign folder, scope mismatch and authorization failure
+fail closed; no partial private list is rendered on error.
+
+Active folders load in one bounded list of at most 100 so reorder
+always sends the complete expected and desired ID permutations.
+Archived folders and active/archived template summaries use 20-item
+pages. Root is represented by an omitted folder ID. Archived folders
+remain readable, but have no mutation controls. Lists preserve filters
+in the URL. Desktop has a folder sidebar and template list; narrow
+screens stack the panels. The shared loading boundary provides the
+loading state.
+
+The folder manager uses the existing same-origin v1 API for creation,
+rename, archive and adjacent-position reorder. The single-attempt
+client lock prevents duplicate writes within the mounted manager.
+Only canonical matching success responses are confirmed. After success,
+conflict, access failure, rate limit or uncertain transport result,
+further mutations are blocked until the user reloads/reconciles the
+library. Validation errors may be corrected locally. There is no
+automatic retry, client-provided owner or new API surface. The API
+remains authoritative for empty-folder archive checks and concurrent
+ordering. Rename/archive retain the existing backend semantics (no
+expected revision for an individual folder rename). The browser does
+not persist names or private data in local storage.
+
+This increment is a read-only template summary list and full folder
+manager, not a template editor or sharing UI. Template creation,
+prescription editing, clone/move/archive/reorder, share management,
+recipient application UI and feedback remain separate. No new API routes,
+new dependency, migration, cutover or production release approval.
+Folder/template list and detail reads use the existing bounded 60/minute
+read preset, consistent with program navigation. Mutation limits and
+authorization remain unchanged.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
