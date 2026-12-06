@@ -7,10 +7,19 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { homeComposePrefix, appFiles, integrationFiles, project } from './staging-home-model.mjs';
-import { validateHomeReleaseRequest } from './staging-home-release.mjs';
+import {
+  validateInstallProfile,
+  verifyVmLabCapacity,
+  labReceiptName,
+  labHostObservationName,
+} from './staging-vm-install-profile.mjs';
 import { validateFullStackDigests } from './full-stack-digest-identity.mjs';
 import { canonicalRepository } from './repository-identity.mjs';
-import { recordLocalAcceptance, projectRuntime } from './staging-home-acceptance.mjs';
+import {
+  recordLocalAcceptance,
+  projectRuntime,
+  readLocalAcceptance,
+} from './staging-home-acceptance.mjs';
 import { createHomeHealth, validateHomeProbeCommand } from './staging-home-health.mjs';
 import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
 import { createTrustedReleaseAdapter } from './staging-home-release-commands.mjs';
@@ -115,15 +124,12 @@ export function verifyTrustedHomePaths() {
   assert.equal(cfg.size, 3); // exact empty JSON object with newline, checked below
 }
 
-export function verifyInstallRequest(request) {
-  exact(request, ['confirmation', 'directory', 'release']);
-  assert.equal(request.confirmation, 'INSTALL_SIGNED_HOME_STAGING');
-  assert.equal(request.directory, hostPaths.inputs);
-  validateHomeReleaseRequest(request.release);
+export function verifyInstallRequest(request, profile = 'home') {
+  validateInstallProfile(request, profile);
 }
 
-export function validateApproval(approval, request, now = Date.now()) {
-  verifyInstallRequest(request);
+export function validateApproval(approval, request, now = Date.now(), profile = 'home') {
+  verifyInstallRequest(request, profile);
   exact(approval, ['schemaVersion', 'project', 'request', 'issuedAt', 'expiresAt']);
   assert.equal(approval.schemaVersion, 1);
   assert.equal(approval.project, project);
@@ -174,6 +180,7 @@ export function assertFirstInstallClosed(inspect = lstatSync) {
   for (const path of [
     '/run/ovranto-staging-home-edge',
     join(hostPaths.private, 'local-acceptance.json'),
+    join(hostPaths.private, labReceiptName),
   ]) {
     try {
       inspect(path);
@@ -184,19 +191,19 @@ export function assertFirstInstallClosed(inspect = lstatSync) {
   }
 }
 
-export async function readHomeInstallRequest() {
+export async function readHomeInstallRequest(profile = 'home') {
   verifyTrustedHomePaths();
   assertFirstInstallClosed();
   const path = join(hostPaths.private, 'install-approved.json');
   verifyOwnedPath(path, 'file');
   const approval = await readApproval(path);
-  validateApproval(approval, approval.request);
+  validateApproval(approval, approval.request, Date.now(), profile);
   return approval.request;
 }
 
 // Claim only under the exclusive lock. Keep the consumed approval as audit
 // evidence. An interrupted installation never silently retries a spent approval.
-async function claimHomeApproval(request) {
+async function claimHomeApproval(request, profile) {
   verifyTrustedHomePaths();
   assertFirstInstallClosed();
   const lock = await lstat(hostPaths.lock);
@@ -211,7 +218,7 @@ async function claimHomeApproval(request) {
     if (error.code !== 'ENOENT') throw error;
   }
   verifyOwnedPath(source, 'file');
-  validateApproval(await readApproval(source), request);
+  validateApproval(await readApproval(source), request, Date.now(), profile);
   await rename(source, consumed);
 }
 
@@ -299,7 +306,8 @@ export function homeCommandEnvironment(
   };
 }
 
-export function createTrustedHomeCommands() {
+export function createTrustedHomeCommands(profile = 'home') {
+  assert.ok(profile === 'home' || profile === 'vm-lab');
   verifyTrustedHomePaths();
   let locked = false;
   let approved = false;
@@ -309,10 +317,35 @@ export function createTrustedHomeCommands() {
   let recoveryReviewed = false;
   let isolationCommands;
   let acceptedImages;
+  const verifyLab = (request) => {
+    if (profile !== 'vm-lab') return;
+    for (const binary of [
+      '/usr/bin/findmnt',
+      '/usr/bin/lsblk',
+      '/usr/bin/systemctl',
+      '/usr/bin/systemd-detect-virt',
+    ]) {
+      verifyOwnedPath(binary, 'executable');
+    }
+    for (const directory of [
+      '/srv',
+      '/srv/ovranto/staging',
+      '/var/lib/docker',
+      '/var/lib/containerd',
+    ]) {
+      verifyOwnedPath(directory, 'directory');
+    }
+    const observation = readLocalAcceptance(
+      join(hostPaths.private, labHostObservationName),
+      verifyOwnedPath,
+    );
+    verifyVmLabCapacity(request.lab, observation);
+  };
   const guard = () => {
     assert.ok(locked && approved, 'Active lock and consumed approval required');
     verifyTrustedHomePaths();
     assertFirstInstallClosed();
+    verifyLab(approvedRequest);
   };
   function run(args, environment, mode) {
     try {
@@ -367,7 +400,7 @@ export function createTrustedHomeCommands() {
       guard();
       for (const binary of ['/usr/bin/findmnt', '/usr/bin/ss', '/usr/bin/ip', '/usr/bin/systemctl'])
         verifyOwnedPath(binary, 'executable');
-      return collectHomeHostInventory();
+      return collectHomeHostInventory(undefined, undefined, profile);
     },
     prepareIsolation: (prefix, model, environment) => {
       guard();
@@ -446,6 +479,7 @@ export function createTrustedHomeCommands() {
         readRules: isolationCommands.readRules,
         caddyUid: isolationCommands.caddyUid,
         expectedImages: acceptedImages,
+        lab: profile === 'vm-lab' ? approvedRequest.lab : undefined,
       });
     },
     verifyRelease: (request) =>
@@ -460,7 +494,9 @@ export function createTrustedHomeCommands() {
       }),
     verifyOwnerApproval: async (request) => {
       assert.ok(locked && !approved);
-      await claimHomeApproval(request);
+      verifyInstallRequest(request, profile);
+      verifyLab(request);
+      await claimHomeApproval(request, profile);
       approvedRequest = structuredClone(request);
       approved = true;
     },

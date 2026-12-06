@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { loadHomeModel, project } from './staging-home-model.mjs';
-import { validateHomeReleaseRequest, prepareHomeRelease } from './staging-home-release.mjs';
+import { prepareHomeRelease } from './staging-home-release.mjs';
+import { validateInstallProfile } from './staging-vm-install-profile.mjs';
 import { validateHomeHostInventory } from './staging-home-host.mjs';
 
 const dependencies = ['postgres', 'redis', 'mailpit'];
@@ -21,12 +22,14 @@ const up = (...services) => [
 
 // Explicit owner confirmation is necessary but not sufficient. Every
 // privileged boundary must be implemented by a separately trusted caller.
-export async function installHomeCandidate(request, adapters, onStage = () => {}) {
+export async function installHomeCandidate(
+  request,
+  adapters,
+  onStage = () => {},
+  profile = 'home',
+) {
   onStage('validate-request');
-  assert.deepEqual(Object.keys(request).sort(), ['confirmation', 'directory', 'release']);
-  assert.equal(request.confirmation, 'INSTALL_SIGNED_HOME_STAGING');
-  assert.equal(request.directory, '/etc/ovranto/staging-home/inputs');
-  validateHomeReleaseRequest(request.release);
+  validateInstallProfile(request, profile);
   for (const key of [
     'withLock',
     'verifyOwnerApproval',
@@ -54,7 +57,7 @@ export async function installHomeCandidate(request, adapters, onStage = () => {}
     onStage('local-ingress-closed');
     await adapters.closeIngress();
     onStage('initial-host-inventory');
-    validateHomeHostInventory(await adapters.inventory());
+    validateHomeHostInventory(await adapters.inventory(), profile);
     // The first-install recovery gate includes an independent isolated
     // restore drill and a fresh empty-target check, not a fabricated backup.
     onStage('recovery-review');
@@ -105,7 +108,7 @@ export async function installHomeCandidate(request, adapters, onStage = () => {}
     // Recheck absence before creating the dedicated network. The trusted
     // adapter establishes the actual bridge and firewall without app ports.
     onStage('post-pull-host-inventory');
-    validateHomeHostInventory(await adapters.inventory());
+    validateHomeHostInventory(await adapters.inventory(), profile);
     onStage('prepare-isolation');
     await adapters.prepareIsolation(context.prefix, context.model, context.environment);
     await compose('start-dependencies', ...up(...dependencies));

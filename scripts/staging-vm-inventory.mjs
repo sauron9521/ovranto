@@ -119,7 +119,12 @@ export function collectVmHost(
     hostFreeBytes,
   };
 }
-export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now = Date.now()) {
+export function collectVmGuestStorage(
+  expectedUuid,
+  run = execute,
+  fs = defaultFs,
+  now = Date.now(),
+) {
   uuid(expectedUuid);
   assert.equal(
     uuid(fs.read('/sys/class/dmi/id/product_uuid', 'utf8').trim().toLowerCase()),
@@ -135,6 +140,8 @@ export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now 
   const m = mount(run, '/');
   assert.equal(m.target, '/');
   assert.deepEqual(mount(run, root), m);
+  assert.equal(fs.realpath('/var/lib/containerd'), '/var/lib/containerd');
+  assert.deepEqual(mount(run, '/var/lib/containerd'), m);
   assert.deepEqual(mount(run, '/srv'), m);
   assert.match(m.source, /^\/dev\/[A-Za-z0-9_/-]+$/);
   const { blockdevices } = JSON.parse(
@@ -155,8 +162,6 @@ export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now 
     chain = node.children;
   }
   assert.equal(chain, null);
-  assert.equal(docker('ps', '--all', '--quiet'), '');
-  assert.equal(docker('volume', 'ls', '--quiet'), '');
   const { capacity: guestCapacityBytes, free: guestFreeBytes } = space(fs, '/');
   return {
     kind: 'guest',
@@ -167,6 +172,13 @@ export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now 
     guestFreeBytes,
     guestCapacityBytes,
   };
+}
+export function collectVmGuest(expectedUuid, run = execute, fs = defaultFs, now = Date.now()) {
+  const result = collectVmGuestStorage(expectedUuid, run, fs, now);
+  const docker = (...args) => run('docker', ['--host', 'unix:///var/run/docker.sock', ...args]);
+  assert.equal(docker('ps', '--all', '--quiet'), '');
+  assert.equal(docker('volume', 'ls', '--quiet'), '');
+  return result;
 }
 export function assessVmPair(host, guest, expectedUuid, now = Date.now()) {
   uuid(expectedUuid);
