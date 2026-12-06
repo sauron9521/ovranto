@@ -16,6 +16,13 @@ export class ProfileRequestError extends Error {
   }
 }
 
+/** Verify the current browser account before falling back to a legacy write. */
+export async function verifyProfileOwner(ownerId: string) {
+  const { response, data } = await readWebAccount();
+  if (response.status !== 200) throw new ProfileRequestError(response.status);
+  if (data?.id !== ownerId) throw new ProfileRequestError();
+}
+
 export function profileQueryOptions() {
   return queryOptions({
     queryKey: profileQueryKeys.me(),

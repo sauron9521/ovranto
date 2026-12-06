@@ -7,6 +7,7 @@ import {
   readCompatibleApiRoute,
   readCompatibleFetchRoute,
   writeCompatibleApiRoute,
+  writeCompatibleFetchRoute,
 } from '../src/errors';
 
 describe('stable API failure categories', () => {
@@ -227,5 +228,29 @@ describe('versioned account writes', () => {
     const write = vi.fn().mockResolvedValue(failed);
     await expect(writeCompatibleApiRoute('PATCH', path, write)).resolves.toBe(failed);
     expect(write).toHaveBeenCalledExactlyOnceWith(versioned);
+  });
+});
+
+describe('versioned avatar fetch compatibility', () => {
+  const path = '/users/me/avatar';
+  const uri = '/v1' + path;
+
+  it.each(['POST', 'DELETE'])('falls back once for the exact missing %s route', async (method) => {
+    const response = new Response(null, { status: 200 });
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ message: `Cannot ${method} ${uri}` }, { status: 404 }))
+      .mockResolvedValueOnce(response);
+    await expect(writeCompatibleFetchRoute(method, path, send)).resolves.toBe(response);
+    expect(send.mock.calls).toEqual([[uri], [path]]);
+  });
+
+  it('keeps a resource 404 and its original body', async () => {
+    const error = { message: 'Avatar not found' };
+    const response = Response.json(error, { status: 404 });
+    const send = vi.fn().mockResolvedValue(response);
+    await expect(writeCompatibleFetchRoute('DELETE', path, send)).resolves.toBe(response);
+    await expect(response.json()).resolves.toEqual(error);
+    expect(send).toHaveBeenCalledExactlyOnceWith(uri);
   });
 });

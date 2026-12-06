@@ -67,11 +67,9 @@ test('profile mutation keeps successful API response in account cache', () => {
     new URL('../src/features/profile/model/edit-profile-mutation.ts', import.meta.url),
     'utf8',
   );
-  assert.match(mutation, /PATCH\('\/users\/me'/);
-  assert.match(mutation, /!response\.data/);
-  assert.match(
-    mutation,
-    /queryClient\.setQueryData\(accountQueryKeys\.me\(account\.id\), updated\)/,
-  );
+  assert.match(mutation, /writeCompatibleApiRoute\(\s*'PATCH',\s*'\/users\/me'/);
+  assert.match(mutation, /response\.data\?\.id !== account\.id/);
+  assert.match(mutation, /const key = accountQueryKeys\.me\(account\.id\)/);
+  assert.match(mutation, /queryClient\.setQueryData\(key, response\.data\)/);
   assert.match(mutation, /retry: false/);
 });

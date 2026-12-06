@@ -286,7 +286,7 @@ const server = createServer(async (request, response) => {
       return send(response, 200, accountResponse(session));
     }
 
-    if (request.method === 'PATCH' && route === '/users/me') {
+    if (request.method === 'PATCH' && (route === '/v1/users/me' || route === '/users/me')) {
       const body = await readBody(request);
       for (const field of [
         'firstName',
@@ -299,7 +299,7 @@ const server = createServer(async (request, response) => {
       ]) {
         if (Object.hasOwn(body, field)) session.profile[field] = body[field];
       }
-      return send(response, 200);
+      return send(response, 200, accountResponse(session));
     }
 
     if (request.method === 'GET' && (route === '/workouts' || route === '/v1/workouts')) {

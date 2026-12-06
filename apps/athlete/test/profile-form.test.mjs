@@ -101,7 +101,7 @@ test('profile remains protected and uses shared TanStack query and mutation flow
   assert.match(ui, /zodResolver\(schema\)/);
   assert.match(ui, /handleSubmit\(submit\)/);
   assert.match(ui, /useQuery\(profileQueryOptions\(\)\)/);
-  assert.match(ui, /useUpdateProfileMutation\(\)/);
+  assert.match(ui, /useUpdateProfileMutation\(account\?\.id\)/);
   assert.match(ui, /await mutation.mutateAsync\(result.data\)/);
   assert.match(ui, /const updated = await query.refetch\(\)/);
   assert.match(ui, /reset\(toProfileDraft\(updated.data\)\)/);
@@ -111,7 +111,8 @@ test('profile remains protected and uses shared TanStack query and mutation flow
   assert.match(ui, /if \(!account \|\| mutation.isPending\) return/);
   assert.match(query, /readWebAccount\(signal\)/);
   assert.match(query, /retry: false/);
-  assert.match(mutations, /webApi.PATCH\('\/users\/me'/);
+  assert.match(mutations, /writeCompatibleApiRoute\('PATCH', path/);
+  assert.match(mutations, /webApi\.PATCH\(uri, \{ body \}\)/);
   assert.match(mutations, /response.status !== 200/);
   assert.match(mutations, /queryClient.cancelQueries/);
   assert.match(mutations, /refetchType: 'none'/);

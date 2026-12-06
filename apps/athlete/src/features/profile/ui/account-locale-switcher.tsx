@@ -8,13 +8,12 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
-import { readWebAccount } from '@shared/api/account-read';
 import { webApi } from '@shared/api/client';
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 import { LocaleSwitcher, rememberLocale } from '@shared/ui/locale-switcher';
 
 import { ProfileMutationError } from '../api/profile-mutations';
-import { ProfileRequestError, profileQueryOptions } from '../api/profile-query';
+import { ProfileRequestError, profileQueryOptions, verifyProfileOwner } from '../api/profile-query';
 
 /** Authenticated shell: account preference wins once the verified profile is loaded. */
 export function AccountLocaleSwitcher() {
@@ -33,13 +32,7 @@ export function AccountLocaleSwitcher() {
         if (!ownerId) throw new ProfileMutationError();
         const path = '/users/me/preferences';
         const { response, data } = await writeCompatibleApiRoute('PATCH', path, async (uri) => {
-          if (uri === path) {
-            const verified = await readWebAccount();
-            if (verified.response.status !== 200) {
-              throw new ProfileMutationError(verified.response.status);
-            }
-            if (verified.data?.id !== ownerId) throw new ProfileMutationError();
-          }
+          if (uri === path) await verifyProfileOwner(ownerId);
           return webApi.PATCH(uri, { body: { preferredLocale: next } });
         });
         if (response.status !== 200 || data?.id !== ownerId || data.preferredLocale !== next) {
@@ -48,7 +41,9 @@ export function AccountLocaleSwitcher() {
         return data;
       } catch (error) {
         if (error instanceof ProfileMutationError) throw error;
-        throw new ProfileMutationError();
+        throw new ProfileMutationError(
+          error instanceof ProfileRequestError ? error.status : undefined,
+        );
       }
     },
     onSuccess: (account, next) => {

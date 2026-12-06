@@ -56,11 +56,11 @@ export function ProfileEditor() {
     [t],
   );
   const query = useQuery(profileQueryOptions());
-  const mutation = useUpdateProfileMutation();
+  const account = query.data ?? null;
+  const mutation = useUpdateProfileMutation(account?.id);
   const onAuthFailure = useAuthFailure();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const account = query.data ?? null;
   const unauthenticated =
     (query.error instanceof ProfileRequestError && query.error.status === 401) ||
     (mutation.error instanceof ProfileMutationError && mutation.error.status === 401);
@@ -172,6 +172,7 @@ export function ProfileEditor() {
       )}
       {!unauthenticated && account && (
         <ProfileAvatar
+          accountId={account.id}
           avatarUrl={account.profile?.avatarUrl}
           displayName={account.profile?.displayName || account.profile?.firstName || ''}
           email={account.email}

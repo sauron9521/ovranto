@@ -242,6 +242,18 @@ existing reconciliation behavior. Athlete Web rechecks the cookie owner before
 a legacy workout preference or locale write. Scoped Expo clients retain their
 session guard, and notification settings keep the expected-owner header.
 
+## Profile client rollout
+
+Athlete Web and Expo prefer `PATCH /v1/users/me` for profile changes.
+Athlete Web also uses the versioned avatar upload and delete endpoints.
+An exact missing-route 404 may trigger one legacy write. Browser clients
+verify the cookie owner before that write. Expo scopes the mutation and its
+cache acknowledgement to the same verified account session.
+
+Each upload constructs browser-managed multipart data. Avatar URLs continue
+to use the API-relative form returned by the server, and Athlete Web
+re-reads the profile after a confirmed mutation.
+
 ## First implementation slice
 
 For VC02, review one read-only pilot routed through the same Nest handler
