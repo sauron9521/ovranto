@@ -49,7 +49,7 @@ test('English profile conflict keeps unsaved edits and does not leak server text
   const displayName = page.getByLabel('Display name');
   await expect(displayName).toBeVisible();
   let attempts = 0;
-  await page.route('**/backend/users/me', (route) => {
+  await page.route('**/backend/v1/users/me', (route) => {
     if (route.request().method() !== 'PATCH') return route.continue();
     attempts += 1;
     return route.fulfill({

@@ -162,8 +162,8 @@ The dynamic /profile route verifies the cookie-backed session server-side before
 The authenticated /profile page displays a backend-managed avatar from GET /v1/users/me.
 Only canonical /avatars/<uuid>.(png|jpg|webp) paths are accepted and mapped to
 same-origin /backend/avatars/*, never arbitrary external URLs. Image files are
-posted using native multipart FormData with field "file" to POST /users/me/avatar.
-DELETE /users/me/avatar removes the avatar only after explicit confirmation.
+posted using native multipart FormData with field "file" to POST /v1/users/me/avatar.
+DELETE /v1/users/me/avatar removes the avatar only after explicit confirmation.
 Both mutations re-read GET /v1/users/me; on failure the UI does not claim success.
 Client-side guards allow PNG/JPEG/WebP up to 2 MiB, while the API remains
 authoritative for image content validation and dimensions. No bearer tokens,

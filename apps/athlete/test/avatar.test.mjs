@@ -59,12 +59,13 @@ test('avatar writes use typed TanStack mutation with safe cache handling', async
     new URL('../../../packages/api-client/src/generated/schema.d.ts', import.meta.url),
     'utf8',
   );
-  assert.match(ui, /useAvatarMutation\(\)/);
+  assert.match(ui, /useAvatarMutation\(accountId\)/);
   assert.match(ui, /mutation.mutateAsync\(\{ action: 'upload', file \}\)/);
   assert.match(ui, /mutation.mutateAsync\(\{ action: 'delete' \}\)/);
   assert.match(ui, /await onChanged\(\)/);
   assert.match(ui, /mutation.isPending/);
-  assert.match(mutations, /fetch\('\/backend\/users\/me\/avatar'/);
+  assert.match(mutations, /writeCompatibleFetchRoute\(method, path/);
+  assert.match(mutations, /fetch\('\/backend' \+ uri/);
   assert.match(mutations, /form.append\('file', input.file\)/);
   assert.match(mutations, /credentials: 'include'/);
   assert.match(mutations, /response.status !== 200/);

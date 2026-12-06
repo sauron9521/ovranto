@@ -13,16 +13,17 @@ import {
 } from '../lib/avatar';
 
 type Props = {
+  accountId: string;
   avatarUrl: string | null | undefined;
   displayName: string;
   email: string;
   onChanged: () => Promise<boolean>;
 };
 
-export function ProfileAvatar({ avatarUrl, displayName, email, onChanged }: Props) {
+export function ProfileAvatar({ accountId, avatarUrl, displayName, email, onChanged }: Props) {
   const t = useTranslations('web.profileAvatar');
   const [file, setFile] = useState<File | null>(null);
-  const mutation = useAvatarMutation();
+  const mutation = useAvatarMutation(accountId);
   const busy = mutation.isPending;
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);

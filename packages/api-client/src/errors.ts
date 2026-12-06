@@ -109,12 +109,13 @@ export async function readCompatibleFetchRoute(
 
 type ApiPath = `/${string}`;
 type CompatiblePath<P extends ApiPath> = P | `/v1${P}`;
+type WriteMethod = 'PATCH' | 'POST' | 'DELETE';
 
 /** Send one legacy write only when the router explicitly rejected the versioned request.
  * A scoped caller can decline fallback when its operation is obsolete.
  */
 export async function writeCompatibleApiRoute<P extends ApiPath, T extends RouteResult>(
-  method: 'PATCH' | 'POST',
+  method: WriteMethod,
   path: P,
   write: (path: CompatiblePath<P>) => Promise<T>,
   canFallback?: () => boolean,
@@ -142,15 +143,23 @@ export function postCompatibleApiRoute<P extends AuthPath, T extends RouteResult
 }
 
 /** Apply the same rule for a caller with its own fetch transport. */
-export async function postCompatibleFetchRoute<P extends AuthPath>(
+export async function writeCompatibleFetchRoute<P extends ApiPath>(
+  method: WriteMethod,
   path: P,
-  post: (path: CompatiblePath<P>) => Promise<Response>,
+  write: (path: CompatiblePath<P>) => Promise<Response>,
 ): Promise<Response> {
-  const { response } = await postCompatibleApiRoute(path, async (uri) => {
-    const response = await post(uri);
+  const { response } = await writeCompatibleApiRoute(method, path, async (uri) => {
+    const response = await write(uri);
     const error =
       uri !== path && response.status === 404 ? await readRouteError(response) : undefined;
     return { response, error };
   });
   return response;
+}
+
+export function postCompatibleFetchRoute<P extends AuthPath>(
+  path: P,
+  post: (path: CompatiblePath<P>) => Promise<Response>,
+): Promise<Response> {
+  return writeCompatibleFetchRoute('POST', path, post);
 }

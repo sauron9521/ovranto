@@ -85,13 +85,16 @@ test('profile update conflict preserves the unsaved draft and only retries on cl
   const displayName = page.getByLabel('Відображуване ім’я');
   await expect(displayName).toBeVisible();
 
-  let conflict = true;
-  let patches = 0;
-  await page.route('**/backend/users/me', (route) => {
+  const versioned = '/v1/users/me';
+  const legacy = '/users/me';
+  const patches: string[] = [];
+  await page.route(/\/backend\/(?:v1\/)?users\/me$/, (route) => {
     if (route.request().method() !== 'PATCH') return route.continue();
-    patches += 1;
-    if (conflict) {
-      return route.fulfill({ status: 409, contentType: 'application/json', body: '{}' });
+    const path = new URL(route.request().url()).pathname.slice('/backend'.length);
+    patches.push(path);
+    if (patches.length === 1) return route.fulfill({ status: 409, json: {} });
+    if (path === versioned) {
+      return route.fulfill({ status: 404, json: { message: 'Cannot PATCH ' + versioned } });
     }
     return route.continue();
   });
@@ -102,12 +105,10 @@ test('profile update conflict preserves the unsaved draft and only retries on cl
     page.getByRole('alert').filter({ hasText: 'Не вдалося виконати запит. Спробуйте пізніше.' }),
   ).toBeVisible();
   await expect(displayName).toHaveValue('Профіль після конфлікту');
-  expect(patches).toBe(1);
-
-  conflict = false;
+  expect(patches).toEqual([versioned]);
   await page.getByRole('button', { name: 'Зберегти зміни' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Профіль оновлено.' })).toBeVisible();
-  expect(patches).toBe(2);
+  expect(patches).toEqual([versioned, versioned, legacy]);
 });
 
 test('profile query retries an unavailable GET only after user action', async ({ page }) => {
@@ -169,62 +170,77 @@ const avatarPng = {
   ),
 };
 
-test('avatar upload and delete refresh the canonical profile once per mutation', async ({
-  page,
-}) => {
-  await signIn(page);
-  const uploadedAvatar = '/avatars/123e4567-e89b-42d3-a456-426614174000.png';
-  let avatarUrl: string | null = null;
-  let profileGets = 0;
-  const methods: string[] = [];
+for (const legacy of [false, true]) {
+  test(`uploads and removes the avatar with canonical read-back (legacy API: ${legacy})`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    const uploadedAvatar = '/avatars/123e4567-e89b-42d3-a456-426614174000.png';
+    let avatarUrl: string | null = null;
+    let profileGets = 0;
+    const requests: string[] = [];
+    const path = '/users/me/avatar';
+    const versioned = '/v1' + path;
+    const readsPerMutation = legacy ? 2 : 1;
 
-  await page.route('**/backend/v1/users/me', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue();
-    profileGets += 1;
-    const response = await route.fetch();
-    const account = await response.json();
-    await route.fulfill({
-      response,
-      json: { ...account, profile: { ...account.profile, avatarUrl } },
+    await page.route('**/backend/v1/users/me', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      profileGets += 1;
+      const response = await route.fetch();
+      const account = await response.json();
+      await route.fulfill({
+        response,
+        json: { ...account, profile: { ...account.profile, avatarUrl } },
+      });
     });
+
+    await page.route(/\/backend\/(?:v1\/)?users\/me\/avatar$/, (route) => {
+      const request = route.request();
+      const uri = new URL(request.url()).pathname.slice('/backend'.length);
+      const method = request.method();
+      requests.push(method + ' ' + uri);
+      if (method === 'POST') {
+        expect(request.headers()['content-type']).toContain('multipart/form-data; boundary=');
+        expect(request.postDataBuffer()?.includes(Buffer.from('avatar.png'))).toBe(true);
+      } else {
+        expect(method).toBe('DELETE');
+        expect(request.postDataBuffer()).toBeNull();
+      }
+      if (legacy && uri === versioned) {
+        return route.fulfill({ status: 404, json: { message: `Cannot ${method} ${versioned}` } });
+      }
+      avatarUrl = method === 'POST' ? uploadedAvatar : null;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto('/profile');
+    await expect(page.getByText('Пошта: athlete@example.test')).toBeVisible();
+    const initialGets = profileGets;
+    await page.getByLabel('Обрати фотографію').setInputFiles(avatarPng);
+    await page.getByRole('button', { name: 'Завантажити фото' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Фото профілю оновлено.' }),
+    ).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Фото профілю' })).toHaveAttribute(
+      'src',
+      '/backend' + uploadedAvatar,
+    );
+    expect(profileGets).toBe(initialGets + readsPerMutation);
+
+    await page.getByRole('button', { name: 'Видалити фото' }).click();
+    await page.getByRole('button', { name: 'Підтвердити видалення' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Фото профілю видалено.' }),
+    ).toBeVisible();
+    await expect(page.getByLabel('Ініціали користувача')).toBeVisible();
+    expect(profileGets).toBe(initialGets + 2 * readsPerMutation);
+    expect(requests).toEqual(
+      legacy
+        ? ['POST ' + versioned, 'POST ' + path, 'DELETE ' + versioned, 'DELETE ' + path]
+        : ['POST ' + versioned, 'DELETE ' + versioned],
+    );
   });
-
-  await page.route('**/backend/users/me/avatar', (route) => {
-    const request = route.request();
-    methods.push(request.method());
-    if (request.method() === 'POST') {
-      expect(request.headers()['content-type']).toContain('multipart/form-data; boundary=');
-      expect(request.postDataBuffer()?.includes(Buffer.from('avatar.png'))).toBe(true);
-      avatarUrl = uploadedAvatar;
-    } else if (request.method() === 'DELETE') {
-      avatarUrl = null;
-    }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
-  });
-
-  await page.goto('/profile');
-  await expect(page.getByText('Пошта: athlete@example.test')).toBeVisible();
-  const initialGets = profileGets;
-  await page.getByLabel('Обрати фотографію').setInputFiles(avatarPng);
-  await page.getByRole('button', { name: 'Завантажити фото' }).click();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Фото профілю оновлено.' }),
-  ).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Фото профілю' })).toHaveAttribute(
-    'src',
-    '/backend' + uploadedAvatar,
-  );
-  expect(profileGets).toBe(initialGets + 1);
-
-  await page.getByRole('button', { name: 'Видалити фото' }).click();
-  await page.getByRole('button', { name: 'Підтвердити видалення' }).click();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Фото профілю видалено.' }),
-  ).toBeVisible();
-  await expect(page.getByLabel('Ініціали користувача')).toBeVisible();
-  expect(profileGets).toBe(initialGets + 2);
-  expect(methods).toEqual(['POST', 'DELETE']);
-});
+}
 
 test('profile renders a versioned managed avatar through the same-origin proxy', async ({
   page,
@@ -252,7 +268,7 @@ test('avatar file validation and 429 preserve selected file for explicit retry',
   await expect(page.getByLabel('Обрати фотографію')).toBeVisible();
 
   let requests = 0;
-  await page.route('**/backend/users/me/avatar', (route) => {
+  await page.route('**/backend/v1/users/me/avatar', (route) => {
     requests += 1;
     return route.fulfill({
       status: requests === 1 ? 429 : 200,
@@ -284,7 +300,7 @@ test('avatar file validation and 429 preserve selected file for explicit retry',
 
 test('avatar mutation 401 clears the session and redirects to sign-in', async ({ page }) => {
   await signIn(page);
-  await page.route('**/backend/users/me/avatar', (route) =>
+  await page.route('**/backend/v1/users/me/avatar', (route) =>
     route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }),
   );
   await page.goto('/profile');
