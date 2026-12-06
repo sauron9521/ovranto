@@ -290,3 +290,51 @@ pre-start and periodic cloud review, exact firewall/ACL cleanup and
 external Access/JWT acceptance are still required. Remote config review
 is point-in-time, not proof of continuous authorization. No production or
 beta ingress authorization is implied.
+
+### Bounded live guardian and worker (review before activation)
+
+The live guardian is a separate static root systemd service. Its review
+and approval commands collect the existing synthetic VM receipt and fresh
+owner-only cloud audit, bind the installed units and exact worker gate,
+local configuration and port policy to a new live approval, and leave the
+worker stopped. The original candidate remains deliberately blocked.
+The guardian consumes the live approval before mutating resources; it
+writes a durable active journal and a dedicated firewall snapshot before
+adding the narrow Unix-socket ACL. A second cloud audit and accepted
+runtime recheck precede a 30-second worker-start permit. The worker's
+root pre-start gate verifies the active guardian invocation, original
+inodes and ACL, exact UID/port rules, application firewall, both cgroup
+BPF attachments, approved executable and systemd-loaded credential
+bytes, then consumes the permit by creating an exclusive invocation
+marker and removing the pending permit. It cannot reuse that permit.
+The unprivileged main process receives only the tunnel credential file
+through systemd, not the read-only API audit token.
+
+The local worker configuration is the reviewed empty YAML object, with
+remote ingress configuration audited separately. The guardian checks
+worker identity and local resources during operation, including while
+read-only cloud audits are outstanding. It revalidates accepted Docker
+runtime and credential hashes after each periodic audit. The planned
+pilot is shorter than 15 minutes: the guardian has a 900-second systemd
+limit, a 750-second monotonic loop window, and the worker has its own
+780-second limit. These are upper bounds, not guaranteed uptime.
+No unit has an install target or automatic restart. Stop the guardian,
+not the worker directly. Worker exit or policy mismatch is a failure.
+Cleanup stops the worker before restoring exact original ACLs and removing
+the recognized temporary firewall. Unknown state is retained for operator
+inspection and the private edge is stopped on failure. Interrupted locks
+or a reboot can still require manual recovery; do not remove unknown
+state or flush firewall rules.
+
+Before issuing live consent, repeat the credential-free rehearsal and
+require `CONNECTOR_LIVE_PORT_POLICY_REHEARSAL_PASS`. It validates the
+same exact kernel JSON policy parser used by the live worker, with a
+rollback snapshot already recorded. Review both installed units and the
+new root-only runtime state gates. Actual systemd credential/pre-start
+behavior, tunnel connectivity, unauthenticated denial, authenticated
+routes and invalid/cross-audience JWT denial require separate VM and
+external acceptance. The cloud audit is point-in-time and periodic, not
+instantaneous enforcement of all remote configuration changes; this is
+an owner-only synthetic pilot, not authorization for production, beta
+users or real data. Do not start the real worker directly or generate
+live consent until the owner explicitly approves that pilot.
