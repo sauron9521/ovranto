@@ -219,7 +219,7 @@ function objectIdentity(path, kind, uid, mode) {
   assert.equal(realpathSync(path), path);
   return { dev: st.dev.toString(), ino: st.ino.toString() };
 }
-function collectLocalContext(review, reviewBytes) {
+function collectLocalContext(review, reviewBytes, rehearsal = false) {
   verifyTrustedHomePaths();
   const lab = readLocalAcceptance(
     join(hostPaths.private, 'vm-lab-acceptance.json'),
@@ -238,6 +238,15 @@ function collectLocalContext(review, reviewBytes) {
     assert.equal(unit(edge, 'InvocationID'), invocation);
     assert.equal(unit('caddy.service', 'LoadState'), 'masked');
     assert.equal(unit('caddy.service', 'ActiveState'), 'inactive');
+    const rehearsalUnit = 'ovranto-vm-lab-connector-rehearsal.service';
+    if (rehearsal) {
+      assert.equal(unit(rehearsalUnit, 'ActiveState'), 'active');
+      assert.equal(unit(rehearsalUnit, 'MainPID'), String(process.pid));
+    } else assert.equal(unit(rehearsalUnit, 'ActiveState'), 'inactive');
+    assert.equal(
+      unit('ovranto-vm-lab-connector-rehearsal-worker.service', 'ActiveState'),
+      'inactive',
+    );
     for (const name of ['cloudflared.service', connector, guardian])
       assert.equal(unit(name, 'ActiveState'), 'inactive');
     for (const name of [
@@ -245,6 +254,7 @@ function collectLocalContext(review, reviewBytes) {
       'vm-lab-lifecycle-approved.json',
       'vm-lab-private-edge-approved.json',
       'vm-lab-connector-active.json',
+      'vm-lab-connector-firewall.json',
     ])
       absent(join(hostPaths.private, name));
     const marker = '/run/ovranto-vm-lab/docker-boot-approved';
@@ -395,14 +405,31 @@ async function audit(review, token) {
     return get(path);
   });
 }
+// Only a verified root rehearsal main process may use the exceptional local-state mode.
+// This does not grant activation; the caller must consume a matching approval.
+export async function reviewCurrentConnectorContext(rehearsal = false) {
+  return collectReviewedConnectorContext({
+    collect: (review, bytes) => collectLocalContext(review, bytes, rehearsal),
+    audit,
+    readInputs,
+  });
+}
+export async function verifyCurrentConnectorCloud(context) {
+  validateConnectorContext(context);
+  const inputs = readInputs();
+  assert.equal(sha256(inputs.reviewBytes), context.reviewSha256);
+  const review = JSON.parse(inputs.reviewBytes);
+  const result = await audit(review, inputs.readToken);
+  assert.equal(result.scope, 'home-staging-access');
+  assert.equal(result.checkedHosts, 5);
+  assert.equal(result.deploymentAuthorized, false);
+  assert.equal(result.configurationVersion, context.configurationVersion);
+  assert.deepEqual(readInputs(), inputs);
+}
 async function operate(command, confirmation) {
   verifyTrustedHomePaths();
   return withExclusiveHomeLock(hostPaths.lock, async () => {
-    const context = await collectReviewedConnectorContext({
-      collect: collectLocalContext,
-      audit,
-      readInputs,
-    });
+    const context = await reviewCurrentConnectorContext();
     const path = join(hostPaths.private, connectorApprovalName);
     if (command === 'approve-local') {
       assert.equal(confirmation, connectorConfirmation);

@@ -1,0 +1,26 @@
+# Credential-free lifecycle rehearsal only. Never starts cloudflared.
+[Unit]
+Description=OVRANTO bounded connector lifecycle rehearsal
+Requisite=ovranto-vm-lab-private-edge.service docker.service
+After=ovranto-vm-lab-private-edge.service docker.service
+PartOf=ovranto-vm-lab-private-edge.service docker.service
+AssertPathExists=/etc/ovranto/staging-home/vm-lab-connector-approved.json
+
+[Service]
+Type=exec
+User=root
+Group=root
+Environment=PATH=/usr/bin:/bin
+Environment=LANG=C
+Environment=LC_ALL=C
+UnsetEnvironment=NODE_OPTIONS NODE_PATH HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy DOCKER_HOST DOCKER_CONTEXT
+ExecStart=/usr/local/bin/node /opt/ovranto/staging-home/scripts/staging-vm-connector-lifecycle.mjs rehearse-local
+ExecStopPost=/usr/local/bin/node /opt/ovranto/staging-home/scripts/staging-vm-connector-lifecycle.mjs cleanup-rehearsal
+Restart=no
+RuntimeMaxSec=120
+TimeoutStopSec=45s
+KillMode=control-group
+UMask=0077
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

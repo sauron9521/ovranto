@@ -225,6 +225,12 @@ function vmIdentity() {
 function assertLabClosed() {
   assertClosed();
   assertMissing(join(hostPaths.private, 'local-acceptance.json'));
+  for (const name of [
+    'vm-lab-connector-active.json',
+    'vm-lab-connector-firewall.json',
+    'vm-lab-connector-approved.json',
+  ])
+    assertMissing(join(hostPaths.private, name));
   assert.equal(systemctl('caddy.service', 'LoadState'), 'masked');
   assert.equal(systemctl('caddy.service', 'ActiveState'), 'inactive');
 }

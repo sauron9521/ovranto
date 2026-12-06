@@ -215,3 +215,36 @@ activation and cleanup hooks, live-unit BPF verification and bounded remote
 drift monitoring. Do not issue an approval for live use until that integration
 is installed, because its changed unit digest invalidates the current one.
 The contract grants no production, automatic boot or general ingress authority.
+
+### Manual connector lifecycle rehearsal (no live tunnel)
+
+The `ovranto-vm-lab-connector-rehearsal.service` is a root-owned, static,
+120-second systemd supervisor. It does not launch Cloudflared. Its child
+is a transient 75-second `/usr/bin/sleep` process with the dedicated
+connector identity, IP sandbox, and dependency on the supervisor. A
+fresh five-minute connector approval is required and consumed once after
+recollecting the exact VM context and read-only cloud audit. Do not enable
+this unit at boot. The real connector candidate remains blocked.
+
+The supervisor creates an exclusive root-only active journal before
+any resource mutation, creates a separate UID/port nftables table and
+records its exact policy digest before granting the original socket and
+directory ACL. It verifies the worker identity and cgroup BPF attachment,
+checks the five private TLS paths and their private-path denials as the
+connector identity, re-audits Cloudflare and monitors the edge invocation,
+worker identity, ACLs and both firewall policies during the short hold.
+The sleeping worker has no tunnel credential. The root audit still uses the
+separate protected read-only token; no token is passed to a child process.
+
+Both normal exit and `ExecStopPost` attempt exact cleanup: stop the worker,
+revoke only the observed connector grants on the original inodes, delete
+only the recorded temporary table and verify the unchanged application
+firewall. If a crash occurs before the table snapshot, an unexpected inode,
+ACL or policy appears, or an interrupted operation leaves a lock, the
+supervisor requests private edge shutdown and retains unrecognized state
+for owner review. Never flush the firewall or delete an unknown lock.
+The private edge startup and VM lifecycle gates reject stale connector
+approval/journal paths until reviewed cleanup. This is bounded rehearsal,
+not continuous enforcement or proof of real tunnel connectivity; actual
+normal exit and interrupted-stop acceptance in the VM are required before
+a separately reviewed live connector can be activated.

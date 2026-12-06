@@ -120,6 +120,9 @@ export async function authorizePrivateVmEdge() {
       assert.deepEqual(identity(), live);
       missing(join(hostPaths.private, 'local-acceptance.json'));
       missing(join(hostPaths.private, 'vm-lab-lifecycle-approved.json'));
+      missing(join(hostPaths.private, 'vm-lab-connector-active.json'));
+      missing(join(hostPaths.private, 'vm-lab-connector-firewall.json'));
+      missing(join(hostPaths.private, 'vm-lab-connector-approved.json'));
       assert.equal(unit('docker.service', 'ActiveState'), 'active');
       assert.equal(unit('caddy.service', 'LoadState'), 'masked');
       assert.equal(unit('caddy.service', 'ActiveState'), 'inactive');
