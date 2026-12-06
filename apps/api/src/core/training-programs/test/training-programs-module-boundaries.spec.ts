@@ -29,6 +29,7 @@ import {
   createTrainingProgramSchema,
   type CreateTrainingProgramDto,
 } from '../dto/create-training-program.dto.js';
+import { duplicateTrainingProgramWorkoutSchema } from '../dto/duplicate-training-program-workout.dto.js';
 import {
   queryPublishedTrainingProgramVersionsSchema,
   type QueryPublishedTrainingProgramVersionsDto,
@@ -96,6 +97,7 @@ describe('TrainingProgramsModule public boundary', () => {
       createTrainingProgramSchema,
       createTrainingProgramSetSchema,
       createTrainingProgramWorkoutSchema,
+      duplicateTrainingProgramWorkoutSchema,
       queryPublishedTrainingProgramVersionsSchema,
       queryTrainingProgramAssignmentsSchema,
       queryTrainingProgramsSchema,

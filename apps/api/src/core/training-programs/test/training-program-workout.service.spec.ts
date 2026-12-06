@@ -11,6 +11,7 @@ import type { TrainingProgramActor } from '../types/training-program.types.js';
 describe('TrainingProgramWorkoutService', () => {
   const repository = {
     createWorkout: vi.fn(),
+    duplicateWorkout: vi.fn(),
     updateWorkout: vi.fn(),
     deleteWorkout: vi.fn(),
   };
@@ -156,5 +157,41 @@ describe('TrainingProgramWorkoutService', () => {
     const error = new Error('database unavailable');
     repository.deleteWorkout.mockRejectedValue(error);
     await expect(service.deleteWorkout(actor, ...ids, 'workout-1')).rejects.toBe(error);
+  });
+  it('duplicates only the selected owned workout into the requested slot', async () => {
+    const result = { id: ids[1] };
+    repository.duplicateWorkout.mockResolvedValue(result);
+    await expect(
+      service.duplicateWorkout(actor, ...ids, 'workout-1', { weekNumber: 2, dayNumber: 1 }),
+    ).resolves.toBe(result);
+    expect(repository.duplicateWorkout).toHaveBeenCalledExactlyOnceWith(
+      ...ids,
+      actor.id,
+      'workout-1',
+      { weekNumber: 2, dayNumber: 1 },
+    );
+  });
+  it('hides foreign sources and rejects out-of-duration targets before writing', async () => {
+    await expect(
+      service.duplicateWorkout(actor, ...ids, 'missing', { weekNumber: 1, dayNumber: 2 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.duplicateWorkout(actor, ...ids, 'workout-1', { weekNumber: 5, dayNumber: 1 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.duplicateWorkout).not.toHaveBeenCalled();
+  });
+  it('refuses revoked permissions before writing', async () => {
+    access.assertEditableDraft.mockRejectedValue(new ForbiddenException());
+    await expect(
+      service.duplicateWorkout(actor, ...ids, 'workout-1', { weekNumber: 1, dayNumber: 2 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repository.duplicateWorkout).not.toHaveBeenCalled();
+  });
+  it.each(['P2002', 'P2025', null])('reports a stale or conflicting duplicate %j', async (code) => {
+    if (code) repository.duplicateWorkout.mockRejectedValue(prismaError(code));
+    else repository.duplicateWorkout.mockResolvedValue(null);
+    await expect(
+      service.duplicateWorkout(actor, ...ids, 'workout-1', { weekNumber: 1, dayNumber: 2 }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

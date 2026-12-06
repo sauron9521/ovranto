@@ -14,6 +14,7 @@ import {
   type DayFields,
   type DraftDayWrite,
 } from '../lib/write-trainer-draft-day';
+import { duplicateTrainerDraftDay } from '../lib/duplicate-trainer-draft-day';
 import type { DraftScheduleWriteResult } from '../lib/request-draft-schedule';
 import {
   writeTrainerDraftExercise,
@@ -62,6 +63,7 @@ export function TrainerDraftScheduleEditor({
   const [exerciseNotes, setExerciseNotes] = useState<ExerciseNotes | null>(null);
   const [setEditor, setSetEditor] = useState<SetEditor | null>(null);
   const [pending, setPending] = useState(false);
+  const [copySlot, setCopySlot] = useState<number | null>(null);
   const [weekFilter, setWeekFilter] = useState<number | null>(null);
   const inFlight = useRef(false);
   const leaving = useRef(false);
@@ -76,6 +78,10 @@ export function TrainerDraftScheduleEditor({
         (row) => row.id !== day?.id && (row.weekNumber - 1) * 7 + row.dayNumber === slot,
       ),
   );
+  const copySlots = availableSlots.filter(
+    (slot) => !day || slot !== (day.weekNumber - 1) * 7 + day.dayNumber,
+  );
+  const destination = copySlot !== null && copySlots.includes(copySlot) ? copySlot : copySlots[0];
   const currentSlot = (Number(fields.weekNumber) - 1) * 7 + Number(fields.dayNumber);
   const slotValue =
     Number.isInteger(Number(fields.weekNumber)) &&
@@ -150,6 +156,7 @@ export function TrainerDraftScheduleEditor({
     if (inFlight.current || needsRefresh || (next?.id ?? null) === selected) return;
     if (dirty && !window.confirm(t.programDayLeave)) return;
     setSelected(next?.id ?? null);
+    setCopySlot(null);
     if (!next) setWeekFilter(null);
     setFields(fieldsFor(next, schedule));
     setExerciseNotes(null);
@@ -177,6 +184,28 @@ export function TrainerDraftScheduleEditor({
     setOutcome(null);
   }
 
+  function duplicateDay() {
+    if (!day || inFlight.current || blocked || dirty || destination === undefined) return;
+    const weekNumber = Math.ceil(destination / 7);
+    const dayNumber = ((destination - 1) % 7) + 1;
+    if (
+      !window.confirm(
+        t.programDayDuplicateConfirm +
+          ' ' +
+          t.programDayWeek +
+          ' ' +
+          weekNumber +
+          ' · ' +
+          t.programDayNumber +
+          ' ' +
+          dayNumber +
+          '?',
+      )
+    )
+      return;
+    void apply(() => duplicateTrainerDraftDay(schedule, day.id, { weekNumber, dayNumber }));
+  }
+
   function change(field: keyof DayFields, value: string) {
     setFields((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
@@ -202,6 +231,7 @@ export function TrainerDraftScheduleEditor({
       const next =
         result.schedule.days.find((row) => row.id === result.workoutId) ?? result.schedule.days[0];
       setSelected(next?.id ?? null);
+      setCopySlot(null);
       setFields(fieldsFor(next, result.schedule));
       setExerciseNotes(null);
       setSetEditor(null);
@@ -543,6 +573,44 @@ export function TrainerDraftScheduleEditor({
                 {t.programDayCopyDetails}
               </Button>
               <p className="text-xs text-muted-foreground">{t.programDayCopyDetailsHint}</p>
+            </div>
+          )}
+          {day && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="font-medium">{t.programDayDuplicateFull}</p>
+              <p className="text-xs text-muted-foreground">{t.programDayDuplicateHint}</p>
+              {copySlots.length > 0 ? (
+                <div className="space-y-2">
+                  <label htmlFor="program-day-copy-slot" className="text-sm">
+                    {t.programDayDuplicateSlot}
+                  </label>
+                  <select
+                    id="program-day-copy-slot"
+                    value={destination}
+                    disabled={blocked || dirty}
+                    onChange={(event) => setCopySlot(Number(event.target.value))}
+                    className="w-full rounded border bg-background p-2"
+                  >
+                    {copySlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
+                        {((slot - 1) % 7) + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="touch"
+                    variant="outline"
+                    disabled={blocked || dirty}
+                    onClick={duplicateDay}
+                  >
+                    {t.programDayDuplicateAction}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">{t.programDayDuplicateNoSlot}</p>
+              )}
             </div>
           )}
           <p role="status" className="text-sm text-muted-foreground empty:hidden">

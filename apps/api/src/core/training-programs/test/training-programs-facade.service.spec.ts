@@ -26,6 +26,7 @@ describe('TrainingProgramsService facade delegation', () => {
   };
   const workout = {
     createWorkout: vi.fn(),
+    duplicateWorkout: vi.fn(),
     updateWorkout: vi.fn(),
     deleteWorkout: vi.fn(),
   };
@@ -95,6 +96,11 @@ describe('TrainingProgramsService facade delegation', () => {
       name: 'createWorkout',
       target: workout.createWorkout,
       args: [actor, programId, versionId, workoutInput],
+    },
+    {
+      name: 'duplicateWorkout',
+      target: workout.duplicateWorkout,
+      args: [actor, programId, versionId, workoutId, { weekNumber: 2, dayNumber: 1 }],
     },
     {
       name: 'updateWorkout',

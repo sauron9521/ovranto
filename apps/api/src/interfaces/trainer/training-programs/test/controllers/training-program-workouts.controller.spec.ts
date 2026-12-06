@@ -13,6 +13,7 @@ import {
 describe('TrainingProgramWorkoutsController', () => {
   const service = {
     createWorkout: vi.fn(),
+    duplicateWorkout: vi.fn(),
     updateWorkout: vi.fn(),
     deleteWorkout: vi.fn(),
   };
@@ -35,6 +36,21 @@ describe('TrainingProgramWorkoutsController', () => {
       created,
     );
     expect(service.createWorkout).toHaveBeenCalledWith(actor, 'program-1', 'version-1', body);
+  });
+
+  it('delegates duplication with actor and destination', async () => {
+    const body = { weekNumber: 2, dayNumber: 1 };
+    service.duplicateWorkout.mockResolvedValue({ id: 'version-1' });
+    await expect(
+      controller.duplicateWorkout('program-1', 'version-1', 'workout-1', actor, body),
+    ).resolves.toEqual({ id: 'version-1' });
+    expect(service.duplicateWorkout).toHaveBeenCalledExactlyOnceWith(
+      actor,
+      'program-1',
+      'version-1',
+      'workout-1',
+      body,
+    );
   });
 
   it('delegates workout update with all identifiers and DTO', async () => {
@@ -79,6 +95,11 @@ describe('TrainingProgramWorkoutsController', () => {
   });
 
   it.each([
+    [
+      'duplicateWorkout',
+      ':programId/versions/:versionId/workouts/:workoutId/duplicate',
+      RequestMethod.POST,
+    ],
     ['createWorkout', ':programId/versions/:versionId/workouts', RequestMethod.POST],
     ['updateWorkout', ':programId/versions/:versionId/workouts/:workoutId', RequestMethod.PATCH],
     ['deleteWorkout', ':programId/versions/:versionId/workouts/:workoutId', RequestMethod.DELETE],
