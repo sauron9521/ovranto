@@ -3,9 +3,9 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   UseGuards,
   Post,
-  UnauthorizedException,
   UseInterceptors,
   Version,
   VERSION_NEUTRAL,
@@ -21,11 +21,18 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
 import { adminSessionResponseSchema } from '#infra/openapi/response-contracts';
+import {
+  ADMIN_BROWSER_SIGN_OUT,
+  type AdminBrowserSignOut,
+} from '../admin-browser-sign-out.provider.js';
 
 @UseInterceptors(AuthNoStoreInterceptor)
 @Controller('auth')
 export class AdminSessionsController {
-  constructor(private readonly adminSessions: AdminSessionFacade) {}
+  constructor(
+    private readonly adminSessions: AdminSessionFacade,
+    @Inject(ADMIN_BROWSER_SIGN_OUT) private readonly signOutInBrowser: AdminBrowserSignOut,
+  ) {}
 
   /** Only a live, explicitly elevated cookie can prove Admin Web access. */
   @StableHttpOperation('SessionsController', 'adminSession', 'Sessions')
@@ -74,8 +81,6 @@ export class AdminSessionsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    if (!(await this.adminSessions.signOut(request, response))) {
-      throw new UnauthorizedException();
-    }
+    await this.signOutInBrowser(request, response);
   }
 }
