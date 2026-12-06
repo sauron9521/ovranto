@@ -102,3 +102,37 @@ unit before maintenance and verify removal of the runtime directory.
 Actual systemd privilege separation, cgroup IP filtering, denial and
 persistent CA restart behavior remain VM acceptance gates. The unit
 and gate do not grant ingress, restore, migration or production GO.
+
+### Offline connector identity acceptance
+
+With the manually approved VM private edge running, the root operator
+can invoke `scripts/staging-vm-connector-probe.mjs probe-local` from the
+trusted installed tree. It checks the synthetic VM receipt and live
+runtime, Caddy identity, canonical public CA copy and owner-only socket
+ACL. It temporarily grants the dedicated `ovranto-tunnel` UID traverse
+and socket-write access, probes the five fixed TLS destinations and
+private-path denials in a transient nonroot systemd AF_UNIX-only
+sandbox, and tests direct API denial under the connector UID outside
+that sandbox. The existing runtime operation lock prevents concurrent
+trusted lifecycle operations. The probe removes only its temporary ACL
+from the original objects and checks restoration of the baseline.
+Unexpected existing ACLs are refused; inode changes or interrupted
+cleanup require manual review. Stop the edge to close the socket if
+cleanup cannot be confirmed. Do not run concurrently with another
+proxy/connector or owner configuration change.
+
+This probe does not read any tunnel credential, start Cloudflared,
+contact Cloudflare, modify DNS or authorize external traffic. It is not
+a continuous isolation monitor. Actual Cloudflared remote configuration,
+Access JWT enforcement, least-privilege network egress and a separately
+reviewed live unit remain independent gates.
+
+For remote Access configuration review, the separate unprivileged
+`node scripts/staging-home-access-audit.mjs audit <review.json> <read-token-file>`
+CLI accepts two operator-owned 0600 regular files and invokes only the
+existing fixed-host GET-only Cloudflare audit. Use a distinct read-only
+API token, not a tunnel connector token. Do not commit either file or
+print their contents. The result contains only checked host count and
+configuration version, with deploymentAuthorized false. A tunnel with
+no configured routes cannot pass the full five-host contract; stage
+and review configuration while the connector remains stopped.
