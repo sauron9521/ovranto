@@ -110,16 +110,20 @@ export async function readCompatibleFetchRoute(
 type AuthPath = `/auth/${string}`;
 type CompatibleAuthPath<P extends AuthPath> = P | `/v1${P}`;
 
-/** Use the legacy auth POST only after an explicit rejection by the router. */
+/** Use the legacy auth POST only after an explicit rejection by the router.
+ * A session-scoped caller can also decline fallback when its operation is obsolete.
+ */
 export async function postCompatibleApiRoute<P extends AuthPath, T extends RouteResult>(
   path: P,
   post: (path: CompatibleAuthPath<P>) => Promise<T>,
+  canFallback?: () => boolean,
 ): Promise<T> {
   const versionedPath = `/v1${path}` as const;
   const result = await post(versionedPath);
   if (
     result.response.status === 404 &&
-    errorMessage(result.error) === 'Cannot POST ' + versionedPath
+    errorMessage(result.error) === 'Cannot POST ' + versionedPath &&
+    (canFallback?.() ?? true)
   ) {
     return post(path);
   }

@@ -96,18 +96,22 @@ refresh token in SecureStore. The legacy `account.role` is display metadata,
 
 - On iOS/Android, only the opaque **refresh token** persists in Expo SecureStore
   (iOS Keychain / encrypted Android Keystore). Access tokens stay in memory.
-- On startup, the app reads the stored token and performs exactly one
-  `POST /auth/token/refresh` rotation. Only verified `GET /users/me` and current `GET /users/me/capabilities` responses
+- On startup, the app reads the stored token and requests one rotation via
+  `POST /v1/auth/token/refresh`. Only verified `GET /users/me` and current `GET /users/me/capabilities` responses
   unlock protected navigation; a full-screen loading overlay hides sign-in
   during the attempt.
 - When an access token approaches expiry, concurrent API requests share one
-  refresh operation. Refreshes are **never automatically retried**: NestJS
-  invalidates the entire token family if a spent token is reused.
+  refresh operation. The app can post once to the legacy URI only after an
+  explicit missing-route 404 for the versioned POST and while the session is
+  current. Transport errors, rate limits and server errors end the attempt.
+  NestJS invalidates the token family if a spent token is reused.
 - Rejected refresh tokens (401/403) clear the local session and all private
   TanStack Query caches. Network/5xx failures do not erase possibly valid
   stored credentials; they leave protected screens locked until revalidation.
 - Logout clears tokens in memory and query caches immediately, deletes the
-  stored credential, and best-effort revokes it via the API.
+  stored credential, and best-effort revokes it via `/v1/auth/token/revoke`.
+  Sign-in and revocation can use the legacy URI after an explicit missing-route
+  response. The app sends bearer requests without Web cookies.
 - On Expo Web, the token store is deliberately **memory-only**; no bearer
   credentials are written to browser storage.
 - If a rotated refresh token cannot be stored, the local session is invalidated
@@ -130,7 +134,7 @@ Android emulator typically uses `http://10.0.2.2:3001`, rather than
 ### Login troubleshooting (native and Expo Web)
 
 The Next.js app uses a same-origin `/backend` rewrite and cookie sessions,
-while Expo talks directly to the API using `POST /auth/token`. A working
+while Expo talks directly to the API using `POST /v1/auth/token`. A working
 Next.js login therefore does **not** prove that Expo can reach the API.
 
 1. For Expo Web at `http://localhost:8081`, add that exact origin to the
@@ -147,7 +151,7 @@ Next.js login therefore does **not** prove that Expo can reach the API.
    `http://<your-LAN-IP>:3001/health/live` loads from the phone's browser.
 4. The sign-in error now distinguishes token issuance (API/CORS/network),
    protected storage (SecureStore), and profile verification (`/users/me`).
-   On Expo Web, inspect DevTools Network for `POST /auth/token`; a blocked
+   On Expo Web, inspect DevTools Network for `POST /v1/auth/token`; a blocked
    preflight suggests CORS, while a `403` on POST may indicate CSRF.
 
 Never disable CSRF or configure wildcard CORS for a development workaround.

@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { createMobileApi } from '../../../mobile/src/shared/api/client';
+import {
+  issueMobileTokens,
+  refreshMobileTokens,
+  revokeMobileTokens,
+} from '../../../mobile/src/features/auth/api/mobile-token-api';
 import { MobileTokenSession } from '../../../mobile/src/features/auth/model/mobile-token-session';
 import {
   hasAthleteAccess,
@@ -45,17 +50,10 @@ test('native token client sees the same persisted capabilities as Athlete Web ac
   const revoked: string[] = [];
   const session = new MobileTokenSession(
     store,
-    async (token) => {
-      const response = await guestApi.POST('/auth/token/refresh', {
-        body: { refreshToken: token },
-      });
-      if (response.response.status === 401 || response.response.status === 403) return null;
-      if (response.response.status !== 200 || !response.data) throw new Error('Refresh failed');
-      return response.data;
-    },
+    (token, isCurrent) => refreshMobileTokens(guestApi, token, isCurrent),
     async (token) => {
       revoked.push(token);
-      await guestApi.POST('/auth/token/revoke', { body: { refreshToken: token } });
+      await revokeMobileTokens(guestApi, token);
     },
     () => undefined,
   );
@@ -81,7 +79,8 @@ test('native token client sees the same persisted capabilities as Athlete Web ac
     userId = browserAccount.id;
 
     // Native authentication does NOT borrow the Web session cookie.
-    const issued = await guestApi.POST('/auth/token', { body: { email, password } });
+    const issued = await issueMobileTokens(guestApi, email, password);
+    expect(new URL(issued.response.url).pathname).toBe('/v1/auth/token');
     expect(issued.response.status).toBe(200);
     expect(issued.data).toBeTruthy();
     expect(await session.accept(issued.data!)).toBe(true);
@@ -183,14 +182,13 @@ test('native token client sees the same persisted capabilities as Athlete Web ac
     await session.clear();
     expect(stored).toBeNull();
     expect(await session.getAccessToken()).toBeNull();
-    const revokedResponse = await guestApi.POST('/auth/token/revoke', {
+    const revokedResponse = await revokeMobileTokens(guestApi, refresh);
+    expect(new URL(revokedResponse.response.url).pathname).toBe('/v1/auth/token/revoke');
+    expect(revokedResponse.response.status).toBe(204);
+    const rejected = await guestApi.POST('/v1/auth/token/refresh', {
       body: { refreshToken: refresh },
     });
-    expect(revokedResponse.response.status).toBe(204);
-    expect(
-      (await guestApi.POST('/auth/token/refresh', { body: { refreshToken: refresh } })).response
-        .status,
-    ).toBe(401);
+    expect(rejected.response.status).toBe(401);
     expect(revoked).toEqual([]);
     expect(failures).toContain('forbidden');
   } finally {
