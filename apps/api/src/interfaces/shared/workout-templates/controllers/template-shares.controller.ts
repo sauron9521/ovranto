@@ -1,3 +1,4 @@
+import { templateExerciseResponseSchema } from '../template-prescription.response.js';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import {
   Body,
@@ -24,6 +25,7 @@ import {
   integerSchema,
   nullable,
   objectSchema,
+  stringSchema,
   uuidSchema,
 } from '#infra/openapi/response-contracts';
 import {
@@ -54,6 +56,13 @@ const list = objectSchema({
     take: integerSchema,
     totalPages: integerSchema,
   }),
+});
+const content = objectSchema({
+  shareId: uuidSchema,
+  revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  title: stringSchema,
+  notes: nullable(stringSchema),
+  exercises: arraySchema(templateExerciseResponseSchema),
 });
 type Actor = { id: string };
 
@@ -90,5 +99,12 @@ export class TemplateSharesController {
   @ApiOkResponse({ schema: receipt })
   revoke(@CurrentUser() actor: Actor, @Param('id', { schema: templateShareIdSchema }) id: string) {
     return this.service.revoke(actor.id, id);
+  }
+  @StableHttpOperation('TemplateSharesController', 'content', 'Workout Templates')
+  @Version([VERSION_NEUTRAL, '1'])
+  @Get(':id/content')
+  @ApiOkResponse({ schema: content })
+  content(@CurrentUser() actor: Actor, @Param('id', { schema: templateShareIdSchema }) id: string) {
+    return this.service.content(actor.id, id);
   }
 }

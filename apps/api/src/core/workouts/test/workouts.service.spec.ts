@@ -29,6 +29,7 @@ describe('WorkoutsService', () => {
     create: vi.fn(),
     createFromProgram: vi.fn(),
     createFromTemplate: vi.fn(),
+    createFromSharedTemplate: vi.fn(),
     findByIdempotencyKey: vi.fn(),
     findMany: vi.fn(),
     findManySummary: vi.fn(),
@@ -209,6 +210,40 @@ describe('WorkoutsService', () => {
       ['exercise-1'],
       access,
     );
+  });
+
+  describe('createFromSharedTemplate', () => {
+    const input = { shareId: 'share', expectedRevision: 'a'.repeat(64) },
+      key = 'shared-template-key';
+    it('requires a key and fingerprints shared application independently', async () => {
+      await expect(service.createFromSharedTemplate(athlete, input)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      repository.findByIdempotencyKey.mockResolvedValue(null);
+      repository.createFromSharedTemplate.mockResolvedValue(plannedWorkout);
+      await expect(service.createFromSharedTemplate(athlete, input, key)).resolves.toBe(
+        plannedWorkout,
+      );
+      expect(repository.createFromSharedTemplate).toHaveBeenCalledExactlyOnceWith({
+        ...input,
+        athleteId: athlete.id,
+        idempotency: workoutIdempotency(key, 'from-shared-template', input),
+      });
+    });
+    it('replays only the original owned workout without consulting the grant', async () => {
+      repository.findByIdempotencyKey.mockResolvedValue({
+        id: plannedWorkout.id,
+        idempotencyFingerprint: workoutIdempotency(key, 'from-shared-template', input)!.fingerprint,
+      });
+      repository.findById.mockResolvedValue(plannedWorkout);
+      await expect(service.createFromSharedTemplate(athlete, input, key)).resolves.toBe(
+        plannedWorkout,
+      );
+      expect(repository.createFromSharedTemplate).not.toHaveBeenCalled();
+      await expect(
+        service.createFromSharedTemplate(athlete, { ...input, shareId: 'other' }, key),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
   });
 
   describe('createFromTemplate', () => {

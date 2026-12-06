@@ -1,3 +1,4 @@
+import { templateExerciseResponseSchema } from '../template-prescription.response.js';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import {
   Body,
@@ -47,35 +48,6 @@ import {
   type ReorderWorkoutTemplatesDto,
 } from '#core/workout-templates/public-api';
 
-const decimal = nullable({
-  type: 'string',
-  description: 'Exact decimal serialized as a JSON string',
-});
-const set = objectSchema({
-  id: uuidSchema,
-  setNumber: integerSchema,
-  setType: { type: 'string', enum: ['WARMUP', 'WORKING', 'DROP_SET', 'AMRAP'] },
-  plannedReps: nullable(integerSchema),
-  plannedWeightKg: decimal,
-  plannedDurationSeconds: nullable(integerSchema),
-  plannedDistanceMeters: decimal,
-  restSeconds: nullable(integerSchema),
-  targetRpe: decimal,
-  targetRir: nullable(integerSchema),
-  notes: nullable(stringSchema),
-});
-const exercise = objectSchema({
-  id: uuidSchema,
-  exerciseId: uuidSchema,
-  exerciseNameSnapshot: stringSchema,
-  exerciseTypeSnapshot: {
-    type: 'string',
-    enum: ['STRENGTH', 'CARDIO', 'MOBILITY', 'PLYOMETRIC', 'OTHER'],
-  },
-  sortOrder: integerSchema,
-  notes: nullable(stringSchema),
-  sets: arraySchema(set),
-});
 const summaryFields = {
   id: uuidSchema,
   folderId: nullable(uuidSchema),
@@ -89,7 +61,10 @@ const summaryFields = {
 const summary = objectSchema(summaryFields);
 const snapshot = objectSchema({
   revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-  template: objectSchema({ ...summaryFields, exercises: arraySchema(exercise) }),
+  template: objectSchema({
+    ...summaryFields,
+    exercises: arraySchema(templateExerciseResponseSchema),
+  }),
 });
 const list = objectSchema({
   data: arraySchema(summary),

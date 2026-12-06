@@ -14,6 +14,7 @@ describe('WorkoutsController', () => {
     cancel: vi.fn(),
     createFromProgram: vi.fn(),
     createFromTemplate: vi.fn(),
+    createFromSharedTemplate: vi.fn(),
   };
 
   const athlete: WorkoutActor = { id: 'athlete-1', role: 'ATHLETE' };
@@ -152,6 +153,19 @@ describe('WorkoutsController', () => {
       athlete,
       body,
       'template-key-1',
+    );
+  });
+  it('forwards shared template intent and retry key', async () => {
+    const body = { shareId: 'share', expectedRevision: 'a'.repeat(64) };
+    const result = { id: 'workout' };
+    service.createFromSharedTemplate.mockResolvedValue(result);
+    await expect(controller.createFromSharedTemplate(athlete, body, 'shared-key')).resolves.toBe(
+      result,
+    );
+    expect(service.createFromSharedTemplate).toHaveBeenCalledExactlyOnceWith(
+      athlete,
+      body,
+      'shared-key',
     );
   });
 });

@@ -1,3 +1,4 @@
+import type { CreateWorkoutFromSharedTemplateInput } from '../dto/create-workout-from-shared-template.dto.js';
 import {
   BadRequestException,
   ConflictException,
@@ -169,6 +170,24 @@ export class WorkoutsService {
       throw new BadRequestException('Idempotency-Key is required for template application');
     return this.createIdempotently(actor.id, idempotency, () =>
       this.workoutsRepository.createFromTemplate({ ...input, athleteId: actor.id, idempotency }),
+    );
+  }
+
+  async createFromSharedTemplate(
+    actor: WorkoutActor,
+    input: CreateWorkoutFromSharedTemplateInput,
+    idempotencyKey?: string,
+  ) {
+    assertWorkoutAthlete(await this.accountCapabilities.getAccountCapabilities(actor.id));
+    const idempotency = workoutIdempotency(idempotencyKey, 'from-shared-template', input);
+    if (!idempotency)
+      throw new BadRequestException('Idempotency-Key is required for shared template application');
+    return this.createIdempotently(actor.id, idempotency, () =>
+      this.workoutsRepository.createFromSharedTemplate({
+        ...input,
+        athleteId: actor.id,
+        idempotency,
+      }),
     );
   }
 
