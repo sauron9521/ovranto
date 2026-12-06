@@ -1,3 +1,4 @@
+import { Button } from '@ovranto/ui-web';
 import type { Locale } from '@ovranto/i18n';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
@@ -43,6 +44,13 @@ export default async function TemplatePage({
   return (
     <section className="space-y-5">
       <h1 className="text-3xl font-semibold">{t.templateEditorTitle}</h1>
+      {!snapshot.summary.archivedAt && (
+        <Button asChild variant="outline" size="touch">
+          <Link prefetch={false} href={'/workspace/templates/' + snapshot.summary.id + '/manage'}>
+            {t.templateLifecycle}
+          </Link>
+        </Button>
+      )}
       <TemplateEditor
         key={snapshot.summary.id + snapshot.revision}
         trainerId={result.trainerId}

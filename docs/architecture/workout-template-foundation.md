@@ -435,6 +435,47 @@ follow-ups. Unit and component tests cover projection, request boundaries,
 local editing, conflict and authorization handling. Full browser
 integration of the new editor is still an acceptance gate.
 
+## Trainer template lifecycle (#366, increment 3)
+
+The protected detail route links to a dedicated management page for active
+templates. Separating this from the editor avoids competing mutations
+against unsaved content. The page loads the current scoped snapshot and
+complete bounded list of active owned folders. The root destination uses
+null. Archived sources have no mutation controls.
+
+Clone, move and archive use existing versioned API contracts, binding
+the exact reviewed source revision. Clone accepts a new title and
+destination, preserves the prescription and creates independent child
+identities; it does not copy shares. Move and archive require explicit
+confirmation of share invalidation. The response must match the
+requested identity, destination, archive state, changed revision,
+prescription and saved exercise names. Move/archive retain child IDs;
+clone must return fresh ones. No-op move is suppressed. One request
+is sent per action, with no retry. Ambiguous or conflicting outcomes
+block writes until a fresh read. Successful lifecycle actions offer
+the confirmed detail link instead of silently modifying the editor.
+Authorization failures hide private content.
+
+The library retains normal 20-item pagination. A dedicated order route
+loads all active templates in the selected folder/root with a bound of
+100 and rejects a partial or archived scope. The user stages adjacent
+moves locally and confirms one PATCH with the complete expected and
+desired ID permutations. A successful response must contain the exact
+requested compact order and same scope. Concurrent prescription edits
+are allowed by the existing order contract, which guards membership and
+order rather than content revision. Reorder invalidates open shares on
+all rewritten rows; the UI warns before saving. Conflict or ambiguous
+transport loss preserves the proposed order and requires explicit
+reload. The order screen guards browser unload and its back link;
+other in-app navigation can discard an unsaved permutation.
+
+No new API routes, dependencies or database changes. The real browser
+scenario covers creation with an exercise/set, cloning its prescription,
+reordering, archive read-only, moving to a folder, foreign management
+denial and narrow viewport. Full editor-update browser acceptance and
+staging approval remain separate. Program Builder integration and
+share management UI are subsequent increments.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.

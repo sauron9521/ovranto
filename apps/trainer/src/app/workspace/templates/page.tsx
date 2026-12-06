@@ -110,6 +110,21 @@ export default async function TrainerTemplatesPage({
           <p className="text-sm text-muted-foreground">
             {t.templateCount}: {result.templates.total}
           </p>
+          {query.status === 'active' &&
+            !result.folder?.archivedAt &&
+            result.templates.total > 1 && (
+              <Button asChild size="touch" variant="outline">
+                <Link
+                  prefetch={false}
+                  href={
+                    '/workspace/templates/order' +
+                    (result.folder ? '?folderId=' + result.folder.id : '')
+                  }
+                >
+                  {t.templateOrder}
+                </Link>
+              </Button>
+            )}
           {result.templates.data.length ? (
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {result.templates.data.map((template) => (
