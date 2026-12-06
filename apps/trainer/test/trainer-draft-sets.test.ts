@@ -236,4 +236,37 @@ describe('Draft set writes', () => {
     ).resolves.toEqual({ kind });
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it('confirms a full set permutation via one PATCH and rejects partial order locally', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        version([
+          { ...second, setNumber: 1 },
+          { ...first, setNumber: 2 },
+        ]),
+      ),
+    );
+    expect(
+      await writeTrainerDraftSet(
+        scope,
+        day,
+        { kind: 'reorder', exerciseId, setIds: [first.id] },
+        send,
+      ),
+    ).toEqual({ kind: 'invalid' });
+    expect(
+      await writeTrainerDraftSet(
+        scope,
+        day,
+        { kind: 'reorder', exerciseId, setIds: [second.id, first.id] },
+        send,
+      ),
+    ).toMatchObject({ kind: 'saved' });
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      path + '/reorder',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ setIds: [second.id, first.id] }),
+      }),
+    );
+  });
 });

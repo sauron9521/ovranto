@@ -1,3 +1,4 @@
+import { isChangedPermutation, moveToIndex } from './draft-order';
 import type { operations } from '@ovranto/api-client';
 
 import { isProgramUuid, type DraftDay } from '@/shared/lib/program-draft-schedule';
@@ -20,7 +21,8 @@ export type DraftExerciseWrite =
   | { kind: 'add'; exerciseId: string }
   | { kind: 'notes'; rowId: string; notes: string | null }
   | { kind: 'move'; rowId: string; direction: -1 | 1 }
-  | { kind: 'remove'; rowId: string };
+  | { kind: 'remove'; rowId: string }
+  | { kind: 'reorder'; exerciseIds: string[] };
 
 export async function writeTrainerDraftExercise(
   scope: DraftWriteScope,
@@ -53,13 +55,18 @@ export async function writeTrainerDraftExercise(
       : { kind: 'uncertain' };
   }
 
-  const index = rows.findIndex((row) => row.id === write.rowId);
-  if (!isProgramUuid(write.rowId) || index < 0) return { kind: 'invalid' };
-  if (write.kind === 'move') {
-    const target = index + write.direction;
-    if (target < 0 || target >= rows.length || rows.length > 100) return { kind: 'invalid' };
-    const exerciseIds = rows.map((row) => row.id);
-    [exerciseIds[index], exerciseIds[target]] = [exerciseIds[target]!, exerciseIds[index]!];
+  if (write.kind === 'move' || write.kind === 'reorder') {
+    const current = rows.map((row) => row.id);
+    const exerciseIds =
+      write.kind === 'reorder'
+        ? write.exerciseIds
+        : moveToIndex(current, write.rowId, current.indexOf(write.rowId) + write.direction);
+    if (
+      !exerciseIds ||
+      !exerciseIds.every(isProgramUuid) ||
+      !isChangedPermutation(current, exerciseIds)
+    )
+      return { kind: 'invalid' };
     const body: ReorderBody = { exerciseIds };
     const result = await requestDraftSchedule(scope, exercises + '/reorder', 'PATCH', body, send);
     if (result.kind === 'invalid') return { kind: 'conflict' };
@@ -70,6 +77,9 @@ export async function writeTrainerDraftExercise(
       ? { kind: 'saved', schedule: result.schedule, workoutId: day.id }
       : { kind: 'uncertain' };
   }
+
+  if (!isProgramUuid(write.rowId) || !rows.some((row) => row.id === write.rowId))
+    return { kind: 'invalid' };
 
   if (write.kind === 'notes' && write.notes !== null && write.notes.length > 5000) {
     return { kind: 'invalid' };

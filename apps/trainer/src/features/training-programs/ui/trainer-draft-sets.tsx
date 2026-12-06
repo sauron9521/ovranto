@@ -14,6 +14,8 @@ import {
   validateSet,
   type SetFields,
 } from '@/shared/lib/program-draft-set';
+import { moveToIndex } from '../lib/draft-order';
+import { useDraftReorder } from './use-draft-reorder';
 import type { DraftSetWrite } from '../lib/write-trainer-draft-set';
 
 export type SetEditor = { exerciseId: string; setId: string | null; fields: SetFields };
@@ -36,6 +38,13 @@ export function TrainerDraftSets({
   const [error, setError] = useState(false);
   const current = editor?.exerciseId === exercise.id ? editor : null;
   const locked = blocked || editor !== null;
+  const ids = exercise.sets.map((set) => set.id);
+  const orderLocked = locked || ids.length > 100;
+  const sendOrder = (setIds: string[]) => {
+    if (!orderLocked) onWrite({ kind: 'reorder', exerciseId: exercise.id, setIds });
+  };
+  const drag = useDraftReorder(ids, orderLocked, sendOrder);
+
   const labels = {
     plannedReps: t.programSetReps,
     plannedWeightKg: t.programSetWeight,
@@ -77,8 +86,46 @@ export function TrainerDraftSets({
           key={set.id}
           role="group"
           aria-label={t.programSetSingle + ' ' + set.setNumber}
-          className="space-y-1 border-b pb-2"
+          className={
+            'space-y-1 border-b pb-2' +
+            (drag.target === set.id ? ' ring-2 ring-primary rounded-lg' : '')
+          }
+          onDragOver={(event) => drag.over(event, set.id)}
+          onDrop={(event) => drag.drop(event, set.id)}
         >
+          {ids.length > 1 && ids.length <= 100 && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <span
+                data-testid="set-drag-handle"
+                draggable={!orderLocked}
+                onDragStart={(event) => {
+                  event.stopPropagation();
+                  drag.start(event, set.id);
+                }}
+                onDragEnd={drag.end}
+                aria-hidden="true"
+                className="cursor-grab rounded border px-2 py-1 select-none"
+              >
+                ⠿
+              </span>
+              <select
+                aria-label={t.programOrderPosition + ' ' + t.programSetSingle + ' ' + set.setNumber}
+                value={index}
+                disabled={orderLocked}
+                className="rounded border bg-background p-1 text-sm"
+                onChange={(event) => {
+                  const next = moveToIndex(ids, set.id, Number(event.target.value));
+                  if (next) sendOrder(next);
+                }}
+              >
+                {ids.map((id, position) => (
+                  <option key={id} value={position}>
+                    {t.programOrderPosition} {position + 1}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <p className="text-sm font-medium">
             {t.programSetSingle} {set.setNumber} · {types[set.setType]}
           </p>

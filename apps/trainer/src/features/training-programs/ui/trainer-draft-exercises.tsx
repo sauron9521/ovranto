@@ -9,6 +9,8 @@ import { getTrainerCopy } from '@/shared/i18n/copy';
 import type { DraftDay } from '@/shared/lib/program-draft-schedule';
 
 import { searchTrainerExercises } from '../lib/search-trainer-exercises';
+import { moveSelection, moveToIndex } from '../lib/draft-order';
+import { useDraftReorder } from './use-draft-reorder';
 import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
 
 import { TrainerDraftSets, type SetEditor } from './trainer-draft-sets';
@@ -50,6 +52,18 @@ export function TrainerDraftExercises({
   const [query, setQuery] = useState<Search | null>(null);
   const [results, setResults] = useState<Results | null>(null);
   const canReorder = day.exercises.length <= 100;
+  const ids = day.exercises.map((row) => row.id);
+  const locked = blocked || setEditor !== null || notesDirty || !canReorder;
+  const [selectedRows, setSelectedRows] = useState<string[]>([]);
+  const selected = new Set(selectedRows.filter((id) => ids.includes(id)));
+  const sendOrder = (exerciseIds: string[]) => {
+    if (locked) return;
+    setSelectedRows([]);
+    onWrite({ kind: 'reorder', exerciseIds });
+  };
+  const drag = useDraftReorder(ids, locked, sendOrder);
+  const up = moveSelection(ids, selected, -1);
+  const down = moveSelection(ids, selected, 1);
 
   useEffect(() => {
     if (!query) return;
@@ -91,12 +105,100 @@ export function TrainerDraftExercises({
       <h2 id="program-exercise-title" className="text-xl font-semibold">
         {t.programExerciseHeading}
       </h2>
+      {day.exercises.length > 1 && canReorder && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm text-muted-foreground">{t.programOrderHelp}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={locked}
+              onClick={() => setSelectedRows(selected.size === ids.length ? [] : ids)}
+            >
+              {selected.size === ids.length ? t.programOrderClear : t.programOrderSelectAll}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={locked || !up}
+              onClick={() => up && sendOrder(up)}
+            >
+              {t.programOrderSelectedUp}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={locked || !down}
+              onClick={() => down && sendOrder(down)}
+            >
+              {t.programOrderSelectedDown}
+            </Button>
+            <span className="text-xs">
+              {t.programOrderSelected}: {selected.size}
+            </span>
+          </div>
+        </div>
+      )}
       {day.exercises.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t.programExerciseEmpty}</p>
       ) : (
         <ol aria-label={t.programExerciseOrder} className="divide-y divide-border">
           {day.exercises.map((exercise, index) => (
-            <li key={exercise.id} className="space-y-2 py-3">
+            <li
+              key={exercise.id}
+              className={
+                'space-y-2 py-3' +
+                (drag.target === exercise.id ? ' ring-2 ring-primary rounded-lg' : '')
+              }
+              onDragOver={(event) => drag.over(event, exercise.id)}
+              onDrop={(event) => drag.drop(event, exercise.id)}
+            >
+              {day.exercises.length > 1 && canReorder && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(exercise.id)}
+                    disabled={locked}
+                    aria-label={t.programOrderSelect + ' ' + exercise.exerciseNameSnapshot}
+                    onChange={(event) =>
+                      setSelectedRows((current) =>
+                        event.target.checked
+                          ? [...current, exercise.id]
+                          : current.filter((id) => id !== exercise.id),
+                      )
+                    }
+                  />
+                  <span
+                    data-testid="exercise-drag-handle"
+                    draggable={!locked}
+                    onDragStart={(event) => drag.start(event, exercise.id)}
+                    onDragEnd={drag.end}
+                    aria-hidden="true"
+                    className="cursor-grab rounded border px-2 py-1 select-none"
+                  >
+                    ⠿
+                  </span>
+                  <select
+                    aria-label={t.programOrderPosition + ' ' + exercise.exerciseNameSnapshot}
+                    value={index}
+                    disabled={locked}
+                    className="rounded border bg-background p-1 text-sm"
+                    onChange={(event) => {
+                      const next = moveToIndex(ids, exercise.id, Number(event.target.value));
+                      if (next) sendOrder(next);
+                    }}
+                  >
+                    {ids.map((id, position) => (
+                      <option key={id} value={position}>
+                        {t.programOrderPosition} {position + 1}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="min-w-0">
                 <p className="font-medium break-words">{exercise.exerciseNameSnapshot}</p>
                 <p className="text-xs text-muted-foreground">

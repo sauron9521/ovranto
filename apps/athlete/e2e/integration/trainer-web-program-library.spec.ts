@@ -159,7 +159,8 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     expect(dayWrites).toEqual(['POST']);
     await page.reload();
     await expect(notes).toHaveValue('Tempo work');
-    await dayNumber.fill('3');
+    await main.getByLabel('Quick schedule slot').selectOption('10');
+    await expect(dayNumber).toHaveValue('3');
     await notes.fill('');
     await saveDay.click();
     await expect(schedule.getByRole('button', { name: /Lower body.*Week 2.*Day 3/ })).toBeVisible();
@@ -234,6 +235,11 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     const squat = order.getByRole('listitem').filter({ hasText: secondExercise });
     await squat.getByRole('button', { name: 'Move up ' + secondExercise }).press('Enter');
     await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
+    await squat.getByRole('checkbox', { name: 'Select ' + secondExercise }).check();
+    await exercisePanel.getByRole('button', { name: 'Move selected down' }).click();
+    await expect(order.getByRole('listitem').first()).toContainText(firstExercise);
+    await squat.getByTestId('exercise-drag-handle').dragTo(order.getByRole('listitem').first());
+    await expect(order.getByRole('listitem').first()).toContainText(secondExercise);
     await squat.getByRole('button', { name: 'Edit notes' }).click();
     await squat.getByRole('textbox', { name: 'Exercise notes' }).fill('Keep a controlled descent');
     await expect(saveDay).toBeDisabled();
@@ -262,7 +268,7 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     await sets.getByLabel('Reps (1–1000)').fill('10');
     await sets.getByRole('button', { name: 'Save set' }).click();
     await expect(setTwo).toContainText('Reps: 10');
-    await setTwo.getByRole('button', { name: 'Move up' }).click();
+    await setTwo.getByLabel('Position Set 2').selectOption('0');
     await expect(setOne).toContainText('Reps: 10');
     await setOne.getByRole('button', { name: 'Edit set' }).click();
     await sets.getByLabel('Weight (kg) (0–999999.99)').fill('');

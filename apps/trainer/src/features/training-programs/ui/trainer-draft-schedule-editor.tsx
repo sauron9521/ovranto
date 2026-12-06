@@ -62,10 +62,34 @@ export function TrainerDraftScheduleEditor({
   const [exerciseNotes, setExerciseNotes] = useState<ExerciseNotes | null>(null);
   const [setEditor, setSetEditor] = useState<SetEditor | null>(null);
   const [pending, setPending] = useState(false);
+  const [weekFilter, setWeekFilter] = useState<number | null>(null);
   const inFlight = useRef(false);
   const leaving = useRef(false);
   const day = schedule.days.find((row) => row.id === selected);
   const original = fieldsFor(day, schedule);
+  const availableSlots = Array.from(
+    { length: (schedule.durationWeeks ?? 52) * 7 },
+    (_, index) => index + 1,
+  ).filter(
+    (slot) =>
+      !schedule.days.some(
+        (row) => row.id !== day?.id && (row.weekNumber - 1) * 7 + row.dayNumber === slot,
+      ),
+  );
+  const currentSlot = (Number(fields.weekNumber) - 1) * 7 + Number(fields.dayNumber);
+  const slotValue =
+    Number.isInteger(Number(fields.weekNumber)) &&
+    Number.isInteger(Number(fields.dayNumber)) &&
+    Number(fields.dayNumber) >= 1 &&
+    Number(fields.dayNumber) <= 7 &&
+    availableSlots.includes(currentSlot)
+      ? String(currentSlot)
+      : '';
+  const visibleDays =
+    weekFilter === null
+      ? schedule.days
+      : schedule.days.filter((row) => row.weekNumber === weekFilter);
+
   const dayDirty = (Object.keys(fields) as (keyof DayFields)[]).some(
     (field) => fields[field] !== original[field],
   );
@@ -126,7 +150,27 @@ export function TrainerDraftScheduleEditor({
     if (inFlight.current || needsRefresh || (next?.id ?? null) === selected) return;
     if (dirty && !window.confirm(t.programDayLeave)) return;
     setSelected(next?.id ?? null);
+    if (!next) setWeekFilter(null);
     setFields(fieldsFor(next, schedule));
+    setExerciseNotes(null);
+    setSetEditor(null);
+    setErrors({});
+    setOutcome(null);
+  }
+
+  function copyDayDetails() {
+    if (
+      !day ||
+      inFlight.current ||
+      blocked ||
+      dirty ||
+      schedule.days.length >= (schedule.durationWeeks ?? 52) * 7
+    )
+      return;
+    const next = fieldsFor(undefined, schedule);
+    setSelected(null);
+    setWeekFilter(null);
+    setFields({ ...next, title: day.title, notes: day.notes ?? '' });
     setExerciseNotes(null);
     setSetEditor(null);
     setErrors({});
@@ -154,6 +198,7 @@ export function TrainerDraftScheduleEditor({
     setOutcome(result.kind);
     if (result.kind === 'saved') {
       setSchedule(result.schedule);
+      setWeekFilter(null);
       const next =
         result.schedule.days.find((row) => row.id === result.workoutId) ?? result.schedule.days[0];
       setSelected(next?.id ?? null);
@@ -270,11 +315,34 @@ export function TrainerDraftScheduleEditor({
           <h2 id="program-day-list-title" className="text-xl font-semibold">
             {t.programDayList}
           </h2>
+          {schedule.days.length > 0 && (
+            <div className="space-y-1">
+              <label htmlFor="program-week-filter" className="text-sm">
+                {t.programDayFilterWeek}
+              </label>
+              <select
+                id="program-week-filter"
+                value={weekFilter ?? ''}
+                disabled={blocked}
+                className="w-full rounded border bg-background p-2 text-sm"
+                onChange={(event) =>
+                  setWeekFilter(event.target.value === '' ? null : Number(event.target.value))
+                }
+              >
+                <option value="">{t.programDayAllWeeks}</option>
+                {[...new Set(schedule.days.map((row) => row.weekNumber))].map((week) => (
+                  <option key={week} value={week}>
+                    {t.programDayWeek} {week}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {schedule.days.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t.programDayEmpty}</p>
           ) : (
             <ul className="divide-y divide-border">
-              {schedule.days.map((row) => (
+              {visibleDays.map((row) => (
                 <li key={row.id} className="py-1">
                   <button
                     type="button"
@@ -291,6 +359,9 @@ export function TrainerDraftScheduleEditor({
                 </li>
               ))}
             </ul>
+          )}
+          {weekFilter !== null && day && day.weekNumber !== weekFilter && (
+            <p className="text-xs text-muted-foreground">{t.programDayFilteredSelection}</p>
           )}
           <Button
             type="button"
@@ -359,6 +430,41 @@ export function TrainerDraftScheduleEditor({
                 </p>
               )}
             </div>
+            <div className="space-y-1">
+              <label htmlFor="program-day-quick-slot" className="text-sm font-medium">
+                {t.programDayQuickSlot}
+              </label>
+              <select
+                id="program-day-quick-slot"
+                className="w-full rounded border bg-background p-2"
+                value={slotValue}
+                onChange={(event) => {
+                  const slot = Number(event.target.value);
+                  if (!availableSlots.includes(slot)) return;
+                  setFields((current) => ({
+                    ...current,
+                    weekNumber: String(Math.ceil(slot / 7)),
+                    dayNumber: String(((slot - 1) % 7) + 1),
+                  }));
+                  setErrors((current) => ({
+                    ...current,
+                    weekNumber: undefined,
+                    dayNumber: undefined,
+                  }));
+                  setOutcome(null);
+                }}
+              >
+                <option value="" disabled>
+                  {t.programDayChooseSlot}
+                </option>
+                {availableSlots.map((slot) => (
+                  <option key={slot} value={slot}>
+                    {t.programDayWeek} {Math.ceil(slot / 7)} · {t.programDayNumber}{' '}
+                    {((slot - 1) % 7) + 1}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {(['weekNumber', 'dayNumber'] as const).map((field) => {
                 const id = 'program-day-' + field;
@@ -423,6 +529,22 @@ export function TrainerDraftScheduleEditor({
               )}
             </div>
           </fieldset>
+          {day && (
+            <div className="space-y-1">
+              <Button
+                type="button"
+                size="touch"
+                variant="outline"
+                disabled={
+                  blocked || dirty || schedule.days.length >= (schedule.durationWeeks ?? 52) * 7
+                }
+                onClick={copyDayDetails}
+              >
+                {t.programDayCopyDetails}
+              </Button>
+              <p className="text-xs text-muted-foreground">{t.programDayCopyDetailsHint}</p>
+            </div>
+          )}
           <p role="status" className="text-sm text-muted-foreground empty:hidden">
             {pending
               ? t.programDaySaving

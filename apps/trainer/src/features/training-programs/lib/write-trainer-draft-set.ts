@@ -1,3 +1,4 @@
+import { isChangedPermutation, moveToIndex } from './draft-order';
 import type { operations } from '@ovranto/api-client';
 import { isProgramUuid, type DraftDay } from '@/shared/lib/program-draft-schedule';
 import {
@@ -19,7 +20,8 @@ export type DraftSetWrite =
   | { kind: 'add'; exerciseId: string; values: SetValues }
   | { kind: 'edit'; exerciseId: string; setId: string; values: SetValues }
   | { kind: 'remove'; exerciseId: string; setId: string }
-  | { kind: 'move'; exerciseId: string; setId: string; direction: -1 | 1 };
+  | { kind: 'move'; exerciseId: string; setId: string; direction: -1 | 1 }
+  | { kind: 'reorder'; exerciseId: string; setIds: string[] };
 
 function matches(actual: SetValues, expected: SetValues) {
   return (
@@ -41,8 +43,14 @@ export async function writeTrainerDraftSet(
   if (!exercise) return { kind: 'invalid' };
   const path = draftWorkoutsPath(scope) + '/' + day.id + '/exercises/' + exercise.id + '/sets';
   const index =
-    write.kind === 'add' ? -1 : exercise.sets.findIndex((set) => set.id === write.setId);
-  if (write.kind !== 'add' && (!isProgramUuid(write.setId) || index < 0))
+    write.kind === 'add' || write.kind === 'reorder'
+      ? -1
+      : exercise.sets.findIndex((set) => set.id === write.setId);
+  if (
+    write.kind !== 'add' &&
+    write.kind !== 'reorder' &&
+    (!isProgramUuid(write.setId) || index < 0)
+  )
     return { kind: 'invalid' };
   const before = exercise.sets.map((set) => set.id);
   let order: string[] | undefined;
@@ -60,10 +68,13 @@ export async function writeTrainerDraftSet(
   } else if (write.kind === 'remove') {
     result = await requestDraftSchedule(scope, path + '/' + write.setId, 'DELETE', undefined, send);
   } else {
-    const target = index + write.direction;
-    if (target < 0 || target >= before.length || before.length > 100) return { kind: 'invalid' };
-    order = [...before];
-    [order[index], order[target]] = [order[target]!, order[index]!];
+    const proposed =
+      write.kind === 'reorder'
+        ? write.setIds
+        : moveToIndex(before, write.setId, index + write.direction);
+    if (!proposed || !proposed.every(isProgramUuid) || !isChangedPermutation(before, proposed))
+      return { kind: 'invalid' };
+    order = proposed;
     const body: ReorderBody = { setIds: order };
     result = await requestDraftSchedule(scope, path + '/reorder', 'PATCH', body, send);
     if (result.kind === 'invalid') return { kind: 'conflict' };
@@ -85,6 +96,7 @@ export async function writeTrainerDraftSet(
       confirmed = !sets.some((set) => set.id === write.setId);
       break;
     case 'move':
+    case 'reorder':
       confirmed = sets.length === order?.length && order.every((id, i) => sets[i]?.id === id);
   }
   return confirmed
