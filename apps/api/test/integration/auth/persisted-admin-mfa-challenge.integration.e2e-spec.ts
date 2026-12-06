@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -17,6 +17,7 @@ import { PersistedAdminCookieAuthService } from '../../../src/core/authenticatio
 import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
+import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
@@ -29,6 +30,8 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let service: PersistedAdminMfaChallengeService;
+  let browser: PersistedAdminCookieAuthService;
+  let adminOrigin: string;
   let grantorId: string;
   let hash: string;
 
@@ -100,6 +103,13 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       app.get(AuthAccountThrottleService),
       config,
     );
+    browser = new PersistedAdminCookieAuthService(
+      config,
+      service,
+      app.get(PersistedAdminSessionAuthorityService),
+      app.get(PrismaSessionStore),
+    );
+    adminOrigin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
   }, 30_000);
 
   afterAll(async () => {
@@ -132,11 +142,6 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       adminMfaFlow: 'membership-v2',
       adminMembershipEpoch: owner.membership.sessionEpoch,
     });
-    const browser = new PersistedAdminCookieAuthService(
-      app.get<AppConfigService>(ConfigService),
-      service,
-      app.get(PersistedAdminSessionAuthorityService),
-    );
     const read = (cookie: string) =>
       prisma.$transaction((tx) =>
         browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
@@ -182,6 +187,61 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       data: { status: 'ACTIVE', revokedAt: null, revokedById: null },
     });
     expect(await read(verifiedCookie)).toBeNull();
+  });
+
+  it('signs out only the presented membership-v2 browser session', async () => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const rotating = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(rotating.token, codeAt(owner.secret)))!;
+    const preserved = [];
+    const now = new Date();
+    for (const metadata of [
+      { purpose: 'user', adminMfaFlow: 'membership-v2' },
+      { purpose: 'admin', adminMfaFlow: 'challenge-v1' },
+    ]) {
+      const token = randomBytes(32).toString('base64url');
+      const id = createHash('sha256').update(token).digest('base64url');
+      await prisma.session.create({
+        data: {
+          id,
+          userId: owner.userId,
+          mfa: 'verified',
+          metadata,
+          createdAt: now,
+          lastActiveAt: now,
+          expiresAt: new Date(now.getTime() + 60_000),
+        },
+      });
+      preserved.push({ id, token });
+    }
+    const signOut = (token: string) =>
+      browser.signOut(
+        { method: 'POST', headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` } },
+        { append: vi.fn() },
+      );
+    const exists = (id: string) => prisma.session.count({ where: { id } });
+
+    await signOut(rotating.token);
+    expect(await exists(verified.session.id)).toBe(1);
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    await Promise.all([signOut(verified.token), signOut(verified.token)]);
+    expect(await exists(verified.session.id)).toBe(0);
+    expect(await exists(pending.session.id)).toBe(1);
+
+    await prisma.session.update({
+      where: { id: pending.session.id },
+      data: { expiresAt: now },
+    });
+    await signOut(pending.token);
+    expect(await exists(pending.session.id)).toBe(0);
+    for (const { id, token } of preserved) {
+      await signOut(token);
+      expect(await exists(id)).toBe(1);
+    }
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {

@@ -559,3 +559,20 @@ The resolver returns only the stored owner and session ID. Legacy, pending,
 expired and revoked sessions deny through the persisted policy. This slice
 adds no controller wiring, cookie renewal or mutation authorization. Current
 Admin routes retain the existing authority until the approved cutover.
+
+## R4d.2c.4c — scoped browser sign-out
+
+The dormant browser boundary requires POST from the exact trusted Admin
+Origin for sign-out. It hashes the canonical dedicated Admin cookie and
+discards the matching pending or verified membership-v2 session in one
+predicate-scoped database delete. The cookie is expired after the delete
+returns, using the same host-only attributes as issuance. Missing or malformed
+cookies produce the same browser response without a storage write. A storage
+failure propagates before cookie expiry.
+
+Sign-out relinquishes the presented session even after expiry or loss of
+membership. Each delete targets the presented ID, so a replacement token
+issued by a completed rotation remains a separate session. A future browser
+caller must serialize sign-out with proof submission. This private operation
+preserves ordinary cookies, other Admin sessions and legacy rows. Public
+route wiring, activity renewal and bulk revocation remain separate slices.
