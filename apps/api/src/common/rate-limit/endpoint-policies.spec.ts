@@ -54,7 +54,9 @@ describe('Endpoint-aware throttling policies', () => {
     [TrainerAthletesController, 'findMany', 60],
     [TrainerAthletesController, 'findOne', 60],
     [TrainingProgramsController, 'findMany', 60],
+    [TrainingProgramsController, 'findOne', 60],
     [TrainingProgramVersionsController, 'findVersions', 60],
+    [TrainingProgramVersionsController, 'findVersion', 60],
   ] as const)(
     'defines the intended per-minute limit for %s.%s',
     (controller, methodName, limit) => {

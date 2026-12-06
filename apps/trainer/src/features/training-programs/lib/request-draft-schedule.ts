@@ -17,6 +17,7 @@ export async function requestDraftSchedule(
   method: 'POST' | 'PATCH' | 'DELETE',
   body: object | undefined,
   send: typeof fetch,
+  confirm: (payload: unknown) => boolean = () => true,
 ): Promise<{ kind: 'ready'; schedule: DraftSchedule } | DraftWriteFailure> {
   try {
     const response = await send(path, {
@@ -36,7 +37,9 @@ export async function requestDraftSchedule(
     if (response.status === 429) return { kind: 'rate_limited' };
     if (response.status === 400 || response.status === 422) return { kind: 'invalid' };
     if (response.status !== (method === 'POST' ? 201 : 200)) return { kind: 'uncertain' };
-    const schedule = parseDraftSchedule(await response.json(), scope.programId, scope.id);
+    const payload: unknown = await response.json();
+    const schedule = parseDraftSchedule(payload, scope.programId, scope.id);
+    if (!confirm(payload)) return { kind: 'uncertain' };
     return schedule ? { kind: 'ready', schedule } : { kind: 'uncertain' };
   } catch {
     // A transport or payload error can follow a committed write.

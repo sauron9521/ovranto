@@ -4,21 +4,25 @@ import {
   type DraftSchedule,
 } from '@/shared/lib/program-draft-schedule';
 
+import {
+  parseDraftSettings,
+  type DraftSettingsSnapshot,
+} from '@/shared/lib/program-draft-settings';
+
 import type { TrainerAccess } from './server-capability';
 import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
 
-type Result =
-  | { kind: 'ready'; schedule: DraftSchedule }
-  | { kind: 'read_only' }
-  | Exclude<TrainerAccess, { kind: 'allowed' }>;
+type Result<T> =
+  { kind: 'ready'; value: T } | { kind: 'read_only' } | Exclude<TrainerAccess, { kind: 'allowed' }>;
 
-export async function loadTrainerDraftSchedule(
+async function loadDraftProjection<T>(
   cookieHeader: string,
   programId: string,
   versionId: string,
+  parse: (payload: unknown, programId: string, versionId: string) => T | null,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
-): Promise<Result> {
+): Promise<Result<T>> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!isProgramUuid(programId) || !isProgramUuid(versionId)) return { kind: 'read_only' };
   try {
@@ -34,9 +38,44 @@ export async function loadTrainerDraftSchedule(
     if (result.response.status === 404) return { kind: 'read_only' };
     if (result.response.status !== 200) return { kind: 'unavailable' };
     if (result.data?.status === 'PUBLISHED') return { kind: 'read_only' };
-    const schedule = parseDraftSchedule(result.data, programId, versionId);
-    return schedule ? { kind: 'ready', schedule } : { kind: 'unavailable' };
+    const value = parse(result.data, programId, versionId);
+    return value ? { kind: 'ready', value } : { kind: 'unavailable' };
   } catch {
     return { kind: 'unavailable' };
   }
+}
+
+export async function loadTrainerDraftSchedule(
+  cookieHeader: string,
+  programId: string,
+  versionId: string,
+  configuredOrigin?: string,
+  send: typeof fetch = fetch,
+) {
+  const result = await loadDraftProjection<DraftSchedule>(
+    cookieHeader,
+    programId,
+    versionId,
+    parseDraftSchedule,
+    configuredOrigin,
+    send,
+  );
+  return result.kind === 'ready' ? { kind: 'ready' as const, schedule: result.value } : result;
+}
+
+export function loadTrainerDraftSettings(
+  cookieHeader: string,
+  programId: string,
+  versionId: string,
+  configuredOrigin?: string,
+  send: typeof fetch = fetch,
+) {
+  return loadDraftProjection<DraftSettingsSnapshot>(
+    cookieHeader,
+    programId,
+    versionId,
+    parseDraftSettings,
+    configuredOrigin,
+    send,
+  );
 }

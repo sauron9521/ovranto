@@ -68,7 +68,7 @@ describe('TrainerTrainingProgramsApiModule controller registry', () => {
   it.each([
     ['create', RequestMethod.POST, '/', undefined],
     ['findMany', RequestMethod.GET, '/', 60],
-    ['findOne', RequestMethod.GET, ':programId', undefined],
+    ['findOne', RequestMethod.GET, ':programId', 60],
     ['archive', RequestMethod.DELETE, ':programId', undefined],
   ] as const)('preserves program %s route and operation identity', (name, method, path, limit) => {
     const handler = TrainingProgramsController.prototype[name];
