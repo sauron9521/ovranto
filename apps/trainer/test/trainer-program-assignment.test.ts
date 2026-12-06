@@ -30,6 +30,8 @@ const version = {
 const program = {
   kind: 'ready' as const,
   trainerId: uuid(4),
+  createdAt: null,
+  updatedAt: null,
   status: 'PUBLISHED' as const,
   latest: {
     id: uuid(5),
@@ -51,6 +53,9 @@ const published = {
     description: null,
     durationWeeks: 2,
     days: [],
+    createdAt: null,
+    updatedAt: null,
+    exerciseTypes: {},
   },
 };
 const client = { id: relationId, email: 'athlete@example.test' };

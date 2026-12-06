@@ -37,6 +37,7 @@ const workout = {
       workoutId: dayId,
       exerciseId: uuid(6),
       exerciseNameSnapshot: 'Squat',
+      exerciseTypeSnapshot: 'STRENGTH',
       sortOrder: 1,
       notes: 'Exercise note',
       sets: [set],
@@ -52,6 +53,8 @@ const raw = {
   description: 'A plan',
   durationWeeks: 4,
   workouts: [workout],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-06T12:00:00.000Z',
 };
 const t = getTrainerCopy('en');
 
@@ -170,4 +173,40 @@ describe('draft preview', () => {
       expect(screen.queryByRole('region', { name: copy.programPreviewValidation })).toBeNull();
     },
   );
+  it.each(['uk', 'en'] as const)(
+    'shows localized saved exercise type and real UTC timestamps in %s',
+    (locale) => {
+      const copy = getTrainerCopy(locale);
+      render(
+        <TrainerDraftPreview
+          preview={parseDraftPreview(raw, programId, id)!}
+          t={copy}
+          locale={locale}
+        />,
+      );
+      expect(
+        screen.getByText(copy.programExerciseType + ': ' + copy.programExerciseStrength),
+      ).toBeTruthy();
+      expect(document.querySelectorAll('time')).toHaveLength(2);
+      expect(document.querySelector('time')?.getAttribute('datetime')).toBe(raw.createdAt);
+      expect(document.querySelector('time')?.textContent).toContain('UTC');
+    },
+  );
+  it('does not fabricate a type or date for malformed display-only metadata', () => {
+    const preview = parseDraftPreview(
+      {
+        ...raw,
+        createdAt: 'not a date',
+        workouts: [
+          { ...workout, exercises: [{ ...workout.exercises[0], exerciseTypeSnapshot: 'UNKNOWN' }] },
+        ],
+      },
+      programId,
+      id,
+    )!;
+    expect(preview.createdAt).toBeNull();
+    expect(preview.exerciseTypes).toEqual({});
+    render(<TrainerDraftPreview preview={preview} t={t} />);
+    expect(screen.getByText('Exercise type: Not available')).toBeTruthy();
+  });
 });

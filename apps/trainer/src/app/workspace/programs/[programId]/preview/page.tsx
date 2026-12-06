@@ -23,7 +23,8 @@ export default async function TrainerDraftPreviewPage({
 }: {
   params: Promise<{ programId: string }>;
 }) {
-  const t = getTrainerCopy((await getLocale()) as Locale);
+  const locale = (await getLocale()) as Locale;
+  const t = getTrainerCopy(locale);
   const cookieHeader = (await headers()).get('cookie') ?? '';
   const access = await verifyTrainerAccess(cookieHeader);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
@@ -64,6 +65,7 @@ export default async function TrainerDraftPreviewPage({
   }
   return (
     <TrainerDraftPreview
+      locale={locale}
       preview={result.value}
       t={t}
       archived={program.status === 'ARCHIVED'}

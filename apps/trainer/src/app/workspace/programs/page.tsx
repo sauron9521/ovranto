@@ -11,6 +11,7 @@ import {
   parseTrainerProgramsQuery,
   trainerProgramsHref,
 } from '@/shared/api/trainer-programs';
+import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 
@@ -27,7 +28,8 @@ export default async function TrainerProgramsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const t = getTrainerCopy((await getLocale()) as Locale);
+  const locale = (await getLocale()) as Locale;
+  const t = getTrainerCopy(locale);
   const cookieHeader = (await headers()).get('cookie') ?? '';
   const access = await verifyTrainerAccess(cookieHeader);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
@@ -103,13 +105,25 @@ export default async function TrainerProgramsPage({
                   key={program.id}
                   className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-4 py-2"
                 >
-                  <Link
-                    href={'/workspace/programs/' + encodeURIComponent(program.id)}
-                    prefetch={false}
-                    className="min-w-0 py-2 font-medium break-words text-primary underline-offset-4 hover:underline"
-                  >
-                    {program.title}
-                  </Link>
+                  <div className="min-w-0">
+                    <Link
+                      href={'/workspace/programs/' + encodeURIComponent(program.id)}
+                      prefetch={false}
+                      className="min-w-0 py-2 font-medium break-words text-primary underline-offset-4 hover:underline"
+                    >
+                      {program.title}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {t.programUpdatedAt}:{' '}
+                      {program.updatedAt ? (
+                        <time dateTime={program.updatedAt}>
+                          {formatProgramTimestamp(program.updatedAt, locale)}
+                        </time>
+                      ) : (
+                        t.programMetadataUnavailable
+                      )}
+                    </p>
+                  </div>
                   <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
                     {statuses[program.status]}
                   </span>

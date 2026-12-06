@@ -119,6 +119,10 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await page.goto(detail + '/preview');
     const validation = main.getByRole('region', { name: 'Pre-publication validation' });
     await expect(validation.getByText('No structural issues found.')).toBeVisible();
+    await expect(main.getByText('Exercise type: Strength', { exact: true })).toBeVisible();
+    await expect(main.locator('time[datetime]')).toHaveCount(2);
+    const snapshotDate = await main.locator('time[datetime]').first().getAttribute('datetime');
+    expect(snapshotDate).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     await validation.getByRole('button', { name: 'Publish version' }).click();
     await validation.getByRole('button', { name: 'Cancel' }).click();
     expect(writes).toEqual([]);
@@ -145,6 +149,8 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await main.getByRole('link', { name: 'View version 1' }).click();
     await expect(page).toHaveURL(detail + '/versions/' + versionId);
     await expect(main.getByText('Original prescription')).toBeVisible();
+    await expect(main.getByText('Exercise type: Strength', { exact: true })).toBeVisible();
+    await expect(main.locator('time[datetime]')).toHaveCount(2);
     await expect(main.getByRole('link', { name: 'Edit schedule' })).toHaveCount(0);
     await expect(main.getByRole('button', { name: 'Publish version' })).toHaveCount(0);
     const immutable = await page.request.patch(versionPath, {
@@ -219,6 +225,8 @@ test('Trainer Web publishes and clones immutable program versions', async ({ pag
     await page.goto(detail + '/preview');
     await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
     await expect(page.locator('html')).toHaveClass(/dark/);
+    await expect(main.getByText('Тип вправи: Силова', { exact: true })).toBeVisible();
+    await expect(main.locator('time[datetime]')).toHaveCount(2);
     await expect(
       main.getByText('Програму архівовано. Чернетка доступна лише для перегляду.'),
     ).toBeVisible();

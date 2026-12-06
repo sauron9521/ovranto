@@ -1,3 +1,5 @@
+import type { Locale } from '@ovranto/i18n';
+import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { Button } from '@ovranto/ui-web';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { summarizeDraftPreview, type DraftPreview } from '@/shared/lib/program-draft-preview';
@@ -48,6 +50,7 @@ function PreviewSet({ set, t }: { set: DraftSet; t: Copy }) {
 export function TrainerDraftPreview({
   preview,
   t,
+  locale = 'en',
   published = false,
   archived = false,
   allowPublish = false,
@@ -55,11 +58,19 @@ export function TrainerDraftPreview({
 }: {
   preview: DraftPreview;
   t: Copy;
+  locale?: Locale;
   published?: boolean;
   archived?: boolean;
   allowPublish?: boolean;
   allowAssign?: boolean;
 }) {
+  const exerciseTypes = {
+    STRENGTH: t.programExerciseStrength,
+    CARDIO: t.programExerciseCardio,
+    MOBILITY: t.programExerciseMobility,
+    PLYOMETRIC: t.programExercisePlyometric,
+    OTHER: t.programExerciseOther,
+  };
   const { weeks, counts, issues } = summarizeDraftPreview(preview);
   const detailHref = '/workspace/programs/' + encodeURIComponent(preview.programId);
   return (
@@ -110,6 +121,25 @@ export function TrainerDraftPreview({
         <p className="text-sm">
           {t.programDurationWeeks}: {preview.durationWeeks ?? t.programPreviewUnspecified}
         </p>
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          {(
+            [
+              [t.programCreatedAt, preview.createdAt],
+              [t.programUpdatedAt, preview.updatedAt],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd>
+                {value ? (
+                  <time dateTime={value}>{formatProgramTimestamp(value, locale)}</time>
+                ) : (
+                  t.programMetadataUnavailable
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </header>
       <dl aria-label={t.programPreviewSummary} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(
@@ -222,6 +252,12 @@ export function TrainerDraftPreview({
                       <h4 className="font-semibold break-words">
                         {index + 1}. {exercise.exerciseNameSnapshot}
                       </h4>
+                      <p className="text-sm text-muted-foreground">
+                        {t.programExerciseType}:{' '}
+                        {preview.exerciseTypes[exercise.id]
+                          ? exerciseTypes[preview.exerciseTypes[exercise.id]!]
+                          : t.programMetadataUnavailable}
+                      </p>
                       {exercise.notes && (
                         <p className="break-words whitespace-pre-wrap">{exercise.notes}</p>
                       )}

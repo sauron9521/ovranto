@@ -22,7 +22,8 @@ export default async function PublishedVersionPage({
 }: {
   params: Promise<{ programId: string; versionId: string }>;
 }) {
-  const t = getTrainerCopy((await getLocale()) as Locale);
+  const locale = (await getLocale()) as Locale;
+  const t = getTrainerCopy(locale);
   const cookie = (await headers()).get('cookie') ?? '';
   const access = await verifyTrainerAccess(cookie);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
@@ -56,6 +57,7 @@ export default async function PublishedVersionPage({
     );
   return (
     <TrainerDraftPreview
+      locale={locale}
       preview={result.preview}
       t={t}
       published

@@ -9,6 +9,7 @@ import { TrainerProgramLifecycle } from '@/features/training-programs';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerProgram } from '@/shared/api/trainer-programs';
 import { programAssignmentHref } from '@/shared/lib/program-assignment-path';
+import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 
@@ -23,7 +24,8 @@ export default async function TrainerProgramPage({
 }: {
   params: Promise<{ programId: string }>;
 }) {
-  const t = getTrainerCopy((await getLocale()) as Locale);
+  const locale = (await getLocale()) as Locale;
+  const t = getTrainerCopy(locale);
   const cookieHeader = (await headers()).get('cookie') ?? '';
   const access = await verifyTrainerAccess(cookieHeader);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
@@ -68,6 +70,25 @@ export default async function TrainerProgramPage({
               {t.programDurationWeeks}: {result.latest.durationWeeks}
             </p>
           )}
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            {(
+              [
+                [t.programCreatedAt, result.createdAt],
+                [t.programUpdatedAt, result.updatedAt],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd>
+                  {value ? (
+                    <time dateTime={value}>{formatProgramTimestamp(value, locale)}</time>
+                  ) : (
+                    t.programMetadataUnavailable
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <Button asChild size="touch" variant="outline">
             <a href={'/workspace/programs/' + encodeURIComponent(programId) + '/versions'}>
               {t.programHistoryHeading}

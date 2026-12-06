@@ -50,7 +50,9 @@ describe('Trainer recent programs read boundary', () => {
     ).toEqual({
       kind: 'ready',
       total: 1,
-      programs: [{ id: programId, title: 'Full Body', status: 'DRAFT' }],
+      programs: [
+        { id: programId, title: 'Full Body', status: 'DRAFT', updatedAt: record.updatedAt },
+      ],
     });
     expect(seen).toBeDefined();
     const url = new URL(seen!.url);
