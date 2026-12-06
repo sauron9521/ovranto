@@ -124,6 +124,10 @@ export async function authorizePrivateVmEdge() {
       missing(join(hostPaths.private, 'vm-lab-connector-firewall.json'));
       missing(join(hostPaths.private, 'vm-lab-connector-approved.json'));
       missing(join(hostPaths.private, 'vm-lab-live-connector-approved.json'));
+      missing(join(hostPaths.private, 'vm-lab-live-connector-active.json'));
+      missing(join(hostPaths.private, 'vm-lab-live-connector-firewall.json'));
+      missing(join(hostPaths.private, 'vm-lab-live-connector-worker-started.json'));
+      missing(join(hostPaths.private, 'vm-lab-live-connector-worker-ready.json'));
       assert.equal(unit('docker.service', 'ActiveState'), 'active');
       assert.equal(unit('caddy.service', 'LoadState'), 'masked');
       assert.equal(unit('caddy.service', 'ActiveState'), 'inactive');

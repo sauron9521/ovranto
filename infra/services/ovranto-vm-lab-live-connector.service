@@ -1,0 +1,52 @@
+# Manual live worker: the root gate requires a consumed live approval and active guardian.
+[Unit]
+Description=OVRANTO bounded VM live Cloudflare connector
+Requisite=ovranto-vm-lab-connector-guardian.service ovranto-vm-lab-private-edge.service docker.service
+After=ovranto-vm-lab-connector-guardian.service ovranto-vm-lab-private-edge.service docker.service
+PartOf=ovranto-vm-lab-connector-guardian.service ovranto-vm-lab-private-edge.service docker.service
+BindsTo=ovranto-vm-lab-connector-guardian.service
+AssertPathExists=/etc/ovranto/staging-home/vm-lab-live-connector-worker-ready.json
+
+[Service]
+Type=exec
+User=ovranto-tunnel
+Group=ovranto-tunnel
+Environment=PATH=/usr/bin:/bin
+Environment=HOME=/nonexistent
+Environment=LANG=C
+Environment=LC_ALL=C
+UnsetEnvironment=NODE_OPTIONS NODE_PATH TUNNEL_TOKEN TUNNEL_TOKEN_FILE TUNNEL_ORIGIN_CERT TUNNEL_CONFIG HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+LoadCredential=tunnel-token:/etc/ovranto/tunnel-credentials/token
+ExecStartPre=+/usr/local/bin/node /opt/ovranto/staging-home/scripts/staging-vm-live-connector-guardian.mjs worker-gate
+ExecStart=/usr/bin/cloudflared tunnel --config /etc/ovranto/staging-home-edge/connector.yml --no-autoupdate --metrics 127.0.0.1:20241 --edge-ip-version 4 --loglevel info run --token-file %d/tunnel-token
+Restart=no
+RuntimeMaxSec=780
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+# Cloudflare documented IPv4 edge, API and Access verification endpoints;
+# local systemd-resolved DNS stub. No generic loopback or private networks.
+# Guardian and worker gate enforce a separate UID/port policy.
+IPAddressDeny=any
+IPAddressAllow=127.0.0.53/32 127.0.0.54/32
+IPAddressAllow=198.41.192.167/32 198.41.192.67/32 198.41.192.57/32 198.41.192.107/32 198.41.192.27/32 198.41.192.7/32 198.41.192.227/32 198.41.192.47/32 198.41.192.37/32 198.41.192.77/32
+IPAddressAllow=198.41.200.13/32 198.41.200.193/32 198.41.200.33/32 198.41.200.233/32 198.41.200.53/32 198.41.200.63/32 198.41.200.113/32 198.41.200.73/32 198.41.200.43/32 198.41.200.23/32
+IPAddressAllow=104.19.192.29/32 104.19.192.177/32 104.19.192.175/32 104.19.193.29/32 104.19.192.174/32 104.19.192.176/32
+IPAddressAllow=104.19.194.29/32 104.19.195.29/32
