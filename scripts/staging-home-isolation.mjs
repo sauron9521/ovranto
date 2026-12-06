@@ -2,7 +2,7 @@
 // No standalone CLI, host activation, global ruleset edits or automatic cleanup.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, lstatSync, readdirSync } from 'node:fs';
+import { readFileSync, lstatSync, readdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -259,7 +259,7 @@ export function createTrustedIsolationCommands({ guard, verifyPath, paths }) {
     HOME: paths.private,
     DOCKER_CONFIG: paths.dockerConfig,
   };
-  const run = (command, args, input) => {
+  const run = (command, args) => {
     try {
       guard();
       verifyPath(binaries[command], 'executable');
@@ -270,14 +270,35 @@ export function createTrustedIsolationCommands({ guard, verifyPath, paths }) {
       return execFileSync(binaries[command], args, {
         env,
         cwd: paths.code,
-        input,
         encoding: 'utf8',
         timeout: 30_000,
         maxBuffer: 16 * 1024 * 1024,
-        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       }).trim();
     } catch {
       throw new Error('Trusted staging isolation command failed');
+    }
+  };
+  // Ubuntu nftables 1.0.9 rejects Node's stdin pipe as a non-regular file.
+  // Stage only the generated rules under the already verified private root.
+  const nftRules = (rules, check) => {
+    let directory;
+    try {
+      guard();
+      verifyPath(paths.private, 'directory');
+      assert.equal(lstatSync(paths.private).mode & 0o7777, 0o700);
+      directory = mkdtempSync(join(paths.private, 'nft-rules-'));
+      verifyPath(directory, 'directory');
+      assert.equal(lstatSync(directory).mode & 0o7777, 0o700);
+      const file = join(directory, 'rules.nft');
+      writeFileSync(file, rules, { flag: 'wx', mode: 0o600 });
+      verifyPath(file, 'file');
+      assert.equal(lstatSync(file).mode & 0o7777, 0o600);
+      return run('nft', [...(check ? ['--check'] : []), '--file', file]);
+    } catch {
+      throw new Error('Trusted staging isolation command failed');
+    } finally {
+      if (directory) rmSync(directory, { recursive: true, force: true });
     }
   };
   const docker = (...args) => run('docker', ['--host', 'unix:///var/run/docker.sock', ...args]);
@@ -329,8 +350,8 @@ export function createTrustedIsolationCommands({ guard, verifyPath, paths }) {
       JSON.parse(run('nft', ['-j', 'list', 'tables']))
         .nftables.filter((row) => row.table)
         .map((row) => row.table),
-    checkRules: (rules) => run('nft', ['--check', '--file', '-'], rules),
-    applyRules: (rules) => run('nft', ['--file', '-'], rules),
+    checkRules: (rules) => nftRules(rules, true),
+    applyRules: (rules) => nftRules(rules, false),
     readRules: () => run('nft', ['-j', '-s', 'list', 'table', 'inet', table]),
   };
 }
