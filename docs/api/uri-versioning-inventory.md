@@ -59,7 +59,7 @@ remain separate API03 decisions.
 Locale, workout preferences, workout preference initialization and notification
 settings accept both URI forms through their existing handlers. OpenAPI retains
 the original operation IDs and adds a distinct `_v1` entry for each write.
-The rollout keeps the existing client URLs.
+Existing clients can use either URI form.
 
 The PostgreSQL tests exercise authentication, validation and account isolation
 across both URI forms. They also verify that initialization fills only missing
@@ -231,6 +231,16 @@ the session discards and revokes the late successor.
 The tests cover both URI forms, missing-route detection, lost refresh
 responses and logout during a pending rotation. Native device and staging
 verification remain pending.
+
+## Account preference client rollout
+
+Athlete Web and Expo prefer `/v1` for account locale, workout preferences and
+notification settings. Expo also uses `/v1` for its one-time workout preferences
+initialization. An exact missing-route 404 for the same HTTP method and path can
+trigger one legacy request. Transport failures and rejected writes keep the
+existing reconciliation behavior. Athlete Web rechecks the cookie owner before
+a legacy workout preference or locale write. Scoped Expo clients retain their
+session guard, and notification settings keep the expected-owner header.
 
 ## First implementation slice
 

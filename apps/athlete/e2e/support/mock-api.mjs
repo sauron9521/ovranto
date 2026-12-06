@@ -270,7 +270,10 @@ const server = createServer(async (request, response) => {
       });
     }
 
-    if (request.method === 'PATCH' && route === '/users/me/preferences') {
+    if (
+      request.method === 'PATCH' &&
+      (route === '/v1/users/me/preferences' || route === '/users/me/preferences')
+    ) {
       const body = await readBody(request);
       if (
         Object.keys(body).length !== 1 ||

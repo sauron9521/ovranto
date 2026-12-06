@@ -6,6 +6,7 @@ import {
   postCompatibleFetchRoute,
   readCompatibleApiRoute,
   readCompatibleFetchRoute,
+  writeCompatibleApiRoute,
 } from '../src/errors';
 
 describe('stable API failure categories', () => {
@@ -196,5 +197,35 @@ describe('versioned auth POST compatibility', () => {
     await expect(postCompatibleFetchRoute(path, post)).resolves.toBe(error);
     await expect(error.text()).resolves.toBe('<html>Not found</html>');
     expect(post).toHaveBeenCalledExactlyOnceWith(versionedPath);
+  });
+});
+
+describe('versioned account writes', () => {
+  const path = '/users/me/preferences';
+  const versioned = '/v1' + path;
+
+  it('uses the unversioned PATCH only after an explicit missing-route response', async () => {
+    const saved = { response: { status: 200 }, data: { preferredLocale: 'uk' } };
+    const write = vi
+      .fn()
+      .mockResolvedValueOnce({
+        response: { status: 404 },
+        error: { message: 'Cannot PATCH ' + versioned },
+      })
+      .mockResolvedValueOnce(saved);
+
+    await expect(writeCompatibleApiRoute('PATCH', path, write)).resolves.toBe(saved);
+    expect(write.mock.calls).toEqual([[versioned], [path]]);
+  });
+
+  it.each([
+    'Cannot POST ' + versioned,
+    'Cannot PATCH ' + versioned + '/workouts',
+    'Account not found',
+  ])('keeps a 404 from another method or resource: %s', async (message) => {
+    const failed = { response: { status: 404 }, error: { message } };
+    const write = vi.fn().mockResolvedValue(failed);
+    await expect(writeCompatibleApiRoute('PATCH', path, write)).resolves.toBe(failed);
+    expect(write).toHaveBeenCalledExactlyOnceWith(versioned);
   });
 });

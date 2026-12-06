@@ -5,7 +5,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from '@ovranto/i18n';
 
 import { WorkoutPreferencesSettings } from '@features/app-settings/ui/workout-preferences-settings';
-import { workoutPreferencesKey } from '@features/app-settings/api/workout-preferences';
+import {
+  updateWorkoutPreferences,
+  workoutPreferencesKey,
+} from '@features/app-settings/api/workout-preferences';
 import type {
   StoredWorkoutPreferences,
   WorkoutPreferencesPatch,
@@ -71,6 +74,37 @@ async function ready() {
 }
 
 describe('account workout settings', () => {
+  it('uses the legacy PATCH only after rechecking the owner', async () => {
+    const body = { restDurationSeconds: 120 } as const;
+    patch.mockResolvedValueOnce({
+      response: { status: 404 },
+      error: { message: 'Cannot PATCH /v1' + resource },
+    });
+    await expect(updateWorkoutPreferences(owner, body, () => true)).resolves.toMatchObject(body);
+    expect(patch.mock.calls).toEqual([
+      ['/v1' + resource, { body }],
+      [resource, { body }],
+    ]);
+    expect(get.mock.calls.map(([path]) => path)).toEqual(Array(3).fill('/v1/users/me'));
+  });
+
+  it('does not send a legacy PATCH if the cookie now belongs to another account', async () => {
+    const expectedOwner = owner;
+    patch.mockImplementationOnce(async () => {
+      owner = 'another-athlete';
+      return {
+        response: { status: 404 },
+        error: { message: 'Cannot PATCH /v1' + resource },
+      };
+    });
+    await expect(
+      updateWorkoutPreferences(expectedOwner, { autoRestTimer: false }, () => true),
+    ).rejects.toMatchObject({ scopeChanged: true });
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/v1' + resource, {
+      body: { autoRestTimer: false },
+    });
+  });
+
   it('reads unset fields as shared defaults without writing them', async () => {
     mount();
     await ready();
@@ -89,11 +123,13 @@ describe('account workout settings', () => {
     expect(duration(60).checked).toBe(true);
     fireEvent.click(duration(120));
     await waitFor(() => expect(duration(120).checked && !disabled()).toBe(true));
-    expect(patch).toHaveBeenNthCalledWith(1, resource, { body: { restDurationSeconds: 120 } });
+    expect(patch).toHaveBeenNthCalledWith(1, '/v1' + resource, {
+      body: { restDurationSeconds: 120 },
+    });
     expect(toggle().checked).toBe(false);
     fireEvent.click(toggle());
     await waitFor(() => expect(toggle().checked && !disabled()).toBe(true));
-    expect(patch).toHaveBeenNthCalledWith(2, resource, { body: { autoRestTimer: true } });
+    expect(patch).toHaveBeenNthCalledWith(2, '/v1' + resource, { body: { autoRestTimer: true } });
     expect(client.getQueryData(workoutPreferencesKey(owner))).toEqual({
       autoRestTimer: true,
       restDurationSeconds: 120,
