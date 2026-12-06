@@ -28,6 +28,7 @@ describe('WorkoutsService', () => {
   const repository = {
     create: vi.fn(),
     createFromProgram: vi.fn(),
+    createFromTemplate: vi.fn(),
     findByIdempotencyKey: vi.fn(),
     findMany: vi.fn(),
     findManySummary: vi.fn(),
@@ -208,6 +209,59 @@ describe('WorkoutsService', () => {
       ['exercise-1'],
       access,
     );
+  });
+
+  describe('createFromTemplate', () => {
+    const input = { templateId: 'template-1', expectedRevision: 'a'.repeat(64) };
+    const key = 'template-key-1';
+    it('requires a key before repository writes', async () => {
+      await expect(service.createFromTemplate(athlete, input)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(service.createFromTemplate(athlete, input, 'short')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(repository.createFromTemplate).not.toHaveBeenCalled();
+    });
+    it('uses the existing keyed creation reconciliation with a distinct operation fingerprint', async () => {
+      repository.findByIdempotencyKey.mockResolvedValue(null);
+      repository.createFromTemplate.mockResolvedValue(plannedWorkout);
+      await expect(service.createFromTemplate(athlete, input, key)).resolves.toBe(plannedWorkout);
+      expect(repository.createFromTemplate).toHaveBeenCalledExactlyOnceWith({
+        ...input,
+        athleteId: athlete.id,
+        idempotency: workoutIdempotency(key, 'from-template', input),
+      });
+    });
+    it('replays a committed workout without consulting mutable template content', async () => {
+      repository.findByIdempotencyKey.mockResolvedValue({
+        id: plannedWorkout.id,
+        idempotencyFingerprint: workoutIdempotency(key, 'from-template', input)!.fingerprint,
+      });
+      repository.findById.mockResolvedValue(plannedWorkout);
+      await expect(service.createFromTemplate(athlete, input, key)).resolves.toBe(plannedWorkout);
+      expect(repository.createFromTemplate).not.toHaveBeenCalled();
+      await expect(
+        service.createFromTemplate(athlete, { ...input, expectedRevision: 'b'.repeat(64) }, key),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+    it('reconciles a unique conflict and rejects revoked current capability', async () => {
+      const previous = workoutIdempotency(key, 'from-template', input)!;
+      repository.findByIdempotencyKey.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        id: plannedWorkout.id,
+        idempotencyFingerprint: previous.fingerprint,
+      });
+      repository.createFromTemplate.mockRejectedValueOnce(
+        new WorkoutCreationUniqueConflict(new Error('duplicate')),
+      );
+      repository.findById.mockResolvedValue(plannedWorkout);
+      await expect(service.createFromTemplate(athlete, input, key)).resolves.toBe(plannedWorkout);
+      usersService.getAccountCapabilities.mockResolvedValue({ athlete: false, admin: true });
+      await expect(service.createFromTemplate(athlete, input, key)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repository.createFromTemplate).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('createFromProgram', () => {

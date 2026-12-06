@@ -132,9 +132,37 @@ indistinguishable 404s, archived writes and stale revisions return 409.
 Unavailable exercises and invalid input return 400. No automatic retries.
 
 The API does not support shared relationship-scoped exercise references,
-unarchive, permanent deletion, cross-device local drafts, or applying a
-template to a Workout yet. Existing Workout history is not modified.
+unarchive, permanent deletion or cross-device local drafts. Existing Workout history is not modified.
 No migration or dependency change is required for this increment.
+
+## Create Workout from a template (#303)
+
+POST `/v1/workouts/from-template` (also the neutral compatibility path)
+accepts templateId, expectedRevision, and optional scheduledAt. An
+Idempotency-Key of 8–128 URL-safe ASCII characters is required for this
+new operation. The existing manual and program creation contracts remain
+unchanged. The key is scoped to the athlete and the request fingerprint
+includes the distinct from-template operation, template ID, revision and
+scheduledAt. Replaying the exact request returns the current representation
+of its original workout, even if the source was subsequently changed or
+archived. Reusing a key with different intent returns 409.
+
+The transaction locks the current eligible account before reading its
+owned template, reconciling a possible concurrent keyed winner first.
+Template CRUD uses the same owner lock. Missing or foreign sources
+return 404; archived or stale revisions return 409 for new applications.
+The source must have at least one exercise and every exercise must have
+at least one set, within the template limits. Exercise references are
+locked in stable order and their current global/own availability is
+rechecked before creating the Workout. Invalid or unavailable
+prescriptions return 400.
+
+One nested insert copies title, notes, ordered exercise name/type
+snapshots, planned set targets and notes, with new Workout and child IDs.
+The new workout is PLANNED with no actual results or program linkage.
+There is no foreign key to the mutable template. Later template changes
+cannot mutate existing Workout history. Assignment-based template
+application and user-facing controls are separate follow-ups.
 
 ## Delivery sequence
 

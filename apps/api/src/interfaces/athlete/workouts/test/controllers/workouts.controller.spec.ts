@@ -13,6 +13,7 @@ describe('WorkoutsController', () => {
     complete: vi.fn(),
     cancel: vi.fn(),
     createFromProgram: vi.fn(),
+    createFromTemplate: vi.fn(),
   };
 
   const athlete: WorkoutActor = { id: 'athlete-1', role: 'ATHLETE' };
@@ -136,5 +137,21 @@ describe('WorkoutsController', () => {
       result,
     );
     expect(service.createFromProgram).toHaveBeenCalledWith(athlete, body, 'program-key-1');
+  });
+  it('forwards the exact reviewed template revision and key', async () => {
+    const body = {
+      templateId: '11111111-1111-4111-8111-111111111111',
+      expectedRevision: 'a'.repeat(64),
+    };
+    const result = { id: 'workout' };
+    service.createFromTemplate.mockResolvedValue(result);
+    await expect(controller.createFromTemplate(athlete, body, 'template-key-1')).resolves.toBe(
+      result,
+    );
+    expect(service.createFromTemplate).toHaveBeenCalledExactlyOnceWith(
+      athlete,
+      body,
+      'template-key-1',
+    );
   });
 });

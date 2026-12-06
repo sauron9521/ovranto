@@ -12,6 +12,7 @@ import {
   ACCOUNT_CAPABILITIES_READER,
   type AccountCapabilitiesReader,
 } from '#core/accounts/public-api';
+import type { CreateWorkoutFromTemplateInput } from '../dto/create-workout-from-template.dto.js';
 import { WorkoutCreationUniqueConflict } from '../application/workout-creation.js';
 import { WorkoutCompletionStateChanged } from '../application/workout-completion.js';
 import {
@@ -155,6 +156,20 @@ export class WorkoutsService {
         },
       );
     });
+  }
+
+  async createFromTemplate(
+    actor: WorkoutActor,
+    input: CreateWorkoutFromTemplateInput,
+    idempotencyKey?: string,
+  ) {
+    assertWorkoutAthlete(await this.accountCapabilities.getAccountCapabilities(actor.id));
+    const idempotency = workoutIdempotency(idempotencyKey, 'from-template', input);
+    if (!idempotency)
+      throw new BadRequestException('Idempotency-Key is required for template application');
+    return this.createIdempotently(actor.id, idempotency, () =>
+      this.workoutsRepository.createFromTemplate({ ...input, athleteId: actor.id, idempotency }),
+    );
   }
 
   // CREATE WORKOUT FROM PROGRAM

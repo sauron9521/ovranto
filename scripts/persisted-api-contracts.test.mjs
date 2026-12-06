@@ -107,6 +107,12 @@ test('external routes, operation IDs, authentication realms and retry headers st
     ['/workouts', 'post', 'WorkoutsController_create', ['Idempotency-Key']],
     ['/workouts/from-program', 'post', 'WorkoutsController_createFromProgram', ['Idempotency-Key']],
     [
+      '/workouts/from-template',
+      'post',
+      'WorkoutsController_createFromTemplate',
+      ['Idempotency-Key'],
+    ],
+    [
       '/notifications',
       'get',
       'NotificationInboxController_list',
@@ -139,7 +145,10 @@ test('external routes, operation IDs, authentication realms and retry headers st
     for (const name of headers) {
       const header = operation.parameters?.find((p) => p.in === 'header' && p.name === name);
       assert.ok(header, name);
-      assert.equal(header.required, false);
+      assert.equal(
+        header.required,
+        path === '/workouts/from-template' && name === 'Idempotency-Key',
+      );
     }
   }
 });
@@ -250,6 +259,7 @@ test('API03 versioned writes preserve their legacy contracts', () => {
     ['/admin/notifications/read-all', 'post', 'AdminNotificationInboxController_markAllRead'],
     ['/workouts', 'post', 'WorkoutsController_create'],
     ['/workouts/from-program', 'post', 'WorkoutsController_createFromProgram'],
+    ['/workouts/from-template', 'post', 'WorkoutsController_createFromTemplate'],
     ['/workouts/{id}', 'patch', 'WorkoutsController_update'],
     ['/workouts/{id}/start', 'post', 'WorkoutsController_start'],
     ['/workouts/{id}/sets/{setId}', 'patch', 'WorkoutsController_updateSet'],
@@ -468,4 +478,17 @@ test('private workout template contracts expose revision-checked mutations and b
       .schema;
   assert.deepEqual(response.required, ['revision', 'template']);
   assert.ok(!Object.hasOwn(response.properties.template.properties, 'ownerId'));
+});
+
+test('template application requires an exact revision and a retry key', () => {
+  const operation = openapi.paths['/v1/workouts/from-template'].post;
+  assert.equal(
+    operation.parameters.find((p) => p.in === 'header' && p.name === 'Idempotency-Key').required,
+    true,
+  );
+  const schema = operation.requestBody.content['application/json'].schema;
+  assert.deepEqual(schema.required, ['templateId', 'expectedRevision']);
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.expectedRevision.pattern, '^[a-f0-9]{64}$');
+  assert.ok(operation.responses['201']);
 });
