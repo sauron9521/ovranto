@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '#prisma/client';
+import { Prisma } from '#prisma/client';
+import { ADMIN_SESSION_ACTIVITY_WRITE_INTERVAL_MS } from '#common/auth/admin-session-lifetime.policy';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
 import {
   parseAdminPermissionRequirement,
@@ -35,7 +36,39 @@ export class PersistedAdminSessionAuthorityService {
     lockMode?: 'skip-locked',
   ): Promise<AdminPrincipal | null> {
     const permissions = parseAdminPermissionRequirement(required);
-    if (!permissions || typeof sessionId !== 'string' || !sessionId) return null;
+    if (!permissions) return null;
+    const principal = await this.findVerifiedPrincipal(tx, sessionId);
+    if (!principal) return null;
+    const checked = await this.readAuthorizedSession(tx, principal, permissions, 'read', lockMode);
+    return checked ? principal : null;
+  }
+
+  /** Run in a dedicated transaction so the session lock is taken for writing up front. */
+  async recordActivity(tx: Prisma.TransactionClient, sessionId: string): Promise<boolean> {
+    const principal = await this.findVerifiedPrincipal(tx, sessionId);
+    if (!principal) return false;
+    const checked = await this.readAuthorizedSession(
+      tx,
+      principal,
+      ['admin.console.read'],
+      'activity',
+    );
+    if (!checked) return false;
+    const { session, now } = checked;
+    if (now - session.lastActiveAt.getTime() >= ADMIN_SESSION_ACTIVITY_WRITE_INTERVAL_MS) {
+      await tx.session.update({
+        where: { id: sessionId, userId: principal.userId },
+        data: { lastActiveAt: new Date(now) },
+      });
+    }
+    return true;
+  }
+
+  private async findVerifiedPrincipal(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+  ): Promise<AdminPrincipal | null> {
+    if (typeof sessionId !== 'string' || !sessionId) return null;
 
     // Discover the owner without locking here. The permission check re-reads the
     // same session after taking the owner and membership locks in order.
@@ -50,10 +83,7 @@ export class PersistedAdminSessionAuthorityService {
       },
       select: { userId: true },
     });
-    if (!session) return null;
-
-    const principal = { userId: session.userId, sessionId };
-    return (await this.permits(tx, principal, permissions, lockMode)) ? principal : null;
+    return session ? { userId: session.userId, sessionId } : null;
   }
 
   async permits(
@@ -72,29 +102,39 @@ export class PersistedAdminSessionAuthorityService {
       !sessionId
     )
       return false;
-    // Consistent owner -> membership -> session order. A skipped or deleted
-    // session is denial, not permission to read a different token.
+    return (
+      (await this.readAuthorizedSession(tx, principal, permissions, 'read', lockMode)) !== null
+    );
+  }
+
+  private async readAuthorizedSession(
+    tx: Prisma.TransactionClient,
+    { userId, sessionId }: AdminPrincipal,
+    permissions: readonly AdminPermission[],
+    operation: 'read' | 'activity',
+    lockMode?: 'skip-locked',
+  ) {
+    // Acquire owner and membership locks first. Activity takes the required
+    // session write lock directly so concurrent renewals avoid lock upgrades.
     const authority = await this.memberships.readSessionAuthorityForWrite(tx, userId, lockMode);
-    if (!authority) return false;
-    const scope = { id: sessionId, userId };
-    // A guarded update is not needed: lock the exact session while the caller
-    // performs its protected operation. Prisma query uses fixed literals.
-    const locked =
-      lockMode === 'skip-locked'
-        ? await tx.$queryRaw<
-            Array<{ id: string }>
-          >`SELECT "id" FROM "sessions" WHERE "id" = ${sessionId} AND "user_id" = ${userId} FOR SHARE SKIP LOCKED`
-        : await tx.$queryRaw<
-            Array<{ id: string }>
-          >`SELECT "id" FROM "sessions" WHERE "id" = ${sessionId} AND "user_id" = ${userId} FOR SHARE`;
-    if (locked.length !== 1) return false;
+    if (!authority) return null;
+    const lock = operation === 'activity' ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`;
+    const skip = lockMode === 'skip-locked' ? Prisma.sql`SKIP LOCKED` : Prisma.empty;
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "sessions"
+      WHERE "id" = ${sessionId} AND "user_id" = ${userId}
+      ${lock} ${skip}
+    `;
+    if (locked.length !== 1) return null;
     const row = await tx.session.findFirst({
-      where: { ...scope, user: { mfaAuthenticator: { is: { confirmed: true } } } },
+      where: { id: sessionId, userId, user: { mfaAuthenticator: { is: { confirmed: true } } } },
       select: authSessionSelect,
     });
-    return (
-      row !== null &&
-      permitsPersistedAdminSession(toSessionRecord(row), userId, authority, permissions, Date.now())
-    );
+    if (!row) return null;
+    const session = toSessionRecord(row);
+    const now = Date.now();
+    return permitsPersistedAdminSession(session, userId, authority, permissions, now)
+      ? { session, now }
+      : null;
   }
 }
