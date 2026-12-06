@@ -133,3 +133,46 @@ test('Caddy candidate has exactly the same staging host/private-address mapping 
   assert.match(caddy, /^\tadmin off$/m);
   assert.match(caddy, /^\t\tstrict_sni_host on$/m);
 });
+
+test('accepts only observed safe Cloudflare defaults, not unsafe or ambiguous variants', () => {
+  const input = identity();
+  const observed = homeTunnelCandidate(input);
+  observed['warp-routing'] = { enabled: false };
+  for (const route of observed.ingress.slice(0, -1)) delete route.originRequest.noTLSVerify;
+  const before = structuredClone(observed);
+  validateHomeTunnelCandidate(observed, input);
+  assert.deepEqual(observed, before);
+  for (const mutate of [
+    (c) => {
+      c['warp-routing'].enabled = true;
+    },
+    (c) => {
+      c['warp-routing'].extra = false;
+    },
+    (c) => {
+      c['warp-routing'] = {};
+    },
+    (c) => {
+      c['warp-routing'] = null;
+    },
+    (c) => {
+      c.ingress[0].originRequest.noTLSVerify = null;
+    },
+    (c) => {
+      c.ingress[0].originRequest.noTLSVerify = true;
+    },
+    (c) => {
+      c.ingress[0].originRequest.access.required = false;
+    },
+    (c) => {
+      c.originRequest = {};
+    },
+    (c) => {
+      c.ingress.splice(1, 1, structuredClone(c.ingress[0]));
+    },
+  ]) {
+    const candidate = structuredClone(observed);
+    mutate(candidate);
+    assert.throws(() => validateHomeTunnelCandidate(candidate, input));
+  }
+});

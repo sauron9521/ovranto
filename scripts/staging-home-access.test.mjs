@@ -155,3 +155,22 @@ test('HTTP adapter permits only fixed API GETs and refuses redirects and errors'
   const bad = cloudflareReader(token, async () => ({ ok: false }));
   await assert.rejects(bad(path));
 });
+
+test('audits account-scoped dashboard response with omitted optional account_id', async () => {
+  const f = fixture();
+  delete f.tunnel.account_id;
+  f.tunnel.config['warp-routing'] = { enabled: false };
+  for (const route of f.tunnel.config.ingress.slice(0, -1)) delete route.originRequest.noTLSVerify;
+  assert.equal((await f.audit()).deploymentAuthorized, false);
+  assert.equal(
+    f.calls[0],
+    '/accounts/' + f.review.accountId + '/cfd_tunnel/' + f.review.tunnelId + '/configurations',
+  );
+  for (const account of [null, '', 'b'.repeat(32)]) {
+    f.tunnel.account_id = account;
+    await assert.rejects(f.audit());
+  }
+  delete f.tunnel.account_id;
+  f.tunnel.tunnel_id = uuid(98);
+  await assert.rejects(f.audit());
+});
