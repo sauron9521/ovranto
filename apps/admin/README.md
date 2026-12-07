@@ -33,9 +33,9 @@ Manrope with a compact desktop sidebar, accessible mobile navigation and a
 manual System/Light/Dark preference stored in the existing `ovranto-theme` cookie.
 Ukrainian and English copy is sourced from `@ovranto/i18n`.
 
-Use **Sign out** on the overview to end the current Admin browser session
-and return to `/sign-in`. The existing versioned Admin sign-out endpoint
-preserves ordinary product sessions and sessions in other browsers.
+Use **Sign out** on any protected workspace page to end the current Admin
+browser session and return to `/sign-in`. The existing versioned Admin sign-out
+endpoint preserves ordinary product sessions and sessions in other browsers.
 
 **Overview** and **Users** link to real routes; the latter is a server-rendered,
 read-only account directory restricted to explicitly allowlisted Super Admin

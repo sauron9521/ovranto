@@ -43,44 +43,38 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await owner.request.get('/backend/v1/admin/trainer-applications')).status()).toBe(401);
     await signIn(owner); // Admin sign-in 1/3.
-    // Keep the signed-in overview open for sign-out. Reopening it would
-    // consume another identity read from the shared loopback quota.
     const bell = owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' });
     await expect(bell).toBeVisible();
-    const [review] = await Promise.all([
-      first.waitForEvent('page'),
-      bell.click({ modifiers: ['ControlOrMeta'] }),
-    ]);
+    await bell.click();
     await expect(
-      review.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
+      owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toBeVisible();
-    await expect(review.locator('main')).not.toContainText('Private browser fixture note');
-    await expect(review.locator('main')).not.toContainText('admin-browser-applicant@example.test');
-    const read = review.waitForResponse(
+    await expect(owner.getByRole('button', { name: 'Вийти', exact: true })).toBeVisible();
+    await expect(owner.locator('main')).not.toContainText('Private browser fixture note');
+    await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
+    const read = owner.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' &&
         /^\/backend\/v1\/admin\/notifications\/[^/]+\/read$/.test(new URL(response.url()).pathname),
     );
-    await review.getByRole('button', { name: 'Позначити прочитаним', exact: true }).click();
+    await owner.getByRole('button', { name: 'Позначити прочитаним', exact: true }).click();
     expect((await read).status()).toBe(200);
-    await expect(review.getByRole('link', { name: 'Непрочитані сповіщення: 0' })).toBeVisible();
+    await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 0' })).toBeVisible();
     await expect(
-      review.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
+      owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toBeVisible();
-    await review.getByRole('button', { name: 'Непрочитані', exact: true }).click();
-    await expect(review.getByText('Немає сповіщень для перегляду.')).toBeVisible();
+    await owner.getByRole('button', { name: 'Непрочитані', exact: true }).click();
+    await expect(owner.getByText('Немає сповіщень для перегляду.')).toBeVisible();
 
-    const queueLink = review.getByRole('link', { name: 'Відкрити чергу заявок тренерів' });
+    const queueLink = owner.getByRole('link', { name: 'Відкрити чергу заявок тренерів' });
     await queueLink.focus();
     await expect(queueLink).toBeFocused();
-    await review.keyboard.press('Enter');
-    await expect(review).toHaveURL(origin + '/trainer-applications');
-    await expect(review.getByRole('heading', { name: 'Заявки тренерів' })).toBeVisible();
-    await expect(review.getByText('Заявок на розгляді: 1')).toBeVisible();
-    await expect(review.getByText('Private browser fixture note')).toBeVisible();
-    await expect(review.locator('main')).not.toContainText('admin-browser-applicant@example.test');
-
-    await review.close();
+    await owner.keyboard.press('Enter');
+    await expect(owner).toHaveURL(origin + '/trainer-applications');
+    await expect(owner.getByRole('heading', { name: 'Заявки тренерів' })).toBeVisible();
+    await expect(owner.getByText('Заявок на розгляді: 1')).toBeVisible();
+    await expect(owner.getByText('Private browser fixture note')).toBeVisible();
+    await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
 
     const adminCookie = (await first.cookies(origin)).find(
       (entry) => entry.name === '__Host-admin-sid',
@@ -134,6 +128,7 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await other.request.get('/backend/admin/users?page=1&limit=20')).status()).toBe(200);
 
+    // Sign out directly from the review queue.
     const [signedOut] = await Promise.all([
       owner.waitForResponse(
         (response) =>
@@ -168,6 +163,7 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     await expect(other.getByRole('main').getByRole('alert')).toContainText(
       'потрібна окрема адміністративна сесія',
     );
+    await expect(other.getByRole('button', { name: 'Вийти', exact: true })).toHaveCount(0);
     await expect(other.getByText('Private browser fixture note')).toHaveCount(0);
     await expect(other.getByText('Заявок на розгляді:', { exact: false })).toHaveCount(0);
   } finally {

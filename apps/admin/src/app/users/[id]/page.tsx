@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminUserDetail } from '@/shared/api/admin-user-detail';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
@@ -76,6 +77,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
               dark: admin('themeDark'),
             }}
           />
+          <AdminSignOutButton />
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-4xl space-y-7 px-5 py-9 sm:px-8">

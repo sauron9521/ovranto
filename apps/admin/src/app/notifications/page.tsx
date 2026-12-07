@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server';
 import { AdminInboxProvider } from '@/features/notifications/session';
 import { InboxBell } from '@/features/notifications/bell';
 import { AdminInboxScreen } from '@/features/notifications';
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
@@ -42,6 +43,7 @@ export default async function AdminNotificationsPage() {
               dark: t('themeDark'),
             }}
           />
+          <AdminSignOutButton />
         </div>
       </header>
       <AdminInboxScreen />

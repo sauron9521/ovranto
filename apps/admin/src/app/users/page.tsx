@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { UsersTable, type DirectoryCopy } from '@/features/users';
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import {
   parseDirectoryFilters,
@@ -114,6 +115,7 @@ export default async function AdminUsersPage({
               dark: admin('themeDark'),
             }}
           />
+          <AdminSignOutButton />
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-6xl space-y-7 px-5 py-9 sm:px-8">

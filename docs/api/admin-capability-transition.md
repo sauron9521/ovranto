@@ -795,3 +795,15 @@ The real legacy browser suite verifies that ordinary sessions and the
 Admin session in a second browser survive scoped sign-out. The HTTPS
 membership-v2 browser scenario verifies the cookie is removed and the
 server denies a fresh request to the protected overview.
+
+## R4d.2c.4s — Sign out from protected Admin pages
+
+The users directory, account detail, notifications and trainer application
+queue share the overview's sign-out action. Each page exposes it after its
+existing server-side Admin session check, including when the signed-in
+operator cannot read the requested resource.
+
+The real browser suite signs out from the trainer application queue and
+verifies that the ordinary product session and the other browser's Admin
+session remain authorized. The queue hides the action when the Admin
+session check fails.
