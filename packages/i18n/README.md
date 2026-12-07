@@ -7,8 +7,8 @@ Shared message catalogs for OVRANTO. Current locales: `uk` (default) and `en`.
 - Expo consumes `getFlatMessages(locale)` via `react-intl`.
 - `resolveRequestLocale(explicitLocale, acceptLanguage)` is the shared server-side locale
   negotiator: a supported explicit cookie/preference wins, otherwise use the highest
-  supported `Accept-Language` quality weight, then fall back to `uk`. Web and Admin
-  keep their application import paths as compatibility re-exports.
+  supported `Accept-Language` quality weight, then fall back to `uk`. Athlete and Admin
+  import the existing public request-locale subpath directly.
 - API error codes remain language-neutral; translate them in clients, never parse localized server text.
 - For user-generated exercise names and database content, use dedicated translation tables instead of UI catalogs.
 
