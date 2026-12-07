@@ -11,8 +11,10 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AdminStaffRole } from '#prisma/client';
 
 import type { AppConfigService } from '../../../src/common/config/app-config.types.js';
+import type { AdminPermission } from '../../../src/common/rbac/admin-permissions.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import {
   ADMIN_MEMBERSHIP_READER,
@@ -81,12 +83,12 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     return id;
   }
 
-  async function enrolled() {
+  async function enrolled(role: AdminStaffRole = 'SUPER_ADMIN') {
     const userId = await account();
     const membership = await prisma.adminMembership.create({
       data: {
         userId,
-        role: 'SUPER_ADMIN',
+        role,
         status: 'ACTIVE',
         origin: 'EXPLICIT_ASSIGNMENT',
         grantedAt: new Date(),
@@ -457,6 +459,43 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         .expect(expectNoCookie);
     }
     expect(await successCount(owner.userId)).toBe(1);
+  });
+
+  it('requires current persisted permissions for a browser POST principal', async () => {
+    const resolve = (token: string, required: readonly AdminPermission[]) =>
+      prisma.$transaction((tx) =>
+        browser.resolvePostPrincipal(
+          tx,
+          { method: 'POST', headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` } },
+          required,
+        ),
+      );
+    const required = ['admin.console.read', 'admin.accounts.manage'] as const;
+
+    const admin = await enrolled('ADMIN');
+    const adminPending = (await service.begin(admin.userId, password))!;
+    expect(await resolve(adminPending.token, ['admin.console.read'])).toBeNull();
+    const adminVerified = (await service.complete(adminPending.token, codeAt(admin.secret)))!;
+    expect(await resolve(adminVerified.token, ['admin.console.read'])).toEqual({
+      userId: admin.userId,
+      sessionId: adminVerified.session.id,
+    });
+    expect(await resolve(adminVerified.token, required)).toBeNull();
+
+    const owner = await enrolled();
+    const ownerPending = (await service.begin(owner.userId, password))!;
+    const ownerVerified = (await service.complete(ownerPending.token, codeAt(owner.secret)))!;
+    expect(await resolve(ownerVerified.token, [])).toBeNull();
+    expect(await resolve(ownerVerified.token, required)).toEqual({
+      userId: owner.userId,
+      sessionId: ownerVerified.session.id,
+    });
+
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    expect(await resolve(ownerVerified.token, required)).toBeNull();
   });
 
   it('resolves protected reads only from live verified TOTP browser cookies', async () => {

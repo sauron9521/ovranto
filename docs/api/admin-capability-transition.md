@@ -841,3 +841,16 @@ a blank password, and the canceled attempt produces no verification event.
 Resubmitting credentials creates a fresh pending cookie and a blank
 code field. The scenario then checks rejection of an invalid code,
 successful TOTP confirmation and sign-out from the protected workspace.
+
+## R4d.2d — Verified principal for protected browser POST commands
+
+The internal browser adapter resolves the operator for POST commands only
+after the exact trusted Admin Origin and dedicated cookie checks. The
+existing persisted authority requires a current verified TOTP session and
+every permission requested by the caller. A missing session, an empty
+permission list or a revoked membership denies authorization.
+
+The caller keeps the transaction open through its protected work. Commands
+that modify the operator session need the existing write-lock path.
+This adds an internal boundary for future commands. Controller wiring and
+fresh step-up for sensitive actions remain separate.

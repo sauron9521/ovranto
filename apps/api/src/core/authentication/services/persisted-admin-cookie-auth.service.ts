@@ -143,6 +143,21 @@ export class PersistedAdminCookieAuthService {
     }
   }
 
+  /**
+   * Resolve a browser POST operator in the same transaction as the protected command.
+   * Commands that modify the operator session need a write lock from the outset.
+   */
+  async resolvePostPrincipal(
+    tx: Prisma.TransactionClient,
+    request: BrowserRequest,
+    required: readonly AdminPermission[],
+  ) {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    if (!token) return null;
+    return this.authority.resolve(tx, sessionIdFromToken(token), required);
+  }
+
   async signIn(body: SignInInput, request: BrowserRequest, response: CookieResponse) {
     this.assertTrustedWrite(request);
     const account = await this.accounts.findCredentials(body.email);
