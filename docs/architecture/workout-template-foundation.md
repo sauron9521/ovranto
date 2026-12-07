@@ -562,6 +562,56 @@ template UI increments, not end-to-end release acceptance. Recipient
 inbox/application UI, editor-update and program-import browser
 acceptance, feedback and staging owner acceptance remain separate.
 
+## Athlete received-template library and application
+
+Athlete Web links from the Workout journal to a protected, paginated
+received-share list at `/workouts/templates` and a detail route keyed by
+share ID. Both routes check the live athlete capability and use uncached
+cookie-forwarded versioned API reads. List rows must belong to the
+current recipient. The metadata-only receipt list shows stable IDs,
+grant dates and revocation state, not historical names or a guarantee of
+effective access. Only unrevoked receipts offer the content link. The
+detail endpoint remains authoritative for current receipt, relationship,
+capability, source revision and catalog eligibility. Its bounded
+prescription is projected and validated before rendering exercise
+snapshots, ordered sets, notes and exact decimal targets.
+
+Application requires explicit confirmation and sends a single same-origin
+POST to the existing from-shared-template endpoint with the reviewed
+shareId and expectedRevision. This increment creates an unscheduled
+planned Workout; scheduling and subsequent edits use existing Workout
+flows. A random Idempotency-Key is retained in sessionStorage before the
+request, scoped by account, share and revision. No prescription,
+credentials or token is stored. If storage cannot retain a valid key,
+the write is not sent. A mounted form prevents concurrent duplicate
+clicks. No automatic retries occur. Explicit retry after an uncertain
+or rate-limited result, including after reload in the same tab, uses the
+same key and body. A canonical success must identify an independent
+Workout owned and created by the current actor. A replay can return
+the current edited or started Workout rather than the original response.
+On confirmed success the pending key is removed and the UI offers the
+Workout link and invalidates existing Workout queries. Failed storage
+cleanup safely retains the key. A later intentional application may
+create another independent Workout.
+
+This is not global deduplication across independently opened tabs or
+devices. Pending keys are scoped to the tab/account, may survive sign-out
+in that tab, and are lost when the tab/sessionStorage is discarded.
+An inaccessible source cannot be reopened just to retry; review the
+Workout journal after revocation or loss of access. Server-side keyed
+replay and atomic application audit are unchanged. Authorization failure
+hides prescription content, and HTTP 401 follows existing auth-failure
+handling.
+
+No new API routes, dependencies or migrations. Ukrainian and English
+copy lives in the shared i18n catalog. Real Chromium/PostgreSQL acceptance
+covers actual grant, recipient preview, loss of the committed response,
+reload and same-key recovery, exactly one Workout and application audit,
+revocation denial, preserved history and narrow viewport. Recipient
+self-revocation UI, own-template management, Mobile parity, previous
+editor/import browser acceptance, feedback and staging acceptance are
+separate follow-ups.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
