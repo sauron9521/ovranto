@@ -43,7 +43,9 @@
     "git:doctor": "node scripts/git-hygiene.mjs doctor",
     "git:status": "node scripts/git-hygiene.mjs status",
     "git:cleanup": "node scripts/git-hygiene.mjs cleanup",
-    "git:restore": "node scripts/git-hygiene.mjs restore"
+    "git:restore": "node scripts/git-hygiene.mjs restore",
+    "git:worktree": "node scripts/git-worktree.mjs",
+    "git:sync": "node scripts/git-sync.mjs"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",
