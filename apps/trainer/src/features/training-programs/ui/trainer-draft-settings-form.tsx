@@ -1,5 +1,7 @@
 'use client';
 
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm, useWatch } from 'react-hook-form';
 import type { Locale } from '@ovranto/i18n';
 import { Button, Input } from '@ovranto/ui-web';
 import { useLocale } from 'next-intl';
@@ -11,22 +13,31 @@ import {
   type SettingsFields,
 } from '@/shared/lib/program-draft-settings';
 import {
-  hasSettingsChanges,
   validateDraftSettings,
   writeTrainerDraftSettings,
   type SettingsWriteResult,
 } from '../lib/write-trainer-draft-settings';
+import { trainerDraftFieldsSchema } from '../lib/create-trainer-draft';
 
 export function TrainerDraftSettingsForm({ initial }: { initial: DraftSettingsSnapshot }) {
   const t = getTrainerCopy(useLocale() as Locale);
-  const [fields, setFields] = useState(() => settingsFields(initial));
-  const [submitted, setSubmitted] = useState(false);
-  const [pending, setPending] = useState(false);
+  const form = useForm<SettingsFields>({
+    defaultValues: settingsFields(initial),
+    resolver: zodResolver(trainerDraftFieldsSchema, undefined, { mode: 'sync' }),
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+    shouldFocusError: false,
+  });
+  const [title, description, durationWeeks] = useWatch({
+    control: form.control,
+    name: ['title', 'description', 'durationWeeks'],
+  });
+  const fields = { title, description, durationWeeks };
+  const { isDirty: dirty, isSubmitted: submitted, isSubmitting: pending, errors } = form.formState;
   const [result, setResult] = useState<SettingsWriteResult | null>(null);
   const attempt = useRef(false);
   const leaving = useRef(false);
-  const dirty = hasSettingsChanges(initial, fields);
-  const { errors, durationConflict, changes } = validateDraftSettings(fields, initial);
+  const { durationConflict, changes } = validateDraftSettings(fields, initial);
   const accessLost = result?.kind === 'unauthenticated' || result?.kind === 'unavailable';
   const needsReview = result?.kind === 'uncertain' || result?.kind === 'conflict';
   const blocked = pending || accessLost || needsReview || result?.kind === 'saved';
@@ -73,27 +84,44 @@ export function TrainerDraftSettingsForm({ initial }: { initial: DraftSettingsSn
 
   function change(field: keyof SettingsFields, value: string) {
     if (attempt.current || blocked) return;
-    setFields((current) => ({ ...current, [field]: value }));
+    form.setValue(field, value, { shouldDirty: true, shouldValidate: submitted });
     setResult(null);
   }
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (attempt.current || blocked || !dirty) return;
-    setSubmitted(true);
-    if (Object.keys(errors).length || durationConflict || !Object.keys(changes).length) return;
     attempt.current = true;
-    setPending(true);
-    setResult(null);
-    let outcome: SettingsWriteResult;
     try {
-      outcome = await writeTrainerDraftSettings(initial, fields);
+      await form.handleSubmit(
+        async (values) => {
+          const checked = validateDraftSettings(values, initial);
+          if (
+            Object.keys(checked.errors).length ||
+            checked.durationConflict ||
+            !Object.keys(checked.changes).length
+          ) {
+            attempt.current = false;
+            return;
+          }
+          setResult(null);
+          let outcome: SettingsWriteResult;
+          try {
+            outcome = await writeTrainerDraftSettings(initial, values);
+          } catch {
+            outcome = { kind: 'uncertain' };
+          }
+          setResult(outcome);
+          if (outcome.kind === 'invalid' || outcome.kind === 'rate_limited')
+            attempt.current = false;
+        },
+        () => {
+          attempt.current = false;
+        },
+      )(event);
     } catch {
-      outcome = { kind: 'uncertain' };
+      setResult({ kind: 'uncertain' });
     }
-    setResult(outcome);
-    setPending(false);
-    if (outcome.kind === 'invalid' || outcome.kind === 'rate_limited') attempt.current = false;
   }
 
   const feedback = {
@@ -126,10 +154,10 @@ export function TrainerDraftSettingsForm({ initial }: { initial: DraftSettingsSn
           {(['title', 'description', 'durationWeeks'] as const).map((field) => {
             const id = 'draft-settings-' + field;
             const invalid =
-              submitted && (errors[field] || (field === 'durationWeeks' && durationConflict));
+              submitted && (!!errors[field] || (field === 'durationWeeks' && durationConflict));
             const props = {
               id,
-              name: field,
+              ...form.register(field),
               value: fields[field],
               'aria-invalid': invalid || undefined,
               'aria-describedby': invalid
