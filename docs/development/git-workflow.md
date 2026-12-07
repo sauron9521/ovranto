@@ -102,3 +102,47 @@ fails after backup creation, recovery data is retained.
 The command never deletes a branch, uses force, or performs global pruning.
 Exclusivity is an operator assertion, not an atomic worktree lock. Apply one
 reviewed entry at a time; no automatic expiry or batch operation is provided.
+
+## Main synchronization and fresh base
+
+Use `pnpm git:sync` to inspect local main versus the cached origin/main,
+without fetching or modifying the checkout. A dirty checkout, hidden index
+entries, local-only main commits, a pending Git operation or a non-main
+checkout blocks apply.
+
+From any worktree, `pnpm git:sync --check-base` verifies that origin/main equals
+the live remote main. This does not require a clean local main or modify refs.
+If stale, fetch main explicitly and recheck before creating a new task branch:
+
+```sh
+git fetch --no-prune --no-tags origin refs/heads/main:refs/remotes/origin/main
+pnpm git:sync --check-base
+```
+
+To advance local main, first resolve or separately preserve local changes and
+stop other Git operations. Run only from the main checkout:
+
+```sh
+pnpm git:sync --apply --exclusive
+```
+
+Apply checks before fetching, fetches only main without pruning, verifies the
+live remote and remote-history ancestry before advancing origin/main by
+compare-and-swap, rechecks local state, then uses a native fast-forward-only
+merge of the verified commit. It does not reset, stash, rebase, switch branches
+or overwrite ignored files. A rejected merge can leave origin/main updated,
+but must not discard local changes. Remote history rewrites and divergent main
+require manual review. Exclusivity is an operator assertion; remote main can
+advance after a successful snapshot. Recheck before creating new work.
+
+If the primary checkout is still on an older revision without these scripts,
+invoke the script from an up-to-date isolated worktree with an explicit working
+directory of the primary checkout, for example:
+
+```sh
+cd /absolute/primary-checkout
+node /absolute/current-worktree/scripts/git-sync.mjs
+```
+
+Use the same entry point with the apply flags only after the blockers are
+resolved. Never replace the primary checkout merely to install the command.
