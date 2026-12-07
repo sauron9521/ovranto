@@ -153,6 +153,16 @@ function TemplateReview({ actorId, source }: { actorId: string; source: ReviewSo
               </Link>
             </Button>
           )}
+          {source.kind === 'own' && !source.snapshot.template.archivedAt && (
+            <Button asChild variant="outline">
+              <Link
+                prefetch={false}
+                href={'/workouts/my-templates/' + source.snapshot.template.id + '/manage'}
+              >
+                {own('manage')}
+              </Link>
+            </Button>
+          )}
           <header className="space-y-3">
             <h1 className="break-words text-3xl font-semibold">{content.title}</h1>
             {content.notes && (
