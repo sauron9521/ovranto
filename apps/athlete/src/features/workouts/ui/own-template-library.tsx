@@ -254,6 +254,18 @@ export function OwnTemplateLibrary({
                 </Button>
               ))}
             </nav>
+            {query.status === 'active' && !library.folder?.archivedAt && (
+              <Button asChild>
+                <Link
+                  prefetch={false}
+                  href={
+                    ownLibraryPath + '/new' + (query.folderId ? '?folderId=' + query.folderId : '')
+                  }
+                >
+                  {t('newTemplate')}
+                </Link>
+              </Button>
+            )}
             {!library.templates.data.length ? (
               <p>{t('empty')}</p>
             ) : (

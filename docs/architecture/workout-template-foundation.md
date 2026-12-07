@@ -652,6 +652,40 @@ scope, complete order, mutation confirmation, own application, incomplete
 and archived states. New owned-library real-browser acceptance is not
 verified.
 
+## Athlete own-template content editor
+
+Protected new and edit routes are separate from the owned read-only
+prescription review and application workflow. Creation validates the
+exact active owned destination or root; editing loads the current owned
+snapshot and redirects archived templates to read-only review.
+The editor stages title, notes, ordered exercise rows and ordered set
+targets locally. It reuses the Workout feature's approved exercise
+catalog integration and filters candidates to active global and owned
+custom exercises, including owned trainer-created exercises. Server
+catalog eligibility remains authoritative. Decimal comma input is
+supported, zero is distinct from null, and limits are 40 exercises,
+50 sets per exercise and 200 sets total. Incomplete drafts may be
+saved but cannot be applied.
+
+One explicit save sends full content using the existing POST or
+revision-guarded PATCH. No-op updates are suppressed, duplicate clicks
+are locked and the response must confirm exact identity, folder,
+revision and normalized prescription. Server-created child identities
+and refreshed catalog snapshots are not editable request fields.
+Editing warns that existing shares are revoked. A conflict or
+unconfirmed outcome retains local values and blocks further writes
+until explicit review; access loss hides the editor. Ordinary unload
+and same-origin link navigation warn before discarding changes. Local
+drafts are not persisted across reload or protected against every
+browser-history navigation path.
+
+No new backend route, dependency or migration. Unit/component tests
+and a real Chromium/PostgreSQL test cover creation, decimal targets,
+duplication, revision-guarded editing, stale revision rejection,
+retained local edits and narrow viewport. Template-level move, clone,
+archive and reorder are a separate next increment, rather than adding
+competing mutation controls to an unsaved editor.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
