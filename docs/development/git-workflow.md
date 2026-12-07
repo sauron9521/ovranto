@@ -70,3 +70,35 @@ original branch only if it is absent, and retains the recovery ref. List
 backups with `git for-each-ref refs/ovranto/cleanup`. No automatic expiry,
 remote deletion, worktree pruning or batch apply is provided. Do not use mirror
 pushes or delete recovery refs without a separate retention decision.
+
+## Worktree lifecycle
+
+Use `pnpm git:worktree` to list registered worktrees and review their status;
+`pnpm git:worktree --json` produces a machine-readable inventory. A missing
+directory is not proof that its private index or detached commits are disposable.
+
+After stopping other Git operations, inspect and explicitly select one completed
+worktree by its absolute path and full HEAD SHA:
+
+```sh
+pnpm git:worktree remove --apply --exclusive --path /absolute/worktree --sha FULL_OID
+```
+
+Primary, current, locked and main worktrees are protected. Existing worktrees
+must have no tracked, untracked or ignored files reported by Git. A missing
+checkout must have a readable index with no staged changes. In-progress
+operations and ambiguous metadata are rejected. Review any external or
+temporarily unavailable filesystem before treating a path as missing.
+
+Before native non-force worktree removal, the command copies private Git
+metadata into the common Git directory under `ovranto-worktree-recovery/<id>`,
+writes a manifest, and retains HEAD and reflog commit endpoints under
+`refs/ovranto/worktrees/<id>/<sha>`. Use the recorded SHA to recreate a
+detached checkout with Git if needed; the metadata copy is for manual forensic
+recovery, not an automated registry restore. The backup is local, not an
+off-host backup, and cannot recover files already missing from disk. If removal
+fails after backup creation, recovery data is retained.
+
+The command never deletes a branch, uses force, or performs global pruning.
+Exclusivity is an operator assertion, not an atomic worktree lock. Apply one
+reviewed entry at a time; no automatic expiry or batch operation is provided.
