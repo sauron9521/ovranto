@@ -42,7 +42,8 @@
     "docs:check": "pnpm docs:lint && pnpm test:tooling scripts/documentation.test.mjs",
     "git:doctor": "node scripts/git-hygiene.mjs doctor",
     "git:status": "node scripts/git-hygiene.mjs status",
-    "git:cleanup": "node scripts/git-hygiene.mjs cleanup"
+    "git:cleanup": "node scripts/git-hygiene.mjs cleanup",
+    "git:restore": "node scripts/git-hygiene.mjs restore"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",
