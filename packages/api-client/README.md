@@ -82,3 +82,14 @@ fetches, stores or retries an application intent through this subpath.
 Both apps retain their local named re-exports and their own session,
 transport and UI logic. See
 [ADR-006](../../docs/architecture/adr-006-shared-package-boundaries.md).
+
+## Prescription form fields
+
+The explicit `@ovranto/api-client/prescription-fields` subpath shares the
+existing Athlete template and Trainer program/template form limits, empty
+field defaults, and decimal input conversion. It preserves the original
+nullable numeric request payload, comma/dot input handling and note
+validation. It is a pure client-side projection; the API still validates
+every request and owns persistence and authorization. API response
+validation, exercise ownership, editor state and save/recovery flows
+remain separate.
