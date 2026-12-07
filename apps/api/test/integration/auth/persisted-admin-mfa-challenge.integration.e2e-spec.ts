@@ -38,6 +38,7 @@ import {
   ADMIN_BROWSER_SIGN_OUT,
   type AdminBrowserSignOut,
 } from '../../../src/interfaces/admin/authentication/admin-browser-sign-out.provider.js';
+import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -115,9 +116,15 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         super((req) => prisma.$transaction((tx) => browser.recordActivity(tx, req)));
       }
     }
+    @Controller('auth')
+    class PersistedAdminTotpTestController extends AdminBrowserTotpEndpoint {
+      constructor() {
+        super((code, req, res) => browser.complete(code, req, res));
+      }
+    }
     const module = await Test.createTestingModule({
       imports: [AppModule],
-      controllers: [PersistedAdminActivityTestController],
+      controllers: [PersistedAdminActivityTestController, PersistedAdminTotpTestController],
     })
       .overrideProvider(ADMIN_BROWSER_SIGN_IN)
       .useValue(signIn)
@@ -257,6 +264,115 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       ).toBeNull();
     }
     expect(await successCount(owner.userId)).toBe(0);
+  });
+
+  it('rotates a password-issued Admin cookie only after valid TOTP over HTTP', async () => {
+    const owner = await enrolled();
+    const http = request(app.getHttpServer());
+    const login = await http
+      .post('/v1/auth/admin-login')
+      .set('Origin', adminOrigin)
+      .set('X-Forwarded-For', '192.0.2.20')
+      .send({ email: `${owner.userId}@${domain}`, password })
+      .expect(200, { mfaRequired: true });
+    const pending = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    const sessionId = (cookie: string) =>
+      createHash('sha256').update(cookie.slice('__Host-admin-sid='.length)).digest('base64url');
+    const pendingId = sessionId(pending);
+    const path = '/v1/auth/admin-mfa/totp';
+    const confirm = (tracker: string) =>
+      http.post(path).set('X-Forwarded-For', tracker).expect('Cache-Control', 'no-store');
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+    const code = codeAt(owner.secret);
+
+    await confirm('192.0.2.20')
+      .set('Cookie', pending)
+      .send({ code })
+      .expect(403)
+      .expect(expectNoCookie);
+    await confirm('192.0.2.20')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', pending)
+      .send({ code })
+      .expect(403)
+      .expect(expectNoCookie);
+    await confirm('192.0.2.20')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code, recoveryCode: 'unexpected' })
+      .expect(400)
+      .expect(expectNoCookie);
+    await http.post('/auth/admin-mfa/totp').set('Origin', adminOrigin).send({ code }).expect(404);
+
+    const ordinary = pending.replace('__Host-admin-sid=', '__Host-sid=');
+    for (const cookie of ['', ordinary, `${pending}; ${pending}`]) {
+      await confirm('192.0.2.21')
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookie)
+        .send({ code })
+        .expect(401)
+        .expect(expectNoCookie);
+    }
+    await confirm('192.0.2.21')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: codeAt(owner.secret) })
+      .expect(429)
+      .expect(expectNoCookie);
+    const pendingRow = await prisma.session.findUniqueOrThrow({ where: { id: pendingId } });
+    expect(pendingRow.mfa).toBe('pending');
+    expect(await successCount(owner.userId)).toBe(0);
+
+    const step = Math.floor(Date.now() / 30_000);
+    const nearbyCodes = [-2, -1, 0, 1, 2].map((offset) => codeAt(owner.secret, step + offset));
+    const wrongCode = ['000000', '000001', '000002', '000003', '000004', '000005'].find(
+      (candidate) => !nearbyCodes.includes(candidate),
+    )!;
+    await confirm('192.0.2.23')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: wrongCode })
+      .expect(401)
+      .expect(expectNoCookie);
+
+    const result = await confirm('192.0.2.22')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: codeAt(owner.secret) })
+      .expect(200, { mfaRequired: false });
+    const cookies = result.headers['set-cookie'] as unknown as string[];
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(
+      /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+    );
+    const verified = cookies[0].split(';')[0];
+    expect(verified).not.toBe(pending);
+    expect(await prisma.session.findUnique({ where: { id: pendingId } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: sessionId(verified) } })).toMatchObject({
+      mfa: 'verified',
+      userId: owner.userId,
+      createdAt: pendingRow.createdAt,
+      metadata: { adminMfaMethod: 'totp' },
+    });
+    const read = (cookie: string) =>
+      prisma.$transaction((tx) =>
+        browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
+          'admin.console.read',
+        ]),
+      );
+    expect(await read(verified)).toEqual({ userId: owner.userId, sessionId: sessionId(verified) });
+    expect(await read(pending)).toBeNull();
+
+    for (const cookie of [pending, verified]) {
+      await confirm('192.0.2.22')
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookie)
+        .send({ code: codeAt(owner.secret) })
+        .expect(401)
+        .expect(expectNoCookie);
+    }
+    expect(await successCount(owner.userId)).toBe(1);
   });
 
   it('resolves protected reads only from live verified TOTP browser cookies', async () => {
