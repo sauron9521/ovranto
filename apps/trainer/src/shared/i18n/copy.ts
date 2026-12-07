@@ -2,6 +2,21 @@ import type { Locale } from '@ovranto/i18n';
 
 export const trainerCopy = {
   uk: {
+    programTemplateImport: 'Додати день із шаблону',
+    programTemplateImportHint:
+      'Оберіть власний активний шаблон і вільний день. Копія редагується локально до збереження чернетки. Назви вправ беруться з актуального каталогу.',
+    programTemplateChoose: 'Обрати шаблон',
+    programTemplateLoading: 'Завантаження шаблонів…',
+    programTemplateUnavailable: 'Шаблон або бібліотека недоступні. Оновіть вибір.',
+    programTemplateInvalid: 'Потрібен повний шаблон із доступними вправами та підходами.',
+    programTemplateLimit: 'Шаблон перевищує ліміт однієї атомарної зміни чернетки (50 команд).',
+    programTemplateReview:
+      'Перегляньте шаблон перед копіюванням. Подальші зміни шаблону не змінюють копію.',
+    programTemplateStage: 'Додати до чернетки',
+    programTemplateNoSlot: 'Немає вільних днів у програмі.',
+    programTemplateStaged:
+      'Шаблон додано до локальної чернетки. Збережіть чернетку, щоб застосувати зміни.',
+    programTemplateReload: 'Оновити вибір',
     templateLifecycle: 'Керування шаблоном',
     templateLifecycleBack: 'До шаблону',
     templateClone: 'Копіювати шаблон',
@@ -469,6 +484,20 @@ export const trainerCopy = {
     nextPage: 'Далі',
   },
   en: {
+    programTemplateImport: 'Add day from template',
+    programTemplateImportHint:
+      'Choose an active owned template and an empty day. The copy stays local until you save the draft. Exercise names use the current catalog.',
+    programTemplateChoose: 'Choose template',
+    programTemplateLoading: 'Loading templates…',
+    programTemplateUnavailable: 'Template or library unavailable. Reload your selection.',
+    programTemplateInvalid: 'A complete template with available exercises and sets is required.',
+    programTemplateLimit: 'The template exceeds the atomic draft limit (50 commands).',
+    programTemplateReview:
+      'Review the template before copying. Later source changes do not change the copy.',
+    programTemplateStage: 'Add to draft',
+    programTemplateNoSlot: 'No empty days in the program.',
+    programTemplateStaged: 'Template added to the local draft. Save the draft to apply changes.',
+    programTemplateReload: 'Reload selection',
     templateLifecycle: 'Manage template',
     templateLifecycleBack: 'Back to template',
     templateClone: 'Clone template',

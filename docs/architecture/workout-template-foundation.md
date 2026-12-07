@@ -476,6 +476,50 @@ denial and narrow viewport. Full editor-update browser acceptance and
 staging approval remain separate. Program Builder integration and
 share management UI are subsequent increments.
 
+## Program Builder template import (#366, increment 4)
+
+The draft schedule editor offers an on-demand picker of the current
+trainer's active template folders and paginated templates. The existing
+authenticated versioned same-origin transport is used for folder, list
+and exact detail GETs. The selected template must match the requested
+folder, be active, and contain at least one exercise and one set per
+exercise. Source reads are cancellable and a late result after closing
+or switching the selection cannot stage content. Failed reads clear
+the private picker results.
+
+Preview checks current catalog availability for every distinct exercise
+in bounded groups of four. Only GLOBAL and owned TRAINER_CUSTOM exercises
+are offered for import. The copy uses current exercise names because the
+existing program-save service constructs authoritative snapshots.
+The selected template is a reviewed copy, not a live reference; source
+changes after review do not update staged program content.
+
+Import creates a new local training day in an unoccupied week/day slot
+within program duration, with fresh workout, exercise and set UUIDs.
+It copies title, notes, exercise order, planned targets and set notes.
+No template or share ID is persisted in the program. Existing days are
+never replaced. The normal local structural planner, recovery opt-in,
+discard and revision-guarded Save Draft workflow apply. No writes occur
+during preview or import. The final Save Draft submits the existing
+single atomic batch; the backend remains authoritative for permissions,
+catalog eligibility, source-independent program state and conflicts.
+A catalog change between preview and save may cause rejection or
+unconfirmed canonical response, which follows existing reconciliation.
+
+The existing batch ceiling of 50 commands (and 500 writes) is preserved.
+One imported day uses one command plus one per exercise and set. An
+oversized template, or a copy that exceeds the remaining staged batch
+budget, is rejected as a whole; no partial import or automatic split.
+This is intentional until a separately reviewed large-template import
+contract exists. The picker does not support importing from received
+shares, replacing a day, or exporting a day back to a template.
+
+Unit/component coverage exercises copy independence, current catalog
+names and eligibility, occupied slots, exact batch budget, scoped reads,
+late-result cancellation and single-click staging. Full browser
+acceptance of import/save remains unverified. No API route, schema,
+dependency or migration changes.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
