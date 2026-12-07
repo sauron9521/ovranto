@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
-import { Controller, type INestApplication } from '@nestjs/common';
+import { Controller, Module, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -20,7 +20,9 @@ import { PersistedAdminSessionAuthorityService } from '../../../src/core/authent
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
+import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
 import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
+import { AdminBrowserRevokeAllEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-revoke-all.endpoint.js';
 import {
   ADMIN_BROWSER_SIGN_OUT,
   type AdminBrowserSignOut,
@@ -337,6 +339,100 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     await activity(verifiedCookie).expect(401);
     expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(touched);
     await http.post('/auth/admin-session/activity').set('Origin', adminOrigin).expect(404);
+  });
+
+  it('revokes all persisted Admin sessions through the replacement HTTP binding', async () => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const ordinaryToken = randomBytes(32).toString('base64url');
+    const ordinaryId = createHash('sha256').update(ordinaryToken).digest('base64url');
+    const now = new Date();
+    await prisma.session.create({
+      data: {
+        id: ordinaryId,
+        userId: owner.userId,
+        createdAt: now,
+        lastActiveAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      },
+    });
+
+    const path = '/v1/auth/admin-sessions/revoke-all';
+    const ordinaryCookie = `__Host-sid=${ordinaryToken}`;
+    const cookie = `${ordinaryCookie}; __Host-admin-sid=${verified.token}`;
+    await request(app.getHttpServer())
+      .post(path)
+      .set('Origin', adminOrigin)
+      .set('Cookie', cookie)
+      .expect(401);
+
+    const { AppModule } = await import('../../../src/app.module.js');
+    @Controller('auth')
+    class PersistedAdminRevocationTestController extends AdminBrowserRevokeAllEndpoint {
+      constructor() {
+        super((req, res) => browser.revokeAll(req, res));
+      }
+    }
+    @Module({ controllers: [PersistedAdminRevocationTestController] })
+    class PersistedAdminRevocationTestModule {}
+
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideModule(AdminAuthenticationApiModule)
+      .useModule(PersistedAdminRevocationTestModule)
+      .compile();
+    const migrated = module.createNestApplication();
+    try {
+      enableUriVersioning(migrated);
+      await migrated.init();
+      const http = request(migrated.getHttpServer());
+      const revoke = (cookies: string) =>
+        http
+          .post(path)
+          .set('Origin', adminOrigin)
+          .set('Cookie', cookies)
+          .expect('Cache-Control', 'no-store');
+      const expectNoCookie = (response: request.Response) =>
+        expect(response.headers['set-cookie']).toBeUndefined();
+
+      await http
+        .post(path)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(403)
+        .expect(expectNoCookie);
+      await http
+        .post(path)
+        .set('Origin', 'https://untrusted.example.invalid')
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(403)
+        .expect(expectNoCookie);
+      await revoke(ordinaryCookie).expect(401).expect(expectNoCookie);
+      await revoke(`__Host-admin-sid=${pending.token}`).expect(401).expect(expectNoCookie);
+      expect(
+        await prisma.session.findUnique({ where: { id: verified.session.id } }),
+      ).not.toBeNull();
+
+      const revoked = await revoke(cookie).expect(204);
+      expect(revoked.text).toBe('');
+      expect(revoked.headers['set-cookie']).toEqual([
+        '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+      ]);
+      expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).toBeNull();
+      expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).toBeNull();
+      expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
+      await http
+        .post('/auth/admin-sessions/revoke-all')
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(401)
+        .expect(expectNoCookie);
+    } finally {
+      await migrated.close();
+    }
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
