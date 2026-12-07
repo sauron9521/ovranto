@@ -1,11 +1,7 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
-
-import type { Locale } from '@ovranto/i18n';
-
-import { getTrainerCopy } from '@/shared/i18n/copy';
 
 export default function ErrorPage({
   error,
@@ -14,7 +10,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const t = getTrainerCopy(useLocale() as Locale);
+  const t = useTranslations('trainer.workspace');
 
   useEffect(() => {
     // Never log private payloads or session tokens from error objects.
@@ -23,13 +19,13 @@ export default function ErrorPage({
 
   return (
     <div role="alert" className="max-w-xl space-y-4 rounded-2xl border border-border bg-card p-7">
-      <h1 className="text-xl font-semibold">{t.unavailable}</h1>
+      <h1 className="text-xl font-semibold">{t('unavailable')}</h1>
       <button
         type="button"
         onClick={reset}
         className="min-h-11 rounded-lg bg-primary px-4 font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        {t.retry}
+        {t('retry')}
       </button>
     </div>
   );

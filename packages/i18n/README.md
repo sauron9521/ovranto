@@ -25,3 +25,13 @@ This package intentionally introduces no runtime framework dependencies. Applica
 For Next.js request boundaries, `getMessagesAsync(locale)` from `@ovranto/i18n/async` imports only the selected language. Expo's `getFlatMessages(locale)` is memoized and frozen per locale. Avoid sending unused namespaces to `NextIntlClientProvider` as catalogs grow.
 
 Use `@ovranto/i18n/locales` and `@ovranto/i18n/request-locale` in server request configuration to avoid eagerly loading both dictionaries through the main entrypoint.
+
+## Trainer workspace catalog (CLA07)
+
+The Trainer workspace labels live in the shared `trainer.workspace` namespace
+alongside the existing `trainer.notifications` namespace. New screens should
+use next-intl translations directly. The temporary app-local object-shaped
+`getTrainerCopy` adapter reads the same catalog, not a second dictionary.
+Migrate existing consumers in bounded feature slices; preserve exact copy,
+locale negotiation, access and mutation behavior. The existing full-catalog
+delivery is unchanged; namespace-specific payload optimization is separate.
