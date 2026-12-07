@@ -45,7 +45,10 @@
     "git:cleanup": "node scripts/git-hygiene.mjs cleanup",
     "git:restore": "node scripts/git-hygiene.mjs restore",
     "git:worktree": "node scripts/git-worktree.mjs",
-    "git:sync": "node scripts/git-sync.mjs"
+    "git:sync": "node scripts/git-sync.mjs",
+    "git:start": "node scripts/git-task.mjs start",
+    "git:pr": "node scripts/git-task.mjs pr",
+    "git:finish": "node scripts/git-task.mjs finish"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",

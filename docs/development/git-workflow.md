@@ -146,3 +146,46 @@ node /absolute/current-worktree/scripts/git-sync.mjs
 
 Use the same entry point with the apply flags only after the blockers are
 resolved. Never replace the primary checkout merely to install the command.
+
+## Task and pull request lifecycle
+
+Start an independent task from a verified current origin/main, even when
+the primary checkout is dirty. Specify an absent absolute worktree path
+with an existing parent. Review the plan first, then add `--apply`:
+
+```sh
+pnpm git:start --branch feat/example --path /absolute/worktrees/example
+pnpm git:start --branch feat/example --path /absolute/worktrees/example --apply
+```
+
+Install dependencies and Husky in the new worktree per the contributing
+guide. Commit and run the relevant local quality checks. From that
+worktree, prepare a nonempty PR description file (outside the checkout or
+already tracked), and review the publication plan:
+
+```sh
+pnpm git:pr --title "feat: example" --body-file /absolute/pr-body.md
+pnpm git:pr --title "feat: example" --body-file /absolute/pr-body.md --apply
+```
+
+Publication requires a clean scoped branch with commits on the verified
+current main, matching GitHub fetch/push repository, and an installed
+executable pre-push hook before pushing. It uses normal Git push, never
+force push or hook bypass. Existing remote tips that differ and conflicting
+open PRs require manual review. If push succeeds but PR creation fails,
+the remote branch remains; review and rerun with the same tip. An exact
+already-open PR is returned without creating a duplicate. The owner
+continues to approve merges; the command never merges or changes CI.
+
+After the owner merges, inspect completion from any current worktree:
+
+```sh
+pnpm git:finish --number 123
+```
+
+Finish is read-only. It verifies the merged PR, same repository, main target
+and reachable merge commit, reports mismatching local tips, remote branches,
+open PRs and registered worktrees. Use the existing explicit worktree and
+branch recovery commands separately after review. No automatic deletion,
+rebase, stacking, or local main synchronization occurs. Avoid concurrent
+Git operations during apply; the remote may change after verification.
