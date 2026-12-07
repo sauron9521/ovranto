@@ -666,3 +666,18 @@ verification. An eligible account receives `{ "mfaRequired": true }` and a
 host-only Admin cookie for the pending challenge. The cookie can identify
 that challenge but cannot authorize a protected read. The new flow needs
 the TOTP completion route and coordinated cutover before activation.
+
+## R4d.2c.4j — TOTP challenge completion over HTTP
+
+The Nest test composition exposes `POST /v1/auth/admin-mfa/totp` for the
+membership-v2 challenge. It accepts a six-digit code from the exact Admin
+Origin, uses the dedicated Admin cookie to find the pending challenge, and
+enforces the authentication HTTP quota as well as the existing account-level
+quota. The request body contains only the code. Failed proof returns a
+generic 401 and sends no cookie. Rejected Origin requests receive 403.
+
+On success, the pending session is consumed and the browser receives a
+rotated host-only cookie and `{ "mfaRequired": false }` after the verified
+session and its audit event commit. Responses use the authentication
+no-store policy. The endpoint is registered only in the test composition.
+The standard API returns 404 before the coordinated cutover.
