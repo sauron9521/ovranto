@@ -1,4 +1,12 @@
 import type { operations } from '@ovranto/api-client';
+import {
+  fieldsForSet,
+  setNumberFields,
+  setNumberRules,
+  setTypes,
+  validateSet as validatePrescriptionSet,
+  type SetFields,
+} from '@ovranto/api-client/prescription-fields';
 import { uuid, revision } from './received-template';
 import type { OwnSnapshot } from './own-template';
 
@@ -6,22 +14,8 @@ type CreateBody =
   operations['WorkoutTemplatesController_create_v1']['requestBody']['content']['application/json'];
 export type TemplateContent = Pick<CreateBody, 'title' | 'notes' | 'exercises'>;
 type SetValues = Required<TemplateContent['exercises'][number]['sets'][number]>;
-export const setTypes = ['WARMUP', 'WORKING', 'DROP_SET', 'AMRAP'] as const;
-export const targetRules = {
-  plannedReps: [1, 1000, 0],
-  plannedWeightKg: [0, 999999.99, 2],
-  plannedDurationSeconds: [1, 604800, 0],
-  plannedDistanceMeters: [0, 99999999.99, 2],
-  restSeconds: [0, 86400, 0],
-  targetRpe: [1, 10, 1],
-  targetRir: [0, 10, 0],
-} as const;
-export type Target = keyof typeof targetRules;
-export const targets = Object.keys(targetRules) as Target[];
-export type SetFields = Record<Target, string> & {
-  setType: NonNullable<SetValues['setType']>;
-  notes: string;
-};
+export { setTypes, setNumberRules as targetRules, setNumberFields as targets };
+export type { SetFields, SetNumberField as Target } from '@ovranto/api-client/prescription-fields';
 export type LocalSet = { key: string; fields: SetFields };
 export type LocalExercise = {
   key: string;
@@ -33,17 +27,7 @@ export type LocalExercise = {
 export type TemplateDraft = { title: string; notes: string; exercises: LocalExercise[] };
 export const limits = { exercises: 40, setsPerExercise: 50, sets: 200 };
 export function blankSet(): SetFields {
-  return {
-    setType: 'WORKING',
-    notes: '',
-    plannedReps: '',
-    plannedWeightKg: '',
-    plannedDurationSeconds: '',
-    plannedDistanceMeters: '',
-    restSeconds: '',
-    targetRpe: '',
-    targetRir: '',
-  };
+  return fieldsForSet();
 }
 export function draftFromSnapshot(snapshot: OwnSnapshot | null): TemplateDraft {
   if (!snapshot) return { title: '', notes: '', exercises: [] };
@@ -60,35 +44,14 @@ export function draftFromSnapshot(snapshot: OwnSnapshot | null): TemplateDraft {
         const fields = blankSet();
         fields.setType = set.setType;
         fields.notes = set.notes ?? '';
-        for (const target of targets) fields[target] = String(set[target] ?? '');
+        for (const target of setNumberFields) fields[target] = String(set[target] ?? '');
         return { key: set.id, fields };
       }),
     })),
   };
 }
 export function validateSet(fields: SetFields): SetValues | null {
-  if (!setTypes.includes(fields.setType) || fields.notes.length > 5000) return null;
-  const result: SetValues = {
-    setType: fields.setType,
-    notes: fields.notes.trim() || null,
-    plannedReps: null,
-    plannedWeightKg: null,
-    plannedDurationSeconds: null,
-    plannedDistanceMeters: null,
-    restSeconds: null,
-    targetRpe: null,
-    targetRir: null,
-  };
-  for (const field of targets) {
-    const raw = fields[field].trim();
-    if (!raw) continue;
-    const [min, max, precision] = targetRules[field];
-    const pattern = precision ? new RegExp('^\\d+(?:[.,]\\d{1,' + precision + '})?$') : /^\d+$/;
-    const value = Number(raw.replace(',', '.'));
-    if (!pattern.test(raw) || !Number.isFinite(value) || value < min || value > max) return null;
-    result[field] = value;
-  }
-  return result;
+  return validatePrescriptionSet(fields);
 }
 export function templateContent(draft: TemplateDraft): TemplateContent | null {
   const title = draft.title.trim();
