@@ -43,36 +43,44 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await owner.request.get('/backend/v1/admin/trainer-applications')).status()).toBe(401);
     await signIn(owner); // Admin sign-in 1/3.
-    await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' })).toBeVisible();
-    await owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' }).click();
+    // Keep the signed-in overview open for sign-out. Reopening it would
+    // consume another identity read from the shared loopback quota.
+    const bell = owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' });
+    await expect(bell).toBeVisible();
+    const [review] = await Promise.all([
+      first.waitForEvent('page'),
+      bell.click({ modifiers: ['ControlOrMeta'] }),
+    ]);
     await expect(
-      owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
+      review.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toBeVisible();
-    await expect(owner.locator('main')).not.toContainText('Private browser fixture note');
-    await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
-    const read = owner.waitForResponse(
+    await expect(review.locator('main')).not.toContainText('Private browser fixture note');
+    await expect(review.locator('main')).not.toContainText('admin-browser-applicant@example.test');
+    const read = review.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' &&
         /^\/backend\/v1\/admin\/notifications\/[^/]+\/read$/.test(new URL(response.url()).pathname),
     );
-    await owner.getByRole('button', { name: 'Позначити прочитаним', exact: true }).click();
+    await review.getByRole('button', { name: 'Позначити прочитаним', exact: true }).click();
     expect((await read).status()).toBe(200);
-    await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 0' })).toBeVisible();
+    await expect(review.getByRole('link', { name: 'Непрочитані сповіщення: 0' })).toBeVisible();
     await expect(
-      owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
+      review.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toBeVisible();
-    await owner.getByRole('button', { name: 'Непрочитані', exact: true }).click();
-    await expect(owner.getByText('Немає сповіщень для перегляду.')).toBeVisible();
+    await review.getByRole('button', { name: 'Непрочитані', exact: true }).click();
+    await expect(review.getByText('Немає сповіщень для перегляду.')).toBeVisible();
 
-    const queueLink = owner.getByRole('link', { name: 'Відкрити чергу заявок тренерів' });
+    const queueLink = review.getByRole('link', { name: 'Відкрити чергу заявок тренерів' });
     await queueLink.focus();
     await expect(queueLink).toBeFocused();
-    await owner.keyboard.press('Enter');
-    await expect(owner).toHaveURL(origin + '/trainer-applications');
-    await expect(owner.getByRole('heading', { name: 'Заявки тренерів' })).toBeVisible();
-    await expect(owner.getByText('Заявок на розгляді: 1')).toBeVisible();
-    await expect(owner.getByText('Private browser fixture note')).toBeVisible();
-    await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
+    await review.keyboard.press('Enter');
+    await expect(review).toHaveURL(origin + '/trainer-applications');
+    await expect(review.getByRole('heading', { name: 'Заявки тренерів' })).toBeVisible();
+    await expect(review.getByText('Заявок на розгляді: 1')).toBeVisible();
+    await expect(review.getByText('Private browser fixture note')).toBeVisible();
+    await expect(review.locator('main')).not.toContainText('admin-browser-applicant@example.test');
+
+    await review.close();
 
     const adminCookie = (await first.cookies(origin)).find(
       (entry) => entry.name === '__Host-admin-sid',
@@ -126,14 +134,17 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await other.request.get('/backend/admin/users?page=1&limit=20')).status()).toBe(200);
 
-    const signedOut = await owner.evaluate(async () => {
-      const response = await fetch('/backend/auth/admin-sign-out', {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
-      return response.status;
-    });
-    expect(signedOut).toBe(204);
+    const [signedOut] = await Promise.all([
+      owner.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/backend/v1/auth/admin-sign-out',
+      ),
+      owner.getByRole('button', { name: 'Вийти', exact: true }).click(),
+    ]);
+    expect(signedOut.status()).toBe(204);
+    await expect(owner).toHaveURL(origin + '/sign-in');
+    await expect(owner.getByRole('heading', { name: 'Вхід адміністратора' })).toBeVisible();
     expect((await first.cookies(origin)).some((entry) => entry.name === '__Host-admin-sid')).toBe(
       false,
     );

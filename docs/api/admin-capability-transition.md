@@ -783,3 +783,15 @@ rotates the host-only cookie, triggers the form's versioned identity
 check, and opens the actual Admin workspace. The test also verifies
 cookie isolation from the loopback peer host and removal on sign-out.
 HTTPS staging acceptance and rollout remain separate.
+
+## R4d.2c.4r — Sign out from the Admin overview
+
+The Admin overview offers a browser sign-out action using the existing
+versioned endpoint. It replaces the protected page with the sign-in
+document once the API ends the session or reports it unauthorized.
+Transport and other HTTP failures leave the action available to retry.
+
+The real legacy browser suite verifies that ordinary sessions and the
+Admin session in a second browser survive scoped sign-out. The HTTPS
+membership-v2 browser scenario verifies the cookie is removed and the
+server denies a fresh request to the protected overview.

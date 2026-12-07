@@ -1057,13 +1057,20 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           );
           expect(await cookiesAt(peerOrigin)).toHaveLength(0);
           expect((await call(peer, 'admin-session')).status).toBe(403);
-          expect(await call(page, 'admin-sign-out', {})).toEqual({
-            status: 204,
-            cacheControl: 'no-store',
-            data: null,
-          });
+          const [signedOut] = await Promise.all([
+            waitForAuth('admin-sign-out', 'POST'),
+            page.getByRole('button', { name: 'Вийти', exact: true }).click(),
+          ]);
+          expect(signedOut.status()).toBe(204);
+          expect(signedOut.headers()['cache-control']).toBe('no-store');
+          await page.waitForURL(browserOrigin + '/sign-in');
+          await page.getByRole('heading', { name: 'Вхід адміністратора', exact: true }).waitFor();
           expect(await cookiesAt(browserOrigin)).toHaveLength(0);
           expect((await call(page, 'admin-session')).status).toBe(401);
+          await page.goto(browserOrigin + '/');
+          await page
+            .getByRole('heading', { name: 'Адмін-панель недоступна', exact: true })
+            .waitFor();
           expect(await successCount(owner.userId)).toBe(1);
         } finally {
           await chromium.close();
