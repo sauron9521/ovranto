@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderComponent,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { searchTrainerExercises } from '../src/features/training-programs/lib/search-trainer-exercises';
+import { searchTrainerExercises } from '../src/shared/api/search-trainer-exercises';
 import { writeTrainerDraftExercise } from '../src/features/training-programs/lib/write-trainer-draft-exercise';
 import { writeTrainerDraftContent } from '../src/features/training-programs/lib/write-trainer-draft-content';
 import { writeTrainerDraftSet } from '../src/features/training-programs/lib/write-trainer-draft-set';
@@ -10,7 +19,7 @@ import { TrainerDraftScheduleEditor } from '../src/features/training-programs/ui
 import type { DraftSchedule } from '../src/shared/lib/program-draft-schedule';
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
-vi.mock('../src/features/training-programs/lib/search-trainer-exercises', () => ({
+vi.mock('../src/shared/api/search-trainer-exercises', () => ({
   searchTrainerExercises: vi.fn(),
 }));
 vi.mock('../src/features/training-programs/lib/write-trainer-draft-exercise', () => ({
@@ -50,6 +59,12 @@ const schedule: DraftSchedule = {
     },
   ],
 };
+
+function render(component: ReactElement) {
+  return renderComponent(
+    <QueryClientProvider client={new QueryClient()}>{component}</QueryClientProvider>,
+  );
+}
 
 function mount() {
   render(

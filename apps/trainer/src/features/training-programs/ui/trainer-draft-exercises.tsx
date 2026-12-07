@@ -8,18 +8,13 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import type { DraftDay } from '@/shared/lib/program-draft-schedule';
 
-import { searchTrainerExercises } from '../lib/search-trainer-exercises';
+import { useExerciseCatalogSearch } from '@/shared/api/use-exercise-catalog-search';
 import { moveSelection, moveToIndex } from '../lib/draft-order';
 import { useDraftReorder } from './use-draft-reorder';
 import type { DraftExerciseWrite } from '../lib/write-trainer-draft-exercise';
 
 import { TrainerDraftSets, type SetEditor } from './trainer-draft-sets';
 import type { DraftSetWrite } from '../lib/write-trainer-draft-set';
-
-type Search = { term: string; page: number; revision: number };
-type Results =
-  | { kind: 'loading' | 'error' }
-  | ({ kind: 'ready' } & Awaited<ReturnType<typeof searchTrainerExercises>>);
 
 export type ExerciseNotes = { id: string; value: string };
 
@@ -59,9 +54,11 @@ export function TrainerDraftExercises({
     if (editingId) notesRef.current?.focus();
   }, [editingId]);
   const [term, setTerm] = useState('');
-  const searchRevision = useRef(0);
-  const [query, setQuery] = useState<Search | null>(null);
-  const [results, setResults] = useState<Results | null>(null);
+  const {
+    result: results,
+    search: searchCatalog,
+    clear: clearSearch,
+  } = useExerciseCatalogSearch(trainerId);
   const canReorder = day.exercises.length <= 100;
   const ids = day.exercises.map((row) => row.id);
   const locked = blocked || setEditor !== null || notesDirty || !canReorder;
@@ -76,29 +73,8 @@ export function TrainerDraftExercises({
   const up = moveSelection(ids, selected, -1);
   const down = moveSelection(ids, selected, 1);
 
-  useEffect(() => {
-    if (!query) return;
-    const controller = new AbortController();
-    void searchTrainerExercises(query.term, query.page, trainerId, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted && query.revision === searchRevision.current) {
-          setResults({ kind: 'ready', ...data });
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted && query.revision === searchRevision.current) {
-          setResults({ kind: 'error' });
-        }
-      });
-    return () => controller.abort();
-  }, [query, trainerId]);
-
   function search(page: number) {
-    const value = term.trim();
-    if (blocked || !value) return;
-    const revision = ++searchRevision.current;
-    setResults({ kind: 'loading' });
-    setQuery({ term: value, page, revision });
+    if (!blocked) searchCatalog(term.trim(), page);
   }
 
   function saveNotes(event: SubmitEvent<HTMLFormElement>) {
@@ -309,10 +285,8 @@ export function TrainerDraftExercises({
               value={term}
               disabled={blocked}
               onChange={(event) => {
-                searchRevision.current += 1;
                 setTerm(event.target.value);
-                setResults(null);
-                setQuery(null);
+                clearSearch();
               }}
               className="min-w-0 flex-1"
             />
@@ -331,7 +305,7 @@ export function TrainerDraftExercises({
             {t.programExerciseSearchError}
           </p>
         )}
-        {results?.kind === 'ready' && query && (
+        {results?.kind === 'ready' && (
           <div className="space-y-2">
             {results.items.length === 0 ? (
               <p role="status" className="text-sm text-muted-foreground">
@@ -366,14 +340,14 @@ export function TrainerDraftExercises({
                 })}
               </ul>
             )}
-            {(query.page > 1 || query.page < results.pages) && (
+            {(results.page > 1 || results.page < results.pages) && (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={blocked || query.page === 1}
-                  onClick={() => search(query.page - 1)}
+                  disabled={blocked || results.page === 1}
+                  onClick={() => search(results.page - 1)}
                 >
                   {t.previousPage}
                 </Button>
@@ -381,8 +355,8 @@ export function TrainerDraftExercises({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={blocked || query.page >= results.pages}
-                  onClick={() => search(query.page + 1)}
+                  disabled={blocked || results.page >= results.pages}
+                  onClick={() => search(results.page + 1)}
                 >
                   {t.nextPage}
                 </Button>
