@@ -73,3 +73,5 @@ Preserve original measurements, SHAs, run IDs, dates and caveats when relocating
 [Trainer builder scoped acceptance — 2026-12-06](trainer-builder-acceptance-2026-12-06.md) — feature comparison, archived read-only parity and remaining cutover gates.
 
 [Trainer drag-and-drop evaluation — 2026-12-07 (CLA09)](trainer-dnd-kit-evaluation-2026-12-07.md) — conditional dnd-kit pilot, compatibility and interaction acceptance gates; no dependency adoption.
+
+[CLA13 — Worker and BullMQ evaluation — 2026-12-07](worker-bullmq-evaluation-2026-12-07.md) — current outbox inventory, candidate comparison and evidence-gated worker composition; no queue adoption or deployment approval.
