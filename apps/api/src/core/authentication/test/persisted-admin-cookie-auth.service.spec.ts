@@ -83,6 +83,9 @@ describe('persisted Admin browser boundary', () => {
       { method: 'POST', headers: { origin: 'https://app.example.test' } },
       { method: 'POST', headers: { origin, referer: 'https://foreign.example.test/' } },
     ]) {
+      await expect(
+        service.resolvePostPrincipal(tx, request, ['admin.accounts.manage']),
+      ).rejects.toThrow();
       await expect(service.signIn(credentials, request, response)).rejects.toThrow();
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
       await expect(service.signOut(request, response as never)).rejects.toThrow();
@@ -91,6 +94,7 @@ describe('persisted Admin browser boundary', () => {
     }
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
+    expect(authority.resolve).not.toHaveBeenCalled();
     expect(authority.recordActivity).not.toHaveBeenCalled();
     expect(authority.revokeAll).not.toHaveBeenCalled();
     expect(accounts.findCredentials).not.toHaveBeenCalled();
@@ -177,6 +181,36 @@ describe('persisted Admin browser boundary', () => {
     ]) {
       await expect(
         service.resolveReadPrincipal(tx, input, ['admin.console.read']),
+      ).resolves.toBeNull();
+    }
+    expect(authority.resolve).not.toHaveBeenCalled();
+  });
+
+  it('authenticates a trusted browser POST with the supplied transaction and permissions', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    const principal = { userId: 'owner', sessionId };
+    const required = ['admin.accounts.manage', 'admin.roles.assign'] as const;
+    authority.resolve.mockResolvedValueOnce(principal);
+
+    await expect(service.resolvePostPrincipal(tx, request, required)).resolves.toEqual(principal);
+    expect(authority.resolve).toHaveBeenCalledExactlyOnceWith(tx, sessionId, required);
+  });
+
+  it('does not look up a browser POST principal without one canonical Admin cookie', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    for (const cookie of [
+      undefined,
+      '__Host-admin-sid=malformed',
+      `__Host-sid=${token}`,
+      `${request.headers.cookie}; ${request.headers.cookie}`,
+    ]) {
+      await expect(
+        service.resolvePostPrincipal(tx, { method: 'POST', headers: { origin, cookie } }, [
+          'admin.accounts.manage',
+        ]),
       ).resolves.toBeNull();
     }
     expect(authority.resolve).not.toHaveBeenCalled();
