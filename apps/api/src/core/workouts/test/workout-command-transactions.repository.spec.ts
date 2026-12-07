@@ -80,6 +80,19 @@ describe('Workout command repository transaction boundaries', () => {
     );
   });
 
+  it('includes revision zero in the atomic predicate and never writes the caller revision', async () => {
+    tx.$queryRaw.mockResolvedValue([{ id: 'workout-1', status: 'IN_PROGRESS' }]);
+    tx.workoutSet.update.mockResolvedValue({ id: 'set-1', revision: 1 });
+    await expect(
+      setsRepository.updateSet('set-1', setChanges, { ...context, expectedRevision: 0 }),
+    ).resolves.toEqual({ id: 'set-1', revision: 1 });
+    expect(tx.workoutSet.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'set-1', revision: 0 },
+      data: setChanges,
+      select: workoutSetSelect,
+    });
+  });
+
   it('does not lock or write a set after the account callback denies', async () => {
     const denied = new Error('Athlete capability revoked');
     authorize.mockRejectedValueOnce(denied);

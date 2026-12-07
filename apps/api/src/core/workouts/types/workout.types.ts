@@ -38,7 +38,7 @@ export type UpdateWorkoutInput = {
   scheduledAt?: Date | null;
 };
 
-export type UpdateWorkoutSetInput = WorkoutSetResultInput;
+export type UpdateWorkoutSetInput = WorkoutSetResultInput & { expectedRevision?: number };
 
 export type WorkoutListQuery = {
   page: number;

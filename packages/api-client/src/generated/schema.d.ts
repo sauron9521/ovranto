@@ -13894,6 +13894,8 @@ export interface operations {
                       /** Format: uuid */
                       workoutExerciseId: string;
                       setNumber: number;
+                      /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                      revision: number;
                       /** @enum {string} */
                       setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                       /** @enum {string} */
@@ -14061,6 +14063,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14172,6 +14176,8 @@ export interface operations {
                       /** Format: uuid */
                       workoutExerciseId: string;
                       setNumber: number;
+                      /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                      revision: number;
                       /** @enum {string} */
                       setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                       /** @enum {string} */
@@ -14339,6 +14345,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14439,6 +14447,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14548,6 +14558,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14648,6 +14660,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14757,6 +14771,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -14953,6 +14969,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15053,6 +15071,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15109,6 +15129,7 @@ export interface operations {
         'application/json': {
           /** @enum {string} */
           status: 'COMPLETED' | 'SKIPPED';
+          expectedRevision?: number;
           actualReps?: number | null;
           actualWeightKg?: number | null;
           actualDurationSeconds?: number | null;
@@ -15132,6 +15153,8 @@ export interface operations {
             /** Format: uuid */
             workoutExerciseId: string;
             setNumber: number;
+            /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+            revision: number;
             /** @enum {string} */
             setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
             /** @enum {string} */
@@ -15182,6 +15205,7 @@ export interface operations {
         'application/json': {
           /** @enum {string} */
           status: 'COMPLETED' | 'SKIPPED';
+          expectedRevision?: number;
           actualReps?: number | null;
           actualWeightKg?: number | null;
           actualDurationSeconds?: number | null;
@@ -15205,6 +15229,8 @@ export interface operations {
             /** Format: uuid */
             workoutExerciseId: string;
             setNumber: number;
+            /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+            revision: number;
             /** @enum {string} */
             setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
             /** @enum {string} */
@@ -15299,6 +15325,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15399,6 +15427,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15499,6 +15529,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15599,6 +15631,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15711,6 +15745,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15823,6 +15859,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -15934,6 +15972,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -16045,6 +16085,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -16156,6 +16198,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
@@ -16267,6 +16311,8 @@ export interface operations {
                 /** Format: uuid */
                 workoutExerciseId: string;
                 setNumber: number;
+                /** @description Server-owned set revision; send as expectedRevision for conditional writes */
+                revision: number;
                 /** @enum {string} */
                 setType: 'WARMUP' | 'WORKING' | 'DROP_SET' | 'AMRAP';
                 /** @enum {string} */
