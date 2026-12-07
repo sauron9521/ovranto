@@ -39,7 +39,10 @@
     "architecture:cruise:boundaries": "node scripts/dependency-cruiser-workspace-imports.mjs",
     "architecture:cruise:clients": "node scripts/client-boundaries.mjs",
     "docs:lint": "markdownlint-cli2",
-    "docs:check": "pnpm docs:lint && pnpm test:tooling scripts/documentation.test.mjs"
+    "docs:check": "pnpm docs:lint && pnpm test:tooling scripts/documentation.test.mjs",
+    "git:doctor": "node scripts/git-hygiene.mjs doctor",
+    "git:status": "node scripts/git-hygiene.mjs status",
+    "git:cleanup": "node scripts/git-hygiene.mjs cleanup"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",

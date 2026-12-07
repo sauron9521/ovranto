@@ -37,3 +37,5 @@ Run `pnpm docs:check` for Markdown structure, tracked relative links and documen
 The root `.gitignore` excludes `.idea/`, `*.iml`, generated build outputs,
 local environment files and credentials. Never force-add machine-local IDE project
 settings. Keep project-wide formatter/lint settings in versioned root configuration.
+
+- Follow the [Git workflow and repository hygiene guide](docs/development/git-workflow.md) before removing completed branches or worktrees.
