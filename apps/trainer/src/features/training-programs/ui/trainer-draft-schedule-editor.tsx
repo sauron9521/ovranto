@@ -17,6 +17,9 @@ import { maxContentChanges } from '../lib/draft-content-changes';
 import { planDraftStructure } from '../lib/draft-structural-plan';
 import { replaceLocalDay, applyLocalExercise, applyLocalSet } from '../lib/local-draft-structure';
 import { useDraftRecovery } from './use-draft-recovery';
+import { TrainerTemplateImport } from './trainer-template-import';
+import { freeTemplateSlots, importWorkoutTemplate } from '../lib/import-workout-template';
+import type { TemplateSnapshot } from '@/shared/lib/template-editor';
 import { TrainerDraftRecoveryPanel } from './trainer-draft-recovery-panel';
 import { writeTrainerDraftContent } from '../lib/write-trainer-draft-content';
 import type { DraftScheduleWriteResult } from '../lib/request-draft-schedule';
@@ -270,6 +273,29 @@ export function TrainerDraftScheduleEditor({
     setLimitReached(false);
     setSchedule(next);
     setOutcome(null);
+    return true;
+  }
+
+  function importTemplate(
+    snapshot: TemplateSnapshot,
+    slot: number,
+    names: ReadonlyMap<string, string>,
+  ) {
+    if (inFlight.current || blocked || formDirty || accessLost) return false;
+    const result = importWorkoutTemplate(baseline, schedule, snapshot, slot, names);
+    if (result.kind !== 'ready') {
+      if (result.kind === 'limit') setLimitReached(true);
+      else setOutcome('invalid');
+      return false;
+    }
+    if (!stage(result.schedule)) return false;
+    setSelected(result.day.id);
+    setFields(fieldsFor(result.day, result.schedule));
+    setWeekFilter(null);
+    setCopySlot(null);
+    setExerciseNotes(null);
+    setSetEditor(null);
+    setErrors({});
     return true;
   }
 
@@ -647,6 +673,12 @@ export function TrainerDraftScheduleEditor({
             </Button>
           </section>
 
+          <TrainerTemplateImport
+            trainerId={trainerId}
+            slots={freeTemplateSlots(schedule)}
+            disabled={blocked || formDirty}
+            onImport={importTemplate}
+          />
           <form
             noValidate
             method="post"
