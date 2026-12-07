@@ -11,6 +11,7 @@ import { workoutSetSelect } from '../selects/workout.select.js';
 type SetWriteContext = {
   workoutId: string;
   athleteId: string;
+  expectedRevision?: number;
   authorize: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
@@ -59,9 +60,13 @@ export class WorkoutSetsRepository {
         return null;
       }
 
-      // This update executes while holding the workout lock.
+      // Compare against the authoritative row at write time, not the preflight read.
+      // The database trigger advances revision even for compatible legacy writes.
       return tx.workoutSet.update({
-        where: { id },
+        where: {
+          id,
+          ...(context.expectedRevision !== undefined && { revision: context.expectedRevision }),
+        },
         data,
         select: workoutSetSelect,
       });

@@ -930,6 +930,19 @@ describe('WorkoutsService', () => {
       );
     });
 
+    it('forwards the client revision to the transaction context, not result data', async () => {
+      repository.findById.mockResolvedValue({ ...plannedWorkout, status: 'IN_PROGRESS' });
+      repository.updateSet.mockResolvedValue({ id: 'set-1', revision: 1 });
+      await service.updateSet('workout-1', 'set-1', athlete, {
+        status: 'COMPLETED',
+        expectedRevision: 0,
+      });
+      const [, data, context] = repository.updateSet.mock.calls[0]!;
+      expect(context.expectedRevision).toBe(0);
+      expect(data).not.toHaveProperty('expectedRevision');
+      expect(data).not.toHaveProperty('revision');
+    });
+
     it('should reject updating sets outside an active workout', async () => {
       repository.findById.mockResolvedValue(plannedWorkout);
 

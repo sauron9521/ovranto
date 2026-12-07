@@ -25359,6 +25359,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -25447,6 +25451,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -25724,6 +25729,10 @@
                                           "setNumber": {
                                             "type": "integer"
                                           },
+                                          "revision": {
+                                            "type": "integer",
+                                            "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                          },
                                           "setType": {
                                             "type": "string",
                                             "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -25812,6 +25821,7 @@
                                           "id",
                                           "workoutExerciseId",
                                           "setNumber",
+                                          "revision",
                                           "setType",
                                           "status",
                                           "plannedReps",
@@ -26260,6 +26270,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -26348,6 +26362,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -26625,6 +26640,10 @@
                                           "setNumber": {
                                             "type": "integer"
                                           },
+                                          "revision": {
+                                            "type": "integer",
+                                            "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                          },
                                           "setType": {
                                             "type": "string",
                                             "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -26713,6 +26732,7 @@
                                           "id",
                                           "workoutExerciseId",
                                           "setNumber",
+                                          "revision",
                                           "setType",
                                           "status",
                                           "plannedReps",
@@ -27051,6 +27071,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -27139,6 +27163,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -27372,6 +27397,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -27460,6 +27489,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -27667,6 +27697,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -27755,6 +27789,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -27988,6 +28023,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -28076,6 +28115,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -28555,6 +28595,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -28643,6 +28687,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -28850,6 +28895,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -28938,6 +28987,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -29055,6 +29105,11 @@
                     "type": "string",
                     "enum": ["COMPLETED", "SKIPPED"]
                   },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
                   "actualReps": {
                     "nullable": true,
                     "type": "integer",
@@ -29130,6 +29185,10 @@
                     },
                     "setNumber": {
                       "type": "integer"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "Server-owned set revision; send as expectedRevision for conditional writes"
                     },
                     "setType": {
                       "type": "string",
@@ -29219,6 +29278,7 @@
                     "id",
                     "workoutExerciseId",
                     "setNumber",
+                    "revision",
                     "setType",
                     "status",
                     "plannedReps",
@@ -29292,6 +29352,11 @@
                     "type": "string",
                     "enum": ["COMPLETED", "SKIPPED"]
                   },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
                   "actualReps": {
                     "nullable": true,
                     "type": "integer",
@@ -29367,6 +29432,10 @@
                     },
                     "setNumber": {
                       "type": "integer"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "Server-owned set revision; send as expectedRevision for conditional writes"
                     },
                     "setType": {
                       "type": "string",
@@ -29456,6 +29525,7 @@
                     "id",
                     "workoutExerciseId",
                     "setNumber",
+                    "revision",
                     "setType",
                     "status",
                     "plannedReps",
@@ -29619,6 +29689,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -29707,6 +29781,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -29914,6 +29989,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -30002,6 +30081,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -30209,6 +30289,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -30297,6 +30381,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -30504,6 +30589,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -30592,6 +30681,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -30827,6 +30917,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -30915,6 +31009,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -31150,6 +31245,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -31238,6 +31337,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -31472,6 +31572,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -31560,6 +31664,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -31794,6 +31899,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -31882,6 +31991,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -32116,6 +32226,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -32204,6 +32318,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",
@@ -32438,6 +32553,10 @@
                                 "setNumber": {
                                   "type": "integer"
                                 },
+                                "revision": {
+                                  "type": "integer",
+                                  "description": "Server-owned set revision; send as expectedRevision for conditional writes"
+                                },
                                 "setType": {
                                   "type": "string",
                                   "enum": ["WARMUP", "WORKING", "DROP_SET", "AMRAP"]
@@ -32526,6 +32645,7 @@
                                 "id",
                                 "workoutExerciseId",
                                 "setNumber",
+                                "revision",
                                 "setType",
                                 "status",
                                 "plannedReps",

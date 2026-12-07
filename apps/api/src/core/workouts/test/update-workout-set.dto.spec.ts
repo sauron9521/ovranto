@@ -37,3 +37,22 @@ describe('updateWorkoutSetSchema: skipped metrics', () => {
     ).toBe(true);
   });
 });
+
+describe('updateWorkoutSetSchema: optimistic concurrency', () => {
+  it.each([0, 1, 2147483647])('accepts revision %s', (expectedRevision) => {
+    expect(
+      updateWorkoutSetSchema.parse({ status: 'COMPLETED', expectedRevision }).expectedRevision,
+    ).toBe(expectedRevision);
+  });
+  it.each([-1, 0.5, 2147483648, '0', null])('rejects invalid revision %s', (expectedRevision) => {
+    expect(
+      updateWorkoutSetSchema.safeParse({ status: 'COMPLETED', expectedRevision }).success,
+    ).toBe(false);
+  });
+  it('accepts legacy requests but rejects client-assigned revision', () => {
+    expect(updateWorkoutSetSchema.safeParse({ status: 'COMPLETED' }).success).toBe(true);
+    expect(updateWorkoutSetSchema.safeParse({ status: 'COMPLETED', revision: 1 }).success).toBe(
+      false,
+    );
+  });
+});
