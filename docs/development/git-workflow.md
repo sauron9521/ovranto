@@ -1,14 +1,98 @@
 # Git workflow and repository hygiene
 
 Use a protected `main` as the single permanent branch. Start bounded changes
-from a verified current `origin/main` in an isolated worktree, particularly if
-another checkout has changes. Use descriptive `feat/`, `fix/`, `refactor/`,
+from a verified current `origin/main` in an isolated, task-owned worktree,
+even when the primary checkout is clean. Use descriptive `feat/`, `fix/`, `refactor/`,
 `infra/`, `ci/`, `docs/`, `test/`, or `chore/` branches.
 
 Independent PRs target main. For dependent changes, explicitly document the
 dependency and retarget the child only after the parent is merged and the
 remaining diff has been checked. The owner retains merge approval; existing
 Husky, required CI, exact-source release and staging gates remain authoritative.
+
+## Parallel agent coordination (AGT01)
+
+The root [AGENTS.md](../../AGENTS.md) is the common instruction entrypoint for
+new and resumed sessions. Chat history and memory are not authoritative
+coordination state. Read the rules at the verified live main revision, not
+only the copy in an older task branch. Do not automatically execute tooling
+from an unreviewed revision.
+
+### Start or resume a task
+
+1. Inspect the current repository, live main, worktree inventory and active
+   Issues/PRs. Use `git:health --github`, `git:worktree` and
+   `git:sync --check-base` from an up-to-date tooling checkout. Inspect
+   existing PR descriptions and changed paths; a local-only report is not
+   evidence of live GitHub state. If live main is stale, coordinate a verified
+   fetch using the main synchronization guidance below.
+2. Reuse an existing Issue when applicable. Tell the owner the task ID,
+   intended paths (including shared/generated files), dependencies, exact base
+   SHA, unique branch and absolute worktree path. Check for overlapping active
+   or unpublished work with the owner before creating the worktree. Do not
+   claim an existing branch or directory based on its name alone.
+3. Use the documented `git:start` dry-run and apply flow for independent
+   implementation. Read-only audits may inspect existing checkouts without
+   changing them. Never run writes, dependency installs or code generation in
+   another task's checkout. If taking over a task, explicitly agree ownership
+   and verify its current HEAD, staged/untracked state and PR first.
+4. Recheck scope on resume, before adding new shared paths, and before
+   publication. If a conflict or missing coordination evidence appears,
+   preserve the worktree and ask the owner to resolve ownership or sequence
+   the tasks. Do not silently overwrite another task's changes.
+
+### Scope and shared resources
+
+| Situation                                                     | Required coordination                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Disjoint application paths and no shared resources            | Independent branches and parallel CI                          |
+| Same files or overlapping module contracts                    | Agree ownership or sequence dependent changes                 |
+| Prisma schema, migrations, public API or generated API client | Coordinate as one contract change or explicit dependency      |
+| Root dependencies, lockfile, Git hooks or CI                  | Serialize changes to the shared surface                       |
+| Deployment, staging or production configuration               | Owner-approved resource and rollout coordination              |
+| Database tests, ports, containers or generated outputs        | Task-isolated resources; never reset another task's resources |
+| Global Git maintenance or recovery                            | Owner-confirmed exclusive access                              |
+
+The examples are not permissions: changes in different applications can still
+overlap in shared packages, contracts and generated artifacts. Use the stacked
+PR procedure below for a genuine dependency; otherwise target main.
+
+### Publish, merge review and handoff
+
+Use `git:pr` after local quality gates. Include task ID or Issue, scope,
+base/head SHA, dependencies and test evidence in the PR description. Update
+only the task-owned PR with fresh evidence. Do not treat API publication as
+a hook bypass: if explicitly using GitHub web/API authoring, follow
+[CONTRIBUTING.md](../../CONTRIBUTING.md), run applicable local checks, and
+disclose that local hooks did not execute.
+
+Use `git:merge-plan` to recommend one owner-approved merge at a time.
+Recompute after the preceding main CI succeeds; if a PR is behind, update
+only its own branch through a reviewed, non-rewriting operation and rerun
+the required checks. Do not merge on the owner's behalf. Run `git:finish`
+after confirmed merge and report remaining cleanup; it is not deletion.
+
+Every handoff (including a blocked or interrupted task) records:
+
+- Task/Issue and owner-agreed scope, dependencies and status.
+- Branch, absolute worktree path, base SHA and latest head SHA.
+- Changed paths, local checks and exact-head CI evidence or limitations.
+- PR number/link if published, next action and unresolved blockers.
+
+Unpublished and dirty work is still owned work. A closed chat, stale
+timestamp, missing directory, gone upstream or idle process list does not
+authorize another agent to take over or clean it.
+
+### Current coordination boundary
+
+AGT01 is a procedural policy, not an enforced cross-agent lock. Until a
+shared active-task registry and cooperative locking are implemented, confirm
+overlapping or unpublished task ownership with the owner. Do not invent or
+invoke unimplemented agent CLI commands. The owner confirms that all other
+Git operations are stopped before any `--exclusive` operation; normal Git
+does not enforce this assertion. Periodic health reporting remains read-only.
+Do not run global pruning, force removal, mirror pushes or delete recovery
+refs as routine maintenance.
 
 ## Read-only diagnostics
 
