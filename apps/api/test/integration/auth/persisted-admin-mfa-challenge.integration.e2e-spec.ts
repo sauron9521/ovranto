@@ -996,18 +996,47 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
             path: '/',
           };
 
+          const begin = async () => {
+            await passwordInput.fill(password);
+            const [login] = await Promise.all([waitForAuth('admin-login', 'POST'), submit.click()]);
+            expect(login.status()).toBe(200);
+            expect(login.headers()['cache-control']).toBe('no-store');
+            expect(await login.json()).toEqual({ mfaRequired: true });
+            await codeInput.waitFor({ state: 'visible' });
+            await passwordInput.waitFor({ state: 'detached' });
+            expect(await codeInput.getAttribute('autocomplete')).toBe('one-time-code');
+            const pending = await cookiesAt(browserOrigin);
+            expect(pending).toHaveLength(1);
+            expect(pending[0]).toMatchObject(adminCookie);
+            return pending[0];
+          };
+          const pendingSessions = () =>
+            prisma.session.count({ where: { userId: owner.userId, mfa: 'pending' } });
+
           await page.locator('#admin-email').fill(`${owner.userId}@${domain}`);
-          await passwordInput.fill(password);
-          const [login] = await Promise.all([waitForAuth('admin-login', 'POST'), submit.click()]);
-          expect(login.status()).toBe(200);
-          expect(login.headers()['cache-control']).toBe('no-store');
-          expect(await login.json()).toEqual({ mfaRequired: true });
-          await codeInput.waitFor({ state: 'visible' });
-          await passwordInput.waitFor({ state: 'detached' });
-          expect(await codeInput.getAttribute('autocomplete')).toBe('one-time-code');
-          const pending = await cookiesAt(browserOrigin);
-          expect(pending).toHaveLength(1);
-          expect(pending[0]).toMatchObject(adminCookie);
+          const abandoned = await begin();
+          expect(await pendingSessions()).toBe(1);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+
+          await codeInput.fill('000000');
+          const [restart] = await Promise.all([
+            waitForAuth('admin-sign-out', 'POST'),
+            page.getByRole('button', { name: 'Почати заново', exact: true }).click(),
+          ]);
+          expect(restart.status()).toBe(204);
+          expect(restart.headers()['cache-control']).toBe('no-store');
+          await passwordInput.waitFor({ state: 'visible' });
+          await codeInput.waitFor({ state: 'detached' });
+          expect(await passwordInput.inputValue()).toBe('');
+          expect(page.url()).toBe(browserOrigin + '/sign-in');
+          expect(await cookiesAt(browserOrigin)).toHaveLength(0);
+          expect(await pendingSessions()).toBe(0);
+          expect(await successCount(owner.userId)).toBe(0);
+
+          const pending = await begin();
+          expect(pending.value !== abandoned.value).toBe(true);
+          expect(await codeInput.inputValue()).toBe('');
+          expect(await pendingSessions()).toBe(1);
           expect((await call(page, 'admin-session')).status).toBe(401);
           expect((await call(peer, 'admin-mfa/totp', { code: codeAt(owner.secret) })).status).toBe(
             403,
@@ -1028,7 +1057,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           expect(page.url()).toBe(browserOrigin + '/sign-in');
           const afterInvalid = await cookiesAt(browserOrigin);
           expect(afterInvalid).toHaveLength(1);
-          expect(afterInvalid[0].value === pending[0].value).toBe(true);
+          expect(afterInvalid[0].value === pending.value).toBe(true);
           expect((await call(page, 'admin-session')).status).toBe(401);
           expect(await successCount(owner.userId)).toBe(0);
 
@@ -1051,7 +1080,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           const verified = await cookiesAt(browserOrigin);
           expect(verified).toHaveLength(1);
           expect(verified[0]).toMatchObject(adminCookie);
-          expect(verified[0].value !== pending[0].value).toBe(true);
+          expect(verified[0].value !== pending.value).toBe(true);
           expect(await page.evaluate(() => document.cookie.includes('__Host-admin-sid='))).toBe(
             false,
           );

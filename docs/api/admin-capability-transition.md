@@ -830,3 +830,14 @@ and 409. The inbox never replays a failed mutation.
 The real browser test revokes the session from another context, refreshes
 the open inbox and follows its sign-in link after the notification content
 disappears.
+
+## R4d.2c.4v — Restart a pending Admin MFA sign-in
+
+The HTTPS Chromium scenario now presses **Start over** in the real Admin
+TOTP form. Scoped sign-out removes the pending row from PostgreSQL and
+clears the browser cookie. The form returns to the credentials step with
+a blank password, and the canceled attempt produces no verification event.
+
+Resubmitting credentials creates a fresh pending cookie and a blank
+code field. The scenario then checks rejection of an invalid code,
+successful TOTP confirmation and sign-out from the protected workspace.
