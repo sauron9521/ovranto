@@ -29,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../../src/app.module.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSessionsController } from '../../../src/interfaces/admin/authentication/controllers/admin-sessions.controller.js';
+import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
 import { SessionsController } from '../../../src/interfaces/shared/authentication/controllers/sessions.controller.js';
 import { SharedAuthenticationApiModule } from '../../../src/interfaces/shared/authentication/shared-authentication-api.module.js';
 import { SignOutController } from '../../../src/interfaces/public/authentication/controllers/sign-out.controller.js';
@@ -363,7 +364,10 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
         ],
       ],
       [SharedAuthenticationApiModule, [EmailVerificationResendController, SessionsController]],
-      [AdminAuthenticationApiModule, [AdminAuthController, AdminSessionsController]],
+      [
+        AdminAuthenticationApiModule,
+        [AdminAuthController, AdminSessionsController, AdminSignOutController],
+      ],
     ] as const;
     expect(modules.filter((module) => module.metatype === AuthenticationModule)).toHaveLength(1);
     expect(

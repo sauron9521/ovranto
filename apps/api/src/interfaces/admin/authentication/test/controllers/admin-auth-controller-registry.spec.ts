@@ -13,6 +13,7 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { AdminSessionsController } from '../../controllers/admin-sessions.controller.js';
+import { AdminSignOutController } from '../../controllers/admin-sign-out.controller.js';
 import { AuthenticationModule } from '#core/authentication/authentication.module';
 import { AuthNoStoreInterceptor } from '#core/authentication/public-api';
 import { AdminAuthController } from '../../controllers/admin-auth.controller.js';
@@ -23,6 +24,7 @@ describe('AdminAuthenticationApiModule controller registry', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AdminAuthenticationApiModule)).toEqual([
       AdminAuthController,
       AdminSessionsController,
+      AdminSignOutController,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminAuthenticationApiModule)).toEqual([
       AuthenticationModule,
@@ -75,21 +77,32 @@ describe('AdminAuthenticationApiModule controller registry', () => {
       'constructor',
       'adminSession',
       'revokeAdminSessions',
+    ]);
+    expect(Reflect.getMetadata(PATH_METADATA, AdminSignOutController)).toBe('auth');
+    expect(Reflect.getMetadata(INTERCEPTORS_METADATA, AdminSignOutController)).toContain(
+      AuthNoStoreInterceptor,
+    );
+    expect(Object.getOwnPropertyNames(AdminSignOutController.prototype)).toEqual([
+      'constructor',
       'adminSignOut',
     ]);
   });
 
   it.each([
-    ['adminSession', RequestMethod.GET, 'admin-session', undefined, true],
-    ['revokeAdminSessions', RequestMethod.POST, 'admin-sessions/revoke-all', 204, true],
-    ['adminSignOut', RequestMethod.POST, 'admin-sign-out', 204, false],
+    [AdminSessionsController, 'adminSession', RequestMethod.GET, 'admin-session', undefined, true],
+    [
+      AdminSessionsController,
+      'revokeAdminSessions',
+      RequestMethod.POST,
+      'admin-sessions/revoke-all',
+      204,
+      true,
+    ],
+    [AdminSignOutController, 'adminSignOut', RequestMethod.POST, 'admin-sign-out', 204, false],
   ] as const)(
-    'preserves %s route, guards, cookie marker and inherited rate budget',
-    (name, method, path, status, privileged) => {
-      const handler = Object.getOwnPropertyDescriptor(
-        AdminSessionsController.prototype,
-        name,
-      )?.value;
+    '%s preserves %s route, guards, cookie marker and inherited rate budget',
+    (controller, name, method, path, status, privileged) => {
+      const handler = Object.getOwnPropertyDescriptor(controller.prototype, name)?.value;
       expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
       expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(status);

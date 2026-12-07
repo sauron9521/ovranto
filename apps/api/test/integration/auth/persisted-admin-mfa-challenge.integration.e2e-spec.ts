@@ -19,6 +19,7 @@ import {
   UsersAuthFacade,
   type AdminMembershipReader,
 } from '../../../src/core/accounts/public-api.js';
+import { AuthenticationModule } from '../../../src/core/authentication/authentication.module.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
 import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
@@ -40,6 +41,8 @@ import {
   type AdminBrowserSignOut,
 } from '../../../src/interfaces/admin/authentication/admin-browser-sign-out.provider.js';
 import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
+import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
+import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -49,6 +52,7 @@ const keyring = createHash('sha256').update('membership MFA integration key').di
 
 describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let app: INestApplication;
+  let legacyApp: INestApplication;
   let prisma: PrismaService;
   let service: PersistedAdminMfaChallengeService;
   let browser: PersistedAdminCookieAuthService;
@@ -123,14 +127,49 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         super((code, req, res) => browser.complete(code, req, res));
       }
     }
+    @Controller('auth')
+    class PersistedAdminSessionReadTestController extends AdminBrowserSessionReadEndpoint {
+      constructor() {
+        super((req) =>
+          prisma.$transaction((tx) =>
+            browser.resolveReadPrincipal(tx, req, ['admin.console.read']),
+          ),
+        );
+      }
+    }
+    @Controller('auth')
+    class PersistedAdminRevocationTestController extends AdminBrowserRevokeAllEndpoint {
+      constructor() {
+        super((req, res) => browser.revokeAll(req, res));
+      }
+    }
+    @Module({
+      imports: [AuthenticationModule],
+      controllers: [
+        AdminAuthController,
+        AdminSignOutController,
+        PersistedAdminActivityTestController,
+        PersistedAdminTotpTestController,
+        PersistedAdminSessionReadTestController,
+        PersistedAdminRevocationTestController,
+      ],
+      providers: [
+        { provide: ADMIN_BROWSER_SIGN_IN, useValue: signIn },
+        { provide: ADMIN_BROWSER_SIGN_OUT, useValue: signOut },
+      ],
+    })
+    class PersistedAdminAuthenticationTestModule {}
+
+    const legacyModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    legacyApp = legacyModule.createNestApplication();
+    enableUriVersioning(legacyApp);
+    await legacyApp.init();
+
     const module = await Test.createTestingModule({
       imports: [AppModule],
-      controllers: [PersistedAdminActivityTestController, PersistedAdminTotpTestController],
     })
-      .overrideProvider(ADMIN_BROWSER_SIGN_IN)
-      .useValue(signIn)
-      .overrideProvider(ADMIN_BROWSER_SIGN_OUT)
-      .useValue(signOut)
+      .overrideModule(AdminAuthenticationApiModule)
+      .useModule(PersistedAdminAuthenticationTestModule)
       .compile();
     const browserApp = module.createNestApplication<NestExpressApplication>();
     browserApp.set('trust proxy', 'loopback');
@@ -176,7 +215,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         await prisma.user.deleteMany({ where: { id: { in: ids } } });
       }
     } finally {
-      await app?.close();
+      await Promise.all([app?.close(), legacyApp?.close()]);
     }
   }, 20_000);
 
@@ -414,11 +453,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await service.complete(pending.token, codeAt(owner.secret))).toBeNull();
     expect(await successCount(owner.userId)).toBe(1);
 
-    const admin = await request(app.getHttpServer())
+    const admin = await request(legacyApp.getHttpServer())
       .get('/auth/admin-session')
       .set('Cookie', `__Host-admin-sid=${verified.token}`);
     expect(admin.status).toBe(401);
-    const ordinary = await request(app.getHttpServer())
+    const ordinary = await request(legacyApp.getHttpServer())
       .get('/users/me')
       .set('Cookie', `__Host-sid=${verified.token}`);
     expect(ordinary.status).toBe(401);
@@ -445,86 +484,64 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     const ordinaryCookie = `__Host-sid=${verified.token}`;
     const neutral = '/auth/admin-session';
     const versioned = '/v1/auth/admin-session';
-    await request(app.getHttpServer()).get(versioned).set('Cookie', verifiedCookie).expect(401);
+    await request(legacyApp.getHttpServer())
+      .get(versioned)
+      .set('Cookie', verifiedCookie)
+      .expect(401);
 
-    const { AppModule } = await import('../../../src/app.module.js');
-    @Controller('auth')
-    class PersistedAdminSessionReadTestController extends AdminBrowserSessionReadEndpoint {
-      constructor() {
-        super((req) =>
-          prisma.$transaction((tx) =>
-            browser.resolveReadPrincipal(tx, req, ['admin.console.read']),
-          ),
-        );
-      }
-    }
-    @Module({ controllers: [PersistedAdminSessionReadTestController] })
-    class PersistedAdminSessionReadTestModule {}
-
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideModule(AdminAuthenticationApiModule)
-      .useModule(PersistedAdminSessionReadTestModule)
-      .compile();
-    const migrated = module.createNestApplication();
+    // An activity command would be eligible to advance the idle timer.
+    const readTime = verified.session.lastActiveAt.getTime() + 120_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(readTime);
     try {
-      enableUriVersioning(migrated);
-      await migrated.init();
-      // An activity command would be eligible to advance the idle timer.
-      const readTime = verified.session.lastActiveAt.getTime() + 120_000;
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(readTime);
-      try {
-        const http = request(migrated.getHttpServer());
-        const expectNoCookie = (response: request.Response) =>
-          expect(response.headers['set-cookie']).toBeUndefined();
-        const read = (path = versioned) =>
-          http.get(path).expect('Cache-Control', 'no-store').expect(expectNoCookie);
-        const identity = { id: owner.userId, role: 'ADMIN' };
+      const http = request(app.getHttpServer());
+      const expectNoCookie = (response: request.Response) =>
+        expect(response.headers['set-cookie']).toBeUndefined();
+      const read = (path = versioned) =>
+        http.get(path).expect('Cache-Control', 'no-store').expect(expectNoCookie);
+      const identity = { id: owner.userId, role: 'ADMIN' };
 
-        await read(neutral).set('Cookie', verifiedCookie).expect(200, identity);
-        await read()
-          .set('Origin', adminOrigin)
-          .set('Cookie', `${ordinaryCookie}; ${verifiedCookie}`)
-          .expect(200, identity);
-        await http
-          .head(versioned)
-          .set('Cookie', verifiedCookie)
-          .expect('Cache-Control', 'no-store')
-          .expect(200)
-          .expect(expectNoCookie);
+      await read(neutral).set('Cookie', verifiedCookie).expect(200, identity);
+      await read()
+        .set('Origin', adminOrigin)
+        .set('Cookie', `${ordinaryCookie}; ${verifiedCookie}`)
+        .expect(200, identity);
+      await http
+        .head(versioned)
+        .set('Cookie', verifiedCookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200)
+        .expect(expectNoCookie);
 
-        await read()
-          .set('Origin', 'https://untrusted.example.invalid')
-          .set('Cookie', verifiedCookie)
-          .expect(403);
-        await read().expect(401);
-        for (const cookie of [
-          pendingCookie,
-          ordinaryCookie,
-          `${verifiedCookie}; ${verifiedCookie}`,
-        ]) {
-          await read().set('Cookie', cookie).expect(401);
-        }
-        expect(
-          await prisma.session.findUniqueOrThrow({ where: { id: verified.session.id } }),
-        ).toMatchObject({
-          lastActiveAt: verified.session.lastActiveAt,
-          expiresAt: verified.session.expiresAt,
-        });
-
-        clock.mockReturnValue(verified.session.expiresAt.getTime());
-        await read().set('Cookie', verifiedCookie).expect(401);
-        clock.mockReturnValue(readTime);
-
-        await prisma.adminMembership.update({
-          where: { userId: owner.userId },
-          data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
-        });
-        await read().set('Cookie', verifiedCookie).expect(401);
-      } finally {
-        clock.mockRestore();
+      await read()
+        .set('Origin', 'https://untrusted.example.invalid')
+        .set('Cookie', verifiedCookie)
+        .expect(403);
+      await read().expect(401);
+      for (const cookie of [
+        pendingCookie,
+        ordinaryCookie,
+        `${verifiedCookie}; ${verifiedCookie}`,
+      ]) {
+        await read().set('Cookie', cookie).expect(401);
       }
+      expect(
+        await prisma.session.findUniqueOrThrow({ where: { id: verified.session.id } }),
+      ).toMatchObject({
+        lastActiveAt: verified.session.lastActiveAt,
+        expiresAt: verified.session.expiresAt,
+      });
+
+      clock.mockReturnValue(verified.session.expiresAt.getTime());
+      await read().set('Cookie', verifiedCookie).expect(401);
+      clock.mockReturnValue(readTime);
+
+      await prisma.adminMembership.update({
+        where: { userId: owner.userId },
+        data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+      });
+      await read().set('Cookie', verifiedCookie).expect(401);
     } finally {
-      await migrated.close();
+      clock.mockRestore();
     }
   });
 
@@ -679,77 +696,138 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     const path = '/v1/auth/admin-sessions/revoke-all';
     const ordinaryCookie = `__Host-sid=${ordinaryToken}`;
     const cookie = `${ordinaryCookie}; __Host-admin-sid=${verified.token}`;
-    await request(app.getHttpServer())
+    await request(legacyApp.getHttpServer())
       .post(path)
       .set('Origin', adminOrigin)
       .set('Cookie', cookie)
       .expect(401);
 
-    const { AppModule } = await import('../../../src/app.module.js');
-    @Controller('auth')
-    class PersistedAdminRevocationTestController extends AdminBrowserRevokeAllEndpoint {
-      constructor() {
-        super((req, res) => browser.revokeAll(req, res));
-      }
-    }
-    @Module({ controllers: [PersistedAdminRevocationTestController] })
-    class PersistedAdminRevocationTestModule {}
-
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideModule(AdminAuthenticationApiModule)
-      .useModule(PersistedAdminRevocationTestModule)
-      .compile();
-    const migrated = module.createNestApplication();
-    try {
-      enableUriVersioning(migrated);
-      await migrated.init();
-      const http = request(migrated.getHttpServer());
-      const revoke = (cookies: string) =>
-        http
-          .post(path)
-          .set('Origin', adminOrigin)
-          .set('Cookie', cookies)
-          .expect('Cache-Control', 'no-store');
-      const expectNoCookie = (response: request.Response) =>
-        expect(response.headers['set-cookie']).toBeUndefined();
-
-      await http
+    const http = request(app.getHttpServer());
+    const revoke = (cookies: string) =>
+      http
         .post(path)
-        .set('Cookie', cookie)
-        .expect('Cache-Control', 'no-store')
-        .expect(403)
-        .expect(expectNoCookie);
-      await http
-        .post(path)
-        .set('Origin', 'https://untrusted.example.invalid')
-        .set('Cookie', cookie)
-        .expect('Cache-Control', 'no-store')
-        .expect(403)
-        .expect(expectNoCookie);
-      await revoke(ordinaryCookie).expect(401).expect(expectNoCookie);
-      await revoke(`__Host-admin-sid=${pending.token}`).expect(401).expect(expectNoCookie);
-      expect(
-        await prisma.session.findUnique({ where: { id: verified.session.id } }),
-      ).not.toBeNull();
-
-      const revoked = await revoke(cookie).expect(204);
-      expect(revoked.text).toBe('');
-      expect(revoked.headers['set-cookie']).toEqual([
-        '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
-      ]);
-      expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).toBeNull();
-      expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).toBeNull();
-      expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
-      await http
-        .post('/auth/admin-sessions/revoke-all')
         .set('Origin', adminOrigin)
-        .set('Cookie', cookie)
-        .expect('Cache-Control', 'no-store')
-        .expect(401)
-        .expect(expectNoCookie);
-    } finally {
-      await migrated.close();
-    }
+        .set('Cookie', cookies)
+        .expect('Cache-Control', 'no-store');
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+
+    await http
+      .post(path)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403)
+      .expect(expectNoCookie);
+    await http
+      .post(path)
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403)
+      .expect(expectNoCookie);
+    await revoke(ordinaryCookie).expect(401).expect(expectNoCookie);
+    await revoke(`__Host-admin-sid=${pending.token}`).expect(401).expect(expectNoCookie);
+    expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).not.toBeNull();
+
+    const revoked = await revoke(cookie).expect(204);
+    expect(revoked.text).toBe('');
+    expect(revoked.headers['set-cookie']).toEqual([
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    ]);
+    expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
+    await http
+      .post('/auth/admin-sessions/revoke-all')
+      .set('Origin', adminOrigin)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(401)
+      .expect(expectNoCookie);
+  });
+
+  it('composes the Admin session lifecycle from password to bulk revocation', async () => {
+    const owner = await enrolled();
+    const ordinaryToken = randomBytes(32).toString('base64url');
+    const digest = (token: string) => createHash('sha256').update(token).digest('base64url');
+    const ordinaryId = digest(ordinaryToken);
+    const ordinaryCookie = `__Host-sid=${ordinaryToken}`;
+    const now = new Date();
+    await prisma.session.create({
+      data: {
+        id: ordinaryId,
+        userId: owner.userId,
+        createdAt: now,
+        lastActiveAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      },
+    });
+
+    const http = request(app.getHttpServer());
+    const post = (path: string) =>
+      http
+        .post(`/v1/auth/${path}`)
+        .set('Origin', adminOrigin)
+        .set('X-Forwarded-For', '192.0.2.30')
+        .expect('Cache-Control', 'no-store');
+    const withAdminCookie = (cookie: string) => `${ordinaryCookie}; ${cookie}`;
+    const read = (cookie: string) =>
+      http
+        .get('/v1/auth/admin-session')
+        .set('X-Forwarded-For', '192.0.2.30')
+        .set('Cookie', withAdminCookie(cookie))
+        .expect('Cache-Control', 'no-store');
+    const adminCookie = (result: request.Response) => {
+      const cookies = result.headers['set-cookie'] as unknown as string[];
+      expect(cookies).toHaveLength(1);
+      expect(cookies[0]).toMatch(/^__Host-admin-sid=[A-Za-z0-9_-]{43};/);
+      return cookies[0].split(';')[0];
+    };
+    const stored = (cookie: string) =>
+      prisma.session.findUnique({
+        where: { id: digest(cookie.slice('__Host-admin-sid='.length)) },
+      });
+    const login = async () =>
+      adminCookie(
+        await post('admin-login')
+          .set('Cookie', ordinaryCookie)
+          .send({ email: `${owner.userId}@${domain}`, password })
+          .expect(200, { mfaRequired: true }),
+      );
+    const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
+
+    const firstPending = await login();
+    await read(firstPending).expect(401);
+    const verified = adminCookie(
+      await post('admin-mfa/totp')
+        .set('Cookie', withAdminCookie(firstPending))
+        .send({ code: codeAt(owner.secret) })
+        .expect(200, { mfaRequired: false }),
+    );
+    expect(await stored(firstPending)).toBeNull();
+    await read(verified).expect(200, { id: owner.userId, role: 'ADMIN' });
+    await post('admin-session/activity').set('Cookie', withAdminCookie(verified)).expect(204);
+
+    const secondPending = await login();
+    expect(await stored(secondPending)).toMatchObject({ mfa: 'pending' });
+    const signOut = await post('admin-sign-out')
+      .set('Cookie', withAdminCookie(secondPending))
+      .expect(204);
+    expect(signOut.headers['set-cookie']).toEqual([cleared]);
+    expect(await stored(secondPending)).toBeNull();
+    await read(verified).expect(200, { id: owner.userId, role: 'ADMIN' });
+
+    const thirdPending = await login();
+    expect(await stored(thirdPending)).toMatchObject({ mfa: 'pending' });
+    const revoked = await post('admin-sessions/revoke-all')
+      .set('Cookie', withAdminCookie(verified))
+      .expect(204);
+    expect(revoked.headers['set-cookie']).toEqual([cleared]);
+    await read(verified).expect(401);
+    expect(await stored(verified)).toBeNull();
+    expect(await stored(thirdPending)).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
+    expect(await successCount(owner.userId)).toBe(1);
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {

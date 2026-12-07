@@ -1,9 +1,8 @@
-import { CurrentUser, Authenticate, Public } from '@nestjs/authentication';
+import { CurrentUser, Authenticate } from '@nestjs/authentication';
 import {
   Controller,
   Get,
   HttpCode,
-  Inject,
   UseGuards,
   Post,
   UseInterceptors,
@@ -21,18 +20,11 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
 import { adminSessionResponseSchema } from '#infra/openapi/response-contracts';
-import {
-  ADMIN_BROWSER_SIGN_OUT,
-  type AdminBrowserSignOut,
-} from '../admin-browser-sign-out.provider.js';
 
 @UseInterceptors(AuthNoStoreInterceptor)
 @Controller('auth')
 export class AdminSessionsController {
-  constructor(
-    private readonly adminSessions: AdminSessionFacade,
-    @Inject(ADMIN_BROWSER_SIGN_OUT) private readonly signOutInBrowser: AdminBrowserSignOut,
-  ) {}
+  constructor(private readonly adminSessions: AdminSessionFacade) {}
 
   /** Only a live, explicitly elevated cookie can prove Admin Web access. */
   @StableHttpOperation('SessionsController', 'adminSession', 'Sessions')
@@ -67,20 +59,5 @@ export class AdminSessionsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     await this.adminSessions.revokeAll(userId, request, response);
-  }
-
-  /** Public to let a pending MFA admin session be cleared safely. */
-  @Public()
-  @StableHttpOperation('SessionsController', 'adminSignOut', 'Sessions')
-  @Post('admin-sign-out')
-  @Version([VERSION_NEUTRAL, '1'])
-  @HttpCode(204)
-  @UseGuards(AdminOriginGuard)
-  @ApiNoContentResponse()
-  async adminSignOut(
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<void> {
-    await this.signOutInBrowser(request, response);
   }
 }

@@ -699,3 +699,17 @@ receive 401.
 Reads neither replace the cookie nor extend the idle or absolute deadline.
 The standard API continues to use the existing session reader until the
 coordinated cutover.
+
+## R4d.2c.4l — Admin session lifecycle in one HTTP composition
+
+The PostgreSQL suite replaces the Admin authentication module once per test
+application. That composition selects the membership-v2 password, TOTP,
+identity, activity, sign-out and revoke-all operations. A second application
+uses the standard composition for legacy rejection checks.
+
+One HTTP scenario traces the password-issued cookie through TOTP rotation,
+identity and activity. Scoped sign-out clears a separate pending session
+while the verified session remains usable. Revoke-all then removes that
+verified session and the owner's remaining pending challenge, preserving their
+ordinary session. The sign-out controller is shared by both compositions
+with its existing route and legacy production provider.
