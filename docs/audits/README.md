@@ -71,3 +71,5 @@ Preserve original measurements, SHAs, run IDs, dates and caveats when relocating
 [Notebook Staging network and edge observations — 2026-12-05](notebook-staging-network-edge-2026-12-05.md) — disposable firewall and private TLS evidence, cleanup caveats and acceptance boundaries.
 
 [Trainer builder scoped acceptance — 2026-12-06](trainer-builder-acceptance-2026-12-06.md) — feature comparison, archived read-only parity and remaining cutover gates.
+
+[Trainer drag-and-drop evaluation — 2026-12-07 (CLA09)](trainer-dnd-kit-evaluation-2026-12-07.md) — conditional dnd-kit pilot, compatibility and interaction acceptance gates; no dependency adoption.
