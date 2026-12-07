@@ -43,6 +43,7 @@ import {
 import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
+import { startAdminNextProxy } from '../../utility/admin-next-proxy.js';
 import { createLoopbackTlsIdentity } from '../../utility/loopback-tls.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
@@ -118,6 +119,25 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       head: (path: string) => http.head(path).ca(certificate),
       post: (path: string) => http.post(path).ca(certificate),
     };
+  }
+
+  function selectAdminOrigin(origin: string) {
+    const config = app.get<AppConfigService>(ConfigService);
+    const originalAdminUrl = process.env.ADMIN_APP_URL;
+    // Standard AppModule checks in this file keep the original configured Origin.
+    try {
+      config.set('ADMIN_APP_URL', origin);
+    } finally {
+      if (originalAdminUrl === undefined) delete process.env.ADMIN_APP_URL;
+      else process.env.ADMIN_APP_URL = originalAdminUrl;
+    }
+    browser = new PersistedAdminCookieAuthService(
+      config,
+      service,
+      app.get(PersistedAdminSessionAuthorityService),
+      app.get(PrismaSessionStore),
+      app.get(UsersAuthFacade),
+    );
   }
 
   beforeAll(async () => {
@@ -197,14 +217,6 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     adminOrigin = new URL(await browserApp.getUrl()).origin;
     prisma = app.get(PrismaService);
     const config = app.get<AppConfigService>(ConfigService);
-    const originalAdminUrl = process.env.ADMIN_APP_URL;
-    // Standard AppModule checks in this file keep the original configured Origin.
-    try {
-      config.set('ADMIN_APP_URL', adminOrigin);
-    } finally {
-      if (originalAdminUrl === undefined) delete process.env.ADMIN_APP_URL;
-      else process.env.ADMIN_APP_URL = originalAdminUrl;
-    }
     config.set('MFA_ENCRYPTION_KEYS', keyring);
     const passwords = app.get(PasswordHasher);
     hash = await passwords.hash(password);
@@ -217,13 +229,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       app.get(AuthAccountThrottleService),
       config,
     );
-    browser = new PersistedAdminCookieAuthService(
-      config,
-      service,
-      app.get(PersistedAdminSessionAuthorityService),
-      app.get(PrismaSessionStore),
-      app.get(UsersAuthFacade),
-    );
+    selectAdminOrigin(adminOrigin);
   }, 30_000);
 
   afterAll(async () => {
@@ -530,7 +536,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       const expectNoCookie = (response: request.Response) =>
         expect(response.headers['set-cookie']).toBeUndefined();
       const read = (path = versioned) =>
-        http.get(path).expect('Cache-Control', 'no-store').expect(expectNoCookie);
+        http
+          .get(path)
+          .set('X-Forwarded-For', '192.0.2.40')
+          .expect('Cache-Control', 'no-store')
+          .expect(expectNoCookie);
       const identity = { id: owner.userId, role: 'ADMIN' };
 
       await read(neutral).set('Cookie', verifiedCookie).expect(200, identity);
@@ -540,6 +550,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         .expect(200, identity);
       await http
         .head(versioned)
+        .set('X-Forwarded-For', '192.0.2.40')
         .set('Cookie', verifiedCookie)
         .expect('Cache-Control', 'no-store')
         .expect(200)
@@ -858,6 +869,60 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
     expect(await successCount(owner.userId)).toBe(1);
   });
+
+  it('carries Admin MFA cookies and the exact Origin through the real Next.js rewrite', async () => {
+    const proxy = await startAdminNextProxy(adminOrigin, certificate);
+    try {
+      selectAdminOrigin(proxy.origin);
+      const owner = await enrolled();
+      const client = request.agent(proxy.origin, { ca: proxy.certificate });
+      const post = (path: string, origin = proxy.origin) =>
+        client
+          .post(`/backend/v1/auth/${path}`)
+          .set('Origin', origin)
+          .expect('Cache-Control', 'no-store');
+      const read = () =>
+        client.get('/backend/v1/auth/admin-session').expect('Cache-Control', 'no-store');
+      const browserCookie = (response: request.Response) => {
+        const cookies = response.headers['set-cookie'] as unknown as string[];
+        expect(cookies).toHaveLength(1);
+        expect(cookies[0]).toMatch(
+          /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+        );
+        return cookies[0].split(';')[0];
+      };
+
+      const pending = browserCookie(
+        await post('admin-login')
+          .send({ email: `${owner.userId}@${domain}`, password })
+          .expect(200, { mfaRequired: true }),
+      );
+      await read().expect(401);
+      const foreign = await post('admin-mfa/totp', adminOrigin)
+        .send({ code: codeAt(owner.secret) })
+        .expect(403);
+      expect(foreign.headers['set-cookie']).toBeUndefined();
+      expect(await successCount(owner.userId)).toBe(0);
+
+      const verified = browserCookie(
+        await post('admin-mfa/totp')
+          .send({ code: codeAt(owner.secret) })
+          .expect(200, { mfaRequired: false }),
+      );
+      expect(verified).not.toBe(pending);
+      await read().expect(200, { id: owner.userId, role: 'ADMIN' });
+      expect(await successCount(owner.userId)).toBe(1);
+
+      const signedOut = await post('admin-sign-out').expect(204);
+      expect(signedOut.headers['set-cookie']).toEqual([
+        '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+      ]);
+      await read().expect(401);
+    } finally {
+      selectAdminOrigin(adminOrigin);
+      await proxy.close();
+    }
+  }, 90_000);
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
     const owner = await enrolled();

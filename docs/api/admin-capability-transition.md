@@ -727,3 +727,17 @@ the Admin cookies between requests and assert the Secure, HttpOnly, host-only
 and SameSite=Strict attributes. This covers HTTPS and cookie handoff
 in the Nest test composition. Browser behavior through the Next.js proxy
 and HTTPS staging acceptance remain separate.
+
+## R4d.2c.4n — Admin MFA through the Next.js rewrite
+
+The PostgreSQL integration suite also starts the actual Next.js Admin
+server and exercises its `/backend/*` rewrite to the persisted Admin test
+composition. Both listeners use loopback HTTPS and independently generated
+test certificates. The proxy trusts the Nest certificate and the test
+client trusts the Next.js certificate.
+
+The scenario passes the exact Next.js Origin through the rewrite. It rejects
+the upstream Origin on TOTP, forwards the pending and rotated host-only
+cookies, and verifies session identity and sign-out through the proxy. The
+scenario uses an HTTP cookie jar. Browser rendering and HTTPS staging are
+outside this test.
