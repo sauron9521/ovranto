@@ -77,3 +77,5 @@ Preserve original measurements, SHAs, run IDs, dates and caveats when relocating
 [CLA13 — Worker and BullMQ evaluation — 2026-12-07](worker-bullmq-evaluation-2026-12-07.md) — current outbox inventory, candidate comparison and evidence-gated worker composition; no queue adoption or deployment approval.
 
 [CLA14 — Feature flag and OpenFeature evaluation — 2026-12-07](feature-flag-evaluation-2026-12-07.md) — scoped operational-control inventory, provider review and safe pilot contract; FF01 evidence only.
+
+[CLA16 — Final cleanup and repeat diagnostic audit — 2026-12-07](cla16-cleanup-acceptance-2026-12-07.md) — pinned Knip/jscpd comparison, architecture checks, delivered sequence and residual evidence-gated work.
