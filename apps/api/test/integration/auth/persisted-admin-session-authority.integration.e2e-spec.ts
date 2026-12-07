@@ -9,6 +9,7 @@ import {
   ADMIN_SESSION_ABSOLUTE_TTL_MS,
   ADMIN_SESSION_IDLE_TTL_MS,
 } from '../../../src/common/auth/admin-session-lifetime.policy.js';
+import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import {
@@ -75,6 +76,7 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     const { AppModule } = await import('../../../src/app.module.js');
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
     app
@@ -384,5 +386,9 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
       .get('/users/me')
       .set('Cookie', `__Host-sid=${principal.token}`);
     expect(ordinary.status).toBe(401);
+    await request(app.getHttpServer())
+      .post('/v1/auth/admin-session/activity')
+      .set('Cookie', `__Host-admin-sid=${principal.token}`)
+      .expect(404);
   });
 });

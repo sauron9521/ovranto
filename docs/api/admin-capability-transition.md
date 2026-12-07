@@ -608,3 +608,15 @@ stored expiry and the original issuance time still bound the session at
 eight hours. Concurrent renewals take the session write lock directly.
 Regular session reads remain side-effect free. This browser command is an
 internal prerequisite for route integration and staging acceptance.
+
+## R4d.2c.4f — browser activity HTTP contract
+
+The Nest test controller composes `POST /v1/auth/admin-session/activity`
+with the membership-v2 command in its own transaction. The endpoint uses
+the Admin origin guard, the existing authentication cache policy and the
+default request quota. The selected command requires the exact browser
+Origin and dedicated cookie. A current session receives an empty 204.
+Rejected origins receive 403, and missing or ineligible sessions receive 401. Activity leaves the cookie and stored expiry intact.
+
+The route implementation is ready for the migrated Admin controller. The
+normal API composition produces 404 until the coordinated cutover.
