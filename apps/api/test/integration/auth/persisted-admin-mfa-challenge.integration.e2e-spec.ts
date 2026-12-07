@@ -30,6 +30,7 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
 import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
 import { AdminBrowserRevokeAllEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-revoke-all.endpoint.js';
+import { AdminBrowserSessionReadEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-session-read.endpoint.js';
 import {
   ADMIN_BROWSER_SIGN_IN,
   type AdminBrowserSignIn,
@@ -432,6 +433,99 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       data: { status: 'ACTIVE', revokedAt: null, revokedById: null },
     });
     expect(await read(verifiedCookie)).toBeNull();
+  });
+
+  it('returns the existing Admin identity contract from a verified persisted browser session', async () => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const verifiedCookie = `__Host-admin-sid=${verified.token}`;
+    const pendingCookie = `__Host-admin-sid=${pending.token}`;
+    const ordinaryCookie = `__Host-sid=${verified.token}`;
+    const neutral = '/auth/admin-session';
+    const versioned = '/v1/auth/admin-session';
+    await request(app.getHttpServer()).get(versioned).set('Cookie', verifiedCookie).expect(401);
+
+    const { AppModule } = await import('../../../src/app.module.js');
+    @Controller('auth')
+    class PersistedAdminSessionReadTestController extends AdminBrowserSessionReadEndpoint {
+      constructor() {
+        super((req) =>
+          prisma.$transaction((tx) =>
+            browser.resolveReadPrincipal(tx, req, ['admin.console.read']),
+          ),
+        );
+      }
+    }
+    @Module({ controllers: [PersistedAdminSessionReadTestController] })
+    class PersistedAdminSessionReadTestModule {}
+
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideModule(AdminAuthenticationApiModule)
+      .useModule(PersistedAdminSessionReadTestModule)
+      .compile();
+    const migrated = module.createNestApplication();
+    try {
+      enableUriVersioning(migrated);
+      await migrated.init();
+      // An activity command would be eligible to advance the idle timer.
+      const readTime = verified.session.lastActiveAt.getTime() + 120_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(readTime);
+      try {
+        const http = request(migrated.getHttpServer());
+        const expectNoCookie = (response: request.Response) =>
+          expect(response.headers['set-cookie']).toBeUndefined();
+        const read = (path = versioned) =>
+          http.get(path).expect('Cache-Control', 'no-store').expect(expectNoCookie);
+        const identity = { id: owner.userId, role: 'ADMIN' };
+
+        await read(neutral).set('Cookie', verifiedCookie).expect(200, identity);
+        await read()
+          .set('Origin', adminOrigin)
+          .set('Cookie', `${ordinaryCookie}; ${verifiedCookie}`)
+          .expect(200, identity);
+        await http
+          .head(versioned)
+          .set('Cookie', verifiedCookie)
+          .expect('Cache-Control', 'no-store')
+          .expect(200)
+          .expect(expectNoCookie);
+
+        await read()
+          .set('Origin', 'https://untrusted.example.invalid')
+          .set('Cookie', verifiedCookie)
+          .expect(403);
+        await read().expect(401);
+        for (const cookie of [
+          pendingCookie,
+          ordinaryCookie,
+          `${verifiedCookie}; ${verifiedCookie}`,
+        ]) {
+          await read().set('Cookie', cookie).expect(401);
+        }
+        expect(
+          await prisma.session.findUniqueOrThrow({ where: { id: verified.session.id } }),
+        ).toMatchObject({
+          lastActiveAt: verified.session.lastActiveAt,
+          expiresAt: verified.session.expiresAt,
+        });
+
+        clock.mockReturnValue(verified.session.expiresAt.getTime());
+        await read().set('Cookie', verifiedCookie).expect(401);
+        clock.mockReturnValue(readTime);
+
+        await prisma.adminMembership.update({
+          where: { userId: owner.userId },
+          data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+        });
+        await read().set('Cookie', verifiedCookie).expect(401);
+      } finally {
+        clock.mockRestore();
+      }
+    } finally {
+      await migrated.close();
+    }
   });
 
   it('signs out only the presented membership-v2 browser session over HTTP', async () => {

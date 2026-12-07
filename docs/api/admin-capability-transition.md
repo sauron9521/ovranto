@@ -681,3 +681,21 @@ rotated host-only cookie and `{ "mfaRequired": false }` after the verified
 session and its audit event commit. Responses use the authentication
 no-store policy. The endpoint is registered only in the test composition.
 The standard API returns 404 before the coordinated cutover.
+
+## R4d.2c.4k — Admin session identity over HTTP
+
+The Nest test composition replaces the session identity binding for
+`GET /auth/admin-session` and its `/v1` alias, including HEAD. The selected
+reader resolves the dedicated verified cookie in a transaction with the
+`admin.console.read` permission. Success returns the existing
+`{ "id": "<account id>", "role": "ADMIN" }` browser contract. The role
+field is a compatibility value and administrative permissions come from
+the current membership.
+
+The endpoint retains the operation identifier, quota and no-store policy.
+Trusted server-side reads can omit Origin. Foreign Origins receive 403,
+and missing, pending, ordinary, ambiguous, expired or revoked cookies
+receive 401.
+Reads neither replace the cookie nor extend the idle or absolute deadline.
+The standard API continues to use the existing session reader until the
+coordinated cutover.
