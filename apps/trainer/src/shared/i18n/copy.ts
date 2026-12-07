@@ -2,6 +2,33 @@ import type { Locale } from '@ovranto/i18n';
 
 export const trainerCopy = {
   uk: {
+    templateLifecycle: 'Керування шаблоном',
+    templateLifecycleBack: 'До шаблону',
+    templateClone: 'Копіювати шаблон',
+    templateCloneName: 'Назва копії',
+    templateCopySuffix: 'копія',
+    templateMove: 'Перемістити шаблон',
+    templateDestination: 'Папка призначення',
+    templateArchive: 'Архівувати шаблон',
+    templateArchiveWarning:
+      'Архівувати шаблон? Він стане доступним лише для перегляду, а чинні дозволи буде відкликано.',
+    templateMoveWarning: 'Перемістити шаблон? Чинні дозволи буде відкликано.',
+    templateCloneHint: 'Копія незалежна від оригіналу. Дозволи на доступ не копіюються.',
+    templateLifecycleSaved: 'Операцію виконано.',
+    templateOpenResult: 'Відкрити результат',
+    templateLifecycleConflict:
+      'Шаблон або папка змінилися, чи досягнуто ліміту. Оновіть дані перед повторною дією.',
+    templateLifecycleInvalid: 'Перевірте назву, папку та доступність вправ.',
+    templateOrder: 'Порядок шаблонів',
+    templateOrderHint:
+      'Змініть порядок усіх активних шаблонів цієї папки. Збереження відкликає чинні дозволи для перепорядкованого списку.',
+    templateOrderWarning:
+      'Зберегти новий порядок? Чинні дозволи на шаблони цього списку буде відкликано.',
+    templateOrderSave: 'Зберегти порядок',
+    templateOrderReset: 'Скинути порядок',
+    templateOrderSaved: 'Порядок збережено.',
+    templateLifecycleReload: 'Оновити дані',
+    templateLifecycleNoFolders: 'Без папки (корінь бібліотеки)',
     templateNew: 'Новий шаблон',
     templateEditorTitle: 'Редактор шаблону',
     templateName: 'Назва шаблону',
@@ -442,6 +469,33 @@ export const trainerCopy = {
     nextPage: 'Далі',
   },
   en: {
+    templateLifecycle: 'Manage template',
+    templateLifecycleBack: 'Back to template',
+    templateClone: 'Clone template',
+    templateCloneName: 'Copy name',
+    templateCopySuffix: 'copy',
+    templateMove: 'Move template',
+    templateDestination: 'Destination folder',
+    templateArchive: 'Archive template',
+    templateArchiveWarning:
+      'Archive this template? It will become read-only and existing shares will be revoked.',
+    templateMoveWarning: 'Move this template? Existing shares will be revoked.',
+    templateCloneHint: 'The copy is independent of the source. Shares are not copied.',
+    templateLifecycleSaved: 'Operation completed.',
+    templateOpenResult: 'Open result',
+    templateLifecycleConflict:
+      'The template or folder changed, or a limit was reached. Reload before retrying.',
+    templateLifecycleInvalid: 'Check the name, folder and exercise availability.',
+    templateOrder: 'Template order',
+    templateOrderHint:
+      'Arrange all active templates in this folder. Saving revokes existing shares for the reordered list.',
+    templateOrderWarning:
+      'Save the new order? Existing shares for templates in this list will be revoked.',
+    templateOrderSave: 'Save order',
+    templateOrderReset: 'Reset order',
+    templateOrderSaved: 'Order saved.',
+    templateLifecycleReload: 'Reload data',
+    templateLifecycleNoFolders: 'No folder (library root)',
     templateNew: 'New template',
     templateEditorTitle: 'Template editor',
     templateName: 'Template name',

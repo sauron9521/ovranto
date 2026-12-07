@@ -36,7 +36,11 @@ export async function loadTrainerTemplateLibrary(
   query: LibraryQuery,
   origin?: string,
   send: typeof fetch = fetch,
+  completeOrder = false,
 ): Promise<Result> {
+  if (completeOrder && (query.status !== 'active' || query.page !== 1))
+    return { kind: 'unavailable' };
+  const templateLimit = completeOrder ? 100 : templatePageSize;
   if (!cookie) return { kind: 'unauthenticated' };
   try {
     const api = createTrainerServerApiClient(cookie, origin, send);
@@ -68,7 +72,7 @@ export async function loadTrainerTemplateLibrary(
       params: {
         query: {
           page: query.page,
-          limit: templatePageSize,
+          limit: templateLimit,
           status: query.status,
           folderId: query.folderId,
         },
@@ -78,12 +82,13 @@ export async function loadTrainerTemplateLibrary(
     const templates = parseLibraryPage(
       response.data,
       query.page,
-      templatePageSize,
+      templateLimit,
       query.status,
       parseTemplateSummary,
     );
     if (
       !templates ||
+      (completeOrder && (templates.total > templateLimit || folder?.archivedAt)) ||
       templates.data.some((row) => row.folderId?.toLowerCase() !== folder?.id.toLowerCase()) ||
       (folder?.archivedAt && query.status === 'active' && templates.total > 0)
     )
