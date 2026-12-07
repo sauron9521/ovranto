@@ -635,3 +635,17 @@ The browser clears the dedicated Admin cookie once the database transaction
 commits. A concurrent duplicate encounters the revoked session and is denied.
 A subsequent sign-in can start a new session through normal proof. This
 command prepares the coordinated Admin migration and staging tests.
+
+## R4d.2c.4h — revoke all over HTTP
+
+The test composition replaces the existing revoke-all binding for both
+`POST /auth/admin-sessions/revoke-all` and its `/v1` alias. The replacement
+retains the stable operation identifier, request quota and no-store policy.
+The persisted command verifies the dedicated cookie under the same transaction
+that revokes sessions. It returns an empty 204 and expires the Admin cookie on
+success. Invalid or already-revoked sessions receive 401. Untrusted Origins
+receive 403.
+
+The standard API composition selects legacy session authority. The verified
+membership-v2 route is prepared for the coordinated cutover and staging
+acceptance.
