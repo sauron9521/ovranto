@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { archiveBranch, parseMutationArgs, restoreBranch } from './git-branch-recovery.mjs';
 
 const mainRef = 'refs/remotes/origin/main';
 const prLimit = 2000;
@@ -178,14 +179,24 @@ export function parseArgs(args) {
     flags.some((flag) => !['--github', '--json'].includes(flag))
   ) {
     throw new Error(
-      'Usage: git-hygiene.mjs doctor|status|cleanup [--github] [--json] (read-only; no --apply)',
+      'Usage: git-hygiene.mjs doctor|status|cleanup [--github] [--json] (read-only by default)',
     );
   }
   return { command, github: flags.includes('--github'), json: flags.includes('--json') };
 }
 
 function main() {
-  const options = parseArgs(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  if (args[0] === 'restore' || args.includes('--apply')) {
+    const mutation = parseMutationArgs(args);
+    const result =
+      mutation.command === 'restore'
+        ? restoreBranch(mutation)
+        : archiveBranch({ ...mutation, inspect: inspectRepository });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  const options = parseArgs(args);
   const report = inspectRepository(options);
   if (options.json) {
     console.log(JSON.stringify(report, null, 2));
@@ -224,7 +235,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main();
   } catch (error) {
-    console.error('Git hygiene failed; no changes made:', error.message);
+    console.error('Git hygiene failed:', error.message);
     process.exitCode = 1;
   }
 }
