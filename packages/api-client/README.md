@@ -70,3 +70,15 @@ the native token flow uses `POST /auth/token` and
 `POST /auth/token/refresh`. The OpenAPI contract now types browser login as `{ mfaRequired: boolean }` and
 native issue/refresh as `{ accessToken, refreshToken, expiresIn }`.
 The token-refresh lifecycle and secure storage will be handled separately.
+
+## Received template runtime contract
+
+The explicit `@ovranto/api-client/received-template` subpath owns the
+identical Athlete Web and Mobile response projection for received workout
+templates. It uses the existing Zod version and the generated operation
+type. This is client-side response validation, not authorization: the API
+still decides current receipt access and ownership. The package never
+fetches, stores or retries an application intent through this subpath.
+Both apps retain their local named re-exports and their own session,
+transport and UI logic. See
+[ADR-006](../../docs/architecture/adr-006-shared-package-boundaries.md).
