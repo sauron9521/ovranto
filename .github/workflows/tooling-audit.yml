@@ -54,6 +54,20 @@ jobs:
         run: |
           set -euo pipefail
           pnpm knip:report --reporter json --output-file "json=$RUNNER_TEMP/knip.json" 2>&1 | tee "$RUNNER_TEMP/knip.txt"
+      - name: Report source duplication (advisory)
+        run: |
+          set -euo pipefail
+          npm exec --yes --ignore-scripts --package=jscpd@5.4.3 -- jscpd --version
+          npm exec --yes --ignore-scripts --package=jscpd@5.4.3 -- jscpd \
+            apps packages scripts tooling \
+            --format javascript,jsx,typescript,tsx \
+            --mode mild --min-lines 10 --min-tokens 70 --fail-on-empty \
+            --ignore '**/node_modules/**,**/dist/**,**/.next/**,**/coverage/**,**/generated/**,**/test/**,**/tests/**,**/e2e/**,**/__tests__/**,**/fixtures/**,**/*.test.*,**/*.spec.*,**/*.d.ts,**/*.d.mts,**/*.d.cts' \
+            --reporters console,json --no-colors --output "$RUNNER_TEMP/jscpd" \
+            2>&1 | tee "$RUNNER_TEMP/jscpd.txt"
+          test -s "$RUNNER_TEMP/jscpd/jscpd-report.json"
+          printf '\n### Advisory source duplication (CLA01)\n\nCommit: %s\n\nReview the JSON artifact; clones are candidates, not authorized deletions.\n' \
+            "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: Check workspace imports and resolved rules using one graph
         run: |
           set -euo pipefail
@@ -136,6 +150,8 @@ jobs:
           path: |
             ${{ runner.temp }}/knip.txt
             ${{ runner.temp }}/knip.json
+            ${{ runner.temp }}/jscpd.txt
+            ${{ runner.temp }}/jscpd/jscpd-report.json
             ${{ runner.temp }}/architecture-workspace-imports.txt
             ${{ runner.temp }}/turbo-plan.json
             ${{ runner.temp }}/turbo-affected-plan.json
