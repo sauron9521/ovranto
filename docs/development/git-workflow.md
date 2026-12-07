@@ -272,3 +272,84 @@ jobs action for a transient failure. For deterministic failures, fix the
 cause and use a new commit. Never bypass a check or replace failed main
 evidence with an earlier green commit or manual diagnostic run. Existing
 release gates remain separate and unchanged.
+
+## Periodic repository health (GIT08)
+
+Run the consolidated, read-only JSON report from an up-to-date checkout
+or invoke its script by absolute path while working in the primary checkout:
+
+```sh
+pnpm git:health
+pnpm git:health --github
+pnpm git:health --github --check
+```
+
+The report combines local branch and worktree inventory, primary checkout
+synchronization blockers, live cleanup candidates and owner merge review.
+Local-only mode never contacts GitHub and does not imply that remote state
+was verified. GitHub mode requires authenticated gh and a fresh tracking
+main. Incomplete or inconsistent evidence is reported separately from
+ordinary review findings; do not use a report as authorization to mutate.
+The local count targets (15 branches, 6 registered worktrees, zero main
+lag) are advisory, not automatic deletion limits. A report can become
+stale immediately; recheck the relevant command before taking action.
+
+Exit codes: 0 for completed reporting (or a clear check), 1 for incomplete
+evidence or command failure, and 2 for completed reporting with review
+findings when using `--check`. No report performs fetch, prune, stash,
+reset, branch removal, worktree removal, PR mutation or CI reruns.
+
+### Optional local periodic execution
+
+Schedule the report on the workstation, not a hosted GitHub Actions
+runner: only the workstation can inspect its own branch and worktree
+registry. For example, use a user-level systemd service and timer. Replace
+the absolute paths with an existing maintained tooling checkout and the
+local primary checkout. Create the files under
+`~/.config/systemd/user/` only after owner approval.
+
+```ini
+# ovranto-git-health.service
+[Unit]
+Description=OVRANTO Git health report
+
+[Service]
+Type=oneshot
+WorkingDirectory=/absolute/primary-checkout
+ExecStart=/absolute/node /absolute/tooling-checkout/scripts/git-health.mjs --check
+TimeoutStartSec=5min
+```
+
+```ini
+# ovranto-git-health.timer
+[Unit]
+Description=Daily OVRANTO Git health review
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+After reviewing the paths, enable with
+`systemctl --user enable --now ovranto-git-health.timer` and inspect logs
+with `journalctl --user -u ovranto-git-health.service`. Exit 2 deliberately
+makes review findings visible as a non-successful service result. Add
+`--github` only after verifying the timer's non-interactive GitHub and Git
+authentication and increasing the timeout if needed. A powered-off
+workstation cannot report; persistent timers can catch up when the user
+manager starts. Do not enable lingering or install a scheduler implicitly.
+The tooling checkout must be updated explicitly; the service never
+downloads or executes a new revision on its own.
+
+### Operating checklist
+
+Start with `git:health`; review missing worktrees before branch cleanup,
+because registered worktrees protect their branches. Resolve primary
+checkout changes before main sync. Use `git:start` / `git:pr` for independent
+tasks, `git:stack` only for reviewed dependencies, `git:merge-plan` before
+owner merge, and `git:finish` after merge. Run health again after maintenance.
+Recovery refs and worktree metadata are retained until a separately
+approved retention decision; no background destructive operation is added.

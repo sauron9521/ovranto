@@ -50,7 +50,8 @@
     "git:pr": "node scripts/git-task.mjs pr",
     "git:finish": "node scripts/git-task.mjs finish",
     "git:stack": "node scripts/git-stack.mjs",
-    "git:merge-plan": "node scripts/git-merge-plan.mjs"
+    "git:merge-plan": "node scripts/git-merge-plan.mjs",
+    "git:health": "node scripts/git-health.mjs"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",
