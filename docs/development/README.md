@@ -7,6 +7,7 @@ This is the canonical navigation for repository development and quality checks. 
 | [Testing conventions](testing.md)                            | Vitest, Playwright, Maestro, mandatory CI contracts and scanner policy |
 | [CI affected workspaces](ci-affected-workspaces.md)          | Conservative routing and protected result gates                        |
 | [Selective pre-push checks](pre-push-checks.md)              | Local Git hook scope and Windows process safety                        |
+| [Git workflow and repository hygiene](git-workflow.md)       | Branch lifecycle and read-only diagnostics                             |
 | [Dependency-cruiser boundaries](dependency-cruiser-pilot.md) | Workspace graph checks and import restrictions                         |
 | [Build-time environment](turbo-build-environment.md)         | Turborepo cache inputs and environment boundaries                      |
 | [Tooling diagnostic guide](tooling-audit.md)                 | Knip, Turbo and dependency-cruiser diagnostics and recorded findings   |

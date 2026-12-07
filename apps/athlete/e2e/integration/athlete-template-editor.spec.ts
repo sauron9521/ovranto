@@ -42,7 +42,17 @@ test('Athlete creates and edits a private template with revision-guarded saves',
   await main.getByRole('button', { name: 'Save template' }).click();
   const creation = await created;
   expect(creation.status()).toBe(201);
-  const initial = await creation.json();
+  // Creation navigates to the editor. Chromium may discard the POST body
+  // during navigation, so read persisted state through the authenticated API.
+  await page.waitForURL(
+    (url) => url.pathname.startsWith(path + '/') && url.pathname.endsWith('/edit'),
+  );
+  const templateId = new URL(page.url()).pathname.slice(path.length + 1, -'/edit'.length);
+  expect(templateId).toMatch(/^[^/]+$/);
+  const persisted = await page.request.get('/backend/v1/workout-templates/' + templateId);
+  expect(persisted.status()).toBe(200);
+  const initial = await persisted.json();
+  expect(initial.template.id).toBe(templateId);
   expect(initial.template.exercises[0].sets).toMatchObject([
     { plannedReps: 8, plannedWeightKg: '62.5', targetRir: 0 },
     { plannedReps: 6, plannedWeightKg: '62.5', targetRir: 0 },
