@@ -520,6 +520,48 @@ late-result cancellation and single-click staging. Full browser
 acceptance of import/save remains unverified. No API route, schema,
 dependency or migration changes.
 
+## Trainer template sharing UI (increment 5)
+
+The active, complete template detail links to a protected sharing
+route. The server checks Trainer capability and loads the exact owned
+template snapshot before reading client identities. It requests only
+active trainer-scoped relationships, eight per page, verifies owner,
+participant IDs and ordinary recipient identity, and re-reads the
+selected relationship before displaying the grant control. Selection
+must belong to the current page. Foreign, stale or malformed responses
+fail closed. The preview shows the reviewed revision, ordered exercises,
+set targets and notes; no catalog or relationship authority is extended.
+
+One explicitly confirmed POST sends templateId, relationshipId and
+expectedRevision only. A canonical 201 must confirm both participants,
+the exact relationship, template and revision, and an unrevoked receipt.
+Duplicate clicks are locked, and no automatic retries occur. Conflicts,
+lost responses and other failures direct the user to issued-share
+reconciliation. Backend capability, catalog, source-revision and
+relationship checks remain authoritative.
+
+The library links to a separate paginated issued-share journal, using
+the existing direction=issued metadata route (20 rows per page).
+Every receipt must belong to the authenticated trainer. The existing
+API returns identifiers and audit dates, not historical display names;
+the journal shows those IDs with links to the protected template and
+client detail routes rather than performing unbounded enrichment.
+An unrevoked receipt is labeled Not revoked, never proof of currently
+effective access. Previously revoked receipts remain readable. The
+trainer may explicitly revoke an unrevoked receipt via a single DELETE.
+The canonical response must preserve immutable audit identity and
+include a revocation timestamp; concurrent revoker identity is
+preserved. Further writes are blocked after ambiguous failure until
+reload. Revocation does not delete existing recipient Workout history.
+
+No new backend route, dependency or migration. Unit/component tests and
+a real Chromium/PostgreSQL scenario cover active-client selection,
+foreign and pending relationship exclusion, grant, revocation,
+reload and narrow viewport. This completes the five planned Trainer
+template UI increments, not end-to-end release acceptance. Recipient
+inbox/application UI, editor-update and program-import browser
+acceptance, feedback and staging owner acceptance remain separate.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.

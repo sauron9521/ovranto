@@ -56,6 +56,11 @@ export default async function TrainerTemplatesPage({
           {t.templateLibraryTitle}
         </h1>
         <p className="text-muted-foreground">{t.templateLibraryDescription}</p>
+        <Button asChild variant="outline" size="touch">
+          <Link prefetch={false} href="/workspace/templates/shares">
+            {t.templateIssuedShares}
+          </Link>
+        </Button>
       </div>
       <div className="grid min-w-0 gap-5 xl:grid-cols-[18rem_minmax(0,1fr)]">
         <TemplateFolderManager

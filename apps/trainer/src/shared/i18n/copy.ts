@@ -2,6 +2,41 @@ import type { Locale } from '@ovranto/i18n';
 
 export const trainerCopy = {
   uk: {
+    templateShare: 'Передати шаблон',
+    templateIssuedShares: 'Видані дозволи',
+    templateShareReview:
+      'Перегляньте вміст і оберіть клієнта. Дозвіл прив’язаний до цієї ревізії та чинного тренерського зв’язку.',
+    templateShareIneligible: 'Потрібен активний шаблон із вправами та підходами.',
+    templateShareClients: 'Активні клієнти',
+    templateShareNoClients: 'Немає активних клієнтів.',
+    templateShareChoose: 'Обрати клієнта',
+    templateShareSelectionUnavailable: 'Обраний клієнт недоступний на цій сторінці.',
+    templateShareConfirm: 'Надати цьому клієнту доступ до переглянутого шаблону?',
+    templateShareGranted: 'Дозвіл створено.',
+    templateShareRevoke: 'Відкликати дозвіл',
+    templateShareRevokeConfirm:
+      'Відкликати дозвіл? Нові застосування шаблону стануть недоступними. Уже створені тренування залишаться.',
+    templateShareRevoked: 'Дозвіл відкликано.',
+    templateShareConflict:
+      'Шаблон чи зв’язок змінився, дозвіл уже існує або досягнуто ліміту. Перевірте журнал перед повтором.',
+    templateShareInvalid: 'Перевірте повноту шаблону та доступність вправ.',
+    templateShareUncertain:
+      'Результат не підтверджено. Перевірте журнал виданих дозволів перед повтором.',
+    templateShareUnavailable: 'Дозвіл, шаблон або клієнт недоступні.',
+    templateShareEmpty: 'Виданих дозволів немає.',
+    templateShareOpen: 'Не відкликано',
+    templateShareClosed: 'Відкликано',
+    templateShareStatusHint:
+      'Невідкликаний дозвіл не гарантує доступ: сервер перевіряє актуальну ревізію, зв’язок, права та доступність вправ.',
+    templateShareId: 'ID дозволу',
+    templateShareTemplateId: 'ID шаблону',
+    templateShareAthleteId: 'ID атлета',
+    templateShareRelationshipId: 'ID зв’язку',
+    templateShareRevision: 'Ревізія шаблону',
+    templateShareGrantedAt: 'Видано',
+    templateShareRevokedAt: 'Відкликано',
+    templateShareViewTemplate: 'Відкрити шаблон',
+    templateShareViewClient: 'Відкрити клієнта',
     programTemplateImport: 'Додати день із шаблону',
     programTemplateImportHint:
       'Оберіть власний активний шаблон і вільний день. Копія редагується локально до збереження чернетки. Назви вправ беруться з актуального каталогу.',
@@ -484,6 +519,40 @@ export const trainerCopy = {
     nextPage: 'Далі',
   },
   en: {
+    templateShare: 'Share template',
+    templateIssuedShares: 'Issued shares',
+    templateShareReview:
+      'Review the prescription and choose a client. The share is bound to this revision and the current trainer relationship.',
+    templateShareIneligible: 'An active template with exercises and sets is required.',
+    templateShareClients: 'Active clients',
+    templateShareNoClients: 'No active clients.',
+    templateShareChoose: 'Choose client',
+    templateShareSelectionUnavailable: 'The selected client is unavailable on this page.',
+    templateShareConfirm: 'Grant this client access to the reviewed template?',
+    templateShareGranted: 'Share granted.',
+    templateShareRevoke: 'Revoke share',
+    templateShareRevokeConfirm:
+      'Revoke this share? New applications will be denied. Previously created workouts remain.',
+    templateShareRevoked: 'Share revoked.',
+    templateShareConflict:
+      'The template or relationship changed, a share already exists, or a limit was reached. Review issued shares before retrying.',
+    templateShareInvalid: 'Check template completeness and exercise availability.',
+    templateShareUncertain: 'Result not confirmed. Review issued shares before retrying.',
+    templateShareUnavailable: 'Share, template or client unavailable.',
+    templateShareEmpty: 'No issued shares.',
+    templateShareOpen: 'Not revoked',
+    templateShareClosed: 'Revoked',
+    templateShareStatusHint:
+      'Not revoked does not guarantee access: the server checks current revision, relationship, capabilities and exercise availability.',
+    templateShareId: 'Share ID',
+    templateShareTemplateId: 'Template ID',
+    templateShareAthleteId: 'Athlete ID',
+    templateShareRelationshipId: 'Relationship ID',
+    templateShareRevision: 'Template revision',
+    templateShareGrantedAt: 'Granted',
+    templateShareRevokedAt: 'Revoked',
+    templateShareViewTemplate: 'Open template',
+    templateShareViewClient: 'Open client',
     programTemplateImport: 'Add day from template',
     programTemplateImportHint:
       'Choose an active owned template and an empty day. The copy stays local until you save the draft. Exercise names use the current catalog.',
