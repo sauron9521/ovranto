@@ -122,7 +122,11 @@ test('API auth and session changes require the Admin browser smoke without Admin
     'apps/api/src/common/config/http.config.ts',
     'apps/api/prisma/schemas/mfa.prisma',
     'apps/api/prisma/schemas/session.prisma',
+    'apps/api/test/integration/auth/persisted-admin-mfa-challenge.integration.e2e-spec.ts',
     'apps/api/test/support/seed-admin-browser.ts',
+    'apps/api/test/utility/admin-chromium.ts',
+    'apps/api/test/utility/admin-next-proxy.ts',
+    'apps/api/test/utility/loopback-tls.ts',
   ]) {
     const selected = classifyChangedPaths([path, 'apps/admin/README.md']);
     assert.equal(selected.api, true, path);
@@ -740,6 +744,11 @@ test('dependency-security job is an enforced prerequisite of the protected Quali
   assert.ok(admin, 'Admin Chromium job must exist');
   assert.match(admin, /if: needs\.changes\.outputs\.admin_browser == 'true'/);
   assert.match(admin, /pnpm --filter @ovranto\/admin test:e2e:real-api/);
+  assert.match(
+    admin,
+    /pnpm --filter @ovranto\/api test:e2e persisted-admin-mfa-challenge\.integration -t "Chromium completes"/,
+  );
+  assert.match(admin, /OVRANTO_ADMIN_MFA_CHROMIUM: '1'/);
   assert.match(admin, /pnpm --filter @ovranto\/admin test:e2e/);
   assert.match(admin, /mcr\.microsoft\.com\/playwright:v1\.65\.1/);
   assert.match(quality, /test "\$ADMIN_E2E_RESULT" = success/);

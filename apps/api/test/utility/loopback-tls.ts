@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** An ephemeral identity that clients must trust explicitly for this test. */
-export function createLoopbackTlsIdentity(): { key: Buffer; cert: Buffer } {
+export function createLoopbackTlsIdentity(dnsNames: readonly string[] = []): {
+  key: Buffer;
+  cert: Buffer;
+} {
   const directory = mkdtempSync(join(tmpdir(), 'ovranto-test-tls-'));
   const key = join(directory, 'key.pem');
   const cert = join(directory, 'cert.pem');
@@ -24,7 +27,7 @@ export function createLoopbackTlsIdentity(): { key: Buffer; cert: Buffer } {
         '-subj',
         '/CN=127.0.0.1',
         '-addext',
-        'subjectAltName=IP:127.0.0.1',
+        `subjectAltName=${['IP:127.0.0.1', ...dnsNames.map((name) => `DNS:${name}`)].join(',')}`,
         '-keyout',
         key,
         '-out',

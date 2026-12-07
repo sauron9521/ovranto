@@ -17,6 +17,14 @@ that certificate explicitly. No system trust store changes are required.
 The Next.js rewrite scenario also requires the Admin workspace dependencies
 and runs a temporary copy of the Admin project with its existing configuration.
 
+The Admin Chromium CI job opts in to the browser scenario with
+`OVRANTO_ADMIN_MFA_CHROMIUM=1`. From the repository root, with the disposable
+database configured and the Admin workspace's Playwright Chromium installed:
+
+```sh
+OVRANTO_ADMIN_MFA_CHROMIUM=1 pnpm --filter @ovranto/api test:e2e persisted-admin-mfa-challenge.integration -t "Chromium completes"
+```
+
 ## Runtime NestJS dependency-injection smoke (E14 / #664)
 
 `e2e/infra/app.e2e-spec.ts` reuses its existing **real AppModule bootstrap**

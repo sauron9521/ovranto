@@ -6,11 +6,15 @@ import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { createLoopbackTlsIdentity } from './loopback-tls.js';
 
-export async function startAdminNextProxy(upstreamOrigin: string, upstreamCertificate: Buffer) {
+export async function startAdminNextProxy(
+  upstreamOrigin: string,
+  upstreamCertificate: Buffer,
+  dnsNames: readonly string[] = [],
+) {
   const admin = new URL('../../../admin/', import.meta.url);
   const resolveFromAdmin = createRequire(new URL('package.json', admin));
   const next = resolveFromAdmin.resolve('next/dist/bin/next');
-  const { key, cert } = createLoopbackTlsIdentity();
+  const { key, cert } = createLoopbackTlsIdentity(dnsNames);
   const scratch = fileURLToPath(new URL('../../../../tmp/', import.meta.url));
   await mkdir(scratch, { recursive: true });
   const directory = await mkdtemp(join(scratch, 'admin-proxy-'));

@@ -741,3 +741,17 @@ the upstream Origin on TOTP, forwards the pending and rotated host-only
 cookies, and verifies session identity and sign-out through the proxy. The
 scenario uses an HTTP cookie jar. Browser rendering and HTTPS staging are
 outside this test.
+
+## R4d.2c.4o — Chromium cookie behavior over HTTPS
+
+The Admin browser CI job also runs the membership-v2 password, TOTP,
+session identity and sign-out flow in real Chromium through the Next.js
+rewrite. It uses `localhost` as the Admin host and the loopback IP as a
+separate host on the same listener.
+The browser's certificate exception is limited to the temporary proxy key.
+
+Browser requests supply their own Origin and cookies. The scenario checks
+that Chromium stores a Secure, HttpOnly, SameSite=Strict cookie on the
+Admin host, replaces it after TOTP, keeps it off the second host and
+removes it on sign-out. The test drives the browser's fetch API. The
+sign-in form, operational staging and rollout remain separate.
