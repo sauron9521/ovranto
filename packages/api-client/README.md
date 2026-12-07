@@ -93,3 +93,13 @@ validation. It is a pure client-side projection; the API still validates
 every request and owns persistence and authorization. API response
 validation, exercise ownership, editor state and save/recovery flows
 remain separate.
+
+## Browser template lifecycle transport
+
+The explicit `@ovranto/api-client/template-lifecycle` subpath owns the
+versioned same-origin clone, move, archive and reorder request construction,
+stable failure classification and changed-order permutation check shared by
+Athlete and Trainer. The caller validates its source snapshot and reconciles
+the returned unknown payload; the transport never treats a response as a
+confirmed save. No fallback, retry, token storage or native transport is
+introduced. The API remains authoritative for access, revisions and writes.

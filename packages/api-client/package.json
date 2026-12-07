@@ -16,6 +16,10 @@
     "./prescription-fields": {
       "types": "./src/prescription-fields.ts",
       "default": "./src/prescription-fields.ts"
+    },
+    "./template-lifecycle": {
+      "types": "./src/template-lifecycle.ts",
+      "default": "./src/template-lifecycle.ts"
     }
   },
   "scripts": {

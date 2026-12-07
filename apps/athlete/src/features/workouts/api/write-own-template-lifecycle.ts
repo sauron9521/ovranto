@@ -1,4 +1,10 @@
-import type { operations } from '@ovranto/api-client';
+import {
+  isChangedTemplateOrder,
+  sendTemplateLifecycle,
+  sendTemplateOrder,
+  type LifecycleFailure as Failure,
+  type LifecycleIntent,
+} from '@ovranto/api-client/template-lifecycle';
 import { uuid, revision } from '../lib/received-template';
 import {
   parseOwnSnapshot,
@@ -7,54 +13,9 @@ import {
   type OwnSummary,
 } from '../lib/own-template';
 
-type Body<K extends 'clone' | 'move' | 'reorder'> =
-  operations[`WorkoutTemplatesController_${K}_v1`]['requestBody']['content']['application/json'];
-export type LifecycleIntent =
-  | { kind: 'clone'; title: string; folderId: string | null }
-  | { kind: 'move'; folderId: string | null }
-  | { kind: 'archive' };
-type Failure = {
-  kind:
-    | 'invalid'
-    | 'conflict'
-    | 'unauthenticated'
-    | 'forbidden'
-    | 'not_found'
-    | 'rate_limited'
-    | 'uncertain';
-};
+export type { LifecycleIntent } from '@ovranto/api-client/template-lifecycle';
 export type LifecycleResult = { kind: 'saved'; snapshot: OwnSnapshot } | Failure;
 export type OrderResult = { kind: 'saved'; rows: OwnSummary[] } | Failure;
-function failure(status: number): Failure {
-  return {
-    kind:
-      status === 401
-        ? 'unauthenticated'
-        : status === 403
-          ? 'forbidden'
-          : status === 404
-            ? 'not_found'
-            : status === 409
-              ? 'conflict'
-              : status === 429
-                ? 'rate_limited'
-                : [400, 413, 422].includes(status)
-                  ? 'invalid'
-                  : 'uncertain',
-  };
-}
-const root = '/backend/v1/workout-templates';
-function request(method: string, body?: object): RequestInit {
-  return {
-    method,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    redirect: 'error',
-    headers: { accept: 'application/json', ...(body && { 'content-type': 'application/json' }) },
-    ...(body && { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(12000),
-  };
-}
 function prescription(row: OwnSnapshot['template']) {
   return {
     title: row.title,
@@ -91,24 +52,15 @@ export async function writeOwnLifecycle(
     return { kind: 'invalid' };
   const title = intent.kind === 'clone' ? intent.title.trim() : template.title;
   if (title.length < 2 || title.length > 120) return { kind: 'invalid' };
-  const path = root + '/' + template.id;
-  const url =
-    intent.kind === 'archive'
-      ? path + '?' + new URLSearchParams({ expectedRevision: source.revision })
-      : path + '/' + intent.kind;
-  const body =
-    intent.kind === 'clone'
-      ? ({ expectedRevision: source.revision, folderId, title } satisfies Body<'clone'>)
-      : intent.kind === 'move'
-        ? ({ expectedRevision: source.revision, folderId } satisfies Body<'move'>)
-        : undefined;
   try {
-    const response = await send(
-      url,
-      request(intent.kind === 'clone' ? 'POST' : intent.kind === 'move' ? 'PATCH' : 'DELETE', body),
+    const response = await sendTemplateLifecycle(
+      send,
+      template.id,
+      source.revision,
+      intent.kind === 'clone' ? { kind: 'clone', folderId, title } : intent,
     );
-    if (response.status !== (intent.kind === 'clone' ? 201 : 200)) return failure(response.status);
-    const raw = (await response.json()) as { template?: { id?: unknown } } | null;
+    if (response.kind !== 'response') return response;
+    const raw = response.payload as { template?: { id?: unknown } } | null;
     const id = intent.kind === 'clone' ? raw?.template?.id : template.id;
     if (!uuid.safeParse(id).success) return { kind: 'uncertain' };
     const snapshot = parseOwnSnapshot(raw, id as string);
@@ -152,18 +104,13 @@ export async function writeOwnTemplateOrder(
         row.archivedAt !== null ||
         row.folderId !== folderId,
     ) ||
-    new Set(expectedIds.map((id) => id.toLowerCase())).size !== rows.length ||
-    templateIds.length !== rows.length ||
-    new Set(templateIds).size !== rows.length ||
-    templateIds.some((id) => !expectedIds.includes(id)) ||
-    expectedIds.every((id, i) => id === templateIds[i])
+    !isChangedTemplateOrder(expectedIds, templateIds)
   )
     return { kind: 'invalid' };
-  const body: Body<'reorder'> = { folderId, expectedIds, templateIds };
   try {
-    const response = await send(root + '/reorder', request('PATCH', body));
-    if (response.status !== 200) return failure(response.status);
-    const raw = (await response.json()) as { data?: unknown } | null;
+    const response = await sendTemplateOrder(send, { folderId, expectedIds, templateIds });
+    if (response.kind !== 'response') return response;
+    const raw = response.payload as { data?: unknown } | null;
     if (!raw || !Array.isArray(raw.data) || raw.data.length !== rows.length)
       return { kind: 'uncertain' };
     const confirmed: OwnSummary[] = [];
