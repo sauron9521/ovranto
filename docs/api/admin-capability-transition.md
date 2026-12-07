@@ -713,3 +713,17 @@ while the verified session remains usable. Revoke-all then removes that
 verified session and the owner's remaining pending challenge, preserving their
 ordinary session. The sign-out controller is shared by both compositions
 with its existing route and legacy production provider.
+
+## R4d.2c.4m — Admin session lifecycle over loopback HTTPS
+
+The persisted Admin test composition listens on HTTPS on an ephemeral loopback
+port and uses that address as its trusted Admin Origin. Requests verify a
+temporary certificate explicitly. A client without that certificate fails
+the TLS handshake.
+
+Two isolated HTTP cookie jars exercise password login, TOTP rotation,
+session identity, activity, scoped sign-out and bulk revocation. They carry
+the Admin cookies between requests and assert the Secure, HttpOnly, host-only
+and SameSite=Strict attributes. This covers HTTPS and cookie handoff
+in the Nest test composition. Browser behavior through the Next.js proxy
+and HTTPS staging acceptance remain separate.
