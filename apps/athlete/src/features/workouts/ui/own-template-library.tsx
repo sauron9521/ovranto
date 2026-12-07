@@ -266,6 +266,20 @@ export function OwnTemplateLibrary({
                 </Link>
               </Button>
             )}
+            {query.status === 'active' && !library.folder?.archivedAt && (
+              <Button asChild variant="outline">
+                <Link
+                  prefetch={false}
+                  href={
+                    ownLibraryPath +
+                    '/order' +
+                    (query.folderId ? '?folderId=' + query.folderId : '')
+                  }
+                >
+                  {t('order')}
+                </Link>
+              </Button>
+            )}
             {!library.templates.data.length ? (
               <p>{t('empty')}</p>
             ) : (

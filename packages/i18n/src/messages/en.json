@@ -651,7 +651,26 @@
       "invalidSet": "Invalid set targets.",
       "limits": "Up to 40 exercises, 50 sets per exercise, 200 sets total.",
       "draftHint": "Incomplete templates can be saved but not applied.",
-      "removeConfirm": "Remove this item?"
+      "removeConfirm": "Remove this item?",
+      "manage": "Manage template",
+      "order": "Template order",
+      "copyName": "Copy name",
+      "destination": "Destination folder",
+      "clone": "Clone template",
+      "move": "Move template",
+      "archiveTemplate": "Archive template",
+      "moveConfirm": "Move this template? Existing shares will be revoked.",
+      "archiveTemplateConfirm": "Archive this template? Existing shares will be revoked. Created workouts remain.",
+      "orderConfirm": "Save this order? Shares on rewritten templates will be revoked.",
+      "orderHint": "Arrange the templates locally, then save the complete order.",
+      "saveOrder": "Save order",
+      "orderSaved": "Order saved.",
+      "operationSaved": "Operation completed.",
+      "openResult": "Open result",
+      "lifecycleInvalid": "Check the name and destination folder.",
+      "lifecycleConflict": "The template, folder or order changed. Reload the data.",
+      "lifecycleUncertain": "Result not confirmed. Review the library before retrying.",
+      "cloneHint": "The copy has independent exercise and set records; shares are not copied."
     }
   },
   "admin": {

@@ -686,6 +686,39 @@ retained local edits and narrow viewport. Template-level move, clone,
 archive and reorder are a separate next increment, rather than adding
 competing mutation controls to an unsaved editor.
 
+## Athlete template lifecycle and complete-folder ordering
+
+Active owned template details link to a dedicated management route.
+The route checks current athlete capability and loads the exact owned
+snapshot, then all active owned destination folders (maximum 100).
+Archived templates remain read-only. Clone creates an independent
+prescription with fresh template, exercise and set identities; shares
+are not copied. Move and archive preserve child identities. They
+require confirmation of existing share invalidation. Each operation
+uses the reviewed revision and a single request. Canonical responses
+must confirm exact folder, archive state, changed revision, preserved
+prescription (including saved names and types) and appropriate IDs.
+A no-op move is suppressed. After success the confirmed result links
+to its detail; conflict or uncertainty requires a fresh read. Lost
+authorization hides private data.
+
+The order route verifies the active destination (or root) and loads
+the entire active sequence of up to 100 rows, independently of normal
+library pagination. Adjacent moves stage a local permutation; explicit
+save sends the original and requested ID sequences. The response must
+confirm the complete compact order in the same folder. The existing
+API protects membership and order rather than content revisions;
+concurrent content edits are permitted. Rewritten rows invalidate
+existing shares. Failed or uncertain saves retain the staged order
+and block further writes until reload. The back link and browser
+unload warn about unsaved changes; other in-app navigation can
+discard them.
+
+No new API, dependency or migration. This completes the planned
+owned Athlete Web template lifecycle increment. Recipient
+self-revocation, Mobile parity, remaining acceptance scenarios and
+staging approval remain separate.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.

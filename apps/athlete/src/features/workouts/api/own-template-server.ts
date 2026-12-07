@@ -148,3 +148,57 @@ export async function loadOwnTemplateDestination(
     return { kind: 'unavailable' } as const;
   }
 }
+
+export async function loadOwnLifecycle(
+  cookie: string,
+  id: string,
+  origin?: string,
+  send: typeof fetch = fetch,
+) {
+  const result = await loadOwnTemplate(cookie, id, origin, send);
+  if (result.kind !== 'ready') return result;
+  const { snapshot } = result;
+  if (snapshot.template.archivedAt !== null)
+    return { kind: 'ready' as const, snapshot, folders: [] as OwnFolder[] };
+  try {
+    const response = await read(
+      cookie,
+      'template-folders?page=1&limit=100&status=active',
+      origin,
+      send,
+    );
+    if (response.status !== 200) return failure(response.status);
+    const folders = parseOwnPage(await response.json(), 1, 100, 'active', folderSchema);
+    if (
+      !folders ||
+      folders.total > 100 ||
+      (snapshot.template.folderId !== null &&
+        !folders.data.some((row) => row.id === snapshot.template.folderId))
+    )
+      return { kind: 'unavailable' as const };
+    return { kind: 'ready' as const, snapshot, folders: folders.data };
+  } catch {
+    return { kind: 'unavailable' as const };
+  }
+}
+export async function loadOwnTemplateOrder(
+  cookie: string,
+  folderId: string | null,
+  origin?: string,
+  send: typeof fetch = fetch,
+) {
+  const destination = await loadOwnTemplateDestination(cookie, folderId, origin, send);
+  if (destination.kind !== 'ready') return destination;
+  try {
+    const params = new URLSearchParams({ page: '1', limit: '100', status: 'active' });
+    if (folderId) params.set('folderId', folderId);
+    const response = await read(cookie, 'workout-templates?' + params, origin, send);
+    if (response.status !== 200) return failure(response.status);
+    const rows = parseOwnPage(await response.json(), 1, 100, 'active', summarySchema);
+    if (!rows || rows.total > 100 || rows.data.some((row) => row.folderId !== folderId))
+      return { kind: 'unavailable' as const };
+    return { kind: 'ready' as const, folder: destination.folder, rows: rows.data };
+  } catch {
+    return { kind: 'unavailable' as const };
+  }
+}

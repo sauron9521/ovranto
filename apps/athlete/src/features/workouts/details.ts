@@ -3,3 +3,4 @@ export { ReceivedTemplateReview } from './ui/received-template-review';
 export { OwnTemplateReview } from './ui/received-template-review';
 export { OwnTemplateLibrary } from './ui/own-template-library';
 export { OwnTemplateEditor } from './ui/own-template-editor';
+export { OwnTemplateLifecycle, OwnTemplateOrder } from './ui/own-template-lifecycle';
