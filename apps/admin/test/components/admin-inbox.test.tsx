@@ -104,7 +104,18 @@ describe('Admin Inbox', () => {
       await screen.findByRole('heading', { name: 'Trainer application requires review' });
       vi.mocked(unreadCount).mockRejectedValueOnce(new InboxError(status));
       fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-      expect(await screen.findByText(/Notification access changed/)).toBeTruthy();
+      const message = await screen.findByRole('alert');
+      if (status === 401) {
+        expect(message.textContent).toContain('A separate administrator session is required.');
+        expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
+        expect(screen.queryByRole('link', { name: 'Reopen notifications' })).toBeNull();
+      } else {
+        expect(message.textContent).toContain('Notification access changed.');
+        expect(
+          screen.getByRole('link', { name: 'Reopen notifications' }).getAttribute('href'),
+        ).toBe('/notifications');
+        expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+      }
       expect(
         screen.queryByRole('heading', { name: 'Trainer application requires review' }),
       ).toBeNull();
@@ -138,6 +149,21 @@ describe('Admin Inbox', () => {
       window.dispatchEvent(new Event('offline'));
     });
     expect(screen.queryByRole('link', { name: /Непрочитані сповіщення/ })).toBeNull();
+  });
+  it('offers sign-in when the session ends during a mark-read request', async () => {
+    render(tree());
+    const markButton = await screen.findByRole('button', { name: 'Mark read' });
+    vi.mocked(markRead).mockRejectedValueOnce(new InboxError(401));
+
+    fireEvent.click(markButton);
+
+    const signIn = await screen.findByRole('link', { name: 'Sign in' });
+    expect(signIn.getAttribute('href')).toBe('/sign-in');
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: 'Trainer application requires review' }),
+    ).toBeNull();
+    expect(markRead).toHaveBeenCalledExactlyOnceWith(owner, notice.id);
   });
   it('never replays a failed read mutation; reconciles via GET', async () => {
     render(tree());

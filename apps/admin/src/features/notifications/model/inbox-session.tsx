@@ -37,7 +37,7 @@ type Session = {
   active: boolean;
   count: number | undefined;
   canOpen: boolean;
-  blocked: boolean;
+  blocked: 'unauthenticated' | 'access-changed' | null;
   unavailable: boolean;
   assertActive: () => void;
   handleError: (error: unknown) => void;
@@ -48,7 +48,7 @@ const Context = createContext<Session | null>(null);
 function Boundary({ owner, children }: { owner: string; children: ReactNode }) {
   const client = useQueryClient();
   const shown = useSyncExternalStore(subscribe, available, serverAvailable);
-  const [blocked, setBlocked] = useState(false);
+  const [blocked, setBlocked] = useState<Session['blocked']>(null);
   const blockedRef = useRef(false);
   const active = shown && !blocked;
   const assertActive = useCallback(() => {
@@ -56,10 +56,11 @@ function Boundary({ owner, children }: { owner: string; children: ReactNode }) {
   }, []);
   const handleError = useCallback(
     (error: unknown) => {
-      if (!(error instanceof InboxError) || ![401, 403, 409].includes(error.status ?? 0)) return;
-      if (blockedRef.current) return;
+      if (blockedRef.current || !(error instanceof InboxError)) return;
+      const { status } = error;
+      if (status !== 401 && status !== 403 && status !== 409) return;
       blockedRef.current = true;
-      setBlocked(true);
+      setBlocked(status === 401 ? 'unauthenticated' : 'access-changed');
       void client.cancelQueries({ queryKey: inboxKeys.owner(owner) });
       client.removeQueries({ queryKey: inboxKeys.owner(owner) });
     },

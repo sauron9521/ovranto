@@ -818,3 +818,15 @@ their existing messages.
 
 Chromium covers the link from all protected routes with an ordinary product
 session and follows it from the trainer queue after real Admin revocation.
+
+## R4d.2c.4u — Session recovery in an open Admin inbox
+
+If a count, list or mark-read request reports HTTP 401, the open inbox
+hides private data, clears the owner's notification queries and offers
+the same sign-in link as the protected server-rendered pages. The
+existing access-change message and reopen action still apply to 403
+and 409. The inbox never replays a failed mutation.
+
+The real browser test revokes the session from another context, refreshes
+the open inbox and follows its sign-in link after the notification content
+disappears.

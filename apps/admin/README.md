@@ -37,8 +37,9 @@ Use **Sign out** on any protected workspace page to end the current Admin
 browser session and return to `/sign-in`. The existing versioned Admin sign-out
 endpoint preserves ordinary product sessions and sessions in other browsers.
 If the server reports a missing or expired Admin session, the protected page
-offers a link to the dedicated sign-in form. Permission and service errors
-retain their own messages.
+offers a link to the dedicated sign-in form. An already open notifications
+page also offers the link if a request returns 401.
+Permission and service errors retain their own messages.
 
 **Overview** and **Users** link to real routes; the latter is a server-rendered,
 read-only account directory restricted to explicitly allowlisted Super Admin

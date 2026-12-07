@@ -2,16 +2,19 @@
 import Link from 'next/link';
 import { Card } from '@ovranto/ui-web';
 import { useLocale, useTranslations } from 'next-intl';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { useAdminInbox } from '../model/use-inbox';
 
 const button =
   'inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50';
 export function AdminInboxScreen() {
   const t = useTranslations('admin.notifications');
+  const admin = useTranslations('admin');
   const locale = useLocale();
   const { session, query, mutation, data, unread, read, filter, next, previous, hasPrevious } =
     useAdminInbox();
   const busy = query.isFetching || mutation.isPending;
+  const needsSignIn = session.blocked === 'unauthenticated';
   return (
     <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-5 py-9 sm:px-8">
       <Link
@@ -24,11 +27,15 @@ export function AdminInboxScreen() {
       <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
       <p className="text-muted-foreground">{t('description')}</p>
       {session.blocked ? (
-        <Card className="p-5">
-          <p role="alert">{t('denied')}</p>
-          <a href="/notifications" className={button}>
-            {t('reload')}
-          </a>
+        <Card className="space-y-2 p-5">
+          <p role="alert">{needsSignIn ? admin('unauthenticated') : t('denied')}</p>
+          {needsSignIn ? (
+            <AdminSignInLink />
+          ) : (
+            <a href="/notifications" className={button}>
+              {t('reload')}
+            </a>
+          )}
         </Card>
       ) : (
         <Card className="space-y-4 p-5 sm:p-6">
