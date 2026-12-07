@@ -36,7 +36,7 @@ function issue(state: 'pending' | 'verified') {
 function setup() {
   const config = { get: () => origin, getOrThrow: () => origin };
   const challenges = { begin: vi.fn(), complete: vi.fn() };
-  const authority = { resolve: vi.fn(), recordActivity: vi.fn() };
+  const authority = { resolve: vi.fn(), recordActivity: vi.fn(), revokeAll: vi.fn() };
   const sessions = { discardPersistedAdminSession: vi.fn<(id: string) => Promise<void>>() };
   sessions.discardPersistedAdminSession.mockResolvedValue(undefined);
   const service = new PersistedAdminCookieAuthService(
@@ -86,11 +86,45 @@ describe('persisted Admin browser boundary', () => {
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
       await expect(service.signOut(request, response as never)).rejects.toThrow();
       await expect(service.recordActivity(tx, request)).rejects.toThrow();
+      await expect(service.revokeAll(request, response as never)).rejects.toThrow();
     }
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
     expect(authority.recordActivity).not.toHaveBeenCalled();
+    expect(authority.revokeAll).not.toHaveBeenCalled();
     expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
+    expect(response.append).not.toHaveBeenCalled();
+  });
+
+  it('clears only the dedicated cookie after bulk revocation commits', async () => {
+    const { service, authority, request, response } = setup();
+    let finish!: (accepted: boolean) => void;
+    const transaction = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    authority.revokeAll.mockReturnValue(transaction);
+
+    const revoke = service.revokeAll(request, response as never);
+    expect(authority.revokeAll).toHaveBeenCalledExactlyOnceWith(
+      createHash('sha256').update(token).digest('base64url'),
+    );
+    expect(response.append).not.toHaveBeenCalled();
+    finish(true);
+    await expect(revoke).resolves.toBe(true);
+    expect(response.append).toHaveBeenCalledExactlyOnceWith(
+      'Set-Cookie',
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    );
+  });
+
+  it('leaves cookies intact on bulk revocation denial or storage failure', async () => {
+    const { service, authority, request, response } = setup();
+    const ordinary = { method: 'POST', headers: { origin, cookie: `__Host-sid=${token}` } };
+    await expect(service.revokeAll(ordinary, response as never)).resolves.toBe(false);
+    expect(authority.revokeAll).not.toHaveBeenCalled();
+    authority.revokeAll.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('database'));
+    await expect(service.revokeAll(request, response as never)).resolves.toBe(false);
+    await expect(service.revokeAll(request, response as never)).rejects.toThrow('database');
     expect(response.append).not.toHaveBeenCalled();
   });
 

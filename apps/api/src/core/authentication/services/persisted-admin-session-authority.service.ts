@@ -7,14 +7,23 @@ import {
   type AdminPermission,
 } from '#common/rbac/admin-permissions';
 import { ADMIN_MEMBERSHIP_READER, type AdminMembershipReader } from '#core/accounts/public-api';
+import { PrismaService } from '#infra/database/index';
 import { authSessionSelect } from '../selects/auth-session.select.js';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
 import {
   permitsPersistedAdminSession,
   PERSISTED_ADMIN_MFA_FLOW,
 } from '../policies/persisted-admin-session.policy.js';
+import { tryLockActiveCredentialOwner } from '../stores/lock-active-credential-owner.js';
 
 type AdminPrincipal = { userId: string; sessionId: string };
+
+const persistedAdminRealm = {
+  AND: [
+    { metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE } },
+    { metadata: { path: ['adminMfaFlow'], equals: PERSISTED_ADMIN_MFA_FLOW } },
+  ],
+} satisfies Prisma.SessionWhereInput;
 
 /**
  * Dormant persisted Admin authorization boundary. No HTTP caller, session
@@ -26,6 +35,7 @@ type AdminPrincipal = { userId: string; sessionId: string };
 export class PersistedAdminSessionAuthorityService {
   constructor(
     @Inject(ADMIN_MEMBERSHIP_READER) private readonly memberships: AdminMembershipReader,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** The session ID is derived by the dedicated browser cookie boundary. */
@@ -51,7 +61,7 @@ export class PersistedAdminSessionAuthorityService {
       tx,
       principal,
       ['admin.console.read'],
-      'activity',
+      'write',
     );
     if (!checked) return false;
     const { session, now } = checked;
@@ -62,6 +72,25 @@ export class PersistedAdminSessionAuthorityService {
       });
     }
     return true;
+  }
+
+  /** Authenticate and revoke the owner’s persisted Admin sessions in one transaction. */
+  async revokeAll(sessionId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const principal = await this.findVerifiedPrincipal(tx, sessionId);
+      if (!principal || !(await tryLockActiveCredentialOwner(tx, principal.userId))) return false;
+
+      const checked = await this.readAuthorizedSession(
+        tx,
+        principal,
+        ['admin.console.read'],
+        'write',
+      );
+      if (!checked) return false;
+
+      await tx.session.deleteMany({ where: { userId: principal.userId, ...persistedAdminRealm } });
+      return true;
+    });
   }
 
   private async findVerifiedPrincipal(
@@ -76,10 +105,7 @@ export class PersistedAdminSessionAuthorityService {
       where: {
         id: sessionId,
         mfa: 'verified',
-        AND: [
-          { metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE } },
-          { metadata: { path: ['adminMfaFlow'], equals: PERSISTED_ADMIN_MFA_FLOW } },
-        ],
+        ...persistedAdminRealm,
       },
       select: { userId: true },
     });
@@ -111,14 +137,14 @@ export class PersistedAdminSessionAuthorityService {
     tx: Prisma.TransactionClient,
     { userId, sessionId }: AdminPrincipal,
     permissions: readonly AdminPermission[],
-    operation: 'read' | 'activity',
+    operation: 'read' | 'write',
     lockMode?: 'skip-locked',
   ) {
-    // Acquire owner and membership locks first. Activity takes the required
-    // session write lock directly so concurrent renewals avoid lock upgrades.
+    // Acquire owner and membership locks first. Writes take the required
+    // session lock directly so concurrent renewals avoid lock upgrades.
     const authority = await this.memberships.readSessionAuthorityForWrite(tx, userId, lockMode);
     if (!authority) return null;
-    const lock = operation === 'activity' ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`;
+    const lock = operation === 'write' ? Prisma.sql`FOR NO KEY UPDATE` : Prisma.sql`FOR SHARE`;
     const skip = lockMode === 'skip-locked' ? Prisma.sql`SKIP LOCKED` : Prisma.empty;
     const locked = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id" FROM "sessions"
