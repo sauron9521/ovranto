@@ -21,8 +21,8 @@ describe('Trainer shared catalog and next-intl migration', () => {
         throw error;
       },
     });
-    for (const [key, value] of Object.entries(copy)) {
-      expect(t(key)).toBe(value);
+    for (const key of Object.keys(copy) as (keyof typeof copy)[]) {
+      expect(t(key)).toBe(copy[key]);
     }
   });
 
