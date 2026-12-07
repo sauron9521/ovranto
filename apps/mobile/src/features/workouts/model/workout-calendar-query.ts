@@ -124,18 +124,23 @@ export async function readWorkoutCalendar({
   throw new CalendarDataError('incomplete');
 }
 
-export function useWorkoutCalendarQuery(period: CalendarPeriod) {
+/** Shared verified athlete connection for private Workout feature reads and writes. */
+export function useAthleteWorkoutSession() {
   const { account, capabilities, getScopedApi, signOut } = useAuth();
+  return { account, capabilities, getScopedApi, signOut, allowed: hasAthleteAccess(capabilities) };
+}
+
+export function useWorkoutCalendarQuery(period: CalendarPeriod) {
+  const { account, allowed, getScopedApi, signOut } = useAthleteWorkoutSession();
   const client = useQueryClient();
   const ownerId = account?.id;
   return useQuery({
     queryKey: calendarQueryKey(ownerId ?? 'signed-out', period),
-    enabled: Boolean(ownerId && hasAthleteAccess(capabilities)),
+    enabled: Boolean(ownerId && allowed),
     queryFn: async ({ signal }) => {
       const isCurrent = () =>
         Boolean(ownerId && !signal.aborted && client.getQueryData(accountQueryKeys.me(ownerId)));
-      if (!ownerId || !hasAthleteAccess(capabilities) || !isCurrent())
-        throw new CalendarDataError('scopeChanged');
+      if (!ownerId || !allowed || !isCurrent()) throw new CalendarDataError('scopeChanged');
       const api = getScopedApi(isCurrent);
       if (!api) throw new CalendarDataError('scopeChanged');
       return readWorkoutCalendar({ api, ownerId, period, signal, isCurrent, onExpired: signOut });

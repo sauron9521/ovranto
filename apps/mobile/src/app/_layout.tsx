@@ -83,6 +83,20 @@ function Navigation() {
             name="progress/exercises/[id]"
             options={{ headerShown: true, title: t('exerciseProgress') }}
           />
+          <Stack.Screen
+            name="workouts/templates/index"
+            options={{
+              headerShown: true,
+              title: intl.formatMessage({ id: 'web.receivedTemplates.title' }),
+            }}
+          />
+          <Stack.Screen
+            name="workouts/templates/[shareId]"
+            options={{
+              headerShown: true,
+              title: intl.formatMessage({ id: 'web.receivedTemplates.open' }),
+            }}
+          />
           <Stack.Screen name="programs/[id]" options={{ headerShown: true, title: t('program') }} />
           <Stack.Screen
             name="workouts/calendar"

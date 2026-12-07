@@ -719,6 +719,44 @@ owned Athlete Web template lifecycle increment. Recipient
 self-revocation, Mobile parity, remaining acceptance scenarios and
 staging approval remain separate.
 
+## Mobile received templates (increment 1)
+
+Athlete-only Expo stack routes expose received-share pagination and
+the exact received prescription from the Workout journal. The screens
+use the existing authenticated scoped bearer client and account query
+epoch fence. The API projection validates recipient identity, scope,
+receipt state, ordered exercises/sets and bounded decimal targets.
+Reads use only the versioned routes, never a fallback after denial.
+List entries distinguish unrevoked receipts from actual access; the
+content endpoint rechecks current access. Data is not shown from a
+failed, fetching or offline query. Focus and reconnect trigger fresh
+reads, with no background polling or persisted prescription cache.
+
+Application requires explicit confirmation of the reviewed revision.
+One POST uses the required Idempotency-Key header, a random UUID and
+the exact share/revision pair. A process-local bounded attempt map
+(100 unresolved intents) retains keys across navigation and sign-out
+for the same account, share and revision; it never evicts an
+unresolved attempt. A confirmed owned independent Workout clears the
+key. No automatic retries, offline queue or persistent private data.
+The scope is checked before sending and after receiving; an outdated
+session cannot attach another account's token or publish a result.
+The current Workout journal is invalidated on confirmed success.
+The user can explicitly retry a lost response with the same key while
+the process is alive. Restarting the app loses the keys; cross-device
+or cross-process global deduplication is not guaranteed. At the
+pending-intent limit review the Workout journal before restarting.
+A revoked or otherwise inaccessible share cannot be reopened merely
+to recover a previous response.
+
+The native UI reuses existing UK/EN localized template messages and
+theme primitives. No API, dependency or migration changes. Unit and
+React Native renderer tests exercise scope, application, confirmation,
+offline/denied content and navigation; they are not device-level
+Maestro acceptance. Own mobile templates, persistent recovery design,
+recipient self-revocation and Android/iOS device acceptance are
+separate follow-ups.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
