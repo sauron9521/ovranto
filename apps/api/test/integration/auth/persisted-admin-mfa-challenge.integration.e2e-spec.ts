@@ -53,6 +53,14 @@ const domain = `membership-mfa-${randomUUID()}.test`;
 const password = 'Test-only membership MFA password';
 const keyring = createHash('sha256').update('membership MFA integration key').digest('base64url');
 
+function differentTotpCode(secret: string) {
+  const step = Math.floor(Date.now() / 30_000);
+  const nearbyCodes = [-2, -1, 0, 1, 2].map((offset) => codeAt(secret, step + offset));
+  return ['000000', '000001', '000002', '000003', '000004', '000005'].find(
+    (candidate) => !nearbyCodes.includes(candidate),
+  )!;
+}
+
 describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let app: INestApplication;
   let legacyApp: INestApplication;
@@ -404,11 +412,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(pendingRow.mfa).toBe('pending');
     expect(await successCount(owner.userId)).toBe(0);
 
-    const step = Math.floor(Date.now() / 30_000);
-    const nearbyCodes = [-2, -1, 0, 1, 2].map((offset) => codeAt(owner.secret, step + offset));
-    const wrongCode = ['000000', '000001', '000002', '000003', '000004', '000005'].find(
-      (candidate) => !nearbyCodes.includes(candidate),
-    )!;
+    const wrongCode = differentTotpCode(owner.secret);
     await confirm('192.0.2.23')
       .set('Origin', adminOrigin)
       .set('Cookie', pending)
@@ -928,10 +932,13 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   }, 90_000);
 
   it.runIf(process.env.OVRANTO_ADMIN_MFA_CHROMIUM === '1')(
-    'Chromium completes Admin MFA through the HTTPS Next.js proxy with a host-only cookie',
+    'Chromium completes the Admin MFA sign-in form through the HTTPS Next.js proxy',
     async () => {
       const adminHost = 'localhost';
-      const proxy = await startAdminNextProxy(adminOrigin, certificate, [adminHost]);
+      const proxy = await startAdminNextProxy(adminOrigin, certificate, {
+        dnsNames: [adminHost],
+        persistedTotpForm: true,
+      });
       try {
         const proxyPort = new URL(proxy.origin).port;
         const browserOrigin = `https://${adminHost}:${proxyPort}`;
@@ -940,16 +947,24 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         const owner = await enrolled();
         const chromium = await launchAdminChromium(proxy.certificate);
         try {
-          const context = await chromium.newContext();
+          const context = await chromium.newContext({ locale: 'uk-UA' });
           const page = await context.newPage();
           const peer = await context.newPage();
-          for (const [tab, origin] of [
-            [page, browserOrigin],
-            [peer, peerOrigin],
-          ] as const) {
-            expect((await tab.goto(origin + '/backend/health/live'))?.status()).toBe(200);
+          expect((await page.goto(browserOrigin + '/sign-in'))?.status()).toBe(200);
+          expect((await peer.goto(peerOrigin + '/backend/health/live'))?.status()).toBe(200);
+          for (const tab of [page, peer]) {
             expect(await tab.evaluate(() => window.isSecureContext)).toBe(true);
           }
+
+          const submit = page.locator('form button[type="submit"]');
+          const passwordInput = page.locator('#admin-password');
+          const codeInput = page.getByRole('textbox', { name: 'Код підтвердження' });
+          const waitForAuth = (path: string, method: 'GET' | 'POST') =>
+            page.waitForResponse(
+              (response) =>
+                response.url() === browserOrigin + '/backend/v1/auth/' + path &&
+                response.request().method() === method,
+            );
 
           const call = (tab: typeof page, path: string, body?: Record<string, string>) =>
             tab.evaluate(
@@ -981,9 +996,15 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
             path: '/',
           };
 
-          expect(
-            await call(page, 'admin-login', { email: `${owner.userId}@${domain}`, password }),
-          ).toEqual({ status: 200, cacheControl: 'no-store', data: { mfaRequired: true } });
+          await page.locator('#admin-email').fill(`${owner.userId}@${domain}`);
+          await passwordInput.fill(password);
+          const [login] = await Promise.all([waitForAuth('admin-login', 'POST'), submit.click()]);
+          expect(login.status()).toBe(200);
+          expect(login.headers()['cache-control']).toBe('no-store');
+          expect(await login.json()).toEqual({ mfaRequired: true });
+          await codeInput.waitFor({ state: 'visible' });
+          await passwordInput.waitFor({ state: 'detached' });
+          expect(await codeInput.getAttribute('autocomplete')).toBe('one-time-code');
           const pending = await cookiesAt(browserOrigin);
           expect(pending).toHaveLength(1);
           expect(pending[0]).toMatchObject(adminCookie);
@@ -993,11 +1014,40 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           );
           expect(await cookiesAt(peerOrigin)).toHaveLength(0);
 
-          expect(await call(page, 'admin-mfa/totp', { code: codeAt(owner.secret) })).toEqual({
-            status: 200,
-            cacheControl: 'no-store',
-            data: { mfaRequired: false },
-          });
+          await codeInput.fill(differentTotpCode(owner.secret));
+          const [invalid] = await Promise.all([
+            waitForAuth('admin-mfa/totp', 'POST'),
+            submit.click(),
+          ]);
+          expect(invalid.status()).toBe(401);
+          await page
+            .getByRole('alert')
+            .filter({ hasText: 'Код неправильний або час для входу минув.' })
+            .waitFor();
+          expect(await codeInput.inputValue()).toBe('');
+          expect(page.url()).toBe(browserOrigin + '/sign-in');
+          const afterInvalid = await cookiesAt(browserOrigin);
+          expect(afterInvalid).toHaveLength(1);
+          expect(afterInvalid[0].value === pending[0].value).toBe(true);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          expect(await successCount(owner.userId)).toBe(0);
+
+          await codeInput.fill(codeAt(owner.secret));
+          const [confirmation, identity] = await Promise.all([
+            waitForAuth('admin-mfa/totp', 'POST'),
+            waitForAuth('admin-session', 'GET'),
+            submit.click(),
+          ]);
+          expect(confirmation.status()).toBe(200);
+          expect(confirmation.headers()['cache-control']).toBe('no-store');
+          expect(await confirmation.json()).toEqual({ mfaRequired: false });
+          expect(identity.status()).toBe(200);
+          expect(identity.headers()['cache-control']).toBe('no-store');
+          expect(await identity.json()).toEqual({ id: owner.userId, role: 'ADMIN' });
+          await page.waitForURL(browserOrigin + '/');
+          await page
+            .getByRole('heading', { name: 'Адміністративна консоль', exact: true })
+            .waitFor();
           const verified = await cookiesAt(browserOrigin);
           expect(verified).toHaveLength(1);
           expect(verified[0]).toMatchObject(adminCookie);
@@ -1007,12 +1057,6 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           );
           expect(await cookiesAt(peerOrigin)).toHaveLength(0);
           expect((await call(peer, 'admin-session')).status).toBe(403);
-          expect(await call(page, 'admin-session')).toEqual({
-            status: 200,
-            cacheControl: 'no-store',
-            data: { id: owner.userId, role: 'ADMIN' },
-          });
-
           expect(await call(page, 'admin-sign-out', {})).toEqual({
             status: 204,
             cacheControl: 'no-store',

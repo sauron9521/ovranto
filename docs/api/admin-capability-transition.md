@@ -753,8 +753,8 @@ The browser's certificate exception is limited to the temporary proxy key.
 Browser requests supply their own Origin and cookies. The scenario checks
 that Chromium stores a Secure, HttpOnly, SameSite=Strict cookie on the
 Admin host, replaces it after TOTP, keeps it off the second host and
-removes it on sign-out. The test drives the browser's fetch API. The
-sign-in form, operational staging and rollout remain separate.
+removes it on sign-out. This first version drove the browser's fetch API.
+R4d.2c.4q extends the same scenario to the sign-in form.
 
 ## R4d.2c.4p — Admin TOTP sign-in form
 
@@ -769,3 +769,17 @@ Restart and unusable verification send a scoped sign-out request and
 return to the credentials form. The standard sign-in page continues
 selecting the legacy mode. Enabling this flow requires the coordinated
 API and Admin rollout.
+
+## R4d.2c.4q — Admin TOTP form in Chromium
+
+The HTTPS Chromium scenario renders the real Admin sign-in form in
+persisted-TOTP mode. A route in the disposable Next.js app selects the
+mode and uses the real rewrite to the PostgreSQL-backed Nest test
+composition. The standard Admin route continues to select legacy mode.
+
+The browser submits credentials and sees the TOTP prompt. A wrong code
+leaves the challenge pending and the workspace inaccessible. A fresh code
+rotates the host-only cookie, triggers the form's versioned identity
+check, and opens the actual Admin workspace. The test also verifies
+cookie isolation from the loopback peer host and removal on sign-out.
+HTTPS staging acceptance and rollout remain separate.
