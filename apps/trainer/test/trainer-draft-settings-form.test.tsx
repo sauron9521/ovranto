@@ -39,11 +39,13 @@ function mount() {
 describe('Trainer draft settings form', () => {
   afterEach(() => cleanup());
 
-  it('rejects a too-short duration before a network request', () => {
+  it('rejects a too-short duration before a network request', async () => {
     const { weeks, save } = mount();
     expect(save.disabled).toBe(true);
     fireEvent.change(weeks, { target: { value: '2' } });
-    fireEvent.click(save);
+    await act(async () => {
+      fireEvent.click(save);
+    });
     expect(screen.getByRole('alert').textContent).toContain('Last scheduled week: 3');
     expect(writeTrainerDraftSettings).not.toHaveBeenCalled();
   });
@@ -58,9 +60,12 @@ describe('Trainer draft settings form', () => {
     );
     const { title, save } = mount();
     fireEvent.change(title, { target: { value: 'New title' } });
-    fireEvent.click(save);
-    fireEvent.click(save);
+    await act(async () => {
+      fireEvent.click(save);
+      fireEvent.submit(save.closest('form')!);
+    });
     expect(writeTrainerDraftSettings).toHaveBeenCalledTimes(1);
+    expect(save.disabled).toBe(true);
     await act(async () => {
       resolve({ kind: 'saved' });
     });
@@ -84,6 +89,58 @@ describe('Trainer draft settings form', () => {
     expect(screen.getByRole('button', { name: 'Review settings' })).toBeTruthy();
     fireEvent.click(save);
     expect(writeTrainerDraftSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects invalid schema values and permits correction without losing edits', async () => {
+    const { title, weeks, save } = mount();
+    fireEvent.change(title, { target: { value: 'x' } });
+    fireEvent.change(weeks, { target: { value: '7' } });
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(title.getAttribute('aria-invalid')).toBe('true');
+    expect(writeTrainerDraftSettings).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.change(title, { target: { value: 'New title' } });
+    });
+    expect(title.getAttribute('aria-invalid')).toBeNull();
+    vi.mocked(writeTrainerDraftSettings).mockResolvedValueOnce({ kind: 'saved' });
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(writeTrainerDraftSettings).toHaveBeenCalledExactlyOnceWith(initial, {
+      title: 'New title',
+      description: 'Original',
+      durationWeeks: '7',
+    });
+  });
+
+  it('clears dirty state when the original raw values are restored', () => {
+    const { title, save } = mount();
+    fireEvent.change(title, { target: { value: 'New title' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(title, { target: { value: initial.title } });
+    expect(save.disabled).toBe(true);
+    expect(writeTrainerDraftSettings).not.toHaveBeenCalled();
+  });
+
+  it('allows an explicit retry after a rate-limited response', async () => {
+    vi.mocked(writeTrainerDraftSettings)
+      .mockResolvedValueOnce({ kind: 'rate_limited' })
+      .mockResolvedValueOnce({ kind: 'saved' });
+    const { title, save } = mount();
+    fireEvent.change(title, { target: { value: 'New title' } });
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(save.disabled).toBe(false);
+    expect(title.value).toBe('New title');
+    expect(writeTrainerDraftSettings).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(writeTrainerDraftSettings).toHaveBeenCalledTimes(2);
+    expect(save.disabled).toBe(true);
   });
 
   it('hides private fields when access is lost', async () => {
