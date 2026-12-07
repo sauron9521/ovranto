@@ -2,7 +2,6 @@ import type { operations } from '@ovranto/api-client';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 import {
   parseDraftSettings,
-  settingsFields,
   type DraftSettingsSnapshot,
   type SettingsFields,
 } from '@/shared/lib/program-draft-settings';
@@ -50,11 +49,4 @@ export async function writeTrainerDraftSettings(
     );
   });
   return result.kind === 'ready' ? { kind: 'saved' } : result;
-}
-
-export function hasSettingsChanges(initial: DraftSettingsSnapshot, fields: SettingsFields) {
-  const original = settingsFields(initial);
-  return (Object.keys(original) as (keyof SettingsFields)[]).some(
-    (key) => original[key] !== fields[key],
-  );
 }

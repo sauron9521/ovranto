@@ -20,7 +20,7 @@ test('focused jobs install root tooling and complete transitive workspace scopes
       'api-coverage': ['api'],
       'api-migration': ['api'],
       'api-docker': ['api'],
-      'api-e2e-suite': ['api', 'api-client'],
+      'api-e2e-suite': ['api', 'api-client', 'admin'],
     },
     'web-integration': { 'browser-api-suite': ['api', 'athlete', 'trainer'] },
   };

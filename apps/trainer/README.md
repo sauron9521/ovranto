@@ -494,3 +494,13 @@ It is not real NestJS authorization, browser HTTPS or CSRF acceptance.
 Existing real API E2E and #351 remain required. No production release,
 DNS changes or GHCR promotion. See the
 [full-stack plan](../../docs/operations/full-stack-deployment-plan.md).
+
+## Draft settings form pilot (CLA05)
+
+The draft settings screen uses React Hook Form and the same Zod field schema
+as the draft creation validator. Form state tracks raw edits; normalized PATCH
+changes, the minimum scheduled week, synchronous single-flight protection,
+and uncertain-write review remain application-owned. No other form migration
+is implied. Use `useWatch` instead of the imperative `watch()` API for
+render subscriptions, and keep hook libraries inline in the DOM test runner
+to resolve the app-owned React renderer.
