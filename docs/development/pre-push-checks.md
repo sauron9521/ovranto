@@ -165,3 +165,30 @@ results are mixed, and actual Windows application execution has not been
 verified. Do not enable caching or change CI routing. The synthetic
 runtime test is a cross-platform contract probe, not proof of equivalent
 application behavior or faster hooks.
+
+## CLA12 — static command policy consolidation (2026-12-07)
+
+On the stacked CLA11 baseline
+[`c16f701e`](https://github.com/sauron9521/ovranto/commit/c16f701e1ec36d86de1c0a0d9b3cc932e4377751),
+consolidate the duplicated fixed-command declarations in
+`scripts/pre-push-checks.mjs`. A single ordered scope-to-workspace task
+table now supplies the scoped command plan and the Windows shell
+allowlist. Full-check commands have one shared declaration. Returned
+command arrays are copies, so callers cannot mutate the static policy.
+Untrusted filenames still go directly to Node/Prettier, never a shell.
+
+The ref/diff parser, classifier, exact task order, Prisma generation,
+formatting fallback, full checks and failure propagation are unchanged.
+No new dependency, Turbo cache or CI routing change. A regression test
+checks exact commands and Windows invocation shape for all 128
+combinations of the seven representative workspace paths (including
+shared API-client consumer propagation). Another tests full-plan order,
+mutation isolation and invalid workspace/task pairs. Existing real Git,
+Windows argument-safety, Turbo dry-run and synthetic runtime fixtures
+remain in place.
+
+Local Linux evidence: all 36 pre-push and 45 selector tests passed.
+The previous mixed Turbo runtime measurements still do not justify
+replacing direct pnpm execution. This consolidation reduces duplicated
+policy maintenance, not measured hook duration. Real Windows execution
+and required hosted CI remain separate acceptance gates.
