@@ -2,14 +2,20 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useIntl } from 'react-intl';
-import { useReceivedTemplates, useReceivedTemplate, type ApplyResult } from '@/features/workouts';
+import {
+  useReceivedTemplates,
+  useReceivedTemplate,
+  useOwnTemplate,
+  canApplyOwn,
+  type ApplyResult,
+} from '@/features/workouts';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 
 function useCopy() {
   const intl = useIntl();
   return { intl, t: (key: string) => intl.formatMessage({ id: 'web.receivedTemplates.' + key }) };
 }
-function Action({
+export function TemplateAction({
   label,
   onPress,
   disabled = false,
@@ -20,7 +26,7 @@ function Action({
   disabled?: boolean;
   testID?: string;
 }) {
-  const styles = useStyles();
+  const styles = useTemplateStyles();
   return (
     <Pressable
       testID={testID}
@@ -35,7 +41,7 @@ function Action({
   );
 }
 export function ReceivedTemplatesScreen() {
-  const styles = useStyles(),
+  const styles = useTemplateStyles(),
     router = useRouter(),
     { t, intl } = useCopy();
   const [page, setPage] = useState(1);
@@ -74,7 +80,7 @@ export function ReceivedTemplatesScreen() {
             UTC
           </Text>
           {!row.revokedAt && (
-            <Action
+            <TemplateAction
               label={t('open')}
               testID={'received-template-open-' + row.id}
               onPress={() =>
@@ -88,16 +94,16 @@ export function ReceivedTemplatesScreen() {
         </View>
       ))}
       {page > 1 && (
-        <Action
+        <TemplateAction
           label={t('previous')}
           disabled={query.isFetching}
           onPress={() => setPage(page - 1)}
         />
       )}
       {rows && page < rows.totalPages && (
-        <Action label={t('next')} onPress={() => setPage(page + 1)} />
+        <TemplateAction label={t('next')} onPress={() => setPage(page + 1)} />
       )}
-      <Action
+      <TemplateAction
         label={intl.formatMessage({ id: 'common.retry' })}
         disabled={query.isFetching && !query.isPaused}
         onPress={() => void query.refetch()}
@@ -115,23 +121,65 @@ const targets = [
   'targetRir',
 ] as const;
 export function ReceivedTemplateScreen({ id }: { id: string }) {
-  const styles = useStyles(),
+  const resource = useReceivedTemplate(id);
+  return (
+    <TemplateReview
+      resource={resource}
+      content={resource.query.data}
+      applicable={true}
+      own={false}
+    />
+  );
+}
+export function OwnTemplateScreen({ id }: { id: string }) {
+  const resource = useOwnTemplate(id);
+  const snapshot = resource.query.data;
+  return (
+    <TemplateReview
+      resource={resource}
+      content={snapshot ? { ...snapshot.template, revision: snapshot.revision } : undefined}
+      applicable={!!snapshot && canApplyOwn(snapshot)}
+      own={true}
+      archived={!!snapshot?.template.archivedAt}
+    />
+  );
+}
+type Content = NonNullable<ReturnType<typeof useReceivedTemplate>['query']['data']>;
+function TemplateReview({
+  resource,
+  content: raw,
+  applicable,
+  own,
+  archived = false,
+}: {
+  resource: ReturnType<typeof useReceivedTemplate> | ReturnType<typeof useOwnTemplate>;
+  content: Omit<Content, 'shareId'> | undefined;
+  applicable: boolean;
+  own: boolean;
+  archived?: boolean;
+}) {
+  const styles = useTemplateStyles(),
     router = useRouter(),
     { t, intl } = useCopy();
-  const { query, scope, mutation, available } = useReceivedTemplate(id);
+  const { query, scope, mutation, available } = resource;
   const [reviewed, setReviewed] = useState<string | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
+  const [attemptRevision, setAttemptRevision] = useState<string | null>(null);
   const lock = useRef(false);
   const content =
     available && scope?.isCurrent() && query.isSuccess && !query.isFetching && !query.isPaused
-      ? query.data
+      ? raw
       : undefined;
   const lost =
     result &&
     ['unauthenticated', 'forbidden', 'not_found', 'session_changed'].includes(result.kind);
-  const retry = result && ['uncertain', 'rate_limited', 'offline'].includes(result.kind);
+  const retry =
+    result &&
+    ['uncertain', 'rate_limited', 'offline'].includes(result.kind) &&
+    content?.revision === attemptRevision;
   function submit() {
     if (
+      !applicable ||
       !content ||
       !scope?.isCurrent() ||
       reviewed !== content.revision ||
@@ -141,6 +189,7 @@ export function ReceivedTemplateScreen({ id }: { id: string }) {
     )
       return;
     lock.current = true;
+    setAttemptRevision(reviewed);
     setReviewed(null);
     mutation.mutate(reviewed, {
       onSuccess: (outcome) => {
@@ -199,29 +248,43 @@ export function ReceivedTemplateScreen({ id }: { id: string }) {
               ))}
             </View>
           ))}
-          <Text style={styles.muted}>{t('applyHint')}</Text>
-          <Action
-            testID="received-template-apply"
-            label={mutation.isPending ? t('pending') : retry ? t('retry') : t('apply')}
-            disabled={mutation.isPending || (!!result && !retry)}
-            onPress={() => setReviewed(content.revision)}
-          />
-          {reviewed === content.revision && !mutation.isPending && (!result || retry) && (
-            <View style={styles.card}>
-              <Text style={styles.heading}>{t('confirm')}</Text>
-              <Action testID="received-template-confirm" label={t('apply')} onPress={submit} />
-              <Action
-                label={intl.formatMessage({ id: 'common.cancel' })}
-                onPress={() => setReviewed(null)}
+          {!applicable && own ? (
+            <Text style={styles.muted}>
+              {intl.formatMessage({
+                id: 'web.ownTemplates.' + (archived ? 'readOnly' : 'incomplete'),
+              })}
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.muted}>{t('applyHint')}</Text>
+              <TemplateAction
+                testID="received-template-apply"
+                label={mutation.isPending ? t('pending') : retry ? t('retry') : t('apply')}
+                disabled={mutation.isPending || (!!result && !retry)}
+                onPress={() => setReviewed(content.revision)}
               />
-            </View>
+              {reviewed === content.revision && !mutation.isPending && (!result || retry) && (
+                <View style={styles.card}>
+                  <Text style={styles.heading}>{t('confirm')}</Text>
+                  <TemplateAction
+                    testID="received-template-confirm"
+                    label={t('apply')}
+                    onPress={submit}
+                  />
+                  <TemplateAction
+                    label={intl.formatMessage({ id: 'common.cancel' })}
+                    onPress={() => setReviewed(null)}
+                  />
+                </View>
+              )}
+            </>
           )}
         </>
       )}
       {result?.kind === 'saved' && scope?.isCurrent() && available && (
         <>
           <Text style={styles.heading}>{t('created')}</Text>
-          <Action
+          <TemplateAction
             label={t('openWorkout')}
             onPress={() => router.push({ pathname: '/workouts/[id]', params: { id: result.id } })}
           />
@@ -233,7 +296,7 @@ export function ReceivedTemplateScreen({ id }: { id: string }) {
         </Text>
       )}
       {!lost && (
-        <Action
+        <TemplateAction
           label={intl.formatMessage({ id: 'common.retry' })}
           disabled={(query.isFetching && !query.isPaused) || mutation.isPending}
           onPress={() => void query.refetch()}
@@ -242,7 +305,7 @@ export function ReceivedTemplateScreen({ id }: { id: string }) {
     </ScrollView>
   );
 }
-const useStyles = createThemedStyles((palette) =>
+export const useTemplateStyles = createThemedStyles((palette) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: palette.background },
     content: { padding: 20, gap: 14 },
@@ -269,5 +332,15 @@ const useStyles = createThemedStyles((palette) =>
     },
     buttonText: { color: palette.primaryForeground, fontWeight: '700', textAlign: 'center' },
     disabled: { opacity: 0.5 },
+    input: {
+      minHeight: 46,
+      borderWidth: 1,
+      borderColor: palette.border,
+      borderRadius: 8,
+      padding: 10,
+      color: palette.text,
+      backgroundColor: palette.surface,
+    },
+    row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   }),
 );
