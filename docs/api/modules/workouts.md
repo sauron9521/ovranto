@@ -138,3 +138,25 @@ asserting that neither creates a workout after moderation commits. There
 are no HTTP/Prisma schema or migration changes. Program-based creation,
 workout start/completion, and remaining #288 endpoints require separate
 review; a successful CI run does not imply production security sign-off.
+
+### Conditional set writes (issue #344)
+
+Every full workout/set response includes a nonnegative integer `revision`.
+New and pre-migration sets start at zero. The database advances this
+server-owned value on every row update, including writes from the previous
+API binary after an additive migration. The conditional PATCH body accepts
+optional `expectedRevision` (the revision from the last authoritative GET
+or successful PATCH); the comparison takes place in the transaction's
+update predicate after account authorization and parent-workout locking.
+A stale revision returns the existing 409 conflict without applying any
+result fields. Reload and explicitly reconcile before retrying; never
+automatically replay an uncertain write. The revision is not an
+idempotency key.
+
+Legacy payloads without the field remain supported and advance the revision,
+but do not themselves have compare-and-swap protection. This is a backend
+foundation only: client adoption, conflict UX, and eventual enforcement
+require separate compatibility and native acceptance under #344/#346.
+Deploy the additive migration before the new API; leave it installed on
+runtime rollback. No new client should send the field to a pre-contract
+server that rejects unknown body fields.
