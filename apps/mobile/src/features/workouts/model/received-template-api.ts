@@ -30,10 +30,10 @@ function stale(): never {
   error.name = 'AbortError';
   throw error;
 }
-function assertCurrent(scope: TemplateScope, signal?: AbortSignal) {
+export function assertCurrent(scope: TemplateScope, signal?: AbortSignal) {
   if (!scope.isCurrent() || signal?.aborted) stale();
 }
-function scopedApi(scope: TemplateScope, signal?: AbortSignal) {
+export function scopedApi(scope: TemplateScope, signal?: AbortSignal) {
   assertCurrent(scope, signal);
   if (!onlineManager.isOnline()) throw new Error('Offline');
   const api = scope.getScopedApi(
@@ -42,7 +42,7 @@ function scopedApi(scope: TemplateScope, signal?: AbortSignal) {
   if (!api) stale();
   return api;
 }
-async function verifyRead(scope: TemplateScope, status: number, signal: AbortSignal) {
+export async function verifyRead(scope: TemplateScope, status: number, signal: AbortSignal) {
   assertCurrent(scope, signal);
   if (status === 401) {
     await scope.signOut();
@@ -100,6 +100,7 @@ export function createTemplateAttempts() {
       shareId: string,
       expectedRevision: string,
       makeKey: () => string,
+      source: 'received' | 'own' = 'received',
     ): Promise<ApplyResult> {
       if (!scope.isCurrent()) return { kind: 'session_changed' };
       if (!onlineManager.isOnline()) return { kind: 'offline' };
@@ -108,7 +109,7 @@ export function createTemplateAttempts() {
         !revision.safeParse(expectedRevision).success
       )
         return { kind: 'invalid' };
-      const intent = JSON.stringify([scope.ownerId, shareId, expectedRevision]);
+      const intent = JSON.stringify([scope.ownerId, source, shareId, expectedRevision]);
       if (inFlight.has(intent)) return { kind: 'uncertain' };
       let key = pending.get(intent);
       if (!key) {
@@ -124,10 +125,17 @@ export function createTemplateAttempts() {
       inFlight.add(intent);
       try {
         const api = scopedApi(scope);
-        const response = await api.POST('/v1/workouts/from-shared-template', {
-          body: { shareId, expectedRevision },
-          params: { header: { 'Idempotency-Key': key } },
-        });
+        const params = { header: { 'Idempotency-Key': key } };
+        const response =
+          source === 'own'
+            ? await api.POST('/v1/workouts/from-template', {
+                body: { templateId: shareId, expectedRevision },
+                params,
+              })
+            : await api.POST('/v1/workouts/from-shared-template', {
+                body: { shareId, expectedRevision },
+                params,
+              });
         if (!scope.isCurrent()) return { kind: 'session_changed' };
         const status = response.response.status;
         if (status === 401) {
