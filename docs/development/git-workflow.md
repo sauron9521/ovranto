@@ -233,3 +233,42 @@ Review the resulting diff against main and run quality gates before
 publishing a replacement via git:pr. Link both PRs; only close the original
 after the replacement is reviewed. Start/publish of initial stacked PRs
 remain manual; promotion does not automatically retarget or publish.
+
+## CI and owner merge review
+
+Use the read-only merge plan to review the open PR queue or one PR:
+
+```sh
+pnpm git:merge-plan
+pnpm git:merge-plan --number 123
+```
+
+The tool verifies live main, current branch rules, squash-only repository
+settings, the three required check contexts, and successful PR workflow runs
+for the exact head. It also reports other pending or failed checks and the
+latest push-triggered CI and Web Integration runs for the exact current main.
+The workflow IDs and GitHub Actions integration ID are intentional policy
+pins; review them if the repository configuration changes.
+
+The conservative owner-review queue includes only clean, non-draft PRs
+targeting current main with successful required runs and green current main.
+Review one candidate, merge it manually, then recompute the queue. Keep
+independent worktrees and PRs parallel; do not merge a stacked child into
+its parent. Wait for the preceding main CI to be green before the next
+routine merge. This is an advisory operational policy, not a new required
+GitHub check or release authorization. Unknown, missing, stale, duplicate
+or changed evidence blocks recommendation; live state can change immediately
+after the snapshot. GitHub branch protection remains authoritative.
+
+Existing workflow concurrency already supersedes stale revisions of the
+same PR without cancelling distinct main push or manual runs. Keep those
+groups unchanged. Do not enable GitHub merge queue or auto-merge until
+merge-group event coverage, required checks and release evidence have a
+separately reviewed migration.
+
+For runner/network or image-pull failures, inspect the actual failing job
+log before changing code; after the run completes, use GitHub's Re-run failed
+jobs action for a transient failure. For deterministic failures, fix the
+cause and use a new commit. Never bypass a check or replace failed main
+evidence with an earlier green commit or manual diagnostic run. Existing
+release gates remain separate and unchanged.
