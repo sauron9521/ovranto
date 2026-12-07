@@ -10,12 +10,21 @@ export async function lockActiveCredentialOwner(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
+  if (!(await tryLockActiveCredentialOwner(tx, userId))) {
+    throw new UnauthorizedException('Account unavailable');
+  }
+}
+
+export async function tryLockActiveCredentialOwner(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<boolean> {
   const rows = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "users"
     WHERE "id" = ${userId} AND "deleted_at" IS NULL AND "status" = 'ACTIVE'
     FOR UPDATE
   `;
-  if (rows.length !== 1) throw new UnauthorizedException('Account unavailable');
+  return rows.length === 1;
 }
 
 /**

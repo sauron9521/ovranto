@@ -21,6 +21,7 @@ import type { PrismaSessionStore } from '../stores/prisma-session.store.js';
 
 const cookieName = '__Host-admin-sid';
 const cookieAttributes = 'Path=/; Secure; HttpOnly; SameSite=Strict';
+const expiredCookie = `${cookieName}=; Max-Age=0; ${cookieAttributes}`;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 type BrowserRequest = Pick<Request, 'headers' | 'method'>;
 type CookieResponse = Pick<Response, 'append'>;
@@ -166,7 +167,16 @@ export class PersistedAdminCookieAuthService {
     if (token) {
       await this.sessions.discardPersistedAdminSession(sessionIdFromToken(token));
     }
-    response.append('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieAttributes}`);
+    response.append('Set-Cookie', expiredCookie);
+  }
+
+  async revokeAll(request: BrowserRequest, response: CookieResponse): Promise<boolean> {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    if (!token || !(await this.authority.revokeAll(sessionIdFromToken(token)))) return false;
+
+    response.append('Set-Cookie', expiredCookie);
+    return true;
   }
 
   /** Explicit activity command. The caller owns the dedicated transaction. */

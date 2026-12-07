@@ -288,6 +288,7 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     const principal = await fixture();
     await prisma.user.update({ where: { id: principal.userId }, data: { status: 'SUSPENDED' } });
     expect(await permits(principal)).toBe(false);
+    expect(await service.revokeAll(principal.sessionId)).toBe(false);
     await prisma.user.update({
       where: { id: principal.userId },
       data: {
@@ -296,6 +297,52 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
       },
     });
     expect(await permits(principal)).toBe(false);
+    expect(await service.revokeAll(principal.sessionId)).toBe(false);
+  });
+
+  it('serializes owner-wide revocation across browsers and preserves other session realms', async () => {
+    const actor = await fixture('ADMIN');
+    const other = await fixture('ADMIN');
+    const { createdAt, lastActiveAt, expiresAt } = await prisma.session.findUniqueOrThrow({
+      where: { id: actor.sessionId },
+    });
+    const base = { userId: actor.userId, createdAt, lastActiveAt, expiresAt };
+    const pendingId = randomUUID();
+    const secondId = randomUUID();
+    const ordinaryId = randomUUID();
+    const legacyId = randomUUID();
+    await prisma.session.createMany({
+      data: [
+        {
+          ...base,
+          id: pendingId,
+          mfa: 'pending',
+          metadata: persistedAdminPendingMetadata(actor.membership.sessionEpoch),
+        },
+        {
+          ...base,
+          id: secondId,
+          mfa: 'verified',
+          metadata: persistedAdminTotpMetadata(actor.membership.sessionEpoch),
+        },
+        { ...base, id: ordinaryId, metadata: { purpose: 'web' } },
+        { ...base, id: legacyId, metadata: { purpose: 'admin', adminMfaFlow: 'challenge-v1' } },
+      ],
+    });
+
+    expect(await service.revokeAll(pendingId)).toBe(false);
+    const results = await Promise.all([
+      service.revokeAll(actor.sessionId),
+      service.revokeAll(secondId),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const remaining = await prisma.session.findMany({
+      where: { userId: actor.userId },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    expect(remaining.map(({ id }) => id)).toEqual([ordinaryId, legacyId].sort());
+    expect(await permits(other)).toBe(true);
   });
 
   it('retains owner, membership and exact session locks and denies contention', async () => {

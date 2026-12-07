@@ -620,3 +620,18 @@ Rejected origins receive 403, and missing or ineligible sessions receive 401. Ac
 
 The route implementation is ready for the migrated Admin controller. The
 normal API composition produces 404 until the coordinated cutover.
+
+## R4d.2c.4g — revoke all persisted Admin sessions
+
+The private command requires a trusted POST with a current, verified Admin
+cookie and `admin.console.read`. It derives the owner from that exact
+session. In one transaction it takes the exclusive account lock used by
+credential issuance, revalidates the session and membership, and deletes all
+membership-v2 Admin sessions for that owner, including pending challenges.
+Other accounts, ordinary sessions, legacy sessions and refresh tokens are
+outside the command's scope.
+
+The browser clears the dedicated Admin cookie once the database transaction
+commits. A concurrent duplicate encounters the revoked session and is denied.
+A subsequent sign-in can start a new session through normal proof. This
+command prepares the coordinated Admin migration and staging tests.
