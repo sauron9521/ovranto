@@ -11,6 +11,10 @@ The test root is `apps/api/test/`.
 
 Vitest discovers nested `test/**/*.e2e-spec.ts`; `fileParallelism: false` preserves the existing test concurrency policy.
 
+The persisted Admin MFA integration suite uses the local `openssl` executable
+to generate a temporary loopback HTTPS certificate. Its HTTP clients trust
+that certificate explicitly. No system trust store changes are required.
+
 ## Runtime NestJS dependency-injection smoke (E14 / #664)
 
 `e2e/infra/app.e2e-spec.ts` reuses its existing **real AppModule bootstrap**

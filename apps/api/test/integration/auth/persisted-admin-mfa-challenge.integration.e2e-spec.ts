@@ -43,6 +43,7 @@ import {
 import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
+import { createLoopbackTlsIdentity } from '../../utility/loopback-tls.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -57,6 +58,8 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let service: PersistedAdminMfaChallengeService;
   let browser: PersistedAdminCookieAuthService;
   let adminOrigin: string;
+  let legacyOrigin: string;
+  let certificate: Buffer;
   let grantorId: string;
   let hash: string;
 
@@ -106,6 +109,15 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     return prisma.mfaLifecycleAudit.count({
       where: { userId, action: 'ADMIN_TOTP_CHALLENGE_VERIFIED' },
     });
+  }
+
+  function httpsRequests() {
+    const http = request(adminOrigin);
+    return {
+      get: (path: string) => http.get(path).ca(certificate),
+      head: (path: string) => http.head(path).ca(certificate),
+      post: (path: string) => http.post(path).ca(certificate),
+    };
   }
 
   beforeAll(async () => {
@@ -164,6 +176,9 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     legacyApp = legacyModule.createNestApplication();
     enableUriVersioning(legacyApp);
     await legacyApp.init();
+    const legacyConfig = legacyApp.get<AppConfigService>(ConfigService);
+    legacyOrigin = new URL(legacyConfig.get('ADMIN_APP_URL') ?? legacyConfig.getOrThrow('APP_URL'))
+      .origin;
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -171,14 +186,25 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       .overrideModule(AdminAuthenticationApiModule)
       .useModule(PersistedAdminAuthenticationTestModule)
       .compile();
-    const browserApp = module.createNestApplication<NestExpressApplication>();
+    const httpsOptions = createLoopbackTlsIdentity();
+    certificate = httpsOptions.cert;
+    const browserApp = module.createNestApplication<NestExpressApplication>({ httpsOptions });
     browserApp.set('trust proxy', 'loopback');
     browserApp.useGlobalPipes(new StandardSchemaValidationPipe());
     app = browserApp;
     enableUriVersioning(app);
-    await app.init();
+    await browserApp.listen(0, '127.0.0.1');
+    adminOrigin = new URL(await browserApp.getUrl()).origin;
     prisma = app.get(PrismaService);
     const config = app.get<AppConfigService>(ConfigService);
+    const originalAdminUrl = process.env.ADMIN_APP_URL;
+    // Standard AppModule checks in this file keep the original configured Origin.
+    try {
+      config.set('ADMIN_APP_URL', adminOrigin);
+    } finally {
+      if (originalAdminUrl === undefined) delete process.env.ADMIN_APP_URL;
+      else process.env.ADMIN_APP_URL = originalAdminUrl;
+    }
     config.set('MFA_ENCRYPTION_KEYS', keyring);
     const passwords = app.get(PasswordHasher);
     hash = await passwords.hash(password);
@@ -198,7 +224,6 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       app.get(PrismaSessionStore),
       app.get(UsersAuthFacade),
     );
-    adminOrigin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
   }, 30_000);
 
   afterAll(async () => {
@@ -219,11 +244,19 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     }
   }, 20_000);
 
+  it('accepts HTTPS only with explicit trust for the test certificate', async () => {
+    expect(new URL(adminOrigin).protocol).toBe('https:');
+    await expect(request(adminOrigin).get('/health/live')).rejects.toMatchObject({
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+    });
+    await httpsRequests().get('/health/live').expect(200);
+  });
+
   it('opens an exact Admin MFA challenge through the existing login route and its v1 alias', async () => {
     const owner = await enrolled();
     const unenrolled = await account();
     const email = `${owner.userId}@${domain}`.toUpperCase();
-    const http = request(app.getHttpServer());
+    const http = httpsRequests();
     const login = (path: string, tracker: string) =>
       http.post(path).set('X-Forwarded-For', tracker).expect('Cache-Control', 'no-store');
     const legacyPath = '/auth/admin-login';
@@ -308,7 +341,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
 
   it('rotates a password-issued Admin cookie only after valid TOTP over HTTP', async () => {
     const owner = await enrolled();
-    const http = request(app.getHttpServer());
+    const http = httpsRequests();
     const login = await http
       .post('/v1/auth/admin-login')
       .set('Origin', adminOrigin)
@@ -493,7 +526,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     const readTime = verified.session.lastActiveAt.getTime() + 120_000;
     const clock = vi.spyOn(Date, 'now').mockReturnValue(readTime);
     try {
-      const http = request(app.getHttpServer());
+      const http = httpsRequests();
       const expectNoCookie = (response: request.Response) =>
         expect(response.headers['set-cookie']).toBeUndefined();
       const read = (path = versioned) =>
@@ -571,7 +604,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       });
       preserved.push({ id, token });
     }
-    const http = request(app.getHttpServer());
+    const http = httpsRequests();
     const ordinaryCookie = `__Host-sid=${preserved[0]!.token}`;
     const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
     const signOut = async (token: string, path = '/v1/auth/admin-sign-out') => {
@@ -636,7 +669,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       clock.mockRestore();
     });
 
-    const http = request(app.getHttpServer());
+    const http = httpsRequests();
     const path = '/v1/auth/admin-session/activity';
     const verifiedCookie = `__Host-admin-sid=${verified.token}`;
     const activity = (cookie: string, origin = adminOrigin) =>
@@ -698,11 +731,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     const cookie = `${ordinaryCookie}; __Host-admin-sid=${verified.token}`;
     await request(legacyApp.getHttpServer())
       .post(path)
-      .set('Origin', adminOrigin)
+      .set('Origin', legacyOrigin)
       .set('Cookie', cookie)
       .expect(401);
 
-    const http = request(app.getHttpServer());
+    const http = httpsRequests();
     const revoke = (cookies: string) =>
       http
         .post(path)
@@ -746,12 +779,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       .expect(expectNoCookie);
   });
 
-  it('composes the Admin session lifecycle from password to bulk revocation', async () => {
+  it('carries the Admin session lifecycle over HTTPS using separate cookie jars', async () => {
     const owner = await enrolled();
     const ordinaryToken = randomBytes(32).toString('base64url');
     const digest = (token: string) => createHash('sha256').update(token).digest('base64url');
     const ordinaryId = digest(ordinaryToken);
-    const ordinaryCookie = `__Host-sid=${ordinaryToken}`;
     const now = new Date();
     await prisma.session.create({
       data: {
@@ -763,67 +795,64 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       },
     });
 
-    const http = request(app.getHttpServer());
-    const post = (path: string) =>
-      http
+    const first = request.agent(adminOrigin, { ca: certificate });
+    const second = request.agent(adminOrigin, { ca: certificate });
+    const post = (client: request.Agent, path: string) =>
+      client
         .post(`/v1/auth/${path}`)
         .set('Origin', adminOrigin)
         .set('X-Forwarded-For', '192.0.2.30')
         .expect('Cache-Control', 'no-store');
-    const withAdminCookie = (cookie: string) => `${ordinaryCookie}; ${cookie}`;
-    const read = (cookie: string) =>
-      http
+    const read = (client: request.Agent) =>
+      client
         .get('/v1/auth/admin-session')
         .set('X-Forwarded-For', '192.0.2.30')
-        .set('Cookie', withAdminCookie(cookie))
         .expect('Cache-Control', 'no-store');
     const adminCookie = (result: request.Response) => {
       const cookies = result.headers['set-cookie'] as unknown as string[];
       expect(cookies).toHaveLength(1);
-      expect(cookies[0]).toMatch(/^__Host-admin-sid=[A-Za-z0-9_-]{43};/);
+      expect(cookies[0]).toMatch(
+        /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+      );
       return cookies[0].split(';')[0];
     };
     const stored = (cookie: string) =>
       prisma.session.findUnique({
         where: { id: digest(cookie.slice('__Host-admin-sid='.length)) },
       });
-    const login = async () =>
+    const login = async (client: request.Agent) =>
       adminCookie(
-        await post('admin-login')
-          .set('Cookie', ordinaryCookie)
+        await post(client, 'admin-login')
           .send({ email: `${owner.userId}@${domain}`, password })
           .expect(200, { mfaRequired: true }),
       );
     const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
 
-    const firstPending = await login();
-    await read(firstPending).expect(401);
+    const firstPending = await login(first);
+    await read(first).expect(401);
     const verified = adminCookie(
-      await post('admin-mfa/totp')
-        .set('Cookie', withAdminCookie(firstPending))
+      await post(first, 'admin-mfa/totp')
         .send({ code: codeAt(owner.secret) })
         .expect(200, { mfaRequired: false }),
     );
+    expect(verified).not.toBe(firstPending);
     expect(await stored(firstPending)).toBeNull();
-    await read(verified).expect(200, { id: owner.userId, role: 'ADMIN' });
-    await post('admin-session/activity').set('Cookie', withAdminCookie(verified)).expect(204);
+    await read(first).expect(200, { id: owner.userId, role: 'ADMIN' });
+    await read(second).expect(401);
+    await post(first, 'admin-session/activity').expect(204);
 
-    const secondPending = await login();
+    const secondPending = await login(second);
     expect(await stored(secondPending)).toMatchObject({ mfa: 'pending' });
-    const signOut = await post('admin-sign-out')
-      .set('Cookie', withAdminCookie(secondPending))
-      .expect(204);
+    const signOut = await post(second, 'admin-sign-out').expect(204);
     expect(signOut.headers['set-cookie']).toEqual([cleared]);
     expect(await stored(secondPending)).toBeNull();
-    await read(verified).expect(200, { id: owner.userId, role: 'ADMIN' });
+    await read(first).expect(200, { id: owner.userId, role: 'ADMIN' });
 
-    const thirdPending = await login();
+    const thirdPending = await login(second);
     expect(await stored(thirdPending)).toMatchObject({ mfa: 'pending' });
-    const revoked = await post('admin-sessions/revoke-all')
-      .set('Cookie', withAdminCookie(verified))
-      .expect(204);
+    const revoked = await post(first, 'admin-sessions/revoke-all').expect(204);
     expect(revoked.headers['set-cookie']).toEqual([cleared]);
-    await read(verified).expect(401);
+    await read(first).expect(401);
     expect(await stored(verified)).toBeNull();
     expect(await stored(thirdPending)).toBeNull();
     expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
