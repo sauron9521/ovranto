@@ -1257,7 +1257,8 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       - name: Install locked dependencies
-        run: pnpm --filter ovranto --filter @ovranto/api... --filter @ovranto/api-client... install --frozen-lockfile
+        # The persisted Admin MFA suite runs the Admin Next.js rewrite against the test API.
+        run: pnpm --filter ovranto --filter @ovranto/api... --filter @ovranto/api-client... --filter @ovranto/admin... install --frozen-lockfile
 
       - name: Guard disposable test database
         working-directory: apps/api

@@ -90,3 +90,13 @@ existing server refresh. No cross-subdomain preference synchronization is added.
 forwards native select props. The consuming app owns localization, cookies,
 account mutations, validation, routing and refresh behavior. Website localized
 routes and native mobile preferences remain independent.
+
+## Controlled set field group (CLA06)
+
+`SetFieldGroup` consolidates the Athlete and Trainer template editor fieldset,
+native type select, responsive target input grid, notes and validation feedback.
+The caller supplies ordered fields, input modes, labels, options, values and
+callbacks. There is no API-client dependency, request, domain validation,
+translation lookup or draft state in the component. The caller owns validation,
+permissions, edit locks and save/recovery behavior. Athlete adopts the same
+semantic Input styling as Trainer.
