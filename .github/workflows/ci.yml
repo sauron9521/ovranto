@@ -337,6 +337,10 @@ jobs:
       - run: pnpm --filter @ovranto/api build
       - name: Real NestJS PostgreSQL and Admin Next browser E2E
         run: pnpm --filter @ovranto/admin test:e2e:real-api
+      - name: Persisted Admin MFA through the HTTPS Next proxy in Chromium
+        run: pnpm --filter @ovranto/api test:e2e persisted-admin-mfa-challenge.integration -t "Chromium completes"
+        env:
+          OVRANTO_ADMIN_MFA_CHROMIUM: '1'
       - name: Retain Admin browser traces on failure
         if: failure()
         uses: actions/upload-artifact@v7

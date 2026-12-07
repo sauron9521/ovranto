@@ -179,7 +179,11 @@ export function classifyChangedPaths(paths, { forceFull = false } = {}) {
           'apps/api/src/common/config/http.config.ts',
           'apps/api/prisma/schemas/mfa.prisma',
           'apps/api/prisma/schemas/session.prisma',
+          'apps/api/test/integration/auth/persisted-admin-mfa-challenge.integration.e2e-spec.ts',
           'apps/api/test/support/seed-admin-browser.ts',
+          'apps/api/test/utility/admin-chromium.ts',
+          'apps/api/test/utility/admin-next-proxy.ts',
+          'apps/api/test/utility/loopback-tls.ts',
         ].includes(path);
       if (path === 'apps/api/package.json') selected.deps = true;
       continue;

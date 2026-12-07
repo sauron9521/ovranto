@@ -43,6 +43,7 @@ import {
 import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
+import { launchAdminChromium } from '../../utility/admin-chromium.js';
 import { startAdminNextProxy } from '../../utility/admin-next-proxy.js';
 import { createLoopbackTlsIdentity } from '../../utility/loopback-tls.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
@@ -875,7 +876,9 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     try {
       selectAdminOrigin(proxy.origin);
       const owner = await enrolled();
-      const client = request.agent(proxy.origin, { ca: proxy.certificate });
+      const client = request
+        .agent(proxy.origin, { ca: proxy.certificate })
+        .set('X-Forwarded-For', '192.0.2.50');
       const post = (path: string, origin = proxy.origin) =>
         client
           .post(`/backend/v1/auth/${path}`)
@@ -923,6 +926,111 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       await proxy.close();
     }
   }, 90_000);
+
+  it.runIf(process.env.OVRANTO_ADMIN_MFA_CHROMIUM === '1')(
+    'Chromium completes Admin MFA through the HTTPS Next.js proxy with a host-only cookie',
+    async () => {
+      const adminHost = 'localhost';
+      const proxy = await startAdminNextProxy(adminOrigin, certificate, [adminHost]);
+      try {
+        const proxyPort = new URL(proxy.origin).port;
+        const browserOrigin = `https://${adminHost}:${proxyPort}`;
+        const peerOrigin = proxy.origin;
+        selectAdminOrigin(browserOrigin);
+        const owner = await enrolled();
+        const chromium = await launchAdminChromium(proxy.certificate);
+        try {
+          const context = await chromium.newContext();
+          const page = await context.newPage();
+          const peer = await context.newPage();
+          for (const [tab, origin] of [
+            [page, browserOrigin],
+            [peer, peerOrigin],
+          ] as const) {
+            expect((await tab.goto(origin + '/backend/health/live'))?.status()).toBe(200);
+            expect(await tab.evaluate(() => window.isSecureContext)).toBe(true);
+          }
+
+          const call = (tab: typeof page, path: string, body?: Record<string, string>) =>
+            tab.evaluate(
+              async ({ path, body }) => {
+                const response = await fetch(
+                  `/backend/v1/auth/${path}`,
+                  body && {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                  },
+                );
+                return {
+                  status: response.status,
+                  cacheControl: response.headers.get('cache-control'),
+                  data: response.status === 200 ? await response.json() : null,
+                };
+              },
+              { path, body },
+            );
+          const cookieName = '__Host-admin-sid';
+          const cookiesAt = async (origin: string) =>
+            (await context.cookies(origin)).filter((cookie) => cookie.name === cookieName);
+          const adminCookie = {
+            domain: adminHost,
+            secure: true,
+            httpOnly: true,
+            sameSite: 'Strict',
+            path: '/',
+          };
+
+          expect(
+            await call(page, 'admin-login', { email: `${owner.userId}@${domain}`, password }),
+          ).toEqual({ status: 200, cacheControl: 'no-store', data: { mfaRequired: true } });
+          const pending = await cookiesAt(browserOrigin);
+          expect(pending).toHaveLength(1);
+          expect(pending[0]).toMatchObject(adminCookie);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          expect((await call(peer, 'admin-mfa/totp', { code: codeAt(owner.secret) })).status).toBe(
+            403,
+          );
+          expect(await cookiesAt(peerOrigin)).toHaveLength(0);
+
+          expect(await call(page, 'admin-mfa/totp', { code: codeAt(owner.secret) })).toEqual({
+            status: 200,
+            cacheControl: 'no-store',
+            data: { mfaRequired: false },
+          });
+          const verified = await cookiesAt(browserOrigin);
+          expect(verified).toHaveLength(1);
+          expect(verified[0]).toMatchObject(adminCookie);
+          expect(verified[0].value !== pending[0].value).toBe(true);
+          expect(await page.evaluate(() => document.cookie.includes('__Host-admin-sid='))).toBe(
+            false,
+          );
+          expect(await cookiesAt(peerOrigin)).toHaveLength(0);
+          expect((await call(peer, 'admin-session')).status).toBe(403);
+          expect(await call(page, 'admin-session')).toEqual({
+            status: 200,
+            cacheControl: 'no-store',
+            data: { id: owner.userId, role: 'ADMIN' },
+          });
+
+          expect(await call(page, 'admin-sign-out', {})).toEqual({
+            status: 204,
+            cacheControl: 'no-store',
+            data: null,
+          });
+          expect(await cookiesAt(browserOrigin)).toHaveLength(0);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          expect(await successCount(owner.userId)).toBe(1);
+        } finally {
+          await chromium.close();
+        }
+      } finally {
+        selectAdminOrigin(adminOrigin);
+        await proxy.close();
+      }
+    },
+    90_000,
+  );
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
     const owner = await enrolled();
