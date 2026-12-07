@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
-import type { INestApplication } from '@nestjs/common';
+import { Controller, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -20,6 +20,7 @@ import { PersistedAdminSessionAuthorityService } from '../../../src/core/authent
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
+import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
 import {
   ADMIN_BROWSER_SIGN_OUT,
   type AdminBrowserSignOut,
@@ -92,7 +93,16 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     useTestDatabase();
     const { AppModule } = await import('../../../src/app.module.js');
     const signOut: AdminBrowserSignOut = (req, res) => browser.signOut(req, res);
-    const module = await Test.createTestingModule({ imports: [AppModule] })
+    @Controller('auth')
+    class PersistedAdminActivityTestController extends AdminBrowserActivityEndpoint {
+      constructor() {
+        super((req) => prisma.$transaction((tx) => browser.recordActivity(tx, req)));
+      }
+    }
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [PersistedAdminActivityTestController],
+    })
       .overrideProvider(ADMIN_BROWSER_SIGN_OUT)
       .useValue(signOut)
       .compile();
@@ -273,6 +283,60 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       .expect('Cache-Control', 'no-store')
       .expect(204);
     expect(missing.headers['set-cookie']).toEqual([cleared]);
+  });
+
+  it('records activity over the v1 route only for a current verified Admin cookie', async ({
+    onTestFinished,
+  }) => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const where = { id: verified.session.id };
+    const oldActivity = verified.session.lastActiveAt;
+    const activityTime = oldActivity.getTime() + 120_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(activityTime);
+    onTestFinished(() => {
+      clock.mockRestore();
+    });
+
+    const http = request(app.getHttpServer());
+    const path = '/v1/auth/admin-session/activity';
+    const verifiedCookie = `__Host-admin-sid=${verified.token}`;
+    const activity = (cookie: string, origin = adminOrigin) =>
+      http
+        .post(path)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store');
+
+    await activity(verifiedCookie, 'https://untrusted.example.invalid').expect(403);
+    await http
+      .post(path)
+      .set('Cookie', verifiedCookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403);
+    await activity(`__Host-sid=${verified.token}`).expect(401);
+    await activity(`__Host-admin-sid=${pending.token}`).expect(401);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({
+      lastActiveAt: oldActivity,
+    });
+    const recorded = await activity(verifiedCookie).expect(204);
+    expect(recorded.text).toBe('');
+    expect(recorded.headers['set-cookie']).toBeUndefined();
+    const touched = await prisma.session.findUniqueOrThrow({ where });
+    expect(touched.lastActiveAt.getTime()).toBe(activityTime);
+    expect(touched.expiresAt).toEqual(verified.session.expiresAt);
+    await activity(verifiedCookie).expect(204);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(touched);
+
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    await activity(verifiedCookie).expect(401);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(touched);
+    await http.post('/auth/admin-session/activity').set('Origin', adminOrigin).expect(404);
   });
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
