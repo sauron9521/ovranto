@@ -1,7 +1,7 @@
 'use client';
 
 import type { Locale } from '@ovranto/i18n';
-import { Button, Input } from '@ovranto/ui-web';
+import { Button, Input, SetFieldGroup } from '@ovranto/ui-web';
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
@@ -73,55 +73,22 @@ function TemplateSetFields({
     AMRAP: 'AMRAP',
   };
   return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <legend className="font-medium">
-        {t.programSetSingle} {index + 1}
-      </legend>
-      <label className="block text-sm">
-        {t.programSetType}
-        <select
-          className="mt-1 block min-h-11 w-full rounded-lg border border-input bg-background px-2"
-          value={set.fields.setType}
-          onChange={(e) =>
-            onChange({ ...set.fields, setType: e.target.value as SetFields['setType'] })
-          }
-        >
-          {setTypes.map((type) => (
-            <option key={type} value={type}>
-              {types[type]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
-        {setNumberFields.map((field) => (
-          <label key={field} className="min-w-0 text-sm">
-            {labels[field]}
-            <Input
-              className="mt-1 min-w-0"
-              inputMode={setNumberRules[field][2] ? 'decimal' : 'numeric'}
-              value={set.fields[field]}
-              onChange={(e) => onChange({ ...set.fields, [field]: e.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <label className="block text-sm">
-        {t.programSetNotes}
-        <textarea
-          className="mt-1 block w-full rounded-lg border border-input bg-background p-2"
-          rows={2}
-          maxLength={5000}
-          value={set.fields.notes}
-          onChange={(e) => onChange({ ...set.fields, notes: e.target.value })}
-        />
-      </label>
-      {!validateSet(set.fields) && (
-        <p role="alert" className="text-sm text-destructive">
-          {t.programSetInvalid}
-        </p>
-      )}
-    </fieldset>
+    <SetFieldGroup
+      legend={t.programSetSingle + ' ' + (index + 1)}
+      disabled={disabled}
+      labels={{ type: t.programSetType, notes: t.programSetNotes }}
+      options={setTypes.map((value) => ({ value, label: types[value] }))}
+      targets={setNumberFields.map((key) => ({
+        key,
+        label: labels[key],
+        inputMode: setNumberRules[key][2] ? 'decimal' : 'numeric',
+      }))}
+      fields={set.fields}
+      onTypeChange={(setType) => onChange({ ...set.fields, setType })}
+      onTargetChange={(key, value) => onChange({ ...set.fields, [key]: value })}
+      onNotesChange={(notes) => onChange({ ...set.fields, notes })}
+      error={validateSet(set.fields) ? null : t.programSetInvalid}
+    />
   );
 }
 

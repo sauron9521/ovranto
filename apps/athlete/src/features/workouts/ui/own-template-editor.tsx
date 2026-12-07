@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Button } from '@shared/ui/button';
+import { SetFieldGroup } from '@ovranto/ui-web';
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 import { OwnTemplateExercisePicker } from './workout-exercise-picker';
 import {
@@ -39,57 +40,25 @@ function SetEditor({
   const t = useTranslations('web.ownTemplates'),
     common = useTranslations('web.receivedTemplates');
   return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <legend className="font-medium">
-        {common('set')} {index + 1}
-      </legend>
-      <label className="block text-sm">
-        {t('setType')}
-        <select
-          className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-2"
-          value={set.fields.setType}
-          onChange={(e) =>
-            onChange({ ...set.fields, setType: e.target.value as SetFields['setType'] })
-          }
-        >
-          {setTypes.map((type) => (
-            <option key={type} value={type}>
-              {common(type)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
-        {targets.map((field) => (
-          <label className="min-w-0 text-sm" key={field}>
-            {common(field)}
-            <input
-              className="mt-1 min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-2"
-              inputMode={targetRules[field][2] ? 'decimal' : 'numeric'}
-              value={set.fields[field]}
-              onChange={(e) => onChange({ ...set.fields, [field]: e.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-      <label className="block text-sm">
-        {t('notes')}
-        <textarea
-          className="mt-1 w-full rounded-md border border-input bg-background p-2"
-          rows={2}
-          maxLength={5000}
-          value={set.fields.notes}
-          onChange={(e) => onChange({ ...set.fields, notes: e.target.value })}
-        />
-      </label>
-      {!validateSet(set.fields) && (
-        <p role="alert" className="text-sm text-destructive">
-          {t('invalidSet')}
-        </p>
-      )}
-    </fieldset>
+    <SetFieldGroup
+      legend={common('set') + ' ' + (index + 1)}
+      disabled={disabled}
+      labels={{ type: t('setType'), notes: t('notes') }}
+      options={setTypes.map((value) => ({ value, label: common(value) }))}
+      targets={targets.map((key) => ({
+        key,
+        label: common(key),
+        inputMode: targetRules[key][2] ? 'decimal' : 'numeric',
+      }))}
+      fields={set.fields}
+      onTypeChange={(setType) => onChange({ ...set.fields, setType })}
+      onTargetChange={(key, value) => onChange({ ...set.fields, [key]: value })}
+      onNotesChange={(notes) => onChange({ ...set.fields, notes })}
+      error={validateSet(set.fields) ? null : t('invalidSet')}
+    />
   );
 }
+
 export function OwnTemplateEditor({
   actorId,
   initial,
