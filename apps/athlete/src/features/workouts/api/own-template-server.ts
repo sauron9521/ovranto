@@ -127,3 +127,24 @@ export async function loadOwnTemplate(
     return { kind: 'unavailable' } as const;
   }
 }
+
+export async function loadOwnTemplateDestination(
+  cookie: string,
+  folderId: string | null,
+  origin?: string,
+  send: typeof fetch = fetch,
+) {
+  if (!cookie) return { kind: 'unauthenticated' } as const;
+  if (folderId === null) return { kind: 'ready', folder: null } as const;
+  if (!uuid.safeParse(folderId).success) return { kind: 'not_found' } as const;
+  try {
+    const response = await read(cookie, 'template-folders/' + folderId, origin, send);
+    if (response.status !== 200) return failure(response.status);
+    const folder = folderSchema.safeParse(await response.json());
+    if (!folder.success || folder.data.id !== folderId) return { kind: 'unavailable' } as const;
+    if (folder.data.archivedAt) return { kind: 'not_found' } as const;
+    return { kind: 'ready', folder: folder.data } as const;
+  } catch {
+    return { kind: 'unavailable' } as const;
+  }
+}
