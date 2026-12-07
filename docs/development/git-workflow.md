@@ -189,3 +189,47 @@ open PRs and registered worktrees. Use the existing explicit worktree and
 branch recovery commands separately after review. No automatic deletion,
 rebase, stacking, or local main synchronization occurs. Avoid concurrent
 Git operations during apply; the remote may change after verification.
+
+## Stacked pull requests
+
+Use independent PRs by default. For genuinely dependent tasks, create a
+child from the exact parent head in a separate worktree and open a draft PR
+against the parent branch, not main. Record the parent PR number and head
+SHA in the child description. Do not merge a child into its parent; the
+owner merges the parent into main first. Existing branch protection and
+required checks on main are unchanged.
+
+Before inspecting, explicitly fetch main and the relevant PR head objects
+if missing. Retain the original parent head locally after squash merge.
+
+```sh
+pnpm git:stack inspect --parent 123 --child 124
+pnpm git:stack promote --parent 123 --child 124 --branch feat/example-promoted --path /absolute/worktrees/promoted
+```
+
+Inspection validates a direct same-repository parent and child, exact live
+head evidence, ancestry, and a nonempty linear child-only commit range.
+It reports waiting-for-parent until the parent has merged into main. A
+child auto-retargeted to main after parent merge is supported only when
+the exact merged parent head remains its ancestor. A changed parent head,
+nonlinear history, stale tracking main, or already integrated child commit
+requires manual review.
+
+After reviewing the promotion plan, stop concurrent Git operations and
+supply the three exact SHAs from that plan:
+
+```sh
+pnpm git:stack promote --parent 123 --child 124 \
+  --branch feat/example-promoted --path /absolute/worktrees/promoted \
+  --parent-sha PARENT_OID --child-sha CHILD_OID --base-sha MAIN_OID \
+  --apply --exclusive
+```
+
+Promotion creates a new local branch and worktree from verified main and
+cherry-picks only the child commits in order. It never force-pushes,
+rewrites, closes or merges the original PR. If replay conflicts, the
+new worktree is retained for manual resolution or cherry-pick abort.
+Review the resulting diff against main and run quality gates before
+publishing a replacement via git:pr. Link both PRs; only close the original
+after the replacement is reviewed. Start/publish of initial stacked PRs
+remain manual; promotion does not automatically retarget or publish.
