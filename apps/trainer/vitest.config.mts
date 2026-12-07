@@ -21,6 +21,8 @@ export default defineConfig({
           /use-intl/,
           /next-intl/,
           /@tanstack\/react-query/,
+          /react-hook-form/,
+          /@hookform\/resolvers/,
           /@radix-ui/,
           /@ovranto\/ui-web/,
         ],
