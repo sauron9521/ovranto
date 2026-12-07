@@ -30,6 +30,8 @@ const endpointTargets = new Set([
   'shared/trainer-athlete-relationships/controllers/trainer-athletes.controller',
   'shared/trainer-onboarding/controllers/trainer-applications.controller',
   'shared/accounts/controllers/users.controller',
+  'shared/workout-templates/controllers/template-folders.controller',
+  'shared/workout-templates/controllers/workout-templates.controller',
   'trainer/training-programs/controllers/training-program-versions.controller',
   'trainer/training-programs/controllers/training-programs.controller',
 ]);
@@ -81,8 +83,10 @@ export function classifyApiShadow(graph) {
       rule.name === relativeRule &&
       edge &&
       !edge.couldNotResolve &&
-      /^core\/[^/]+\/.+/.test(aliasPath ?? '') &&
-      feature(to) === aliasPath.split('/')[1]
+      /^core\/[^/]+\/(?:[^/]+\/)*[^/]+$/.test(aliasPath ?? '') &&
+      edge.module.startsWith('#core/') &&
+      !aliasPath.split('/').some((segment) => segment === '.' || segment === '..') &&
+      to === 'apps/api/src/' + aliasPath + '.ts'
     ) {
       aliasMisclassifications.push(violation);
     } else if (

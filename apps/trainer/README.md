@@ -517,3 +517,15 @@ the search, ending the session and unmounting discard obsolete reads through
 the consumed cancellation signal. The existing API response checks and
 owner filtering remain authoritative client-side guards; the server still
 enforces access. Draft mutations and recovery are unchanged.
+
+## Internal compatibility cleanup (CLA10)
+
+The exercise catalog transport is owned by `src/shared/api/search-trainer-exercises.ts`.
+Both editors use the shared query hook; tests of the transport import its
+canonical implementation. The former feature-local forwarding module is
+retired. No request, response, ownership or cancellation contract changes.
+
+Retain active layer entrypoints and resolver mappings. The root developer
+command aliases and deployed origin/identity compatibility remain intentional
+under the naming acceptance policy; external usage is not established by an
+in-repository grep alone.

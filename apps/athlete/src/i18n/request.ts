@@ -1,8 +1,7 @@
 import { getMessagesAsync } from '@ovranto/i18n/async';
+import { resolveRequestLocale } from '@ovranto/i18n/request-locale';
 import { cookies, headers } from 'next/headers';
 import { getRequestConfig } from 'next-intl/server';
-
-import { resolveRequestLocale } from './resolve-request-locale';
 
 /** Cookie is the explicit visitor preference; otherwise use browser language. */
 export default getRequestConfig(async () => {
