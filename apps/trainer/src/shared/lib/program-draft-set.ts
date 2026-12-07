@@ -5,7 +5,6 @@ import {
   setNumberRules,
   setTypes,
   validateSet,
-  type SetFields,
   type SetValues,
 } from '@ovranto/api-client/prescription-fields';
 
