@@ -511,3 +511,50 @@ and a separate reviewed workspace-wide policy acceptance slice. SA04
 storage can proceed independently; it does not require resolver promotion.
 No runtime, dependency, CI workflow or generated-code ownership change
 is included in SA03f.
+
+## CLA11 — refreshed API shadow parity (2026-12-07)
+
+Reviewed the stacked CLA10 head
+[`11c63d17`](https://github.com/sauron9521/ovranto/commit/11c63d17adfc86784e2956c1024e4ab81c330b3f),
+with a frozen offline install and generated Prisma Client. Run the same
+`node scripts/dependency-cruiser-api-shadow.mjs` diagnostic before and after
+the classification change. This is not a required-rule migration.
+
+| Observation             | Baseline resolver | Shadow resolver |
+| ----------------------- | ----------------: | --------------: |
+| Graph modules           |               775 |             711 |
+| Dependency records      |              2730 |            3082 |
+| Unresolved records      |               761 |               0 |
+| Unresolved Core aliases |                94 |               0 |
+
+The independent AST inventory covered 668 source files and 3035 literal
+specifier pairs. No source files or unexplained literal pairs were missing
+from the candidate. Its 58 normalized Node protocol pairs were classified
+by the existing exact protocol check; no computed imports were reported.
+The graph source-set differences and named/relative workspace policy
+findings were empty.
+
+The raw shadow diagnostics remain 102 before and after. Of these, 90
+represent Core aliases misclassified as relative imports; the classifier
+now requires the exact resolved source target, not merely the same
+feature directory. Two new metadata-only test imports for workout template
+and folder controllers join the ten previously identified endpoint-policy
+test edges. All twelve originate from the same test file and match the
+exact original specifier and resolved target. The test only reads handler
+metadata and does not invoke controller methods. These are diagnostic
+classifications, not new enforcement exceptions or permission to import
+interfaces from production inner layers.
+
+Before classification refinement the report retained two unexplained
+findings; afterward it retains zero, with zero relative Core crossings.
+The raw resolver graph and blocking rules are unchanged. A new fixture
+covers incorrect same-feature targets, unresolved aliases, dot segments,
+relative imports and unauthorized metadata-test source/target combinations.
+
+Retain the existing AST/Nest DI, workspace and client gates. This scoped
+literal coverage does not prove symbol-level contract or runtime
+resolution parity. Existing inner-layer allowances and all raw shadow
+diagnostics remain visible; no new blocking-rule exemption, CI cutover,
+issue closure or release approval. Owner #920 review and full required CI
+are still necessary. This branch is stacked on CLA10, not an independent
+merge to main.

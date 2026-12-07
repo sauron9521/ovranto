@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
 import {
+  classifyApiShadow,
   compareApiAstCoverage,
   inspectApiResolverShadow,
 } from './dependency-cruiser-api-shadow.mjs';
@@ -383,4 +384,90 @@ test('AAR15.5c classifies only resolved same-source Node protocol representation
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('CLA11 classifies only exact resolved Core aliases and metadata-test edges', () => {
+  const source = 'apps/api/src/core/workouts/reader.ts';
+  const endpoint = 'apps/api/src/common/rate-limit/endpoint-policies.spec.ts';
+  const target = '#core/accounts/public-api';
+  const template = '#interfaces/shared/workout-templates/controllers/workout-templates.controller';
+  const folders = '#interfaces/shared/workout-templates/controllers/template-folders.controller';
+  const relativeRule = 'no-relative-cross-feature-api-imports';
+  const inwardRule = 'no-inward-to-api-interface-imports';
+  const cases = [
+    [source, target, 'apps/api/src/core/accounts/public-api.ts', false, relativeRule],
+    [source, target, 'apps/api/src/core/accounts/private.ts', false, relativeRule],
+    [source, target, 'apps/api/src/core/accounts/public-api.ts', true, relativeRule],
+    [
+      source,
+      '../accounts/public-api.js',
+      'apps/api/src/core/accounts/public-api.ts',
+      false,
+      relativeRule,
+    ],
+    [
+      source,
+      '#core/accounts/../accounts/public-api',
+      'apps/api/src/core/accounts/../accounts/public-api.ts',
+      false,
+      relativeRule,
+    ],
+    [
+      endpoint,
+      template,
+      'apps/api/src/interfaces/shared/workout-templates/controllers/workout-templates.controller.ts',
+      false,
+      inwardRule,
+    ],
+    [
+      endpoint,
+      folders,
+      'apps/api/src/interfaces/shared/workout-templates/controllers/template-folders.controller.ts',
+      false,
+      inwardRule,
+    ],
+    [
+      source,
+      template,
+      'apps/api/src/interfaces/shared/workout-templates/controllers/workout-templates.controller.ts',
+      false,
+      inwardRule,
+    ],
+    [
+      endpoint,
+      template,
+      'apps/api/src/interfaces/shared/workout-templates/controllers/template-folders.controller.ts',
+      false,
+      inwardRule,
+    ],
+    [
+      endpoint,
+      '#interfaces/shared/workout-templates/controllers/other.controller',
+      'apps/api/src/interfaces/shared/workout-templates/controllers/other.controller.ts',
+      false,
+      inwardRule,
+    ],
+  ];
+  const modules = cases.map(([from, module, resolved, couldNotResolve]) => ({
+    source: from,
+    dependencies: [{ module, resolved, couldNotResolve }],
+  }));
+  const violations = cases.map(([from, unresolvedTo, to, , name]) => ({
+    from,
+    unresolvedTo,
+    to,
+    rule: { name },
+  }));
+  // Distinguish the unresolved duplicate from the resolved record by its
+  // original source, as real dependency graphs contain one record per pair.
+  modules[2].source = source.replace('reader.ts', 'unresolved.ts');
+  violations[2].from = modules[2].source;
+  const result = classifyApiShadow({ modules, summary: { violations } });
+  assert.deepEqual(result.aliasMisclassifications, [violations[0]]);
+  assert.deepEqual(result.existingTestEdges, [violations[5], violations[6]]);
+  assert.deepEqual(
+    result.retained,
+    [1, 2, 3, 4, 7, 8, 9].map((index) => violations[index]),
+  );
+  assert.equal(result.relative.length, 1);
 });
