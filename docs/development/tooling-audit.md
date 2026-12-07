@@ -309,3 +309,42 @@ Full required CI and owner review remain necessary before merge.
 4. Only after parity is demonstrated consider replacing affected selection or
    enabling a narrowly scoped blocking Knip rule. Keep required Quality, API
    and Web E2E gates unchanged during the pilot.
+
+## CLA01 — source duplication baseline (2026-12-07)
+
+The manual Tooling workflow now proposes an additional advisory jscpd scan
+alongside the existing Knip, dependency-cruiser and Turbo diagnostics
+([#711](https://github.com/sauron9521/ovranto/issues/711)). The approved
+Library-first sequence remains independent. The scan does not change required
+CI gates, dependencies of applications or the workspace lockfile.
+
+- Scanner: [jscpd 5.4.3](https://www.npmjs.com/package/jscpd/v/5.4.3),
+  invoked through an exact-version npm exec package with lifecycle scripts
+  disabled. Its platform binary is fetched through npm; this is not a
+  workspace-lockfile-pinned dependency. No semantic or remote analysis.
+- Scope: JavaScript, JSX, TypeScript and TSX under apps, packages, scripts
+  and tooling. Exclude generated artifacts, dependency/build/coverage
+  directories, declarations, tests, fixtures and E2E directories.
+- Clone detection: mild mode, at least 10 lines and 70 tokens. Findings
+  do not change the exit status; a scan error, empty scope or missing JSON
+  report fails the diagnostic. No auto-fix, threshold or ratchet.
+- Artifacts: jscpd.txt and jscpd/jscpd-report.json in the existing
+  tooling-audit artifact (seven-day retention). The job summary identifies
+  the checked-out commit; retain the JSON and Knip reports from the same
+  run for comparison. Reports may contain source fragments; review access
+  before sharing outside the repository.
+
+Run the manual workflow on a reviewed main revision after merge. Record
+the exact SHA, scanner version, scope, analyzed files/lines and clone
+findings. Compare the known Athlete/Mobile received-template parser pair
+as a sanity check. The first successful run is evidence collection, not
+acceptance of all reported clones. Review each candidate for ownership,
+authorization, platform differences and test coverage before proposing a
+replacement or shared package. Do not delete or suppress intentional
+duplicates automatically. Reassess scanner licensing, distribution,
+dependency integrity and ongoing maintenance before promoting the pilot
+to any enforced gate.
+
+This change prepares the diagnostic; it does not claim a measured clone
+count or a fresh Knip baseline. Runtime verification and first baseline
+collection are separate follow-ups.

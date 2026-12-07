@@ -155,3 +155,19 @@ All six packages have at least two distinct actual consumers, counting the verif
 Run the existing workspace and client guards, not a new global blocking policy. On the pinned checkout, the manifest/source boundary guard passed and all ten client resolver profiles reported zero errors; existing peer-type evidence remains within the current ratchets. The five packages with test scripts passed all 97 tests: api-client 31, datetime 25, design-tokens 15, domain 15 and i18n 11; the i18n catalog check validated 901 translation keys for uk/en. Both ui-web and api-client typechecks passed. ui-web has no standalone test script; its consumer runtime verification remains separate.
 
 The source inventory and static client profiles do not prove Expo/Hermes device behavior, actual browser render/hydration, native timezone support, bundle/tree-shaking parity, full client integration or independent deployed version compatibility. Keep #370 open pending owner review and applicable cross-runtime/device evidence; retain #371/#372/#374 and #324 scope. No new package, dependency, runtime behavior, resolver policy or release gate change. Main CI was in progress during the review.
+
+## CLA02 — received workout template contract
+
+The Athlete Web and Mobile received-template parsers had byte-identical
+implementations on the reviewed main revision. The existing API client
+package now exposes the narrow `./received-template` subpath for their
+runtime response projection. Its Zod dependency reuses the version already
+resolved by both clients. The package root export and generated contract
+remain unchanged; the new subpath has no framework, transport, storage or
+authorization dependency.
+
+Keep client session scoping, requests, recovery keys and presentation in
+the owning apps. Server ownership and authorization remain authoritative.
+The shared package test owns the projection cases, while app integration
+tests retain their existing local import paths. This is a scoped
+consolidation, not cross-runtime release acceptance or closure of #370.
