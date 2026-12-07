@@ -9,6 +9,7 @@ import { loadTrainerTemplateEditor } from '@/shared/api/trainer-template-editor'
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 import { TemplateEditor } from '@/features/workout-templates';
+import { canShareTemplate } from '@/shared/lib/template-share';
 import { libraryHref } from '@/shared/lib/template-library';
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +49,13 @@ export default async function TemplatePage({
         <Button asChild variant="outline" size="touch">
           <Link prefetch={false} href={'/workspace/templates/' + snapshot.summary.id + '/manage'}>
             {t.templateLifecycle}
+          </Link>
+        </Button>
+      )}
+      {canShareTemplate(snapshot) && (
+        <Button asChild size="touch" variant="outline">
+          <Link prefetch={false} href={'/workspace/templates/' + snapshot.summary.id + '/share'}>
+            {t.templateShare}
           </Link>
         </Button>
       )}
