@@ -9,7 +9,13 @@ import { createLoopbackTlsIdentity } from './loopback-tls.js';
 export async function startAdminNextProxy(
   upstreamOrigin: string,
   upstreamCertificate: Buffer,
-  dnsNames: readonly string[] = [],
+  {
+    dnsNames = [],
+    persistedTotpForm = false,
+  }: {
+    dnsNames?: readonly string[];
+    persistedTotpForm?: boolean;
+  } = {},
 ) {
   const admin = new URL('../../../admin/', import.meta.url);
   const resolveFromAdmin = createRequire(new URL('package.json', admin));
@@ -35,6 +41,19 @@ export async function startAdminNextProxy(
       writeFile(certPath, cert),
       writeFile(caPath, upstreamCertificate),
     ]);
+
+    if (persistedTotpForm) {
+      // Select the prepared form in the disposable app. The checked-in route stays legacy.
+      await writeFile(
+        join(directory, 'src/app/sign-in/page.tsx'),
+        [
+          "import { AdminSignInForm } from '@/features/admin-sign-in';",
+          'export default function AdminSignInPage() {',
+          '  return <AdminSignInForm mode="persisted-totp" />;',
+          '}',
+        ].join('\n'),
+      );
+    }
 
     const child = spawn(
       process.execPath,
