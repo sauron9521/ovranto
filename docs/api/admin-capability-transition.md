@@ -649,3 +649,20 @@ receive 403.
 The standard API composition selects legacy session authority. The verified
 membership-v2 route is prepared for the coordinated cutover and staging
 acceptance.
+
+## R4d.2c.4i — password challenge over HTTP
+
+The Admin login controller delegates through a browser sign-in provider and
+retains the existing request schema, operation ID and shared quota for both
+`POST /auth/admin-login` and its `/v1` alias. The standard API still selects
+the legacy provider. A dedicated Nest test composition selects the
+membership-v2 provider.
+
+The replacement requires the exact Admin Origin before account lookup.
+It resolves the owner from the submitted email through the Accounts facade
+and checks the password against the current credentials. Unknown and
+unenrolled accounts receive generic credential rejection with dummy password
+verification. An eligible account receives `{ "mfaRequired": true }` and a
+host-only Admin cookie for the pending challenge. The cookie can identify
+that challenge but cannot authorize a protected read. The new flow needs
+the TOTP completion route and coordinated cutover before activation.

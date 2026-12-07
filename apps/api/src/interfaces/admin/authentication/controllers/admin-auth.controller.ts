@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   HttpCode,
+  Inject,
   Post,
   Req,
   Res,
@@ -19,18 +20,21 @@ import { StableHttpOperation } from '#common/http/stable-http-operation.decorato
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import { sessionSignInResponseSchema } from '#infra/openapi/response-contracts';
 import {
-  AdminSignInService,
   AuthNoStoreInterceptor,
   signInSchema,
   type SignInInput,
 } from '#core/authentication/public-api';
+import {
+  ADMIN_BROWSER_SIGN_IN,
+  type AdminBrowserSignIn,
+} from '../admin-browser-sign-in.provider.js';
 
 @Public()
 @ApiTags('Authentication')
 @UseInterceptors(AuthNoStoreInterceptor)
 @Controller('auth')
 export class AdminAuthController {
-  constructor(private readonly adminSignInService: AdminSignInService) {}
+  constructor(@Inject(ADMIN_BROWSER_SIGN_IN) private readonly browserSignIn: AdminBrowserSignIn) {}
 
   /**
    * Explicitly issue an admin-purpose cookie only after fresh password proof.
@@ -48,6 +52,6 @@ export class AdminAuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.adminSignInService.signIn(body, request, response);
+    return this.browserSignIn.signIn(body, request, response);
   }
 }
