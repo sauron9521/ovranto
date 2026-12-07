@@ -14,28 +14,35 @@ const prettierCli = fileURLToPath(
   new URL('../node_modules/prettier/bin/prettier.cjs', import.meta.url),
 );
 
-// These fixed commands are safe through cmd.exe on Windows. Git filenames
-// MUST NOT be passed through that shell, even when they contain metacharacters.
+// Static policy: scope order and per-workspace task order are significant.
+const scopedTasks = [
+  ['api', '@ovranto/api', ['db:generate', 'lint', 'typecheck']],
+  ['client', '@ovranto/api-client', ['typecheck']],
+  ['web', '@ovranto/athlete', ['lint', 'typecheck']],
+  ['landing', '@ovranto/website', ['lint', 'typecheck']],
+  ['admin', '@ovranto/admin', ['lint', 'typecheck']],
+  ['trainer', '@ovranto/trainer', ['lint', 'typecheck']],
+  ['mobile', '@ovranto/mobile', ['lint', 'typecheck']],
+];
+
+const fullCommands = [
+  ['pnpm', 'format:check'],
+  ['pnpm', '--filter', '@ovranto/api', 'db:generate'],
+  ['pnpm', 'lint'],
+  ['pnpm', 'typecheck'],
+];
+
+const scopedCommands = scopedTasks.map(([scope, workspace, tasks]) => [
+  scope,
+  tasks.map((task) => ['pnpm', '--filter', workspace, task]),
+]);
+
+// Derive the Windows shell allowlist only from the static policy, never from
+// caller-provided scopes, changed paths or command arguments.
 const trustedPnpmCommands = new Set(
-  [
-    ['pnpm', 'format:check'],
-    ['pnpm', 'lint'],
-    ['pnpm', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/api', 'db:generate'],
-    ['pnpm', '--filter', '@ovranto/api', 'lint'],
-    ['pnpm', '--filter', '@ovranto/api', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/api-client', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/athlete', 'lint'],
-    ['pnpm', '--filter', '@ovranto/athlete', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/website', 'lint'],
-    ['pnpm', '--filter', '@ovranto/website', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/admin', 'lint'],
-    ['pnpm', '--filter', '@ovranto/admin', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/trainer', 'lint'],
-    ['pnpm', '--filter', '@ovranto/trainer', 'typecheck'],
-    ['pnpm', '--filter', '@ovranto/mobile', 'lint'],
-    ['pnpm', '--filter', '@ovranto/mobile', 'typecheck'],
-  ].map((args) => JSON.stringify(args)),
+  [...fullCommands, ...scopedCommands.flatMap(([, commands]) => commands)].map((args) =>
+    JSON.stringify(args),
+  ),
 );
 
 export function parsePushRefs(stdin) {
@@ -154,12 +161,7 @@ export function createPrePushPlan({ full, files, deletedFiles = [] }) {
   if (scopes.full) {
     return {
       scopes,
-      commands: [
-        ['pnpm', 'format:check'],
-        ['pnpm', '--filter', '@ovranto/api', 'db:generate'],
-        ['pnpm', 'lint'],
-        ['pnpm', 'typecheck'],
-      ],
+      commands: fullCommands.map((command) => [...command]),
     };
   }
 
@@ -182,31 +184,8 @@ export function createPrePushPlan({ full, files, deletedFiles = [] }) {
     }
   }
 
-  if (scopes.api) {
-    commands.push(['pnpm', '--filter', '@ovranto/api', 'db:generate']);
-    commands.push(['pnpm', '--filter', '@ovranto/api', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/api', 'typecheck']);
-  }
-  if (scopes.client) commands.push(['pnpm', '--filter', '@ovranto/api-client', 'typecheck']);
-  if (scopes.web) {
-    commands.push(['pnpm', '--filter', '@ovranto/athlete', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/athlete', 'typecheck']);
-  }
-  if (scopes.landing) {
-    commands.push(['pnpm', '--filter', '@ovranto/website', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/website', 'typecheck']);
-  }
-  if (scopes.admin) {
-    commands.push(['pnpm', '--filter', '@ovranto/admin', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/admin', 'typecheck']);
-  }
-  if (scopes.trainer) {
-    commands.push(['pnpm', '--filter', '@ovranto/trainer', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/trainer', 'typecheck']);
-  }
-  if (scopes.mobile) {
-    commands.push(['pnpm', '--filter', '@ovranto/mobile', 'lint']);
-    commands.push(['pnpm', '--filter', '@ovranto/mobile', 'typecheck']);
+  for (const [scope, planned] of scopedCommands) {
+    if (scopes[scope]) commands.push(...planned.map((command) => [...command]));
   }
   return { scopes, commands };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveRequestLocale } from '../src/i18n/resolve-request-locale';
+import { resolveRequestLocale } from '@ovranto/i18n/request-locale';
 
 describe('Web request locale selection', () => {
   it('uses Ukrainian when neither a visitor preference nor a supported browser language exists', () => {
