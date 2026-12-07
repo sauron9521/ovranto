@@ -504,3 +504,16 @@ and uncertain-write review remain application-owned. No other form migration
 is implied. Use `useWatch` instead of the imperative `watch()` API for
 render subscriptions, and keep hook libraries inline in the DOM test runner
 to resolve the app-owned React renderer.
+
+## Explicit exercise catalog search (CLA08)
+
+Both the template and program draft editors use the shared
+`useExerciseCatalogSearch` hook with the existing workspace QueryClient.
+The query identity includes owner, mounted editor, term, page and explicit
+request revision. Search is user-triggered; no automatic retry, background
+refetch, persistent cache or previous-page placeholder is used. Inactive
+queries are garbage-collected immediately; changing input or owner, clearing
+the search, ending the session and unmounting discard obsolete reads through
+the consumed cancellation signal. The existing API response checks and
+owner filtering remain authoritative client-side guards; the server still
+enforces access. Draft mutations and recovery are unchanged.

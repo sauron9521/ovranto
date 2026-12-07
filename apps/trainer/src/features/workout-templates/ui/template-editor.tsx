@@ -6,7 +6,7 @@ import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { getTrainerCopy } from '@/shared/i18n/copy';
-import { searchTrainerExercises } from '@/shared/api/search-trainer-exercises';
+import { useExerciseCatalogSearch } from '@/shared/api/use-exercise-catalog-search';
 import {
   fieldsForSet,
   setNumberFields,
@@ -26,16 +26,6 @@ import {
   type TemplateSnapshot,
 } from '@/shared/lib/template-editor';
 import { writeTemplateContent, type TemplateSaveResult } from '../lib/write-template-content';
-
-type SearchResult =
-  | { kind: 'loading' | 'error' }
-  | {
-      kind: 'ready';
-      items: Awaited<ReturnType<typeof searchTrainerExercises>>['items'];
-      pages: number;
-      page: number;
-      term: string;
-    };
 
 function move<T>(rows: T[], index: number, delta: number): T[] {
   const to = index + delta;
@@ -109,8 +99,11 @@ export function TemplateEditor({
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<TemplateSaveResult | null>(null);
   const [term, setTerm] = useState('');
-  const [search, setSearch] = useState<SearchResult | null>(null);
-  const controller = useRef<AbortController | null>(null);
+  const {
+    result: search,
+    search: searchCatalog,
+    clear: clearSearch,
+  } = useExerciseCatalogSearch(trainerId);
   const lock = useRef(false),
     leaving = useRef(false);
   const archived = base?.summary.archivedAt != null;
@@ -128,7 +121,6 @@ export function TemplateEditor({
   const changed = !base || !sameTemplateContent(content, templateContent(baseline));
   const total = draft.exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
   const detailHref = base ? '/workspace/templates/' + base.summary.id : backHref;
-  useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     if (accessLost || (!dirty && !pending)) return;
     const unload = (event: BeforeUnloadEvent) => {
@@ -178,18 +170,9 @@ export function TemplateEditor({
       exercises: draft.exercises.map((exercise, i) => (i === index ? change(exercise) : exercise)),
     });
   }
-  async function find(page = 1, query = term.trim()) {
-    if (blocked || !query || query.length > 120) return;
-    controller.current?.abort();
-    const request = new AbortController();
-    controller.current = request;
-    setSearch({ kind: 'loading' });
-    try {
-      const data = await searchTrainerExercises(query, page, trainerId, request.signal);
-      if (!request.signal.aborted) setSearch({ kind: 'ready', ...data, page, term: query });
-    } catch {
-      if (!request.signal.aborted) setSearch({ kind: 'error' });
-    }
+  function find(page = 1, query = term.trim()) {
+    if (blocked || lock.current) return;
+    searchCatalog(query, page);
   }
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -202,8 +185,7 @@ export function TemplateEditor({
     lock.current = true;
     setPending(true);
     setResult(null);
-    controller.current?.abort();
-    setSearch(null);
+    clearSearch();
     const outcome = await writeTemplateContent(draft, folderId, base);
     setResult(outcome);
     setPending(false);
@@ -285,14 +267,13 @@ export function TemplateEditor({
                 value={term}
                 disabled={blocked}
                 onChange={(e) => {
-                  controller.current?.abort();
-                  setSearch(null);
+                  clearSearch();
                   setTerm(e.target.value);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    void find();
+                    find();
                   }
                 }}
               />
@@ -301,7 +282,7 @@ export function TemplateEditor({
               size="touch"
               type="button"
               disabled={blocked || !term.trim()}
-              onClick={() => void find()}
+              onClick={() => find()}
             >
               {t.programExerciseSearchAction}
             </Button>
@@ -351,7 +332,7 @@ export function TemplateEditor({
                     type="button"
                     variant="outline"
                     disabled={blocked || search.page <= 1}
-                    onClick={() => void find(search.page - 1, search.term)}
+                    onClick={() => find(search.page - 1, search.term)}
                   >
                     {t.previousPage}
                   </Button>
@@ -359,7 +340,7 @@ export function TemplateEditor({
                     type="button"
                     variant="outline"
                     disabled={blocked || search.page >= search.pages}
-                    onClick={() => void find(search.page + 1, search.term)}
+                    onClick={() => find(search.page + 1, search.term)}
                   >
                     {t.nextPage}
                   </Button>

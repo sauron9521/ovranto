@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TemplateEditor } from '../src/features/workout-templates/ui/template-editor';
@@ -45,12 +46,14 @@ const initial: TemplateSnapshot = {
 };
 function mount(value: TemplateSnapshot | null = initial) {
   render(
-    <TemplateEditor
-      trainerId={id}
-      initial={value}
-      folderId={null}
-      backHref="/workspace/templates"
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <TemplateEditor
+        trainerId={id}
+        initial={value}
+        folderId={null}
+        backHref="/workspace/templates"
+      />
+    </QueryClientProvider>,
   );
   return {
     title: screen.getByLabelText('Template name') as HTMLInputElement,
@@ -166,9 +169,12 @@ describe('Template editor user workflow', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Find exercises' }));
     });
     fireEvent.click(
-      within(screen.getByRole('list', { name: 'Exercise search results' })).getByRole('button', {
-        name: 'Add',
-      }),
+      within(await screen.findByRole('list', { name: 'Exercise search results' })).getByRole(
+        'button',
+        {
+          name: 'Add',
+        },
+      ),
     );
     expect(screen.getByRole('heading', { name: '1. Bench press' })).toBeTruthy();
     expect(writeTemplateContent).not.toHaveBeenCalled();
