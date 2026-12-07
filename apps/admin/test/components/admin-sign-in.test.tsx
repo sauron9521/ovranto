@@ -18,8 +18,12 @@ vi.mock('next-intl', () => ({
 }));
 
 import AdminSignInPage from '../../src/app/sign-in/page';
+import { AdminSignInForm } from '@/features/admin-sign-in';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function submit() {
   fireEvent.change(screen.getByLabelText('auth.email'), {
@@ -107,6 +111,132 @@ describe('Admin sign-in with same-origin cookie session', () => {
     submit();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.signInFailed'));
     expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('Admin sign-in with the persisted TOTP flow selected', () => {
+  const fetchProof = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal('fetch', fetchProof);
+    post.mockResolvedValue({ response: { status: 200 }, data: { mfaRequired: true } });
+  });
+
+  async function begin() {
+    render(<AdminSignInForm mode="persisted-totp" />);
+    submit();
+    return screen.findByLabelText<HTMLInputElement>('admin.totpCode');
+  }
+
+  function verify(input: HTMLInputElement, code = '012345') {
+    fireEvent.change(input, { target: { value: code } });
+    fireEvent.submit(input.form!);
+  }
+
+  it('accepts a leading-zero code and verifies the resulting session before navigating', async () => {
+    fetchProof.mockResolvedValueOnce(Response.json({ mfaRequired: false }));
+    get.mockResolvedValueOnce({ response: { status: 200 }, data: { role: 'ADMIN' } });
+    const input = await begin();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.autocomplete).toBe('one-time-code');
+    expect(screen.queryByLabelText('auth.password')).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+
+    verify(input);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(fetchProof).toHaveBeenCalledExactlyOnceWith('/backend/v1/auth/admin-mfa/totp', {
+      method: 'POST',
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: '012345' }),
+    });
+    expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
+  });
+
+  it('blocks malformed codes and lets the operator retry a rejected or rate-limited code', async () => {
+    fetchProof
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 429 }));
+    const input = await begin();
+
+    verify(input, '12345x');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.totpFormat'));
+    expect(fetchProof).not.toHaveBeenCalled();
+    verify(input);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.totpInvalid'));
+    expect(input.value).toBe('');
+    verify(input, '123456');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.totpLimited'));
+    expect(post).toHaveBeenCalledOnce();
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('clears the challenge when the operator starts over and leaves the old password blank', async () => {
+    await begin();
+    fireEvent.click(screen.getByRole('button', { name: 'admin.totpRestart' }));
+    const passwordInput = await screen.findByLabelText<HTMLInputElement>('auth.password');
+    expect(passwordInput.value).toBe('');
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(fetchProof).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('rejects a password-only response in persisted mode', async () => {
+    post.mockResolvedValueOnce({ response: { status: 200 }, data: { mfaRequired: false } });
+    render(<AdminSignInForm mode="persisted-totp" />);
+    submit();
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.signInUnavailable'),
+    );
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when TOTP returns an unusable success response', async () => {
+    fetchProof.mockResolvedValueOnce(Response.json({ mfaRequired: true }));
+    verify(await begin());
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.totpUnavailable'),
+    );
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('discards the session after an ambiguous TOTP transport failure', async () => {
+    fetchProof.mockRejectedValueOnce(new Error('network interruption'));
+    verify(await begin());
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.totpUnavailable'),
+    );
+    expect(screen.queryByLabelText('admin.totpCode')).toBeNull();
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unavailable v1 session after proof without falling back to legacy authority', async () => {
+    fetchProof.mockResolvedValueOnce(Response.json({ mfaRequired: false }));
+    get.mockResolvedValueOnce({
+      response: { status: 404 },
+      error: { message: 'Cannot GET /v1/auth/admin-session' },
+    });
+    verify(await begin());
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.forbidden'));
+    expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
     expect(router.replace).not.toHaveBeenCalled();
   });
 });
