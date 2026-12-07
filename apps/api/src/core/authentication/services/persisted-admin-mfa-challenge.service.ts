@@ -72,10 +72,13 @@ export class PersistedAdminMfaChallengeService {
     return createMfaEncryptionOptions(keyring, this.config.getOrThrow('JWT_SECRET'));
   }
 
-  async begin(userId: string, password: string) {
+  async begin(userId: string | undefined, password: string) {
     this.encryption();
-    const initial = await readEnrolledOwner(this.prisma, userId);
-    if (!initial) return null;
+    const initial = userId ? await readEnrolledOwner(this.prisma, userId) : null;
+    if (!userId || !initial) {
+      await this.passwords.verify(password, undefined);
+      return null;
+    }
     await this.throttle.assertAllowed(userId, AUTH_ACCOUNT_THROTTLE_POLICIES.adminMfaSignIn);
     if (!(await this.passwords.verify(password, initial.passwordHash))) return null;
 

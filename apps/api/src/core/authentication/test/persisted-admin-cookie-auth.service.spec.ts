@@ -12,6 +12,7 @@ import {
 } from '../policies/persisted-admin-session.policy.js';
 
 const origin = 'https://admin.example.test';
+const credentials = { email: 'owner@example.test', password: 'password' };
 const epoch = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
 const token = randomBytes(32).toString('base64url');
 
@@ -38,19 +39,21 @@ function setup() {
   const challenges = { begin: vi.fn(), complete: vi.fn() };
   const authority = { resolve: vi.fn(), recordActivity: vi.fn(), revokeAll: vi.fn() };
   const sessions = { discardPersistedAdminSession: vi.fn<(id: string) => Promise<void>>() };
+  const accounts = { findCredentials: vi.fn().mockResolvedValue({ id: 'owner' }) };
   sessions.discardPersistedAdminSession.mockResolvedValue(undefined);
   const service = new PersistedAdminCookieAuthService(
     config as never,
     challenges as never,
     authority as never,
     sessions,
+    accounts,
   );
   const response = { append: vi.fn() };
   const request = {
     method: 'POST',
     headers: { origin, cookie: `__Host-admin-sid=${token}` },
   };
-  return { service, challenges, authority, sessions, response, request };
+  return { service, challenges, authority, sessions, accounts, response, request };
 }
 
 describe('persisted Admin browser boundary', () => {
@@ -72,7 +75,7 @@ describe('persisted Admin browser boundary', () => {
   });
 
   it('requires a trusted explicit POST Origin before browser writes', async () => {
-    const { service, challenges, authority, sessions, response } = setup();
+    const { service, challenges, authority, sessions, accounts, response } = setup();
     const tx = {} as Prisma.TransactionClient;
     for (const request of [
       { method: 'GET', headers: { origin } },
@@ -80,9 +83,7 @@ describe('persisted Admin browser boundary', () => {
       { method: 'POST', headers: { origin: 'https://app.example.test' } },
       { method: 'POST', headers: { origin, referer: 'https://foreign.example.test/' } },
     ]) {
-      await expect(
-        service.begin('owner', 'password', request, response as never),
-      ).rejects.toThrow();
+      await expect(service.signIn(credentials, request, response)).rejects.toThrow();
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
       await expect(service.signOut(request, response as never)).rejects.toThrow();
       await expect(service.recordActivity(tx, request)).rejects.toThrow();
@@ -92,6 +93,7 @@ describe('persisted Admin browser boundary', () => {
     expect(challenges.complete).not.toHaveBeenCalled();
     expect(authority.recordActivity).not.toHaveBeenCalled();
     expect(authority.revokeAll).not.toHaveBeenCalled();
+    expect(accounts.findCredentials).not.toHaveBeenCalled();
     expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
     expect(response.append).not.toHaveBeenCalled();
   });
@@ -225,11 +227,12 @@ describe('persisted Admin browser boundary', () => {
   });
 
   it('issues only a secure host-only cookie and no raw token in the result', async () => {
-    const { service, challenges, response, request } = setup();
+    const { service, challenges, accounts, response, request } = setup();
     const issued = issue('pending');
     challenges.begin.mockResolvedValueOnce(issued);
-    const result = await service.begin('owner', 'password', request, response as never);
+    const result = await service.signIn(credentials, request, response);
     expect(result).toEqual({ mfaRequired: true });
+    expect(accounts.findCredentials).toHaveBeenCalledExactlyOnceWith(credentials.email);
     expect(challenges.begin).toHaveBeenCalledWith('owner', 'password');
     const cookie = String(response.append.mock.calls[0]?.[1]);
     expect(cookie).toContain(`__Host-admin-sid=${issued.token}; Max-Age=`);
@@ -298,9 +301,7 @@ describe('persisted Admin browser boundary', () => {
       { ...issued.session, createdAt: new Date(Number.NaN) },
     ]) {
       challenges.begin.mockResolvedValueOnce({ ...issued, session });
-      await expect(
-        service.begin('owner', 'password', request, response as never),
-      ).rejects.toThrow();
+      await expect(service.signIn(credentials, request, response)).rejects.toThrow();
     }
     expect(response.append).not.toHaveBeenCalled();
   });

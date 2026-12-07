@@ -4,7 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
-import { AdminSignInService } from '../../../src/core/authentication/public-api.js';
+import { ADMIN_BROWSER_SIGN_IN } from '../../../src/interfaces/admin/authentication/admin-browser-sign-in.provider.js';
 import { EmailVerificationService, SignInService, TokenService } from '@nestjs/authentication';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
@@ -51,7 +51,7 @@ describe('Auth endpoint throttling (HTTP)', () => {
       ],
       providers: [
         { provide: CredentialsService, useValue: credentials },
-        { provide: AdminSignInService, useValue: adminSignIn },
+        { provide: ADMIN_BROWSER_SIGN_IN, useValue: adminSignIn },
         {
           provide: ConfigService,
           useValue: {

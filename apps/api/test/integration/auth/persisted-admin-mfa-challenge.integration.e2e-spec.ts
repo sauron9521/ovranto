@@ -1,7 +1,13 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
-import { Controller, Module, type INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Module,
+  StandardSchemaValidationPipe,
+  type INestApplication,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,6 +16,7 @@ import type { AppConfigService } from '../../../src/common/config/app-config.typ
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import {
   ADMIN_MEMBERSHIP_READER,
+  UsersAuthFacade,
   type AdminMembershipReader,
 } from '../../../src/core/accounts/public-api.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
@@ -23,6 +30,10 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
 import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
 import { AdminBrowserRevokeAllEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-revoke-all.endpoint.js';
+import {
+  ADMIN_BROWSER_SIGN_IN,
+  type AdminBrowserSignIn,
+} from '../../../src/interfaces/admin/authentication/admin-browser-sign-in.provider.js';
 import {
   ADMIN_BROWSER_SIGN_OUT,
   type AdminBrowserSignOut,
@@ -94,6 +105,9 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   beforeAll(async () => {
     useTestDatabase();
     const { AppModule } = await import('../../../src/app.module.js');
+    const signIn: AdminBrowserSignIn = {
+      signIn: (body, req, res) => browser.signIn(body, req, res),
+    };
     const signOut: AdminBrowserSignOut = (req, res) => browser.signOut(req, res);
     @Controller('auth')
     class PersistedAdminActivityTestController extends AdminBrowserActivityEndpoint {
@@ -105,10 +119,15 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       imports: [AppModule],
       controllers: [PersistedAdminActivityTestController],
     })
+      .overrideProvider(ADMIN_BROWSER_SIGN_IN)
+      .useValue(signIn)
       .overrideProvider(ADMIN_BROWSER_SIGN_OUT)
       .useValue(signOut)
       .compile();
-    app = module.createNestApplication();
+    const browserApp = module.createNestApplication<NestExpressApplication>();
+    browserApp.set('trust proxy', 'loopback');
+    browserApp.useGlobalPipes(new StandardSchemaValidationPipe());
+    app = browserApp;
     enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
@@ -130,6 +149,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       service,
       app.get(PersistedAdminSessionAuthorityService),
       app.get(PrismaSessionStore),
+      app.get(UsersAuthFacade),
     );
     adminOrigin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
   }, 30_000);
@@ -151,6 +171,93 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       await app?.close();
     }
   }, 20_000);
+
+  it('opens an exact Admin MFA challenge through the existing login route and its v1 alias', async () => {
+    const owner = await enrolled();
+    const unenrolled = await account();
+    const email = `${owner.userId}@${domain}`.toUpperCase();
+    const http = request(app.getHttpServer());
+    const login = (path: string, tracker: string) =>
+      http.post(path).set('X-Forwarded-For', tracker).expect('Cache-Control', 'no-store');
+    const legacyPath = '/auth/admin-login';
+    const versionedPath = '/v1/auth/admin-login';
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+
+    await login(legacyPath, '192.0.2.10')
+      .send({ email, password })
+      .expect(403)
+      .expect(expectNoCookie);
+    await login(versionedPath, '192.0.2.10')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .send({ email, password })
+      .expect(403)
+      .expect(expectNoCookie);
+    await login(versionedPath, '192.0.2.10')
+      .set('Origin', adminOrigin)
+      .send({ email, password, userId: owner.userId })
+      .expect(400)
+      .expect(expectNoCookie);
+
+    for (const body of [
+      { email: `unknown@${domain}`, password },
+      { email: `${unenrolled}@${domain}`, password },
+      { email, password: 'incorrect-password' },
+    ]) {
+      await login(versionedPath, '192.0.2.11')
+        .set('Origin', adminOrigin)
+        .send(body)
+        .expect(401)
+        .expect(expectNoCookie)
+        .expect(({ body: error }) => expect(error.message).toBe('Invalid credentials'));
+    }
+    await login(legacyPath, '192.0.2.11')
+      .set('Origin', adminOrigin)
+      .send({ email, password })
+      .expect(429)
+      .expect(expectNoCookie);
+    expect(
+      await prisma.session.count({
+        where: {
+          userId: { in: [owner.userId, unenrolled] },
+          metadata: { path: ['adminMfaFlow'], equals: 'membership-v2' },
+        },
+      }),
+    ).toBe(0);
+
+    for (const path of [legacyPath, versionedPath]) {
+      const result = await login(path, '192.0.2.12')
+        .set('Origin', adminOrigin)
+        .send({ email, password })
+        .expect(200, { mfaRequired: true });
+      const cookies = result.headers['set-cookie'] as unknown as string[];
+      expect(cookies).toHaveLength(1);
+      expect(cookies[0]).toMatch(
+        /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+      );
+      const [cookie] = cookies[0].split(';');
+      const token = cookie.slice('__Host-admin-sid='.length);
+      const id = createHash('sha256').update(token).digest('base64url');
+      expect(await prisma.session.findUnique({ where: { id } })).toMatchObject({
+        userId: owner.userId,
+        mfa: 'pending',
+        metadata: {
+          purpose: 'admin',
+          adminMfaFlow: 'membership-v2',
+          adminMembershipEpoch: owner.membership.sessionEpoch,
+        },
+      });
+      expect(await prisma.session.findUnique({ where: { id: token } })).toBeNull();
+      expect(
+        await prisma.$transaction((tx) =>
+          browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
+            'admin.console.read',
+          ]),
+        ),
+      ).toBeNull();
+    }
+    expect(await successCount(owner.userId)).toBe(0);
+  });
 
   it('resolves protected reads only from live verified TOTP browser cookies', async () => {
     const owner = await enrolled();
