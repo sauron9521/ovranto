@@ -755,3 +755,17 @@ that Chromium stores a Secure, HttpOnly, SameSite=Strict cookie on the
 Admin host, replaces it after TOTP, keeps it off the second host and
 removes it on sign-out. The test drives the browser's fetch API. The
 sign-in form, operational staging and rollout remain separate.
+
+## R4d.2c.4p — Admin TOTP sign-in form
+
+The Admin sign-in feature can render an explicit persisted-TOTP mode.
+After password proof starts a pending challenge, it clears the password
+and prompts for the six-digit authenticator code. Verification and session
+identity use the versioned routes, and the form opens the Admin workspace
+only after the API returns an authorized session.
+
+Invalid proof and rate limits preserve the challenge for manual retry.
+Restart and unusable verification send a scoped sign-out request and
+return to the credentials form. The standard sign-in page continues
+selecting the legacy mode. Enabling this flow requires the coordinated
+API and Admin rollout.

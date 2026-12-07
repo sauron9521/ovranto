@@ -756,7 +756,11 @@ describe('Internal Admin MFA challenge (PostgreSQL)', () => {
     const before = await prisma.mfaAuthenticator.findUniqueOrThrow({
       where: { userId: owner.userId },
     });
-    const hashes = await prisma.mfaRecoveryCode.findMany({ where: { userId: owner.userId } });
+    const recoveryCodes = {
+      where: { userId: owner.userId },
+      orderBy: { hash: 'asc' },
+    } as const;
+    const hashes = await prisma.mfaRecoveryCode.findMany(recoveryCodes);
     const failure = vi
       .spyOn(MfaService.prototype, 'generateRecoveryCodes')
       .mockRejectedValueOnce(new Error('injected generation failure'));
@@ -772,9 +776,7 @@ describe('Internal Admin MFA challenge (PostgreSQL)', () => {
       where: { userId: owner.userId },
     });
     expect(after.lastUsedStep).toBe(before.lastUsedStep);
-    expect(await prisma.mfaRecoveryCode.findMany({ where: { userId: owner.userId } })).toEqual(
-      hashes,
-    );
+    expect(await prisma.mfaRecoveryCode.findMany(recoveryCodes)).toEqual(hashes);
     expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).not.toBeNull();
     expect(
       await prisma.mfaLifecycleAudit.count({
