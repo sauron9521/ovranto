@@ -1,4 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { getMessages } from '@ovranto/i18n';
+import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { UsersTable, type DirectoryCopy } from '../../src/features/users/ui/users-table';
@@ -108,9 +110,13 @@ describe('Admin UsersTable with server-driven data', () => {
     ['invalid', 'Invalid filters'],
   ] as const)('fails closed on %s without records, count or active filters', (kind, notice) => {
     const { container } = render(
-      <UsersTable result={{ kind }} filters={filters} locale="en" copy={copy} />,
+      <NextIntlClientProvider locale="en" messages={getMessages('en')}>
+        <UsersTable result={{ kind }} filters={filters} locale="en" copy={copy} />
+      </NextIntlClientProvider>,
     );
     expect(screen.getByRole('alert').textContent).toContain(notice);
+    const signIn = screen.queryByRole('link', { name: 'Sign in' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(screen.getByRole('searchbox')).toHaveProperty('disabled', true);
     expect(screen.getByRole('combobox')).toHaveProperty('disabled', true);
     expect(screen.queryByText('coach@email.test')).toBeNull();

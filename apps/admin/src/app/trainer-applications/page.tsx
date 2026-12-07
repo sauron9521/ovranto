@@ -3,8 +3,10 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminTrainerReviewQueue } from '@/shared/api/admin-trainer-review';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,17 +29,21 @@ export default async function AdminTrainerApplicationsPage() {
 
   return (
     <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-5 py-9 sm:px-8">
-      <Link
-        prefetch={false}
-        href="/"
-        className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        {t('back')}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          prefetch={false}
+          href="/"
+          className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {t('back')}
+        </Link>
+        {session.kind === 'admin' && <AdminSignOutButton />}
+      </div>
       <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
       {queue.kind !== 'ready' ? (
-        <Card className="p-5">
+        <Card className="space-y-2 p-5">
           <p role="alert">{t(queue.kind)}</p>
+          {queue.kind === 'unauthenticated' && <AdminSignInLink />}
         </Card>
       ) : (
         <>

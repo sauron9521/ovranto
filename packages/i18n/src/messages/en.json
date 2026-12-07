@@ -1184,6 +1184,8 @@
     "totpInvalid": "The code is incorrect or the sign-in attempt expired. Try a new code or start over.",
     "totpLimited": "Too many attempts. Wait before trying again.",
     "totpUnavailable": "Unable to verify the code. Sign in again.",
+    "signingOut": "Signing out…",
+    "signOutFailed": "Could not end the Admin session. Try again.",
     "signInUnavailable": "Unable to verify sign-in. Try again later.",
     "readinessTitle": "API readiness",
     "readinessHealthy": "API ready: PostgreSQL and rate limiting respond.",

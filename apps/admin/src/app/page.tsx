@@ -6,7 +6,9 @@ import { getTranslations } from 'next-intl/server';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminHealth } from '@/shared/api/admin-health';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 
@@ -28,6 +30,7 @@ export default async function AdminHomePage() {
       <main id="main-content" className="mx-auto max-w-3xl space-y-3 px-6 py-16" role="alert">
         <h1 className="text-2xl font-semibold">{t('unavailableTitle')}</h1>
         <p className="text-muted-foreground">{messages[session.kind]}</p>
+        {session.kind === 'unauthenticated' && <AdminSignInLink />}
       </main>
     );
   }
@@ -105,6 +108,7 @@ export default async function AdminHomePage() {
                 dark: t('themeDark'),
               }}
             />
+            <AdminSignOutButton />
           </div>
         </header>
 
