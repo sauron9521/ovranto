@@ -1,4 +1,10 @@
-import type { operations } from '@ovranto/api-client';
+import {
+  isChangedTemplateOrder,
+  sendTemplateLifecycle,
+  sendTemplateOrder,
+  type LifecycleFailure as Failure,
+  type LifecycleIntent,
+} from '@ovranto/api-client/template-lifecycle';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 import { isDraftRevision } from '@/shared/lib/program-draft-content';
 import {
@@ -10,56 +16,10 @@ import {
 } from '@/shared/lib/template-editor';
 import { parseTemplateSummary, type TemplateSummary } from '@/shared/lib/template-library';
 
-type Body<K extends 'move' | 'clone' | 'reorder'> =
-  operations[`WorkoutTemplatesController_${K}_v1`]['requestBody']['content']['application/json'];
-type ArchiveQuery = operations['WorkoutTemplatesController_archive_v1']['parameters']['query'];
-export type LifecycleIntent =
-  | { kind: 'clone'; folderId: string | null; title: string }
-  | { kind: 'move'; folderId: string | null }
-  | { kind: 'archive' };
-type Failure = {
-  kind:
-    | 'invalid'
-    | 'conflict'
-    | 'unauthenticated'
-    | 'forbidden'
-    | 'not_found'
-    | 'rate_limited'
-    | 'uncertain';
-};
+export type { LifecycleIntent } from '@ovranto/api-client/template-lifecycle';
 export type LifecycleResult = { kind: 'saved'; snapshot: TemplateSnapshot } | Failure;
 export type OrderResult = { kind: 'saved'; rows: TemplateSummary[] } | Failure;
 
-function failure(status: number): Failure {
-  return {
-    kind:
-      status === 401
-        ? 'unauthenticated'
-        : status === 403
-          ? 'forbidden'
-          : status === 404
-            ? 'not_found'
-            : status === 409
-              ? 'conflict'
-              : status === 429
-                ? 'rate_limited'
-                : [400, 413, 422].includes(status)
-                  ? 'invalid'
-                  : 'uncertain',
-  };
-}
-const root = '/backend/v1/workout-templates';
-function request(method: string, body?: object): RequestInit {
-  return {
-    method,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    redirect: 'error',
-    headers: { accept: 'application/json', ...(body && { 'content-type': 'application/json' }) },
-    ...(body && { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(12000),
-  };
-}
 function childIds(draft: TemplateDraft) {
   return draft.exercises.flatMap((ex) => [ex.key, ...ex.sets.map((set) => set.key)]);
 }
@@ -88,26 +48,16 @@ export async function writeTemplateLifecycle(
   if (intent.kind === 'move' && folderId === summary.folderId) return { kind: 'invalid' };
   const title = intent.kind === 'clone' ? intent.title.trim() : draft.title;
   if (title.length < 2 || title.length > 120) return { kind: 'invalid' };
-  const path = root + '/' + summary.id;
-  const archiveQuery: ArchiveQuery = { expectedRevision: revision };
-  const url =
-    intent.kind === 'archive'
-      ? path + '?' + new URLSearchParams(archiveQuery)
-      : path + '/' + intent.kind;
-  const body =
-    intent.kind === 'clone'
-      ? ({ expectedRevision: revision, folderId, title } satisfies Body<'clone'>)
-      : intent.kind === 'move'
-        ? ({ expectedRevision: revision, folderId } satisfies Body<'move'>)
-        : undefined;
   try {
-    const response = await send(
-      url,
-      request(intent.kind === 'clone' ? 'POST' : intent.kind === 'move' ? 'PATCH' : 'DELETE', body),
+    const response = await sendTemplateLifecycle(
+      send,
+      summary.id,
+      revision,
+      intent.kind === 'clone' ? { kind: 'clone', folderId, title } : intent,
     );
-    if (response.status !== (intent.kind === 'clone' ? 201 : 200)) return failure(response.status);
+    if (response.kind !== 'response') return response;
     const snapshot = parseTemplateSnapshot(
-      await response.json(),
+      response.payload,
       intent.kind === 'clone' ? undefined : summary.id,
     );
     if (
@@ -160,18 +110,13 @@ export async function writeTemplateOrder(
     rows.some(
       (row) => row.archivedAt !== null || row.folderId !== folderId || !isProgramUuid(row.id),
     ) ||
-    new Set(expectedIds.map((id) => id.toLowerCase())).size !== rows.length ||
-    templateIds.length !== rows.length ||
-    new Set(templateIds).size !== rows.length ||
-    templateIds.some((id) => !expectedIds.includes(id)) ||
-    expectedIds.every((id, i) => id === templateIds[i])
+    !isChangedTemplateOrder(expectedIds, templateIds)
   )
     return { kind: 'invalid' };
-  const body: Body<'reorder'> = { folderId, expectedIds, templateIds };
   try {
-    const response = await send(root + '/reorder', request('PATCH', body));
-    if (response.status !== 200) return failure(response.status);
-    const payload: unknown = await response.json();
+    const response = await sendTemplateOrder(send, { folderId, expectedIds, templateIds });
+    if (response.kind !== 'response') return response;
+    const payload: unknown = response.payload;
     if (
       !payload ||
       typeof payload !== 'object' ||
