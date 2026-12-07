@@ -595,6 +595,31 @@
       "restSeconds": "Rest (s)",
       "targetRpe": "RPE",
       "targetRir": "RIR"
+    },
+    "ownTemplates": {
+      "title": "My templates",
+      "back": "Back to my templates",
+      "root": "No folder",
+      "folders": "Folders",
+      "active": "Active",
+      "archived": "Archived",
+      "empty": "No templates in this folder.",
+      "folderEmpty": "No folders.",
+      "folderName": "Folder name",
+      "createFolder": "Create folder",
+      "renameFolder": "Rename folder",
+      "archiveFolder": "Archive folder",
+      "archiveConfirm": "Archive this folder? It must contain no active templates.",
+      "up": "Move up",
+      "down": "Move down",
+      "folderSaved": "Changes confirmed. Reload the library.",
+      "folderConflict": "The folder changed, contains active templates, or a limit was reached. Reload the library.",
+      "folderInvalid": "Check the folder name.",
+      "folderUncertain": "Result not confirmed. Review the library before retrying.",
+      "reload": "Reload library",
+      "readOnly": "Archived template is read-only.",
+      "incomplete": "Creating a workout requires at least one exercise and one set in each exercise.",
+      "description": "Your own workout templates, organized into folders."
     }
   },
   "admin": {

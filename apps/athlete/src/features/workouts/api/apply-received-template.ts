@@ -1,7 +1,7 @@
 import type { operations } from '@ovranto/api-client';
 import { uuid, revision } from '../lib/received-template';
 
-type Body =
+type SharedBody =
   operations['WorkoutsController_createFromSharedTemplate_v1']['requestBody']['content']['application/json'];
 export type ApplyResult =
   | { kind: 'saved'; id: string }
@@ -33,33 +33,61 @@ export function prepareApplicationKey(
   storage.setItem(storageKey, key);
   return key;
 }
-export async function applyReceivedTemplate(
+export function ownApplicationStorageKey(actorId: string, templateId: string, rev: string) {
+  return 'ovranto:own-template:v1:' + actorId + ':' + templateId + ':' + rev;
+}
+type OwnBody =
+  operations['WorkoutsController_createFromTemplate_v1']['requestBody']['content']['application/json'];
+export function applyReceivedTemplate(
   actorId: string,
   shareId: string,
   expectedRevision: string,
   key: string,
   send: typeof fetch = fetch,
+) {
+  return applyTemplate(actorId, { shareId, expectedRevision }, key, send);
+}
+export function applyOwnTemplate(
+  actorId: string,
+  templateId: string,
+  expectedRevision: string,
+  key: string,
+  send: typeof fetch = fetch,
+) {
+  return applyTemplate(actorId, { templateId, expectedRevision }, key, send);
+}
+async function applyTemplate(
+  actorId: string,
+  body: SharedBody | OwnBody,
+  key: string,
+  send: typeof fetch,
 ): Promise<ApplyResult> {
+  const id = 'shareId' in body ? body.shareId : body.templateId;
+  const expectedRevision = body.expectedRevision;
   if (
-    ![actorId, shareId, key].every((value) => uuid.safeParse(value).success) ||
+    ![actorId, id, key].every((value) => uuid.safeParse(value).success) ||
     !revision.safeParse(expectedRevision).success
   )
     return { kind: 'invalid' };
-  const body: Body = { shareId, expectedRevision };
   try {
-    const response = await send('/backend/v1/workouts/from-shared-template', {
-      method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      redirect: 'error',
-      headers: {
-        accept: 'application/json',
-        'content-type': 'application/json',
-        'Idempotency-Key': key,
+    const response = await send(
+      'shareId' in body
+        ? '/backend/v1/workouts/from-shared-template'
+        : '/backend/v1/workouts/from-template',
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'Idempotency-Key': key,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(12000),
       },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(12000),
-    });
+    );
     const status = response.status;
     if (status !== 201)
       return {

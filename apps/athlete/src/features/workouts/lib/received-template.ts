@@ -25,38 +25,43 @@ const set = z.object({
   targetRir: integer(0, 10),
   notes,
 });
-const exercise = z.object({
+export const templateExercise = z.object({
   id: uuid,
   exerciseId: uuid,
   exerciseNameSnapshot: z.string().min(1).max(120),
   exerciseTypeSnapshot: z.enum(['STRENGTH', 'CARDIO', 'MOBILITY', 'PLYOMETRIC', 'OTHER']),
   sortOrder: z.number().int().nonnegative(),
   notes,
-  sets: z.array(set).min(1).max(50),
+  sets: z.array(set).max(50),
 });
 const content = z.object({
   shareId: uuid,
   revision,
   title: z.string().min(2).max(120),
   notes,
-  exercises: z.array(exercise).min(1).max(40),
+  exercises: z.array(templateExercise).min(1).max(40),
 });
 export type ReceivedTemplate =
   operations['TemplateSharesController_content_v1']['responses'][200]['content']['application/json'];
 export function parseReceivedTemplate(value: unknown, id: string): ReceivedTemplate | null {
   const result = content.safeParse(value);
   if (!result.success || result.data.shareId !== id) return null;
+  return validPrescription(result.data.exercises, true) ? result.data : null;
+}
+export function validPrescription(exercises: ReceivedTemplate['exercises'], complete: boolean) {
+  if (complete && !exercises.length) return false;
   const ids = new Set<string>();
   let total = 0;
-  for (const [i, ex] of result.data.exercises.entries()) {
-    if (ex.sortOrder !== i || ids.has(ex.id.toLowerCase())) return null;
+  for (const [i, ex] of exercises.entries()) {
+    if ((complete && !ex.sets.length) || ex.sortOrder !== i || ids.has(ex.id.toLowerCase()))
+      return false;
     ids.add(ex.id.toLowerCase());
     for (const [j, s] of ex.sets.entries()) {
-      if (s.setNumber !== j + 1 || ids.has(s.id.toLowerCase()) || ++total > 200) return null;
+      if (s.setNumber !== j + 1 || ids.has(s.id.toLowerCase()) || ++total > 200) return false;
       ids.add(s.id.toLowerCase());
     }
   }
-  return result.data;
+  return true;
 }
 const receipt = z.object({
   id: uuid,

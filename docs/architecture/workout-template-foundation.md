@@ -612,6 +612,46 @@ self-revocation UI, own-template management, Mobile parity, previous
 editor/import browser acceptance, feedback and staging acceptance are
 separate follow-ups.
 
+## Athlete own-template library and folder management
+
+The Workout journal has separate links to received templates and the
+private owned library at `/workouts/my-templates`. Live athlete
+capability is verified per protected route. Cookie-scoped versioned
+reads load a bounded complete active folder list (100 maximum) or
+paginated archived folders, the exact selected folder, and a 20-item
+template page with independent active/archive filters. Invalid folder
+identity, mismatched scope, malformed order or partial reads fail
+closed. Foreign resources remain inaccessible through the existing API.
+
+Folder creation, rename, archive and adjacent reorder use existing
+versioned contracts and canonical response checks. Reordering sends the
+complete reviewed active ID sequence and desired permutation. Archive
+requires confirmation; the server remains authoritative for nonempty
+folders. A mounted form locks duplicate writes and does not automatically
+retry. Success, conflict or uncertainty blocks additional changes until
+a fresh read; a confirmed change offers reload. Loss of authorization
+hides private library rows. Folder rename/archive use the existing
+non-revisioned API contract.
+
+The owned detail route shares the validated prescription projection and
+application presentation with received templates. Incomplete and archived
+owned templates remain readable but cannot be applied. Complete active
+templates can create independent unscheduled workouts using the existing
+from-template route and exact reviewed revision. The per-tab pending
+application key uses a separate own-template namespace; it never collides
+with a received-template application. The same-key recovery, canonical
+owned Workout confirmation, query invalidation and storage limitations
+described above apply. No new backend route, schema, dependency or
+migration.
+
+This is the library/application increment, not the full owned-template
+editor. Creating or editing template prescriptions, template-level
+move/clone/archive/reorder UI, recipient self-revocation, Mobile parity
+and release acceptance remain follow-ups. Unit/component tests cover
+scope, complete order, mutation confirmation, own application, incomplete
+and archived states. New owned-library real-browser acceptance is not
+verified.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
