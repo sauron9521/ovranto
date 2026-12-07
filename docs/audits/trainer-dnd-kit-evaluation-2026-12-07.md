@@ -33,11 +33,11 @@ all keyboard or touch reorder support.
 
 ## Candidate comparison
 
-| Option | Benefit | Trade-off |
-| --- | --- | --- |
-| Retain native drag and buttons | Zero additional dependencies; existing guards | Native drag interaction needs device and accessibility evidence |
-| Current dnd-kit React API | Pointer and keyboard sensors, sortable hooks, drag handles | Additional runtime graph, integration and accessibility testing |
-| Legacy dnd-kit core/sortable API | Established examples and familiar sortable primitives | Older API family; migration and maintenance cost |
+| Option                           | Benefit                                                    | Trade-off                                                       |
+| -------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------- |
+| Retain native drag and buttons   | Zero additional dependencies; existing guards              | Native drag interaction needs device and accessibility evidence |
+| Current dnd-kit React API        | Pointer and keyboard sensors, sortable hooks, drag handles | Additional runtime graph, integration and accessibility testing |
+| Legacy dnd-kit core/sortable API | Established examples and familiar sortable primitives      | Older API family; migration and maintenance cost                |
 
 Upstream documentation now distinguishes the current
 `@dnd-kit/react` integration from legacy `@dnd-kit/core` and
@@ -89,16 +89,16 @@ versions.
 
 ## Acceptance matrix for the implementation PR
 
-| Area | Required evidence |
-| --- | --- |
-| Pure order | Existing tests plus unchanged, duplicate, foreign, over-limit and changed-source cases |
-| Component | One callback on valid drop; zero on cancel, no-op, blocked or cross-list drops |
-| Keyboard | Start, move, cancel and commit via focused handle; announcements and focus restored |
-| Pointer | Mouse and touch; no accidental drag when scrolling, editing or selecting |
-| Draft lifecycle | Local-only reorder, explicit save once, conflict/uncertain result retains recovery |
-| Compatibility | Frozen install, lint, typecheck, production build, architecture graph and existing CI |
-| Device | Real touch browser/device evidence, desktop keyboard, both locales and themes |
-| Cost | Measured route bundle delta, dependency/peer review, no new architectural exception |
+| Area            | Required evidence                                                                      |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Pure order      | Existing tests plus unchanged, duplicate, foreign, over-limit and changed-source cases |
+| Component       | One callback on valid drop; zero on cancel, no-op, blocked or cross-list drops         |
+| Keyboard        | Start, move, cancel and commit via focused handle; announcements and focus restored    |
+| Pointer         | Mouse and touch; no accidental drag when scrolling, editing or selecting               |
+| Draft lifecycle | Local-only reorder, explicit save once, conflict/uncertain result retains recovery     |
+| Compatibility   | Frozen install, lint, typecheck, production build, architecture graph and existing CI  |
+| Device          | Real touch browser/device evidence, desktop keyboard, both locales and themes          |
+| Cost            | Measured route bundle delta, dependency/peer review, no new architectural exception    |
 
 Use the existing Vitest and browser E2E tooling. A synthetic DOM test alone
 does not demonstrate touch or screen-reader behavior. Retain the current
