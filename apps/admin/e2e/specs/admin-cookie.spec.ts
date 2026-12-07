@@ -47,6 +47,24 @@ async function signInOrdinary(page: Page) {
   expect(status).toBe(200);
 }
 
+test('an ordinary session can reach Admin sign-in from every protected route', async ({ page }) => {
+  await signInOrdinary(page);
+  const signInLink = page.getByRole('link', { name: 'Увійти', exact: true });
+  for (const route of [
+    '/',
+    '/users',
+    '/users/00000000-0000-4000-8000-000000000009',
+    '/notifications',
+    '/trainer-applications',
+  ]) {
+    await page.goto(route);
+    await expect(signInLink).toHaveAttribute('href', '/sign-in');
+  }
+  await signInLink.click();
+  await expect(page).toHaveURL(adminUrl + '/sign-in');
+  await expect(page.getByRole('heading', { name: 'Вхід адміністратора' })).toBeVisible();
+});
+
 test('ordinary cookie never opens Admin; Admin logout preserves the regular cookie', async ({
   page,
   context,

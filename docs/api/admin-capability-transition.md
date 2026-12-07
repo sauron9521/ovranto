@@ -783,3 +783,61 @@ rotates the host-only cookie, triggers the form's versioned identity
 check, and opens the actual Admin workspace. The test also verifies
 cookie isolation from the loopback peer host and removal on sign-out.
 HTTPS staging acceptance and rollout remain separate.
+
+## R4d.2c.4r — Sign out from the Admin overview
+
+The Admin overview offers a browser sign-out action using the existing
+versioned endpoint. It replaces the protected page with the sign-in
+document once the API ends the session or reports it unauthorized.
+Transport and other HTTP failures leave the action available to retry.
+
+The real legacy browser suite verifies that ordinary sessions and the
+Admin session in a second browser survive scoped sign-out. The HTTPS
+membership-v2 browser scenario verifies the cookie is removed and the
+server denies a fresh request to the protected overview.
+
+## R4d.2c.4s — Sign out from protected Admin pages
+
+The users directory, account detail, notifications and trainer application
+queue share the overview's sign-out action. Each page exposes it after its
+existing server-side Admin session check, including when the signed-in
+operator cannot read the requested resource.
+
+The real browser suite signs out from the trainer application queue and
+verifies that the ordinary product session and the other browser's Admin
+session remain authorized. The queue hides the action when the Admin
+session check fails.
+
+## R4d.2c.4t — Return to Admin sign-in
+
+Protected server-rendered Admin pages link to the dedicated sign-in form
+when the session is missing or unauthorized. The directory, account detail
+and trainer application queue also show the link if their protected API read
+returns 401 after the session check. Permission and availability errors keep
+their existing messages.
+
+Chromium covers the link from all protected routes with an ordinary product
+session and follows it from the trainer queue after real Admin revocation.
+
+## R4d.2c.4u — Session recovery in an open Admin inbox
+
+If a count, list or mark-read request reports HTTP 401, the open inbox
+hides private data, clears the owner's notification queries and offers
+the same sign-in link as the protected server-rendered pages. The
+existing access-change message and reopen action still apply to 403
+and 409. The inbox never replays a failed mutation.
+
+The real browser test revokes the session from another context, refreshes
+the open inbox and follows its sign-in link after the notification content
+disappears.
+
+## R4d.2c.4v — Restart a pending Admin MFA sign-in
+
+The HTTPS Chromium scenario now presses **Start over** in the real Admin
+TOTP form. Scoped sign-out removes the pending row from PostgreSQL and
+clears the browser cookie. The form returns to the credentials step with
+a blank password, and the canceled attempt produces no verification event.
+
+Resubmitting credentials creates a fresh pending cookie and a blank
+code field. The scenario then checks rejection of an invalid code,
+successful TOTP confirmation and sign-out from the protected workspace.

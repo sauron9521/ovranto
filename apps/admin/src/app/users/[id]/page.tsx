@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 
+import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminUserDetail } from '@/shared/api/admin-user-detail';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 
@@ -32,6 +34,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
       <main id="main-content" role="alert" className="mx-auto max-w-3xl space-y-3 px-6 py-16">
         <h1 className="text-2xl font-semibold">{admin('unavailableTitle')}</h1>
         <p className="text-muted-foreground">{copy[session.kind]}</p>
+        {session.kind === 'unauthenticated' && <AdminSignInLink />}
       </main>
     );
   }
@@ -76,6 +79,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
               dark: admin('themeDark'),
             }}
           />
+          <AdminSignOutButton />
         </div>
       </header>
       <main id="main-content" className="mx-auto max-w-4xl space-y-7 px-5 py-9 sm:px-8">
@@ -94,6 +98,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
             <div role="alert" className="space-y-2">
               <h2 className="text-lg font-semibold">{failure?.[0]}</h2>
               <p className="text-sm text-muted-foreground">{failure?.[1]}</p>
+              {result.kind === 'unauthenticated' && <AdminSignInLink />}
             </div>
           ) : (
             <section aria-label={t('accountDetails')}>

@@ -1,4 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as renderDom, screen } from '@testing-library/react';
+import { getMessages } from '@ovranto/i18n';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { headersMock, cookiesMock, sessionMock, directoryMock, localeState } = vi.hoisted(() => ({
@@ -48,6 +51,17 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+function render(page: ReactElement) {
+  return renderDom(
+    <NextIntlClientProvider
+      locale={localeState.current}
+      messages={getMessages(localeState.current)}
+    >
+      {page}
+    </NextIntlClientProvider>,
+  );
+}
+
 describe('Admin Users route — server-only data boundary', () => {
   test.each([
     ['unauthenticated', 'Для доступу потрібна окрема адміністративна сесія.'],
@@ -61,6 +75,9 @@ describe('Admin Users route — server-only data boundary', () => {
     expect(screen.getByRole('alert').textContent).toContain(message);
     expect(directoryMock).not.toHaveBeenCalled();
     expect(cookiesMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(screen.queryByRole('table')).toBeNull();
     expect(container.textContent).not.toContain('sid=private-admin-session');
   });
@@ -92,6 +109,7 @@ describe('Admin Users route — server-only data boundary', () => {
       page: 2,
     });
     expect(screen.getByText('trainer@example.test')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Вийти' })).toBeTruthy();
     expect(screen.getByText('25 записів')).toBeTruthy();
     expect(container.textContent).not.toContain('internal-id');
     expect(container.textContent).not.toContain('sid=private-admin-session');
@@ -108,6 +126,7 @@ describe('Admin Users route — server-only data boundary', () => {
     });
     expect(screen.getByRole('alert').textContent).toContain('Недостатньо прав для перегляду');
     expect(screen.getByRole('searchbox')).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Вийти' })).toBeTruthy();
     expect(container.querySelectorAll('tbody tr')).toHaveLength(0);
     expect(container.textContent).not.toContain('plain-admin');
   });

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { getMessages } from '@ovranto/i18n';
+import { NextIntlClientProvider } from 'next-intl';
 
 const { headersMock, cookiesMock, sessionMock, healthMock, localeState } = vi.hoisted(() => ({
   headersMock: vi.fn(),
@@ -43,7 +45,12 @@ afterEach(cleanup);
 
 async function renderAdminPage() {
   // Next renders this async server component after reading the HTTP request headers.
-  render(await AdminHomePage());
+  const locale = localeState.current;
+  return render(
+    <NextIntlClientProvider locale={locale} messages={getMessages(locale)}>
+      {await AdminHomePage()}
+    </NextIntlClientProvider>,
+  );
 }
 
 describe('AdminHomePage server-side access control', () => {
@@ -61,6 +68,9 @@ describe('AdminHomePage server-side access control', () => {
     expect(screen.queryByRole('heading', { name: 'Адміністративна консоль' })).toBeNull();
     expect(sessionMock).toHaveBeenCalledExactlyOnceWith('sid=browser-session');
     expect(healthMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
   });
 
   test('shows the protected console only after server verification of an admin session', async () => {
@@ -69,6 +79,7 @@ describe('AdminHomePage server-side access control', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Адміністративна консоль' })).toBeTruthy();
     expect(screen.getByText('Доступ підтверджено NestJS API.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Вийти' })).toBeTruthy();
     expect(screen.getAllByText('OVRANTO')).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText(/PostgreSQL та обмеження запитів/)).toBeTruthy();
@@ -78,7 +89,7 @@ describe('AdminHomePage server-side access control', () => {
 
   test('shows read-only navigation without fake privileged routes', async () => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
-    const { container } = render(await AdminHomePage());
+    const { container } = await renderAdminPage();
 
     expect(screen.getAllByRole('navigation')).toHaveLength(2);
     expect(screen.getAllByText('Користувачі').length).toBeGreaterThan(0);
@@ -108,7 +119,7 @@ describe('AdminHomePage server-side access control', () => {
 
   test('keeps the server session ID and cookie out of HTML', async () => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'secret-admin-id' });
-    const { container } = render(await AdminHomePage());
+    const { container } = await renderAdminPage();
 
     expect(container.textContent).not.toContain('secret-admin-id');
     expect(container.textContent).not.toContain('sid=browser-session');
