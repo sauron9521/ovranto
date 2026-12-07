@@ -6,6 +6,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminTrainerReviewQueue } from '@/shared/api/admin-trainer-review';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -40,8 +41,9 @@ export default async function AdminTrainerApplicationsPage() {
       </div>
       <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
       {queue.kind !== 'ready' ? (
-        <Card className="p-5">
+        <Card className="space-y-2 p-5">
           <p role="alert">{t(queue.kind)}</p>
+          {queue.kind === 'unauthenticated' && <AdminSignInLink />}
         </Card>
       ) : (
         <>

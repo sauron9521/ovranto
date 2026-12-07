@@ -78,6 +78,10 @@ describe('Admin account details read-only page', () => {
       expect(detailMock).not.toHaveBeenCalled();
       expect(cookiesMock).not.toHaveBeenCalled();
       expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+      const signIn = screen.queryByRole('link', { name: 'Увійти' });
+      expect(signIn?.getAttribute('href')).toBe(
+        kind === 'unauthenticated' ? '/sign-in' : undefined,
+      );
       expect(container.textContent).not.toContain('coach@example.test');
       expect(container.textContent).not.toContain('sid=private');
     },
@@ -117,6 +121,8 @@ describe('Admin account details read-only page', () => {
     detailMock.mockResolvedValue({ kind });
     const { container } = render(await makePage());
     expect(screen.getByRole('alert').textContent).toContain(message);
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(container.textContent).not.toContain('coach@example.test');
     expect(container.textContent).not.toContain('sid=private');
   });

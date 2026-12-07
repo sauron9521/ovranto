@@ -166,6 +166,9 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     await expect(other.getByRole('button', { name: 'Вийти', exact: true })).toHaveCount(0);
     await expect(other.getByText('Private browser fixture note')).toHaveCount(0);
     await expect(other.getByText('Заявок на розгляді:', { exact: false })).toHaveCount(0);
+    await other.getByRole('link', { name: 'Увійти', exact: true }).click();
+    await expect(other).toHaveURL(origin + '/sign-in');
+    await expect(other.getByRole('heading', { name: 'Вхід адміністратора' })).toBeVisible();
   } finally {
     await first.close();
     await second.close();

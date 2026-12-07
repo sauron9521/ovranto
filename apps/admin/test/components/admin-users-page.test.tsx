@@ -76,6 +76,8 @@ describe('Admin Users route — server-only data boundary', () => {
     expect(directoryMock).not.toHaveBeenCalled();
     expect(cookiesMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(screen.queryByRole('table')).toBeNull();
     expect(container.textContent).not.toContain('sid=private-admin-session');
   });

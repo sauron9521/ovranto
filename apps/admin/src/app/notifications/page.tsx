@@ -8,6 +8,7 @@ import { AdminInboxScreen } from '@/features/notifications';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 
@@ -21,6 +22,7 @@ export default async function AdminNotificationsPage() {
       <main id="main-content" role="alert" className="mx-auto max-w-3xl space-y-3 px-6 py-16">
         <h1 className="text-2xl font-semibold">{t('unavailableTitle')}</h1>
         <p className="text-muted-foreground">{t(session.kind)}</p>
+        {session.kind === 'unauthenticated' && <AdminSignInLink />}
       </main>
     );
   }

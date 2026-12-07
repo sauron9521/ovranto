@@ -807,3 +807,14 @@ The real browser suite signs out from the trainer application queue and
 verifies that the ordinary product session and the other browser's Admin
 session remain authorized. The queue hides the action when the Admin
 session check fails.
+
+## R4d.2c.4t — Return to Admin sign-in
+
+Protected server-rendered Admin pages link to the dedicated sign-in form
+when the session is missing or unauthorized. The directory, account detail
+and trainer application queue also show the link if their protected API read
+returns 401 after the session check. Permission and availability errors keep
+their existing messages.
+
+Chromium covers the link from all protected routes with an ordinary product
+session and follows it from the trainer queue after real Admin revocation.

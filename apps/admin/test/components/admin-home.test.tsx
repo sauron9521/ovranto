@@ -69,6 +69,8 @@ describe('AdminHomePage server-side access control', () => {
     expect(sessionMock).toHaveBeenCalledExactlyOnceWith('sid=browser-session');
     expect(healthMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
   });
 
   test('shows the protected console only after server verification of an admin session', async () => {

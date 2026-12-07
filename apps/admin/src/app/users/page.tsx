@@ -14,6 +14,7 @@ import {
 } from '@/shared/api/admin-directory';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 
@@ -46,6 +47,7 @@ export default async function AdminUsersPage({
       <main id="main-content" className="mx-auto max-w-3xl space-y-3 px-6 py-16" role="alert">
         <h1 className="text-2xl font-semibold">{admin('unavailableTitle')}</h1>
         <p className="text-muted-foreground">{messages[session.kind]}</p>
+        {session.kind === 'unauthenticated' && <AdminSignInLink />}
       </main>
     );
   }
