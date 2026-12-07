@@ -7,10 +7,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@shared/ui/button';
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 import type { ReceivedTemplate } from '../lib/received-template';
+import { canApplyOwn, ownLibraryHref, type OwnSnapshot } from '../lib/own-template';
 import {
   applicationStorageKey,
   prepareApplicationKey,
   applyReceivedTemplate,
+  applyOwnTemplate,
+  ownApplicationStorageKey,
   type ApplyResult,
 } from '../api/apply-received-template';
 import { workoutQueryKeys } from '../lib/workout-query-keys';
@@ -32,6 +35,33 @@ export function ReceivedTemplateReview({
   actorId: string;
   content: ReceivedTemplate;
 }) {
+  return <TemplateReview actorId={actorId} source={{ kind: 'received', content }} />;
+}
+export function OwnTemplateReview({
+  actorId,
+  snapshot,
+}: {
+  actorId: string;
+  snapshot: OwnSnapshot;
+}) {
+  return <TemplateReview actorId={actorId} source={{ kind: 'own', snapshot }} />;
+}
+type ReviewSource =
+  { kind: 'received'; content: ReceivedTemplate } | { kind: 'own'; snapshot: OwnSnapshot };
+function TemplateReview({ actorId, source }: { actorId: string; source: ReviewSource }) {
+  const content = source.kind === 'received' ? source.content : source.snapshot.template;
+  const own = useTranslations('web.ownTemplates');
+  const available = source.kind === 'received' || canApplyOwn(source.snapshot);
+  const backHref =
+    source.kind === 'received'
+      ? '/workouts/templates'
+      : ownLibraryHref({
+          folderId: source.snapshot.template.folderId,
+          folderStatus: 'active',
+          folderPage: 1,
+          status: source.snapshot.template.archivedAt ? 'archived' : 'active',
+          page: 1,
+        });
   const t = useTranslations('web.receivedTemplates');
   const queryClient = useQueryClient(),
     onAuthFailure = useAuthFailure();
@@ -44,9 +74,19 @@ export function ReceivedTemplateReview({
     result?.kind === 'not_found';
   const retry =
     result?.kind === 'uncertain' || result?.kind === 'rate_limited' || result?.kind === 'storage';
-  const storageKey = applicationStorageKey(actorId, content.shareId, content.revision);
+  const storageKey =
+    source.kind === 'received'
+      ? applicationStorageKey(actorId, source.content.shareId, source.content.revision)
+      : ownApplicationStorageKey(actorId, source.snapshot.template.id, source.snapshot.revision);
   async function apply() {
-    if (lock.current || pending || (result && !retry) || !window.confirm(t('confirm'))) return;
+    if (
+      !available ||
+      lock.current ||
+      pending ||
+      (result && !retry) ||
+      !window.confirm(t('confirm'))
+    )
+      return;
     lock.current = true;
     setPending(true);
     setResult(null);
@@ -59,7 +99,15 @@ export function ReceivedTemplateReview({
       lock.current = false;
       return;
     }
-    const outcome = await applyReceivedTemplate(actorId, content.shareId, content.revision, key);
+    const outcome =
+      source.kind === 'received'
+        ? await applyReceivedTemplate(actorId, source.content.shareId, source.content.revision, key)
+        : await applyOwnTemplate(
+            actorId,
+            source.snapshot.template.id,
+            source.snapshot.revision,
+            key,
+          );
     if (outcome.kind === 'saved') {
       // Do not remove a different pending intent. Failure to clear the key is
       // safe: a later request will recover the same workout.
@@ -89,8 +137,8 @@ export function ReceivedTemplateReview({
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
       <Button asChild variant="outline">
-        <Link prefetch={false} href="/workouts/templates">
-          {t('backToTemplates')}
+        <Link prefetch={false} href={backHref}>
+          {source.kind === 'own' ? own('back') : t('backToTemplates')}
         </Link>
       </Button>
       {!lost && (
@@ -133,16 +181,26 @@ export function ReceivedTemplateReview({
               </li>
             ))}
           </ol>
-          <section className="space-y-3 rounded-xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{t('applyHint')}</p>
-            <Button
-              type="button"
-              disabled={pending || (!!result && !retry)}
-              onClick={() => void apply()}
-            >
-              {pending ? t('pending') : retry ? t('retry') : t('apply')}
-            </Button>
-          </section>
+          {!available ? (
+            <p className="text-sm text-muted-foreground">
+              {own(
+                source.kind === 'own' && source.snapshot.template.archivedAt
+                  ? 'readOnly'
+                  : 'incomplete',
+              )}
+            </p>
+          ) : (
+            <section className="space-y-3 rounded-xl border bg-card p-4">
+              <p className="text-sm text-muted-foreground">{t('applyHint')}</p>
+              <Button
+                type="button"
+                disabled={pending || (!!result && !retry)}
+                onClick={() => void apply()}
+              >
+                {pending ? t('pending') : retry ? t('retry') : t('apply')}
+              </Button>
+            </section>
+          )}
         </>
       )}
       {result?.kind === 'saved' && (
