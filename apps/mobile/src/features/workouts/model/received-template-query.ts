@@ -22,7 +22,7 @@ import { uuid } from '../lib/received-template';
 const attempts = createTemplateAttempts();
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const subscribeFocus = (notify: () => void) => focusManager.subscribe(notify);
-function useAvailable() {
+export function useAvailable() {
   const online = useSyncExternalStore(
     subscribeOnline,
     () => onlineManager.isOnline(),
@@ -35,7 +35,7 @@ function useAvailable() {
   );
   return online && focused;
 }
-function useScope() {
+export function useScope() {
   const { account, allowed, getScopedApi, signOut } = useAthleteWorkoutSession(),
     client = useQueryClient();
   return useMemo(
@@ -46,7 +46,7 @@ function useScope() {
     [account, allowed, client, getScopedApi, signOut],
   );
 }
-const options = {
+export const templateReadOptions = {
   retry: false,
   staleTime: 0,
   gcTime: 0,
@@ -61,7 +61,7 @@ export function useReceivedTemplates(page: number) {
     owner = scope?.ownerId ?? 'signed-out';
   const key = useMemo(() => ['account', owner, 'received-templates', page] as const, [owner, page]);
   const query = useQuery({
-    ...options,
+    ...templateReadOptions,
     queryKey: key,
     enabled: !!scope,
     queryFn: ({ signal }) => readReceivedShares(scope!, page, signal),
@@ -81,7 +81,7 @@ export function useReceivedTemplate(id: string) {
     owner = scope?.ownerId ?? 'signed-out';
   const key = useMemo(() => ['account', owner, 'received-template', id] as const, [owner, id]);
   const query = useQuery({
-    ...options,
+    ...templateReadOptions,
     queryKey: key,
     enabled: !!scope && uuid.safeParse(id).success,
     queryFn: ({ signal }) => readReceivedTemplate(scope!, id, signal),
@@ -92,9 +92,20 @@ export function useReceivedTemplate(id: string) {
         void client.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
     }, [scope, client, key]),
   );
+  const mutation = useApplyTemplate(scope, id, 'received');
+  return { query, mutation, scope, available };
+}
+
+export function useApplyTemplate(
+  scope: ReturnType<typeof useScope>,
+  id: string,
+  source: 'own' | 'received',
+) {
+  const client = useQueryClient(),
+    owner = scope?.ownerId ?? 'signed-out';
   const mutation = useMutation({
     mutationFn: async (revision: string): Promise<ApplyResult> =>
-      scope ? attempts.apply(scope, id, revision, randomUUID) : { kind: 'session_changed' },
+      scope ? attempts.apply(scope, id, revision, randomUUID, source) : { kind: 'session_changed' },
     networkMode: 'always',
     retry: false,
     onSuccess: (result) => {
@@ -102,5 +113,5 @@ export function useReceivedTemplate(id: string) {
         void client.invalidateQueries({ queryKey: accountQueryKeys.workouts(owner) });
     },
   });
-  return { query, mutation, scope, available };
+  return mutation;
 }

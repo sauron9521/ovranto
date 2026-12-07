@@ -14,6 +14,8 @@ Vitest discovers nested `test/**/*.e2e-spec.ts`; `fileParallelism: false` preser
 The persisted Admin MFA integration suite uses the local `openssl` executable
 to generate a temporary loopback HTTPS certificate. Its HTTP clients trust
 that certificate explicitly. No system trust store changes are required.
+The Next.js rewrite scenario also requires the Admin workspace dependencies
+and runs a temporary copy of the Admin project with its existing configuration.
 
 ## Runtime NestJS dependency-injection smoke (E14 / #664)
 

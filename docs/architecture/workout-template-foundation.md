@@ -757,6 +757,36 @@ Maestro acceptance. Own mobile templates, persistent recovery design,
 recipient self-revocation and Android/iOS device acceptance are
 separate follow-ups.
 
+## Mobile own-template library (increment 2)
+
+Athlete-only routes expose owned folder and template lists, independent
+active/archive filters and paginated archived folders. The active folder
+sequence is complete (maximum 100) to support adjacent reorder.
+Selected folders and template details are verified by exact identity;
+foreign or malformed reads fail closed. Reads use the existing scoped
+bearer client and account epoch. Offline, failed or refreshing queries
+do not expose cached private content.
+
+Folder creation, rename, archive and reorder use typed versioned
+contracts, explicit archive confirmation and canonical response checks.
+Writes are not automatically retried. Confirmed or ambiguous writes
+block further writes on the mounted library until explicit reload.
+Reorder sends both complete ID sequences. The existing server contract
+remains authoritative for nonempty folders and concurrent changes.
+No revision guard exists for folder rename/archive. Unconfirmed
+folder creation is not idempotent across unmount or restart.
+
+Own and received template detail screens share prescription review and
+application UI. Owned incomplete and archived templates are read-only.
+Application uses the exact reviewed revision and the appropriate
+versioned endpoint; the existing process-local pending-intent map
+separates own and received keys. Retry on a mounted review is limited
+to the originally attempted revision. Process restart loses unresolved
+keys. No offline writes, new dependencies, API or migrations.
+Unit/native renderer and navigation contract tests cover the increment.
+The own content editor, template-level lifecycle, recipient self-
+revocation and physical device acceptance remain separate.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.
