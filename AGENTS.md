@@ -30,3 +30,5 @@ For an unstarted planned reservation that cannot proceed, use the [AGT09 cancell
 For interrupted or transferred tasks, use the [AGT10 recovery and handoff protocol](docs/development/git-workflow.md#resuming-and-handing-off-a-started-task-agt10). The owner must approve a transfer; retain the original task ID and claim, and verify the exact clean recorded head before changing ownership.
 
 For an existing reviewed dependent PR chain, use the [AGT11 consolidation planner](docs/development/git-workflow.md#registry-aware-stack-consolidation-planning-agt11). It is advisory only and does not authorize creating unregistered child branches, consolidating, closing PRs or releasing claims.
+
+The [AGT12 stacked child lifecycle](docs/development/git-workflow.md#stacked-child-reservation-and-draft-publication-agt12) implements a single registered child and Draft PR. It is not approved for live rollout until consolidation and reconciliation are implemented. Do not bypass ordinary conflict guards or activate a live stack early.

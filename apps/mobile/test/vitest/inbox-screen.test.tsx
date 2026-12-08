@@ -172,6 +172,59 @@ describe('Mobile Inbox UI with real TanStack Query', () => {
     expect(view.getByText('Немає сповіщень.')).toBeTruthy();
   });
 
+  it('keeps loaded notifications and retries only the failed next page', async () => {
+    const base = mocks.get.getMockImplementation()!;
+    const requestedCursors: (string | undefined)[] = [];
+    mocks.get.mockImplementation(
+      async (
+        path: string,
+        options: {
+          params?: { query?: { cursor?: string } };
+        },
+      ) => {
+        if (path === '/v1/notifications') {
+          const cursor = options.params?.query?.cursor;
+          requestedCursors.push(cursor);
+          if (cursor === 'next' && !requestedCursors.slice(0, -1).includes('next')) {
+            return fail(503);
+          }
+        }
+        return base(path, options);
+      },
+    );
+    const view = await render(tree());
+    await waitFor(() => expect(view.getByText('A training program was assigned')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('mobile-inbox-load-more'));
+    await waitFor(() => expect(view.getByText('Could not load notifications.')).toBeTruthy());
+    expect(view.getByText('A training program was assigned')).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(view.getByText('Your trainer application has been reviewed')).toBeTruthy(),
+    );
+    expect(view.queryByText('Could not load notifications.')).toBeNull();
+    expect(requestedCursors).toEqual([undefined, 'next', 'next']);
+  });
+
+  it.each([401, 403, 409])('hides loaded notifications after a next-page %s', async (status) => {
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(
+      async (
+        path: string,
+        options: {
+          params?: { query?: { cursor?: string } };
+        },
+      ) =>
+        path === '/v1/notifications' && options.params?.query?.cursor
+          ? fail(status)
+          : base(path, options),
+    );
+    const view = await render(tree());
+    await waitFor(() => expect(view.getByText('A training program was assigned')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('mobile-inbox-load-more'));
+    await waitFor(() => expect(view.getByText('Could not load notifications.')).toBeTruthy());
+    expect(view.queryByText('A training program was assigned')).toBeNull();
+  });
+
   it('opens a freshly authorized program and refuses denied resource navigation', async () => {
     const view = await render(tree('uk'));
     await waitFor(() => expect(view.getByText('Призначено тренувальну програму')).toBeTruthy());
