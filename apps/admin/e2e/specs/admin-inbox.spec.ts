@@ -51,8 +51,20 @@ test('operator uses keyboard to read a notice without completing a pending appli
   expect((await saved).status()).toBe(200);
   await expect(bell(page, 0)).toBeVisible();
   await expect(notice(page)).toBeVisible();
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toBeFocused();
+  const status = page.getByRole('main').getByRole('status');
+  await expect(status).toContainText('Непрочитані сповіщення: 0');
 
-  await page.getByRole('button', { name: 'Непрочитані', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await expect(queue).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Усі', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const unreadFilter = page.getByRole('button', { name: 'Непрочитані', exact: true });
+  await expect(unreadFilter).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(unreadFilter).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Немає сповіщень для перегляду.')).toBeVisible();
   await queue.focus();
   await page.keyboard.press('Enter');
@@ -139,4 +151,63 @@ test('browser proxy preserves the stale-owner and foreign-notification denial', 
   expect((await page.request.patch(path + '/' + foreignId + '/read')).status()).toBe(404);
   await expect(bell(page, 1)).toBeVisible();
   await expect(notice(page)).toBeVisible();
+});
+
+test('focus-driven permission revalidation hides protected content and recovers keyboard focus', async ({
+  page,
+}) => {
+  await openInbox(page);
+  const mark = page.getByRole('button', { name: 'Позначити прочитаним', exact: true });
+  await mark.focus();
+  await expect(mark).toBeFocused();
+  const heading = page.getByRole('heading', { level: 1 });
+  let release!: () => void;
+  let intercepted!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    intercepted = resolve;
+  });
+  await page.route('**/backend/v1/admin/notifications**', async (route) => {
+    if (route.request().method() === 'GET') {
+      intercepted();
+      await held;
+    }
+    await route.continue();
+  });
+  let writes = 0;
+  page.on('request', (request) => {
+    if (
+      request.url().includes('/admin/notifications') &&
+      ['PATCH', 'POST'].includes(request.method())
+    )
+      writes++;
+  });
+
+  try {
+    expect((await page.request.post('/backend/__fixture/revoke-inbox')).status()).toBe(204);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await started;
+    await expect(notice(page)).toHaveCount(0);
+    await expect(mark).toHaveCount(0);
+    await expect(page.getByRole('link', { name: queueLink })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Непрочитані сповіщення/ })).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expect(page.getByRole('button', { name: /Позначити всі/ })).toBeDisabled();
+    await expect(page.getByRole('main').getByRole('status')).not.toContainText(
+      'Непрочитані сповіщення: 1',
+    );
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Доступ до сповіщень змінився',
+  );
+  await expect(heading).toBeFocused();
+  await page.keyboard.press('Tab');
+  const recovery = page.getByRole('link', { name: 'Відкрити сповіщення повторно', exact: true });
+  await expect(recovery).toBeFocused();
+  await expect(notice(page)).toHaveCount(0);
+  expect(writes).toBe(0);
 });

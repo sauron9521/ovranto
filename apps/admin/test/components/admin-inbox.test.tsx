@@ -97,6 +97,40 @@ describe('Admin Inbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unread' }));
     expect(await screen.findByText('No notifications to display.')).toBeTruthy();
   });
+  it('keeps the status region mounted and recovers focus when a read action disappears', async () => {
+    render(tree());
+    const mark = await screen.findByRole('button', { name: 'Mark read' });
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('Unread notifications: 1');
+    act(() => mark.focus());
+    expect(document.activeElement).toBe(mark);
+    fireEvent.click(mark);
+    await waitFor(() => expect(status.textContent).toContain('Unread notifications: 0'));
+    expect(screen.getByRole('status')).toBe(status);
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  it('does not move focus into the inbox when an outside control owns it during revocation', async () => {
+    render(
+      <>
+        <button type="button">Outside inbox</button>
+        {tree()}
+      </>,
+    );
+    const mark = await screen.findByRole('button', { name: 'Mark read' });
+    const outside = screen.getByRole('button', { name: 'Outside inbox' });
+    act(() => {
+      mark.focus();
+      outside.focus();
+    });
+    vi.mocked(unreadCount).mockRejectedValueOnce(new InboxError(403));
+    fireEvent(window, new Event('focus'));
+    await screen.findByRole('alert');
+    expect(document.activeElement).toBe(outside);
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
   it.each([401, 403, 409])(
     'hides all private content and stops reads when access is rejected (%i)',
     async (status) => {
