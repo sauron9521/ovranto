@@ -160,11 +160,32 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
     await expect(page.getByRole('region', { name: 'Programs', exact: true })).toContainText('0');
     await expect(page.getByRole('region', { name: 'Progress' })).toContainText('0');
     await expect(page.getByText(otherTrainerEmail)).toHaveCount(0);
-    await expect(page.getByRole('main').getByText(ownProgramTitle)).toBeVisible();
+    const recentPrograms = page.getByRole('list', { name: 'Recent programs' });
+    const ownedProgramLink = recentPrograms.getByRole('link', {
+      name: ownProgramTitle,
+      exact: true,
+    });
+    await expect(ownedProgramLink).toBeVisible();
+    await expect(ownedProgramLink).toHaveAttribute('href', `/workspace/programs/${ownProgramId}`);
     await expect(page.getByText(foreignProgramTitle)).toHaveCount(0);
     await expect(page.getByRole('main').getByText('Total programs:')).toBeVisible();
     await expect(page.getByText('No programs yet.')).toHaveCount(0);
     await expect(page.getByText('No active clients yet.')).toHaveCount(0);
+
+    // Follow the actual dashboard link into the independently authorized detail.
+    await ownedProgramLink.click();
+    await expect(page).toHaveURL(`${trainerOrigin}/workspace/programs/${ownProgramId}`);
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: ownProgramTitle, exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(foreignProgramTitle)).toHaveCount(0);
+
+    // A crafted URL cannot grant access to another trainer's program.
+    await page.goto(`${trainerOrigin}/workspace/programs/${foreignProgramId}`);
+    await expect(page.getByRole('heading', { name: 'Program not found' })).toBeVisible();
+    await expect(page.getByText(foreignProgramTitle)).toHaveCount(0);
+    await page.goto(`${trainerOrigin}/workspace`);
+    await expect(ownedProgramLink).toBeVisible();
 
     // The active client list opens a protected SSR progress page backed by
     // TWO real Nest reads; historical and foreign relationships must not leak.
@@ -455,6 +476,12 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
     await page.goto(`${trainerOrigin}/workspace/clients/${dashboardRelationId}/select-program`);
     await expect(page.getByRole('heading', { name: 'Trainer access not approved' })).toBeVisible();
     await expect(page.getByText(ownProgramTitle)).toHaveCount(0);
+
+    // A previously visible program URL must be denied after live revocation.
+    await page.goto(`${trainerOrigin}/workspace/programs/${ownProgramId}`);
+    await expect(page.getByRole('heading', { name: 'Trainer access not approved' })).toBeVisible();
+    await expect(page.getByText(ownProgramTitle, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(ownDraftVersionTitle, { exact: true })).toHaveCount(0);
 
     // Restore approval, then verify that current ADMIN elevation denies Trainer
     // even though the old browser session and TrainerProfile are unchanged.
