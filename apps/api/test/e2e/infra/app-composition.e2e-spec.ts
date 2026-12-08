@@ -159,6 +159,7 @@ import { BodyMeasurementsModule } from '../../../src/core/body-measurements/body
 import { BodyMeasurementsService } from '../../../src/core/body-measurements/public-api.js';
 import { ExercisesModule } from '../../../src/core/exercises/exercises.module.js';
 import { NotificationsModule } from '../../../src/core/notifications/notifications.module.js';
+import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { TrainerAthleteRelationshipsModule } from '../../../src/core/trainer-athlete-relationships/trainer-athlete-relationships.module.js';
 import { TrainerOnboardingModule } from '../../../src/core/trainer-onboarding/trainer-onboarding.module.js';
 import { TrainingProgramsModule } from '../../../src/core/training-programs/training-programs.module.js';
@@ -454,13 +455,13 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     [NotificationsModule, NotificationSettingsRepository],
     [NotificationsModule, NotificationInboxRepository],
     [NotificationsModule, AdminNotificationInboxRepository],
-    [NotificationsModule, OutboxDispatchRepository],
-    [NotificationsModule, OutboxDispatchService],
-    [NotificationsModule, NotificationDeliveryRepository],
-    [NotificationsModule, NotificationRetentionRepository],
-    [NotificationsModule, NotificationRetentionService],
-    [NotificationsModule, NotificationEmailSender],
-    [NotificationsModule, NotificationEmailDispatchService],
+    [NotificationWorkerModule, OutboxDispatchRepository],
+    [NotificationWorkerModule, OutboxDispatchService],
+    [NotificationWorkerModule, NotificationDeliveryRepository],
+    [NotificationWorkerModule, NotificationRetentionRepository],
+    [NotificationWorkerModule, NotificationRetentionService],
+    [NotificationWorkerModule, NotificationEmailSender],
+    [NotificationWorkerModule, NotificationEmailDispatchService],
     [NotificationWorkerMetricsModule, NotificationWorkerMetricsRegistry],
     [AppModule, NotificationQueueMetricsService],
     [AuthenticationModule, AuthAccountThrottleService],
@@ -564,6 +565,24 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     const before = read(workers.render());
     workers.recordOutbox({ processed: 1 });
     expect(read(await queue.render())).toBe(before + 1);
+  });
+
+  it('composes the private worker once from the combined root, not from HTTP interfaces', () => {
+    const imports: unknown = Reflect.getMetadata(MODULE_METADATA.IMPORTS, AppModule);
+    expect(imports).toContain(NotificationWorkerModule);
+    const modules = [...app.get(ModulesContainer).values()];
+    const workers = modules.filter((module) => module.metatype === NotificationWorkerModule);
+    expect(workers).toHaveLength(1);
+    expect(workers[0]?.controllers.size).toBe(0);
+    expect(
+      modules
+        .filter((module) =>
+          [...module.imports].some(
+            (dependency) => dependency.metatype === NotificationWorkerModule,
+          ),
+        )
+        .map((module) => module.metatype),
+    ).toEqual([AppModule]);
   });
 
   it('retains exactly five scheduled cron jobs with the existing schedules', () => {

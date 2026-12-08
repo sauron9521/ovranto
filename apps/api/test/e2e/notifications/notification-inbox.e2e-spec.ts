@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { recordMfaSecurityEvent } from '../../../src/core/authentication/services/record-mfa-security-event.js';
-import { NotificationsModule } from '../../../src/core/notifications/notifications.module.js';
+import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { OutboxDispatchRepository } from '../../../src/core/notifications/repositories/outbox-dispatch.repository.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
@@ -310,7 +310,7 @@ describe('Notification inbox HTTP + PostgreSQL', () => {
     }
   });
   it('publishes a real lifecycle event and exposes it through the authenticated Inbox only after dispatch', async () => {
-    const core = app.select(NotificationsModule);
+    const core = app.select(NotificationWorkerModule);
     const repository = core.get(OutboxDispatchRepository, { strict: true });
     const scheduler = core.get(OutboxDispatchService, { strict: true });
     try {
