@@ -191,6 +191,19 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
           (m) => m.metatype === NotificationWorkerModule,
         ),
       ).toBe(false);
+      const apiMetrics = api.get(NotificationWorkerMetricsRegistry);
+      const workerMetrics = worker.get(NotificationWorkerMetricsRegistry);
+      expect(apiMetrics).not.toBe(workerMetrics);
+      expect(apiMetrics.render()).not.toContain('gym_api_notification_worker_phase{');
+      expect(workerMetrics.render()).toContain(
+        'gym_api_notification_worker_lifecycle_snapshot_success 1',
+      );
+      expect(workerMetrics.render()).toContain(
+        'gym_api_notification_worker_phase{worker="retention",phase="disabled"} 1',
+      );
+      expect(workerMetrics.render()).not.toContain(
+        'gym_api_notification_worker_heartbeat_age_seconds{',
+      );
       const canonical: unknown = JSON.parse(
         readFileSync(new URL('../../../openapi/openapi.json', import.meta.url), 'utf8'),
       );

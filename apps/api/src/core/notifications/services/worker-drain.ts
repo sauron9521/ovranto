@@ -1,22 +1,16 @@
+import type {
+  WorkerBatchOutcome,
+  WorkerHealthSnapshot,
+  WorkerPhase,
+} from '#common/http-metrics/notification-worker-lifecycle.types';
+
+export type { WorkerBatchOutcome } from '#common/http-metrics/notification-worker-lifecycle.types';
+
 // Diagnostic threshold only, not a lease, cancellation or deployment deadline.
 export const WORKER_DRAIN_BUDGET_MS = 30_000;
 
-export type WorkerBatchOutcome = 'completed' | 'failed';
-export type WorkerPhase =
-  'disabled' | 'awaiting-first-run' | 'idle' | 'running' | 'draining' | 'stopped';
 type Stamp = { at: number; monotonic: number };
 type Clock = { now: () => number; monotonicNow: () => number };
-
-export type WorkerHealthSnapshot = Readonly<{
-  enabled: boolean;
-  phase: WorkerPhase;
-  lastStartedAtMs: number | null;
-  lastFinishedAtMs: number | null;
-  lastCompletedAtMs: number | null;
-  lastOutcome: WorkerBatchOutcome | null;
-  heartbeatAgeMs: number | null;
-  activeForMs: number | null;
-}>;
 
 /** One admitted batch per worker, with monotonic shutdown admission. */
 export class WorkerDrain {
@@ -28,6 +22,9 @@ export class WorkerDrain {
   private lastFinished?: Stamp;
   private lastCompleted?: Stamp;
   private lastOutcome?: WorkerBatchOutcome;
+  private lastBatchDurationMs: number | null = null;
+  private completedBatches = 0;
+  private failedBatches = 0;
 
   constructor(
     private readonly onBudgetExceeded: () => void,
@@ -69,6 +66,9 @@ export class WorkerDrain {
       lastOutcome: this.lastOutcome ?? null,
       heartbeatAgeMs: age(active ?? this.lastFinished),
       activeForMs: age(active),
+      lastBatchDurationMs: this.lastBatchDurationMs,
+      completedBatches: this.completedBatches,
+      failedBatches: this.failedBatches,
     };
   }
 
@@ -81,7 +81,8 @@ export class WorkerDrain {
     this.active = Promise.resolve()
       .then(async () => {
         if (this.stopping || !isEnabled()) return;
-        this.activeSince = this.lastStarted = this.stamp();
+        const started = this.stamp();
+        this.activeSince = this.lastStarted = started;
         try {
           // Completed means the batch returned without a batch-level failure.
           // It does not establish delivery, backlog clearance or dependency readiness.
@@ -91,7 +92,16 @@ export class WorkerDrain {
           throw error;
         } finally {
           this.lastFinished = this.stamp();
-          if (this.lastOutcome === 'completed') this.lastCompleted = this.lastFinished;
+          this.lastBatchDurationMs = Math.max(
+            0,
+            Math.floor(this.lastFinished.monotonic - started.monotonic),
+          );
+          if (this.lastOutcome === 'completed') {
+            this.lastCompleted = this.lastFinished;
+            this.completedBatches++;
+          } else {
+            this.failedBatches++;
+          }
           this.activeSince = undefined;
         }
       })

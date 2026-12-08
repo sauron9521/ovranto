@@ -82,6 +82,14 @@ describe('HTTP metrics (real Nest middleware, controller and test DB)', () => {
       3,
     );
     expect(sample(result, 'gym_api_notification_worker_enabled{worker="outbox"}')).toBe(0);
+    expect(sample(result, 'gym_api_notification_worker_lifecycle_snapshot_success')).toBe(1);
+    expect(
+      sample(result, 'gym_api_notification_worker_phase{worker="outbox",phase="disabled"}'),
+    ).toBe(1);
+    expect(
+      sample(result, 'gym_api_notification_worker_lifecycle_enabled{worker="retention"}'),
+    ).toBe(0);
+    expect(result).not.toContain('gym_api_notification_worker_heartbeat_age_seconds{');
     expect(result).not.toMatch(
       /recipient_id=|destination_key=|claim_token=|event_id=|last_error_code=/,
     );

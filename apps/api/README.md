@@ -79,10 +79,17 @@ are null, not zero. Disabled ticks and overlapping invocations do not
 manufacture a heartbeat. A completed batch (including an empty poll) is
 not proof of successful delivery, a healthy provider, or an empty queue.
 A failed batch preserves the previous completion timestamp. Health readings
-reset on process restart. No staleness threshold, readiness gate, automated
-restart, scrape exposure or role activation is approved by this change;
-those need calibrated deadlines, private collection and independent
-process evidence under BW03/BW08/BW09.
+also include the last finished batch duration and completed/failed batch
+counts, reset on process restart. The worker module registers a single
+local snapshot reader in the existing worker metrics registry. Combined
+mode exposes it through the existing authenticated `/internal/metrics`
+scrape; API-only mode does not emit the new lifecycle families. Independent
+worker composition can render them in memory without an HTTP listener.
+Unknown observations are omitted from exposition. See the
+[notification operations runbook](../../docs/operations/notifications.md).
+No staleness threshold, readiness gate, automated restart, standalone
+scrape transport or role activation is approved; those require calibrated
+deadlines, private collection and independent process evidence.
 
 ## Local development
 
