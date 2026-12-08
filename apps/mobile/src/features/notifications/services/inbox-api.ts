@@ -108,6 +108,8 @@ export async function readUnread(scope: InboxScope, signal: AbortSignal) {
   return count;
 }
 
+const inboxPageSize = 20;
+
 export async function readInbox(
   scope: InboxScope,
   filters: InboxFilters,
@@ -118,11 +120,25 @@ export async function readInbox(
     api.GET(versioned ? '/v1/notifications' : '/notifications', {
       headers: headers(scope),
       signal,
-      params: { query: { limit: '20', ...filters, ...(cursor ? { cursor } : {}) } },
+      params: {
+        query: { limit: String(inboxPageSize), ...filters, ...(cursor ? { cursor } : {}) },
+      },
     }),
   );
-  if (!result.data) throw new Error('Missing inbox page');
-  return result.data;
+  const page = result.data;
+  if (
+    !page ||
+    !Array.isArray(page.data) ||
+    page.data.length > inboxPageSize ||
+    (page.nextCursor !== null &&
+      (typeof page.nextCursor !== 'string' ||
+        !page.nextCursor.trim() ||
+        page.nextCursor === cursor ||
+        page.data.length === 0))
+  ) {
+    throw new Error('Invalid inbox page');
+  }
+  return page;
 }
 
 export async function writeRead(scope: InboxScope, id?: string) {

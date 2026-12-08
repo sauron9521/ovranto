@@ -95,6 +95,20 @@ describe('Mobile Inbox authenticated API', () => {
     expect(h.post).toHaveBeenCalledExactlyOnceWith('/v1/notifications/read-all', { headers });
     expect(h.client.getQueryDefaults(accountQueryKeys.me(owner)).gcTime).toBe(Infinity);
   });
+  it.each([
+    { data: {}, nextCursor: null },
+    { data: Array.from({ length: 21 }, () => item), nextCursor: null },
+    { data: [item] },
+    { data: [item], nextCursor: 123 },
+    { data: [item], nextCursor: ' ' },
+    { data: [item], nextCursor: 'current' },
+    { data: [], nextCursor: 'next' },
+  ])('rejects invalid pagination metadata: %j', async (page) => {
+    const h = harness();
+    h.get.mockResolvedValueOnce(ok(page));
+    await expect(readInbox(h.scope, {}, 'current', h.signal)).rejects.toThrow('Invalid inbox page');
+  });
+
   it('uses the same owner and item when the v1 read-state write is unavailable', async () => {
     const h = harness();
     h.patch
