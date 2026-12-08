@@ -633,6 +633,49 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     }
   });
 
+  it('rolls back the TOTP claim when the Admin session expires during step-up', async () => {
+    const owner = await enrolled();
+    const authority = app.get(PersistedAdminSessionAuthorityService);
+    const permits = authority.permits.bind(authority);
+    const now = Date.now();
+    const required = ['admin.accounts.manage'] as const;
+    const command = vi.fn(async () => 'unexpected');
+    const readClaim = () =>
+      prisma.mfaAuthenticator.findUniqueOrThrow({
+        where: { userId: owner.userId },
+        select: { lastUsedStep: true },
+      });
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+      const actor = { userId: owner.userId, sessionId: verified.session.id };
+      const signInClaim = await readClaim();
+
+      vi.setSystemTime(now + 30_000);
+      const code = codeAt(owner.secret);
+      const authorityCheck = vi
+        .spyOn(authority, 'permits')
+        .mockImplementationOnce(permits)
+        .mockImplementationOnce((...args) => {
+          vi.setSystemTime(verified.session.lastActiveAt.getTime() + ADMIN_SESSION_IDLE_TTL_MS);
+          return permits(...args);
+        });
+      try {
+        expect(await stepUp.execute(actor, required, { password, code }, command)).toBeNull();
+        expect(authorityCheck).toHaveBeenCalledTimes(2);
+        expect(command).not.toHaveBeenCalled();
+        expect(await readClaim()).toEqual(signInClaim);
+      } finally {
+        authorityCheck.mockRestore();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['revoked', 'expired'] as const)(
     'denies step-up for a pending or %s session',
     async (status) => {
