@@ -82,3 +82,23 @@ test('denial or unusable queue data never returns rows or a pending count', asyn
   });
   assert.deepEqual(absent, { kind: 'unauthenticated' });
 });
+
+test('rejects duplicate application identities and out-of-order queue snapshots', async () => {
+  const first = { ...pending, id: 'abcdefab-0000-4000-8000-000000000097' };
+  const second = { ...pending, id: 'abcdefab-0000-4000-8000-000000000098' };
+  for (const applications of [
+    [first, first],
+    [first, { ...first, id: first.id.toUpperCase() }],
+    [first, { ...second, createdAt: '2026-12-05T12:00:00.000Z' }],
+  ]) {
+    assert.deepEqual(
+      await readAdminTrainerReviewQueue(cookie, origin, async () => response(200, applications)),
+      { kind: 'unavailable' },
+    );
+  }
+  const valid = await readAdminTrainerReviewQueue(cookie, origin, async () =>
+    response(200, [first, second]),
+  );
+  assert.equal(valid.kind, 'ready');
+  assert.equal(valid.applications.length, 2);
+});

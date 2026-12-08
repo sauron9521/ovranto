@@ -19,6 +19,8 @@ function parsePendingApplications(payload: unknown): PendingApplication[] | null
   if (!Array.isArray(payload) || payload.length > QUEUE_LIMIT) return null;
 
   const applications: PendingApplication[] = [];
+  const seenIds = new Set<string>();
+  let previousCreatedAt = -Infinity;
   for (const entry of payload as unknown[]) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
 
@@ -35,6 +37,13 @@ function parsePendingApplications(payload: unknown): PendingApplication[] | null
     ) {
       return null;
     }
+    // The API returns the oldest pending rows first. Reject inconsistent
+    // snapshots rather than display duplicate applications or misleading counts.
+    const normalizedId = id.toLowerCase();
+    const timestamp = Date.parse(createdAt);
+    if (seenIds.has(normalizedId) || timestamp < previousCreatedAt) return null;
+    seenIds.add(normalizedId);
+    previousCreatedAt = timestamp;
     applications.push({ id, userId, createdAt, applicantNote });
   }
   return applications;
