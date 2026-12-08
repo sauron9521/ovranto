@@ -7,11 +7,13 @@ import { OwnTemplateScreen } from '@/screens/workouts/ui/received-templates-scre
 import { useOwnLibrary, useOwnTemplate, canApplyOwn } from '@/features/workouts';
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  replace: vi.fn(),
+  clone: vi.fn(),
   mutate: vi.fn(),
   refetch: vi.fn(),
   current: vi.fn(() => true),
 }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
 vi.mock('@/features/workouts', () => ({
   useOwnLibrary: vi.fn(),
   useOwnTemplate: vi.fn(),
@@ -50,6 +52,15 @@ function prepare(overrides: Record<string, unknown> = {}) {
     available: true,
     ...overrides,
   } as unknown as ReturnType<typeof useOwnLibrary>);
+}
+function prepareDetail({ currentRevision = revision, cloneResult = undefined as unknown } = {}) {
+  vi.mocked(useOwnTemplate).mockReturnValue({
+    query: { ...query, data: { revision: currentRevision, template: { ...row, exercises: [] } } },
+    scope: { isCurrent: mocks.current },
+    mutation: { mutate: mocks.mutate, isPending: false },
+    cloneMutation: { mutate: mocks.clone, isPending: false, data: cloneResult },
+    available: true,
+  } as unknown as ReturnType<typeof useOwnTemplate>);
 }
 function wrap(node: React.ReactNode) {
   return (
@@ -190,12 +201,68 @@ describe('Own template mobile UI', () => {
     expect(view.getByText(folderList ? folder.name : row.title)).toBeTruthy();
   });
 
+  it.each([true, false])(
+    'opens a confirmed copy only in the current account (%s)',
+    async (current) => {
+      prepareDetail();
+      const detail = wrap(<OwnTemplateScreen id={id} />);
+      const view = await render(detail);
+      await fireEvent.press(view.getByTestId('own-template-clone'));
+      expect(mocks.clone).not.toHaveBeenCalled();
+
+      await fireEvent.changeText(view.getByLabelText('Copy name'), ' Plan copy ');
+      const confirm = view.getByTestId('own-template-clone-confirm');
+      await fireEvent.press(confirm);
+      await fireEvent.press(confirm);
+      expect(mocks.clone).toHaveBeenCalledOnce();
+      const [intent, callbacks] = mocks.clone.mock.calls[0]!;
+      expect(intent).toEqual({ revision, title: 'Plan copy' });
+      expect(mocks.replace).not.toHaveBeenCalled();
+
+      mocks.current.mockReturnValue(current);
+      await act(async () => callbacks.onSuccess({ kind: 'saved', id: otherId }));
+      if (current) {
+        expect(mocks.replace).toHaveBeenCalledExactlyOnceWith({
+          pathname: '/workouts/my-templates/[templateId]',
+          params: { templateId: otherId },
+        });
+      } else {
+        expect(mocks.replace).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it('requires fresh confirmation if the reviewed template revision changes', async () => {
+    prepareDetail();
+    const detail = () => wrap(<OwnTemplateScreen id={id} />);
+    const view = await render(detail());
+    await fireEvent.press(view.getByTestId('own-template-clone'));
+    await fireEvent.changeText(view.getByLabelText('Copy name'), 'Plan copy');
+
+    prepareDetail({ currentRevision: 'b'.repeat(64) });
+    await view.rerender(detail());
+
+    expect(view.queryByTestId('own-template-clone-confirm')).toBeNull();
+    expect(mocks.clone).not.toHaveBeenCalled();
+  });
+
+  it('keeps cloning disabled after an unconfirmed write', async () => {
+    prepareDetail({ cloneResult: { kind: 'uncertain' } });
+    const view = await render(wrap(<OwnTemplateScreen id={id} />));
+    expect(
+      view.getByText('Result not confirmed. Review the library before retrying.'),
+    ).toBeTruthy();
+    expect(view.getByTestId('own-template-clone').props.accessibilityState.disabled).toBe(true);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
   it('shows incomplete and archived templates without apply controls', async () => {
     vi.mocked(canApplyOwn).mockReturnValue(false);
     const resource = {
       query: { ...query, data: { revision, template: { ...row, exercises: [] } } },
       scope: { isCurrent: mocks.current },
       mutation: { mutate: mocks.mutate, isPending: false },
+      cloneMutation: { mutate: mocks.clone, isPending: false },
       available: true,
     };
     vi.mocked(useOwnTemplate).mockReturnValue(
@@ -208,6 +275,7 @@ describe('Own template mobile UI', () => {
       ),
     ).toBeTruthy();
     expect(view.queryByTestId('received-template-apply')).toBeNull();
+    expect(view.getByTestId('own-template-clone')).toBeTruthy();
     vi.mocked(useOwnTemplate).mockReturnValue({
       ...resource,
       query: {
@@ -217,5 +285,6 @@ describe('Own template mobile UI', () => {
     } as unknown as ReturnType<typeof useOwnTemplate>);
     await view.rerender(wrap(<OwnTemplateScreen id={id} />));
     expect(view.getByText('Archived template is read-only.')).toBeTruthy();
+    expect(view.queryByTestId('own-template-clone')).toBeNull();
   });
 });

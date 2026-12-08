@@ -34,11 +34,11 @@ export type LibraryQuery = {
   page: number;
 };
 export type LibraryPage<T> = { data: T[]; total: number; totalPages: number };
-export function parseOwnSnapshot(value: unknown, id: string): OwnSnapshot | null {
+export function parseOwnSnapshot(value: unknown, id: string | null): OwnSnapshot | null {
   const parsed = snapshotSchema.safeParse(value);
   if (
     !parsed.success ||
-    parsed.data.template.id !== id ||
+    (id !== null && parsed.data.template.id !== id) ||
     !validPrescription(parsed.data.template.exercises, false)
   )
     return null;

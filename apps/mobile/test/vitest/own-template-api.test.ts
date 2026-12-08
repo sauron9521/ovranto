@@ -7,6 +7,7 @@ import {
   createTemplateAttempts,
 } from '@/features/workouts/model/received-template-api';
 import {
+  cloneOwnTemplate,
   readOwnLibrary,
   readOwnTemplate,
   writeOwnFolder,
@@ -69,6 +70,75 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
 });
+describe('Mobile template cloning', () => {
+  const copy = { ...snapshot, template: { ...snapshot.template, id: other, title: 'Plan copy' } };
+
+  it('posts the reviewed revision and original folder exactly once', async () => {
+    const h = harness();
+    h.post.mockResolvedValueOnce(response(201, copy));
+
+    expect(await cloneOwnTemplate(h.scope, snapshot, ' Plan copy ')).toEqual({
+      kind: 'saved',
+      id: other,
+    });
+    expect(h.post).toHaveBeenCalledExactlyOnceWith('/v1/workout-templates/{id}/clone', {
+      params: { path: { id } },
+      body: { expectedRevision: rev, title: 'Plan copy', folderId },
+    });
+  });
+
+  it('does not send offline, archived or invalid clone requests', async () => {
+    const h = harness();
+    onlineManager.setOnline(false);
+    expect(await cloneOwnTemplate(h.scope, snapshot, 'Plan copy')).toEqual({ kind: 'offline' });
+    onlineManager.setOnline(true);
+    const archived = {
+      ...snapshot,
+      template: { ...snapshot.template, archivedAt: times.updatedAt },
+    };
+    expect(await cloneOwnTemplate(h.scope, archived, 'Plan copy')).toEqual({ kind: 'invalid' });
+    expect(await cloneOwnTemplate(h.scope, snapshot, '  ')).toEqual({ kind: 'invalid' });
+    expect(h.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, 'conflict'],
+    [403, 'forbidden'],
+    [503, 'uncertain'],
+  ])('classifies %s without retrying the write', async (status, kind) => {
+    const h = harness();
+    h.post.mockResolvedValueOnce(response(status));
+    expect(await cloneOwnTemplate(h.scope, snapshot, 'Plan copy')).toEqual({ kind });
+    expect(h.post).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { id },
+    { folderId: null },
+    { title: 'Wrong copy title' },
+    { archivedAt: times.updatedAt },
+  ])('rejects an unconfirmed copy result %j', async (fields) => {
+    const h = harness();
+    h.post.mockResolvedValueOnce(
+      response(201, { ...copy, template: { ...copy.template, ...fields } }),
+    );
+    expect(await cloneOwnTemplate(h.scope, snapshot, 'Plan copy')).toEqual({ kind: 'uncertain' });
+    expect(h.post).toHaveBeenCalledOnce();
+  });
+
+  it('does not return a copy after the verified account changes', async () => {
+    const h = harness();
+    h.post.mockImplementationOnce(async () => {
+      h.client.clear();
+      h.client.setQueryData(accountQueryKeys.me(owner), { id: owner });
+      return response(201, copy);
+    });
+    expect(await cloneOwnTemplate(h.scope, snapshot, 'Plan copy')).toEqual({
+      kind: 'session_changed',
+    });
+  });
+});
+
 describe('Mobile own library', () => {
   it('loads exact folder scope and complete active order', async () => {
     const h = harness();

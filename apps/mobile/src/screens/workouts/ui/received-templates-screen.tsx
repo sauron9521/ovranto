@@ -1,6 +1,14 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useIntl } from 'react-intl';
 import {
   useReceivedTemplates,
@@ -165,7 +173,11 @@ function TemplateReview({
     router = useRouter(),
     { t, intl } = useCopy();
   const { query, scope, mutation, available } = resource;
+  const clone = 'cloneMutation' in resource ? resource.cloneMutation : undefined;
+  const cloneResult = clone?.data;
+  const busy = mutation.isPending || !!clone?.isPending;
   const [reviewed, setReviewed] = useState<string | null>(null);
+  const [copy, setCopy] = useState<{ revision: string; title: string } | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
   const [attemptRevision, setAttemptRevision] = useState<string | null>(null);
   const lock = useRef(false);
@@ -173,9 +185,20 @@ function TemplateReview({
     available && scope?.isCurrent() && query.isSuccess && !query.isFetching && !query.isPaused
       ? raw
       : undefined;
-  const lost =
-    result &&
-    ['unauthenticated', 'forbidden', 'not_found', 'session_changed'].includes(result.kind);
+  const lost = [result?.kind, cloneResult?.kind].some(
+    (kind) =>
+      kind === 'unauthenticated' ||
+      kind === 'forbidden' ||
+      kind === 'not_found' ||
+      kind === 'session_changed',
+  );
+  const cloneBlocked =
+    cloneResult?.kind === 'conflict' ||
+    cloneResult?.kind === 'uncertain' ||
+    cloneResult?.kind === 'saved' ||
+    clone?.isError;
+  const copyTitle = copy?.title.trim() ?? '';
+  const copyReady = !!copy && copy.revision === content?.revision && !cloneBlocked;
   const retry =
     result &&
     ['uncertain', 'rate_limited', 'offline'].includes(result.kind) &&
@@ -187,7 +210,7 @@ function TemplateReview({
       !scope?.isCurrent() ||
       reviewed !== content.revision ||
       lock.current ||
-      mutation.isPending ||
+      busy ||
       (result && !retry)
     )
       return;
@@ -206,6 +229,40 @@ function TemplateReview({
       },
     });
   }
+  function submitClone() {
+    if (
+      !clone ||
+      !scope?.isCurrent() ||
+      !copyReady ||
+      archived ||
+      lost ||
+      busy ||
+      lock.current ||
+      copyTitle.length < 2 ||
+      copyTitle.length > 120
+    )
+      return;
+    lock.current = true;
+    const revision = copy.revision;
+    setCopy(null);
+    clone.mutate(
+      { revision, title: copyTitle },
+      {
+        onSuccess: (outcome) => {
+          if (outcome.kind === 'saved' && scope.isCurrent()) {
+            router.replace({
+              pathname: '/workouts/my-templates/[templateId]',
+              params: { templateId: outcome.id },
+            });
+          }
+        },
+        onSettled: () => {
+          lock.current = false;
+        },
+      },
+    );
+  }
+  const ownCopy = (key: string) => intl.formatMessage({ id: 'web.ownTemplates.' + key });
   const errors = {
     offline: 'unavailable',
     invalid: 'invalid',
@@ -263,10 +320,13 @@ function TemplateReview({
               <TemplateAction
                 testID="received-template-apply"
                 label={mutation.isPending ? t('pending') : retry ? t('retry') : t('apply')}
-                disabled={mutation.isPending || (!!result && !retry)}
-                onPress={() => setReviewed(content.revision)}
+                disabled={busy || (!!result && !retry)}
+                onPress={() => {
+                  setCopy(null);
+                  setReviewed(content.revision);
+                }}
               />
-              {reviewed === content.revision && !mutation.isPending && (!result || retry) && (
+              {reviewed === content.revision && !busy && (!result || retry) && (
                 <View style={styles.card}>
                   <Text style={styles.heading}>{t('confirm')}</Text>
                   <TemplateAction
@@ -277,6 +337,43 @@ function TemplateReview({
                   <TemplateAction
                     label={intl.formatMessage({ id: 'common.cancel' })}
                     onPress={() => setReviewed(null)}
+                  />
+                </View>
+              )}
+            </>
+          )}
+          {clone && !archived && (
+            <>
+              <TemplateAction
+                testID="own-template-clone"
+                label={clone.isPending ? ownCopy('saving') : ownCopy('clone')}
+                disabled={busy || cloneBlocked}
+                onPress={() => {
+                  setReviewed(null);
+                  setCopy({ revision: content.revision, title: '' });
+                }}
+              />
+              {copyReady && (
+                <View style={styles.card}>
+                  <Text style={styles.muted}>{ownCopy('cloneHint')}</Text>
+                  <Text style={styles.heading}>{ownCopy('copyName')}</Text>
+                  <TextInput
+                    accessibilityLabel={ownCopy('copyName')}
+                    style={styles.input}
+                    maxLength={120}
+                    value={copy.title}
+                    editable={!busy}
+                    onChangeText={(title) => setCopy({ ...copy, title })}
+                  />
+                  <TemplateAction
+                    testID="own-template-clone-confirm"
+                    label={ownCopy('clone')}
+                    disabled={busy || copyTitle.length < 2}
+                    onPress={submitClone}
+                  />
+                  <TemplateAction
+                    label={intl.formatMessage({ id: 'common.cancel' })}
+                    onPress={() => setCopy(null)}
                   />
                 </View>
               )}
@@ -298,11 +395,27 @@ function TemplateReview({
           {t(errors[result.kind])}
         </Text>
       )}
+      {clone?.isError || cloneResult?.kind === 'uncertain' ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {ownCopy('lifecycleUncertain')}
+        </Text>
+      ) : cloneResult && cloneResult.kind !== 'saved' ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {cloneResult.kind === 'conflict' || cloneResult.kind === 'invalid'
+            ? ownCopy(cloneResult.kind === 'conflict' ? 'lifecycleConflict' : 'lifecycleInvalid')
+            : t(errors[cloneResult.kind])}
+        </Text>
+      ) : null}
       {!lost && (
         <TemplateAction
           label={intl.formatMessage({ id: 'common.retry' })}
-          disabled={(query.isFetching && !query.isPaused) || mutation.isPending}
-          onPress={() => void query.refetch()}
+          disabled={(query.isFetching && !query.isPaused) || busy}
+          onPress={() => {
+            setCopy(null);
+            void query.refetch().then((fresh) => {
+              if (fresh.isSuccess && cloneResult?.kind === 'conflict') clone?.reset();
+            });
+          }}
         />
       )}
     </ScrollView>
