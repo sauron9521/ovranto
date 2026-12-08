@@ -34,6 +34,7 @@ import { createMailOptions } from '#common/config/mail.config';
 import { getSessionTrustedOrigins } from '#common/config/http.config';
 import { PrismaModule } from '#infra/database/index';
 import { HealthModule } from '#infra/health/health.module';
+import { NotificationWorkerModule } from '#core/notifications/notification-worker.module';
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { HealthModule } from '#infra/health/health.module';
       }),
     }),
     ScheduleModule.forRoot(),
+    NotificationWorkerModule,
     AdminApiModule,
     SharedApiModule,
     PublicApiModule,

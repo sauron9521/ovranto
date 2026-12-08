@@ -1,5 +1,7 @@
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { NotificationsModule } from '../notifications.module.js';
+import { NotificationWorkerModule } from '../notification-worker.module.js';
+import { NotificationWorkerMetricsModule } from '#common/http-metrics/notification-worker-metrics.module';
 import * as publicApi from '../public-api.js';
 import { OutboxDispatchRepository } from '../repositories/outbox-dispatch.repository.js';
 import { OutboxDispatchService } from '../services/outbox-dispatch.service.js';
@@ -23,13 +25,6 @@ describe('NotificationsModule public boundary', () => {
       publicApi.NotificationSettingsService,
       NotificationInboxRepository,
       publicApi.NotificationInboxService,
-      OutboxDispatchRepository,
-      OutboxDispatchService,
-      NotificationDeliveryRepository,
-      NotificationRetentionRepository,
-      NotificationRetentionService,
-      NotificationEmailSender,
-      NotificationEmailDispatchService,
       AdminNotificationInboxRepository,
       publicApi.AdminNotificationInboxService,
     ]);
@@ -38,6 +33,24 @@ describe('NotificationsModule public boundary', () => {
       publicApi.NotificationInboxService,
       publicApi.AdminNotificationInboxService,
     ]);
+  });
+
+  it('owns the scheduled worker providers privately without importing the HTTP-facing module', () => {
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, NotificationWorkerModule)).toEqual([
+      NotificationWorkerMetricsModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, NotificationWorkerModule)).toEqual([
+      OutboxDispatchRepository,
+      OutboxDispatchService,
+      NotificationDeliveryRepository,
+      NotificationRetentionRepository,
+      NotificationRetentionService,
+      NotificationEmailSender,
+      NotificationEmailDispatchService,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, NotificationWorkerModule)).toEqual([]);
+    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, NotificationWorkerModule)).toEqual([]);
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, NotificationsModule) ?? []).toEqual([]);
   });
 
   it('exposes settings and the transaction-local publication contract', () => {

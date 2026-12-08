@@ -11,6 +11,18 @@ NestJS 12 / Prisma 7 API, migrated from the existing standalone repository.
 - Database-backed integration/e2e tests run on disposable PostgreSQL 17 and Redis 7 in CI. Local Docker Compose uses Redis 8 (see the infrastructure guide).
 - Production deployment is **not enabled yet**.
 
+## Notification worker composition (BW-R04)
+
+The existing combined `AppModule` imports `NotificationWorkerModule` explicitly.
+That private module owns the PostgreSQL outbox dispatcher, email delivery and
+retention providers, while `NotificationsModule` owns the HTTP-facing Inbox
+and settings services. Both the root and the worker use the same metrics
+registry. The existing five scheduled jobs and their flag defaults are unchanged.
+
+This is a composition boundary only: no separate runtime entrypoint, queue engine,
+deployment change or worker activation. A future worker role requires separate
+configuration, shutdown, capacity and failure-recovery acceptance under BW03/BW09.
+
 ## Local development
 
 From the monorepo root:

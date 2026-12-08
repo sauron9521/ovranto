@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
 import { NotificationsModule } from '../../../src/core/notifications/notifications.module.js';
+import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import {
   AdminNotificationInboxService,
   NotificationInboxService,
@@ -467,6 +468,14 @@ describe('App (e2e)', () => {
       NotificationSettingsRepository,
       NotificationInboxService,
       NotificationInboxRepository,
+      AdminNotificationInboxService,
+      AdminNotificationInboxRepository,
+    ]) {
+      expect(
+        modules.filter((module) => module.providers.has(provider)).map((module) => module.metatype),
+      ).toEqual([NotificationsModule]);
+    }
+    for (const provider of [
       OutboxDispatchRepository,
       OutboxDispatchService,
       NotificationDeliveryRepository,
@@ -474,12 +483,13 @@ describe('App (e2e)', () => {
       NotificationRetentionService,
       NotificationEmailSender,
       NotificationEmailDispatchService,
-      AdminNotificationInboxService,
-      AdminNotificationInboxRepository,
     ]) {
       expect(
         modules.filter((module) => module.providers.has(provider)).map((module) => module.metatype),
-      ).toEqual([NotificationsModule]);
+      ).toEqual([NotificationWorkerModule]);
+      expect(app.select(NotificationWorkerModule).get(provider, { strict: true })).toBe(
+        app.get(provider),
+      );
     }
   });
 
