@@ -91,7 +91,9 @@ continues to report assigned program counts separately.
 
 The preview displays each program's latest version title and its actual
 draft/published/archived status, plus the API's total program count. It is
-**read-only**; the separate Trainer Program Builder remains owned by #365.
+**read-only**; each title links to the existing protected program detail route
+without prefetching private data. The destination performs its own fresh
+authorization check. The separate Trainer Program Builder remains owned by #365.
 The client never receives arbitrary unbounded program rows, credentials or
 unapproved trainer program data. API 401/403 invalidates the entire protected
 workspace even after a previous capability read; API outage/invalid response
