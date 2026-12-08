@@ -121,6 +121,34 @@ No staleness threshold, readiness gate, automated restart, standalone
 scrape transport or role activation is approved; those require calibrated
 deadlines, private collection and independent process evidence.
 
+### Outbox independent process crash evidence (BW-R07.1)
+
+Run the targeted PostgreSQL integration suite using the normal disposable
+test database migration/seed workflow:
+
+```sh
+pnpm --filter @ovranto/api test:e2e outbox-process-recovery.integration
+```
+
+The suite requires explicit identical `DATABASE_URL` and
+`TEST_DATABASE_URL`, `NODE_ENV=test`, a loopback host and a database name
+ending in `_test`. Run only against an isolated serial test database with
+scheduled workers disabled. The IPC-only child uses the existing tsx
+dependency and real Outbox repository and Prisma connections; it accepts
+only a dedicated synthetic security event and no mail configuration.
+The parent kills its own child at an observed post-claim, pre-commit or
+post-commit checkpoint and verifies the exit signal. The pre-commit hook
+is test-only, wrapping the real transaction to hold its commit boundary.
+Assertions use PostgreSQL state and one Inbox effect, not logs. Expiry is
+advanced on only the synthetic row, not the system clock. Stale fences
+cannot overwrite recovered or committed state.
+
+This verifies independent OS-process loss for the Outbox repository.
+It does not activate the worker role or prove its deployed scheduler,
+natural expiry timing, SIGTERM transport drain, external SMTP acceptance
+recovery, multi-container behavior, restore or RPO/RTO. Those remain
+separate BW09/#923/#351 acceptance work.
+
 ## Local development
 
 From the monorepo root:
