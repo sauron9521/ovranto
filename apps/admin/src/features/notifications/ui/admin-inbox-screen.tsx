@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useLayoutEffect, useRef } from 'react';
 import { Card } from '@ovranto/ui-web';
 import { useLocale, useTranslations } from 'next-intl';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
@@ -15,8 +16,37 @@ export function AdminInboxScreen() {
     useAdminInbox();
   const busy = query.isFetching || mutation.isPending;
   const needsSignIn = session.blocked === 'unauthenticated';
+  const heading = useRef<HTMLHeadingElement>(null);
+  const lastFocused = useRef<HTMLElement | null>(null);
+
+  // Permission fencing and read reconciliation may remove or disable the
+  // focused control. Recover to a stable, non-sensitive heading instead of
+  // dropping keyboard users back to the document body.
+  useLayoutEffect(() => {
+    const previous = lastFocused.current;
+    const active = document.activeElement;
+    if (
+      previous &&
+      (!previous.isConnected || previous.matches(':disabled')) &&
+      (active === document.body || active === previous) &&
+      document.visibilityState === 'visible'
+    ) {
+      heading.current?.focus();
+    }
+  });
   return (
-    <main id="main-content" className="mx-auto max-w-4xl space-y-6 px-5 py-9 sm:px-8">
+    <main
+      id="main-content"
+      className="mx-auto max-w-4xl space-y-6 px-5 py-9 sm:px-8"
+      onFocusCapture={(event) => {
+        if (event.target instanceof HTMLElement) lastFocused.current = event.target;
+      }}
+      onBlurCapture={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          lastFocused.current = null;
+        }
+      }}
+    >
       <Link
         prefetch={false}
         href="/"
@@ -24,7 +54,13 @@ export function AdminInboxScreen() {
       >
         {t('back')}
       </Link>
-      <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="rounded-sm text-3xl font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {t('title')}
+      </h1>
       <p className="text-muted-foreground">{t('description')}</p>
       {session.blocked ? (
         <Card className="space-y-2 p-5">
@@ -83,15 +119,13 @@ export function AdminInboxScreen() {
               {t('markAll')}
             </button>
           </div>
-          {session.count !== undefined ? (
-            <p aria-live="polite" className="text-sm font-medium">
-              {t('bellLabel', { count: session.count })}
-            </p>
-          ) : null}
-          {!data && !session.unavailable && !query.isError ? (
-            <p aria-live="polite">{t('loading')}</p>
-          ) : null}
-          {data?.data.length === 0 ? <p>{t('empty')}</p> : null}
+          <div role="status" aria-atomic="true">
+            {session.count !== undefined ? (
+              <p className="text-sm font-medium">{t('bellLabel', { count: session.count })}</p>
+            ) : null}
+            {!data && !session.unavailable && !query.isError ? <p>{t('loading')}</p> : null}
+            {data?.data.length === 0 ? <p>{t('empty')}</p> : null}
+          </div>
           {data?.data.length ? (
             <ul className="divide-y divide-border">
               {data.data.map((item) => (
