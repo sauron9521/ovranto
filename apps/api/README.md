@@ -32,9 +32,27 @@ providers, then closes the application context. It does not load a local
 Run only against a disposable test database using the usual explicit API
 test environment, after building: `node apps/api/dist/worker.js` from the
 repository root. The existing combined HTTP entrypoint is unchanged.
-Role-specific least-privilege configuration, scheduling handover, shutdown,
-capacity and failure-recovery acceptance remain under BW03/BW09. No queue
-engine, deployment change or worker activation is included.
+
+Independent role compositions are now exercised in the PostgreSQL E2E suite.
+They require the same explicit test-only, disabled-notification environment;
+neither is selectable from a production entrypoint or environment role flag.
+
+| Composition                                          | HTTP | Auth/avatar cron jobs | Notification cron jobs |
+| ---------------------------------------------------- | ---- | --------------------- | ---------------------- |
+| Combined `AppModule` (existing runtime)              | Yes  | 2                     | 3                      |
+| `ApiOnlyModule.forCompositionCheck()` (test only)    | Yes  | 2                     | 0                      |
+| `WorkerModule.forRoleCompositionCheck()` (test only) | No   | 0                     | 3                      |
+| `dist/worker.js` (one-shot check)                    | No   | 0                     | 0                      |
+
+Combined and API-only roots share HTTP imports, guards, filters and middleware.
+The split-context test verifies the canonical OpenAPI contract, distinct pools,
+disjoint registered schedules and scheduler teardown. The API test uses
+disposable avatar storage; worker notification flags remain off. This does
+not prove independent process recovery or permit running combined and worker
+roles together. Least-privilege configuration, actual schedule handover,
+bounded shutdown, worker metrics/health, capacity and failure-recovery
+acceptance remain under BW03/BW09. No queue engine, deployment change or
+worker activation is included.
 
 ## Local development
 

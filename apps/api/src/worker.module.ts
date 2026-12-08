@@ -1,47 +1,22 @@
 import { join } from 'node:path';
 
 import { Module, type DynamicModule } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { MailModule } from '@nestjs/mail';
 
 import type { AppConfigService } from '#common/config/app-config.types';
-import { validateEnv } from '#common/config/env.validation';
+import { createRoleCompositionConfig } from '#common/config/role-composition.config';
 import { createMailOptions } from '#common/config/mail.config';
 import { NotificationWorkerModule } from '#core/notifications/notification-worker.module';
 import { PrismaModule } from '#infra/database/index';
-
-/** Composition evidence only: a real worker role is not authorized yet. */
-export function validateWorkerCompositionEnv(input: Record<string, unknown>) {
-  if (input.NODE_ENV !== 'test') {
-    throw new Error('Worker composition check requires NODE_ENV=test');
-  }
-  const env = validateEnv(input);
-  if (
-    env.DATABASE_URL !== input.TEST_DATABASE_URL ||
-    !decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1)).toLowerCase().endsWith('_test')
-  ) {
-    throw new Error('Worker composition check requires an explicit matching test database');
-  }
-  if (
-    env.NOTIFICATION_DISPATCH_ENABLED ||
-    env.NOTIFICATION_EMAIL_ENABLED ||
-    env.NOTIFICATION_RETENTION_MODE !== 'off'
-  ) {
-    throw new Error('Worker composition check requires all notification jobs disabled');
-  }
-  return env;
-}
 
 @Module({})
 export class WorkerModule {
   static async forCompositionCheck(): Promise<DynamicModule> {
     // Validate the explicit fixture environment before initializing providers.
     // Do not read local .env files or import the HTTP AppModule.
-    const config = await ConfigModule.forRoot({
-      isGlobal: true,
-      ignoreEnvFile: true,
-      validate: validateWorkerCompositionEnv,
-    });
+    const config = await createRoleCompositionConfig();
 
     return {
       module: WorkerModule,
@@ -62,8 +37,17 @@ export class WorkerModule {
         }),
         PrismaModule,
         NotificationWorkerModule,
-        // No ScheduleModule: independent scheduling/role handover is a later gate.
+        // The compiled one-shot entrypoint never schedules jobs.
       ],
+    };
+  }
+
+  /** Test-only schedule registration; the same fail-closed environment is required. */
+  static async forRoleCompositionCheck(): Promise<DynamicModule> {
+    const composition = await WorkerModule.forCompositionCheck();
+    return {
+      ...composition,
+      imports: [...(composition.imports ?? []), ScheduleModule.forRoot()],
     };
   }
 }
