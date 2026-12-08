@@ -85,14 +85,83 @@ authorize another agent to take over or clean it.
 
 ### Current coordination boundary
 
-AGT01 is a procedural policy, not an enforced cross-agent lock. Until a
-shared active-task registry and cooperative locking are implemented, confirm
-overlapping or unpublished task ownership with the owner. Do not invent or
-invoke unimplemented agent CLI commands. The owner confirms that all other
+AGT01 is a procedural policy, not an enforced cross-agent lock. AGT02 provides
+local registry storage; until the operator CLI, conflict detector and
+cooperative locking are implemented, confirm overlapping or unpublished
+task ownership with the owner. Do not invent or invoke unimplemented agent
+CLI commands. The owner confirms that all other
 Git operations are stopped before any `--exclusive` operation; normal Git
 does not enforce this assertion. Periodic health reporting remains read-only.
 Do not run global pruning, force removal, mirror pushes or delete recovery
 refs as routine maintenance.
+
+## Local task registry (AGT02)
+
+`scripts/agent-registry.mjs` is the storage and validation contract for the
+future agent CLI. It exposes `readRegistry`, `registerTask` and `updateTask`
+as programmatic functions, not package commands. Do not manually initialize
+or mutate the live registry merely to test the module; use disposable Git
+repositories until the owner approves CLI/lifecycle integration.
+
+### State and ownership
+
+A versioned JSON blob is referenced by
+`refs/ovranto/agents/registry-v1` in the repository's common Git storage.
+All linked worktrees of one clone share this ref. Separate clones, machines
+and GitHub-only sessions do not automatically share it. The ref is not a
+branch, is not part of normal branch pushes and must never be mirror-pushed
+or published. Keep task labels and paths non-secret; never store credentials,
+chat transcripts or user data. The registry is local, not an off-host backup.
+
+| Field                 | Meaning                                                                     |
+| --------------------- | --------------------------------------------------------------------------- |
+| id, owner, title      | Stable task identity, cooperative owner label and short title               |
+| scopes                | Literal repository-relative paths/prefixes; dot means the entire repository |
+| branch, worktree      | Intended task branch and normalized absolute local path                     |
+| baseSha, headSha      | Full Git object IDs; head is initially null                                 |
+| issueNumber, prNumber | Optional positive GitHub identifiers                                        |
+| dependencies          | Other task IDs; no self-reference                                           |
+| status                | Planned, active, blocked, PR open, finished or cancelled                    |
+| createdAt, updatedAt  | UTC timestamps, including the last explicit update                          |
+
+Use distinct IDs for distinct tasks. Active records cannot claim identical
+branch names, worktree paths or non-null PR numbers; finished and cancelled
+records are retained and immutable. Identity and initial base are immutable;
+update status, head, PR, scopes and dependencies through the owning record.
+A recorded PR number cannot be replaced. A finished record requires a head
+and PR number, but recording that state is not verification of a merged PR.
+The future lifecycle integration must validate actual Git/GitHub evidence
+before marking completion or releasing an ownership claim.
+
+### Read and update contract
+
+Read returns `{ revision, state }`, where revision is the exact blob object
+ID, or null only for an absent registry. State has schemaVersion 1, a
+monotonically increasing generation and a task array. Unsupported schemas,
+malformed records, symbolic refs, missing objects and ambiguous active
+ownership fail closed. Read performs no network or checkout mutation.
+
+Registration requires the explicit expected revision, task identity, owner,
+title, scopes, branch, worktree, base SHA, nullable Issue number and dependency
+IDs. It creates a planned record; the path need not exist yet. Updates require
+the expected revision, task ID, owner and allowed changes. An empty update
+can record activity. Timestamps never authorize takeover, expiration, removal
+or closure. Terminal records are retained rather than deleted.
+
+Every update writes a validated blob and uses Git's compare-and-swap ref
+update with the exact previous revision (or the zero object ID for creation).
+Concurrent writers cannot silently lose a committed update. A losing writer
+must reread and review ownership and scope; never blindly retry a stale
+mutation. The current snapshot is retained by its ref; previous blobs are
+not a guaranteed audit history. Registry writes do not change branch tips,
+indexes or worktree files. The owner label is a cooperative identity, not
+authentication or a security boundary.
+
+This is not a reservation of the actual filesystem, PR, database or Git
+worktree. Path aliases and overlapping scope prefixes are not resolved by
+AGT02; conflict detection, evidence reconciliation, locking across Git
+operations, stale task recovery and operator commands are separate steps.
+Do not rely on this module to permit cleanup or override AGT01.
 
 ## Read-only diagnostics
 
