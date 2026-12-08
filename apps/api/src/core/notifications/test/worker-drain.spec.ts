@@ -83,3 +83,112 @@ describe('WorkerDrain', () => {
     expect(exceeded).not.toHaveBeenCalled();
   });
 });
+
+describe('WorkerDrain health observations', () => {
+  it('tracks real admitted work, no-op polls, and monotonic freshness without false readiness', async () => {
+    let wall = 1000;
+    let monotonic = 100;
+    const clock = { now: () => wall, monotonicNow: () => monotonic };
+    const drain = new WorkerDrain(vi.fn(), clock);
+    const gate = deferred();
+    const work = vi.fn(() => gate.promise);
+
+    expect(drain.snapshot(true)).toEqual({
+      enabled: true,
+      phase: 'awaiting-first-run',
+      lastStartedAtMs: null,
+      lastFinishedAtMs: null,
+      lastCompletedAtMs: null,
+      lastOutcome: null,
+      heartbeatAgeMs: null,
+      activeForMs: null,
+    });
+    await drain.run(work, () => false);
+    expect(work).not.toHaveBeenCalled();
+    expect(drain.snapshot(false)).toMatchObject({ phase: 'disabled', heartbeatAgeMs: null });
+
+    const batch = drain.run(work);
+    await Promise.resolve();
+    expect(drain.snapshot(true)).toMatchObject({
+      phase: 'running',
+      lastStartedAtMs: 1000,
+      heartbeatAgeMs: 0,
+      activeForMs: 0,
+    });
+    wall = 500; // Backward civil clock adjustment must not hide a stalled batch.
+    monotonic = 250;
+    expect(drain.run(work)).toBe(batch);
+    expect(drain.snapshot(true)).toMatchObject({
+      phase: 'running',
+      lastStartedAtMs: 1000,
+      heartbeatAgeMs: 150,
+      activeForMs: 150,
+    });
+    gate.resolve();
+    await batch;
+    monotonic = 300;
+    expect(drain.snapshot(true)).toMatchObject({
+      phase: 'idle',
+      lastFinishedAtMs: 500,
+      lastCompletedAtMs: 500,
+      lastOutcome: 'completed',
+      heartbeatAgeMs: 50,
+      activeForMs: null,
+    });
+    expect(work).toHaveBeenCalledOnce();
+    wall = 600;
+    await drain.run(async () => 'failed');
+    expect(drain.snapshot(true)).toMatchObject({
+      lastOutcome: 'failed',
+      lastFinishedAtMs: 600,
+      lastCompletedAtMs: 500,
+    });
+    drain.stop();
+    expect(drain.snapshot(true).phase).toBe('stopped');
+  });
+
+  it('reports a drain in progress without inventing additional heartbeats', async () => {
+    const gate = deferred();
+    const drain = new WorkerDrain(vi.fn());
+    const batch = drain.run(() => gate.promise);
+    await Promise.resolve();
+    const before = drain.snapshot(true);
+    drain.stop();
+    await drain.run(vi.fn(async () => {}));
+    expect(drain.snapshot(true)).toMatchObject({
+      phase: 'draining',
+      lastStartedAtMs: before.lastStartedAtMs,
+      lastFinishedAtMs: null,
+    });
+    gate.resolve();
+    await batch;
+    await drain.wait();
+    expect(drain.snapshot(true)).toMatchObject({ phase: 'stopped', lastOutcome: 'completed' });
+  });
+
+  it('records an unexpected rejection as failed, without retaining error details', async () => {
+    const drain = new WorkerDrain(vi.fn());
+    await expect(
+      drain.run(async () => {
+        throw new Error('private payload');
+      }),
+    ).rejects.toThrow('private payload');
+    const snapshot = drain.snapshot(true);
+    expect(snapshot).toMatchObject({
+      phase: 'idle',
+      lastOutcome: 'failed',
+      lastCompletedAtMs: null,
+    });
+    expect(JSON.stringify(snapshot)).not.toContain('private payload');
+  });
+
+  it('does not record an invocation cancelled before admission', async () => {
+    const drain = new WorkerDrain(vi.fn());
+    const work = vi.fn(async () => {});
+    const batch = drain.run(work);
+    drain.stop();
+    await batch;
+    expect(work).not.toHaveBeenCalled();
+    expect(drain.snapshot(true)).toMatchObject({ phase: 'stopped', heartbeatAgeMs: null });
+  });
+});

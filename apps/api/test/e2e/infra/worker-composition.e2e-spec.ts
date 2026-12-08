@@ -16,6 +16,7 @@ import { enableUriVersioning } from '#common/http/uri-versioning';
 import { createOpenApiDocument } from '#infra/openapi/openapi';
 import { TokenCleanupService } from '../../../src/core/authentication/services/token-cleanup.service.js';
 import { AvatarOrphanCleanupService } from '../../../src/core/accounts/avatar/avatar-orphan-cleanup.service.js';
+import { NotificationWorkerHealthService } from '../../../src/core/notifications/services/notification-worker-health.service.js';
 import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
 import { NotificationEmailDispatchService } from '../../../src/core/notifications/services/notification-email-dispatch.service.js';
@@ -92,9 +93,18 @@ describe('Worker composition check (BW-R04)', () => {
         OutboxDispatchService,
         NotificationEmailDispatchService,
         NotificationRetentionService,
+        NotificationWorkerHealthService,
       ]) {
         expect(worker.get(provider, { strict: true })).toBeInstanceOf(provider);
         expect(modules.filter((module) => module.providers.has(provider))).toHaveLength(1);
+      }
+      expect(Object.values(context.get(NotificationWorkerHealthService).snapshot())).toHaveLength(
+        3,
+      );
+      for (const snapshot of Object.values(
+        context.get(NotificationWorkerHealthService).snapshot(),
+      )) {
+        expect(snapshot).toMatchObject({ enabled: false, phase: 'disabled', heartbeatAgeMs: null });
       }
       expect(context.get(NotificationWorkerMetricsRegistry)).toBeInstanceOf(
         NotificationWorkerMetricsRegistry,
@@ -168,6 +178,7 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
         OutboxDispatchService,
         NotificationEmailDispatchService,
         NotificationRetentionService,
+        NotificationWorkerHealthService,
       ]) {
         expect(worker.get(provider)).toBeInstanceOf(provider);
         expect(() => api?.get(provider)).toThrow();

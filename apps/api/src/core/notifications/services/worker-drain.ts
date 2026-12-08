@@ -1,24 +1,99 @@
 // Diagnostic threshold only, not a lease, cancellation or deployment deadline.
 export const WORKER_DRAIN_BUDGET_MS = 30_000;
 
+export type WorkerBatchOutcome = 'completed' | 'failed';
+export type WorkerPhase =
+  'disabled' | 'awaiting-first-run' | 'idle' | 'running' | 'draining' | 'stopped';
+type Stamp = { at: number; monotonic: number };
+type Clock = { now: () => number; monotonicNow: () => number };
+
+export type WorkerHealthSnapshot = Readonly<{
+  enabled: boolean;
+  phase: WorkerPhase;
+  lastStartedAtMs: number | null;
+  lastFinishedAtMs: number | null;
+  lastCompletedAtMs: number | null;
+  lastOutcome: WorkerBatchOutcome | null;
+  heartbeatAgeMs: number | null;
+  activeForMs: number | null;
+}>;
+
 /** One admitted batch per worker, with monotonic shutdown admission. */
 export class WorkerDrain {
   private stopping = false;
   private active?: Promise<void>;
   private timer?: ReturnType<typeof setTimeout>;
+  private activeSince?: Stamp;
+  private lastStarted?: Stamp;
+  private lastFinished?: Stamp;
+  private lastCompleted?: Stamp;
+  private lastOutcome?: WorkerBatchOutcome;
 
-  constructor(private readonly onBudgetExceeded: () => void) {}
+  constructor(
+    private readonly onBudgetExceeded: () => void,
+    private readonly clock: Clock = {
+      now: () => Date.now(),
+      monotonicNow: () => performance.now(),
+    },
+  ) {}
 
   get isStopping(): boolean {
     return this.stopping;
   }
 
-  run(work: () => Promise<void>): Promise<void> {
+  private stamp(): Stamp {
+    return { at: this.clock.now(), monotonic: this.clock.monotonicNow() };
+  }
+
+  snapshot(enabled: boolean): WorkerHealthSnapshot {
+    const active = this.activeSince;
+    const phase: WorkerPhase = this.stopping
+      ? active
+        ? 'draining'
+        : 'stopped'
+      : active
+        ? 'running'
+        : !enabled
+          ? 'disabled'
+          : this.lastFinished
+            ? 'idle'
+            : 'awaiting-first-run';
+    const now = this.clock.monotonicNow();
+    const age = (stamp?: Stamp) => (stamp ? Math.max(0, Math.floor(now - stamp.monotonic)) : null);
+    return {
+      enabled,
+      phase,
+      lastStartedAtMs: this.lastStarted?.at ?? null,
+      lastFinishedAtMs: this.lastFinished?.at ?? null,
+      lastCompletedAtMs: this.lastCompleted?.at ?? null,
+      lastOutcome: this.lastOutcome ?? null,
+      heartbeatAgeMs: age(active ?? this.lastFinished),
+      activeForMs: age(active),
+    };
+  }
+
+  run(
+    work: () => Promise<WorkerBatchOutcome | void>,
+    isEnabled: () => boolean = () => true,
+  ): Promise<void> {
     if (this.stopping) return Promise.resolve();
     if (this.active) return this.active;
     this.active = Promise.resolve()
       .then(async () => {
-        if (!this.stopping) await work();
+        if (this.stopping || !isEnabled()) return;
+        this.activeSince = this.lastStarted = this.stamp();
+        try {
+          // Completed means the batch returned without a batch-level failure.
+          // It does not establish delivery, backlog clearance or dependency readiness.
+          this.lastOutcome = (await work()) ?? 'completed';
+        } catch (error) {
+          this.lastOutcome = 'failed';
+          throw error;
+        } finally {
+          this.lastFinished = this.stamp();
+          if (this.lastOutcome === 'completed') this.lastCompleted = this.lastFinished;
+          this.activeSince = undefined;
+        }
       })
       .finally(() => {
         clearTimeout(this.timer);

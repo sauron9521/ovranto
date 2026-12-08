@@ -9,6 +9,7 @@ import { NotificationEmailSender } from '../delivery/notification-email.sender.j
 import { NotificationEmailDispatchService } from '../services/notification-email-dispatch.service.js';
 import { NotificationRetentionRepository } from '../repositories/notification-retention.repository.js';
 import { NotificationRetentionService } from '../services/notification-retention.service.js';
+import { NotificationWorkerHealthService } from '../services/notification-worker-health.service.js';
 import { NotificationDeliveryRepository } from '../repositories/notification-delivery.repository.js';
 import { AdminNotificationInboxRepository } from '../repositories/admin-notification-inbox.repository.js';
 import { NotificationInboxRepository } from '../repositories/notification-inbox.repository.js';
@@ -47,6 +48,7 @@ describe('NotificationsModule public boundary', () => {
       NotificationRetentionService,
       NotificationEmailSender,
       NotificationEmailDispatchService,
+      NotificationWorkerHealthService,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, NotificationWorkerModule)).toEqual([]);
     expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, NotificationWorkerModule)).toEqual([]);
