@@ -65,6 +65,10 @@ completed successfully (handles post-capability-check revocation). A malformed,
 failed or unavailable overview displays an explicit unavailable state in each
 KPI card; it never fabricates zeros. A true empty result shows numeric `0`.
 A client list outage is isolated from an otherwise valid KPI overview.
+If the requested client page becomes empty after relationships change, the
+previous-page link returns directly to the last available page (or page one
+when no clients remain). The dashboard distinguishes an empty list from an
+empty page and does not issue an automatic retry or another private read.
 Messages and exact 30-day/assignment semantics are available in uk/en.
 
 Unit contracts cover missing cookie, status and malformed response, zero versus
