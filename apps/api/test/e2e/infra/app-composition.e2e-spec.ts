@@ -159,6 +159,7 @@ import { BodyMeasurementsModule } from '../../../src/core/body-measurements/body
 import { BodyMeasurementsService } from '../../../src/core/body-measurements/public-api.js';
 import { ExercisesModule } from '../../../src/core/exercises/exercises.module.js';
 import { NotificationsModule } from '../../../src/core/notifications/notifications.module.js';
+import { NotificationWorkerHealthService } from '../../../src/core/notifications/services/notification-worker-health.service.js';
 import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { TrainerAthleteRelationshipsModule } from '../../../src/core/trainer-athlete-relationships/trainer-athlete-relationships.module.js';
 import { TrainerOnboardingModule } from '../../../src/core/trainer-onboarding/trainer-onboarding.module.js';
@@ -462,6 +463,7 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     [NotificationWorkerModule, NotificationRetentionService],
     [NotificationWorkerModule, NotificationEmailSender],
     [NotificationWorkerModule, NotificationEmailDispatchService],
+    [NotificationWorkerModule, NotificationWorkerHealthService],
     [NotificationWorkerMetricsModule, NotificationWorkerMetricsRegistry],
     [AppModule, NotificationQueueMetricsService],
     [AuthenticationModule, AuthAccountThrottleService],
@@ -574,6 +576,11 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     const workers = modules.filter((module) => module.metatype === NotificationWorkerModule);
     expect(workers).toHaveLength(1);
     expect(workers[0]?.controllers.size).toBe(0);
+    expect(Object.keys(app.get(NotificationWorkerHealthService).snapshot())).toEqual([
+      'outbox',
+      'email',
+      'retention',
+    ]);
     expect(
       modules
         .filter((module) =>

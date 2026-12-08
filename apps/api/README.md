@@ -66,6 +66,24 @@ authority. The budget is a candidate, not an approved deployment grace
 period; validate actual SIGTERM/SIGKILL, transport and database deadlines,
 all runtime shutdown hooks and orchestrator grace before rollout.
 
+### Private worker lifecycle snapshots (BW-R06)
+
+`NotificationWorkerHealthService.snapshot()` reads the three worker-local
+lifecycle states without database or SMTP access. Fixed keys only: outbox,
+email, retention. The service is private to the worker module and absent
+from the API-only composition; it adds no HTTP endpoint or timer. Each
+snapshot distinguishes disabled, awaiting first run, idle, running,
+draining and stopped; timestamps are epoch milliseconds, while heartbeat
+age and active duration use the monotonic process clock. Missing observations
+are null, not zero. Disabled ticks and overlapping invocations do not
+manufacture a heartbeat. A completed batch (including an empty poll) is
+not proof of successful delivery, a healthy provider, or an empty queue.
+A failed batch preserves the previous completion timestamp. Health readings
+reset on process restart. No staleness threshold, readiness gate, automated
+restart, scrape exposure or role activation is approved by this change;
+those need calibrated deadlines, private collection and independent
+process evidence under BW03/BW08/BW09.
+
 ## Local development
 
 From the monorepo root:

@@ -14,7 +14,7 @@ import { EMAIL_BATCH_LIMIT, EMAIL_SEND_BUDGET_MS } from '../domain/notification-
 import { NotificationDeliveryRepository } from '../repositories/notification-delivery.repository.js';
 import { NotificationEmailSender } from '../delivery/notification-email.sender.js';
 
-import { WorkerDrain } from './worker-drain.js';
+import { WorkerDrain, type WorkerBatchOutcome } from './worker-drain.js';
 
 @Injectable()
 export class NotificationEmailDispatchService
@@ -43,17 +43,25 @@ export class NotificationEmailDispatchService
 
   @Cron('*/15 * * * * *', { waitForCompletion: true })
   dispatch(): Promise<void> {
-    return this.drain.run(() => this.runBatch());
+    return this.drain.run(
+      () => this.runBatch(),
+      () => this.enabled(),
+    );
   }
 
-  private async runBatch(): Promise<void> {
-    if (
-      this.drain.isStopping ||
-      this.config.get('NOTIFICATION_DISPATCH_ENABLED') !== true ||
-      this.config.get('NOTIFICATION_EMAIL_ENABLED') !== true ||
-      !this.config.get('SMTP_URL')
-    )
-      return;
+  private enabled(): boolean {
+    return (
+      this.config.get('NOTIFICATION_DISPATCH_ENABLED') === true &&
+      this.config.get('NOTIFICATION_EMAIL_ENABLED') === true &&
+      Boolean(this.config.get('SMTP_URL'))
+    );
+  }
+
+  getHealth() {
+    return this.drain.snapshot(this.enabled());
+  }
+
+  private async runBatch(): Promise<WorkerBatchOutcome> {
     const counts = {
       accepted: 0,
       not_sent_retryable: 0,
@@ -92,10 +100,12 @@ export class NotificationEmailDispatchService
         if (result === 'lease_lost') counts.lease_lost++;
         else counts[outcome]++;
       }
+      return 'completed';
     } catch {
       // A SENDING lease expires to UNKNOWN if DB completion or process fails.
       this.metrics?.batchFailed('email');
       this.logger.error('NOTIFICATION_EMAIL_BATCH_FAILED');
+      return 'failed';
     } finally {
       this.metrics?.recordEmail(counts);
       if (Object.values(counts).some((count) => count > 0))

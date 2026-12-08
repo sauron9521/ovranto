@@ -10,7 +10,7 @@ import { Cron } from '@nestjs/schedule';
 import type { AppConfigService } from '#common/config/app-config.types';
 import { NotificationRetentionRepository } from '../repositories/notification-retention.repository.js';
 
-import { WorkerDrain } from './worker-drain.js';
+import { WorkerDrain, type WorkerBatchOutcome } from './worker-drain.js';
 
 @Injectable()
 export class NotificationRetentionService implements OnModuleDestroy, BeforeApplicationShutdown {
@@ -36,17 +36,24 @@ export class NotificationRetentionService implements OnModuleDestroy, BeforeAppl
 
   @Cron('0 */15 * * * *', { waitForCompletion: true })
   cleanup(): Promise<void> {
-    return this.drain.run(() => this.runBatch());
+    const mode = this.config.get('NOTIFICATION_RETENTION_MODE');
+    if (mode !== 'preview' && mode !== 'apply') return Promise.resolve();
+    return this.drain.run(() => this.runBatch(mode));
   }
 
-  private async runBatch(): Promise<void> {
+  getHealth() {
     const mode = this.config.get('NOTIFICATION_RETENTION_MODE');
-    if (this.drain.isStopping || (mode !== 'preview' && mode !== 'apply')) return;
+    return this.drain.snapshot(mode === 'preview' || mode === 'apply');
+  }
+
+  private async runBatch(mode: 'preview' | 'apply'): Promise<WorkerBatchOutcome> {
     try {
       const result = await this.repository.run(mode);
       this.logger.log({ event: 'NOTIFICATION_RETENTION_BATCH', ...result });
+      return 'completed';
     } catch {
       this.logger.error('NOTIFICATION_RETENTION_BATCH_FAILED');
+      return 'failed';
     }
   }
 }
