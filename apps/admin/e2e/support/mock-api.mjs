@@ -6,6 +6,15 @@ const adminOrigin = 'http://localhost:3310';
 const adminCookie = '__Host-admin-sid';
 const regularCookie = '__Host-sid';
 const sessions = new Map();
+const operatorId = '00000000-0000-4000-8000-000000000009';
+const plainAdminId = '00000000-0000-4000-8000-000000000010';
+const application = {
+  id: '00000000-0000-4000-8000-000000000011',
+  userId: '00000000-0000-4000-8000-000000000012',
+  status: 'PENDING',
+  createdAt: '2026-11-27T09:00:00.000Z',
+  applicantNote: 'Fixture pending application',
+};
 
 const send = (response, status, body = null, headers = {}) => {
   const meta = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers };
@@ -67,13 +76,28 @@ const server = createServer(async (request, response) => {
     }
     if (
       body.password !== 'FixturePassword123!' ||
-      !['admin@example.test', 'pending@example.test'].includes(body.email)
+      !['admin@example.test', 'pending@example.test', 'plain-admin@example.test'].includes(
+        body.email,
+      )
     ) {
       return send(response, 401, { message: 'Invalid credentials' });
     }
     const token = randomUUID();
     const pending = body.email === 'pending@example.test';
-    sessions.set(token, { owner: body.email, pending });
+    sessions.set(token, {
+      owner: body.email,
+      id: body.email === 'plain-admin@example.test' ? plainAdminId : operatorId,
+      pending,
+      inboxAllowed: body.email === 'admin@example.test',
+      notice: {
+        id: randomUUID(),
+        type: 'admin.trainer.review.required',
+        category: 'ACCOUNT',
+        templateKey: 'admin.trainer.review.required',
+        createdAt: application.createdAt,
+        readAt: null,
+      },
+    });
     return send(response, 200, { mfaRequired: pending }, { 'set-cookie': setAdmin(token) });
   }
 
@@ -84,7 +108,7 @@ const server = createServer(async (request, response) => {
     (path === '/auth/admin-session' || path === '/v1/auth/admin-session')
   ) {
     if (!session || session.pending) return send(response, 401, { message: 'Unauthorized' });
-    return send(response, 200, { id: '00000000-0000-4000-8000-000000000009', role: 'ADMIN' });
+    return send(response, 200, { id: session.id, role: 'ADMIN' });
   }
 
   if (
@@ -102,6 +126,47 @@ const server = createServer(async (request, response) => {
       if (other.owner === session.owner) sessions.delete(key);
     }
     return send(response, 204, null, { 'set-cookie': clearAdmin() });
+  }
+
+  // Test-only control: revoke the current fixture session's operator permission,
+  // without revoking its separate Admin console session.
+  if (request.method === 'POST' && path === '/__fixture/revoke-inbox') {
+    if (!session || session.pending) return send(response, 401);
+    session.inboxAllowed = false;
+    return send(response, 204);
+  }
+
+  const adminPath = path.replace(/^\/v1(?=\/admin\/)/, '');
+  if (adminPath === '/admin/trainer-applications' || adminPath.startsWith('/admin/notifications')) {
+    if (!session || session.pending) return send(response, 401);
+    if (!session.inboxAllowed) return send(response, 403);
+    const owner = request.headers['x-inbox-owner'];
+    if (owner !== undefined && owner !== session.id) return send(response, 409);
+    if (request.method === 'GET' && adminPath === '/admin/trainer-applications') {
+      return send(response, 200, [application]);
+    }
+    if (request.method === 'GET' && adminPath === '/admin/notifications/unread-count') {
+      return send(response, 200, { count: session.notice.readAt === null ? 1 : 0 });
+    }
+    if (request.method === 'GET' && adminPath === '/admin/notifications') {
+      const unread = new URL(request.url, adminOrigin).searchParams.get('unread') === 'true';
+      return send(response, 200, {
+        data: unread && session.notice.readAt !== null ? [] : [session.notice],
+        nextCursor: null,
+      });
+    }
+    if (
+      request.method === 'PATCH' &&
+      adminPath === '/admin/notifications/' + session.notice.id + '/read'
+    ) {
+      session.notice.readAt ??= new Date().toISOString();
+      return send(response, 200, session.notice);
+    }
+    if (request.method === 'POST' && adminPath === '/admin/notifications/read-all') {
+      session.notice.readAt ??= new Date().toISOString();
+      return send(response, 204);
+    }
+    return send(response, 404);
   }
 
   if (request.method === 'GET' && path === '/users/me') {
