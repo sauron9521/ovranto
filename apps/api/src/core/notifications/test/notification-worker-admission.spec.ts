@@ -71,3 +71,49 @@ describe('NotificationWorkerAdmissionService', () => {
     expect(() => fixture(limit)).toThrow('Invalid worker batch admission limit');
   });
 });
+
+describe('Worker admission telemetry', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('observes actual wait, grant and cancellation once, with no fabricated completion', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const admission = fixture(1);
+    const a = new AbortController();
+    const b = new AbortController();
+    const c = new AbortController();
+    const first = await admission.acquire('outbox', a.signal);
+    const second = admission.acquire('email', b.signal);
+    now = 1200;
+    const third = admission.acquire('retention', c.signal);
+    now = 1500;
+    const waiting = admission.telemetry();
+    expect(waiting.workers.email).toMatchObject({ pendingAgeMs: 500, waited: 0 });
+    expect(waiting.workers.retention.pendingAgeMs).toBe(300);
+    c.abort();
+    c.abort();
+    expect(await third).toBeNull();
+    expect(admission.telemetry().workers.retention).toMatchObject({
+      pendingAgeMs: null,
+      cancelled: 1,
+      cancelledWaitMs: 300,
+    });
+    now = 1750;
+    first!();
+    first!();
+    const permit = await second;
+    expect(admission.telemetry().workers.email).toMatchObject({
+      held: true,
+      pendingAgeMs: null,
+      waited: 1,
+      grantedWaitMs: 750,
+    });
+    expect(waiting.workers.email.pendingAgeMs).toBe(500);
+    expect(admission.telemetry().workers.outbox.immediate).toBe(1);
+    b.abort();
+    permit!();
+    expect(admission.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+    expect(admission.telemetry().workers.email.cancelled).toBe(0);
+    expect(admission.acquire('retention', c.signal)).toBeNull();
+    expect(admission.telemetry().workers.retention.cancelled).toBe(1);
+  });
+});

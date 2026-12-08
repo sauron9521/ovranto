@@ -83,6 +83,11 @@ describe('HTTP metrics (real Nest middleware, controller and test DB)', () => {
     );
     expect(sample(result, 'gym_api_notification_worker_enabled{worker="outbox"}')).toBe(0);
     expect(sample(result, 'gym_api_notification_worker_lifecycle_snapshot_success')).toBe(1);
+    expect(sample(result, 'gym_api_notification_worker_admission_snapshot_success')).toBe(1);
+    expect(sample(result, 'gym_api_notification_worker_admission_limit')).toBe(3);
+    expect(sample(result, 'gym_api_notification_worker_admission_active')).toBe(0);
+    expect(sample(result, 'gym_api_notification_worker_admission_waiting')).toBe(0);
+    expect(result).not.toContain('gym_api_notification_worker_admission_pending_age_seconds{');
     expect(
       sample(result, 'gym_api_notification_worker_phase{worker="outbox",phase="disabled"}'),
     ).toBe(1);
