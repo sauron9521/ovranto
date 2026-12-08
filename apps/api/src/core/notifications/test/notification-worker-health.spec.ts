@@ -38,7 +38,7 @@ function fixture(options: Partial<AppEnv> = {}) {
     admission,
   );
   const metrics = new NotificationWorkerMetricsRegistry();
-  const health = new NotificationWorkerHealthService(outbox, email, retention, metrics);
+  const health = new NotificationWorkerHealthService(outbox, email, retention, metrics, admission);
   health.onModuleInit();
   return {
     config,
@@ -63,6 +63,7 @@ describe('NotificationWorkerHealthService', () => {
       retention,
       admission,
       health,
+      metrics,
       outboxRepository,
       emailRepository,
       retentionRepository,
@@ -84,6 +85,15 @@ describe('NotificationWorkerHealthService', () => {
     expect(email.dispatch()).toBe(second);
     await Promise.resolve();
     expect(admission.snapshot()).toEqual({ limit: 1, active: 1, waiting: 2 });
+    const waiting = metrics.render();
+    expect(waiting).toContain('gym_api_notification_worker_admission_active 1');
+    expect(waiting).toContain('gym_api_notification_worker_admission_waiting 2');
+    expect(waiting).toContain(
+      'gym_api_notification_worker_admission_pending_age_seconds{worker="email"} ',
+    );
+    expect(waiting).not.toContain(
+      'gym_api_notification_worker_heartbeat_age_seconds{worker="email"}',
+    );
     expect(outboxRepository.claim).toHaveBeenCalledOnce();
     expect(emailRepository.claimEmail).not.toHaveBeenCalled();
     expect(retentionRepository.run).not.toHaveBeenCalled();
@@ -102,6 +112,12 @@ describe('NotificationWorkerHealthService', () => {
       retentionRepository.run.mock.invocationCallOrder[0]!,
     );
     expect(admission.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+    const settled = metrics.render();
+    expect(settled).toContain(
+      'gym_api_notification_worker_admission_requests_total{worker="email",outcome="waited"} 1',
+    );
+    expect(settled).toContain('gym_api_notification_worker_admission_active 0');
+    expect(settled).not.toContain('gym_api_notification_worker_admission_pending_age_seconds{');
   });
 
   it('publishes a fresh lifecycle snapshot through the same process registry', async () => {

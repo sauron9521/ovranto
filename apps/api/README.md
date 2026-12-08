@@ -85,8 +85,16 @@ This controls local notification batch concurrency only, not database pool
 size, API priority, provider rate, distributed concurrency or a durable
 queue. It does not change any job enable flags. Keep the default until an
 isolated contention/load test justifies a smaller value. Dedicated deployment
-configuration, queue wait telemetry and actual HTTP protection/latency
+configuration and actual HTTP protection/latency
 evidence remain separate acceptance work.
+
+Admission metrics (BW-R08.2) are exposed by the existing private scrape
+through a separate synchronous reader. The fixed per-worker counters
+distinguish immediate grants, queued grants and queued cancellations,
+including cumulative monotonic wait seconds for settled queued requests.
+Pending age is omitted unless a request is actually waiting. Permit
+saturation does not establish database or API saturation. No new scrape
+transport, alert thresholds or deployment configuration are introduced.
 
 ### Private worker lifecycle snapshots (BW-R06)
 

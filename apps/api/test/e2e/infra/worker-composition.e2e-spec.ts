@@ -200,6 +200,11 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
       const workerMetrics = worker.get(NotificationWorkerMetricsRegistry);
       expect(apiMetrics).not.toBe(workerMetrics);
       expect(apiMetrics.render()).not.toContain('gym_api_notification_worker_phase{');
+      expect(apiMetrics.render()).not.toContain('gym_api_notification_worker_admission_');
+      expect(workerMetrics.render()).toContain(
+        'gym_api_notification_worker_admission_snapshot_success 1',
+      );
+      expect(workerMetrics.render()).toContain('gym_api_notification_worker_admission_active 0');
       expect(workerMetrics.render()).toContain(
         'gym_api_notification_worker_lifecycle_snapshot_success 1',
       );
@@ -305,11 +310,20 @@ describe('Notification worker shutdown (BW-R04)', () => {
       );
       expect(claim).not.toHaveBeenCalled();
       expect(outbox.getHealth().heartbeatAgeMs).toBeNull();
+      const metrics = context.get(NotificationWorkerMetricsRegistry);
+      expect(metrics.render()).toContain('gym_api_notification_worker_admission_waiting 1');
+      expect(metrics.render()).toContain('gym_api_notification_worker_admission_saturated 1');
       closing = context.close();
       await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
       expect(disconnect).not.toHaveBeenCalled();
       await queued;
       expect(admission.snapshot()).toEqual({ limit: 1, active: 1, waiting: 0 });
+      expect(metrics.render()).toContain(
+        'gym_api_notification_worker_admission_requests_total{worker="outbox",outcome="cancelled"} 1',
+      );
+      expect(metrics.render()).not.toContain(
+        'gym_api_notification_worker_admission_pending_age_seconds{',
+      );
       expect(claim).not.toHaveBeenCalled();
       await retention.cleanup();
       expect(run).toHaveBeenCalledOnce();

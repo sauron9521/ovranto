@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  renderWorkerAdmission,
+  type AdmissionReader,
+} from './notification-worker-admission.metrics.js';
 import { renderWorkerLifecycle } from './notification-worker-lifecycle.metrics.js';
 import type { WorkerLifecycleReader } from './notification-worker-lifecycle.types.js';
 
@@ -26,6 +30,12 @@ export class NotificationWorkerMetricsRegistry {
   private durationCount = 0;
   private durationSum = 0;
   private lifecycleReader?: WorkerLifecycleReader;
+  private admissionReader?: AdmissionReader;
+
+  registerAdmissionReader(reader: AdmissionReader): void {
+    if (this.admissionReader) throw new Error('Worker admission reader already registered');
+    this.admissionReader = reader;
+  }
 
   registerLifecycleReader(reader: WorkerLifecycleReader): void {
     if (this.lifecycleReader) throw new Error('Worker lifecycle reader already registered');
@@ -86,6 +96,10 @@ export class NotificationWorkerMetricsRegistry {
       'gym_api_notification_email_attempt_duration_seconds_sum ' + this.durationSum,
       '',
     ];
-    return lines.join('\n') + renderWorkerLifecycle(this.lifecycleReader);
+    return (
+      lines.join('\n') +
+      renderWorkerLifecycle(this.lifecycleReader) +
+      renderWorkerAdmission(this.admissionReader)
+    );
   }
 }

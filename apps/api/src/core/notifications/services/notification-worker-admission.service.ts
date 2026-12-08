@@ -7,10 +7,20 @@ import {
   type WorkerLifecycleSnapshot,
 } from '#common/http-metrics/notification-worker-lifecycle.types';
 
+import type { AdmissionSnapshot } from '#common/http-metrics/notification-worker-admission.metrics';
+
 type Worker = keyof WorkerLifecycleSnapshot;
+const initialCounters = () => ({
+  immediate: 0,
+  waited: 0,
+  cancelled: 0,
+  grantedWaitMs: 0,
+  cancelledWaitMs: 0,
+});
 export type WorkerPermit = () => void;
 type Pending = {
   signal: AbortSignal;
+  queuedAt: number;
   resolve: (permit: WorkerPermit | null) => void;
   cancel: () => void;
 };
@@ -21,6 +31,11 @@ export class NotificationWorkerAdmissionService {
   private readonly limit: number;
   private readonly active = new Set<Worker>();
   private readonly pending = new Map<Worker, Pending>();
+  private readonly counters = {
+    outbox: initialCounters(),
+    email: initialCounters(),
+    retention: initialCounters(),
+  };
 
   constructor(@Inject(ConfigService) config: AppConfigService) {
     this.limit = config.get('NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES') ?? 3;
@@ -33,21 +48,54 @@ export class NotificationWorkerAdmissionService {
     if (this.active.has(worker) || this.pending.has(worker)) {
       throw new Error('Duplicate worker batch admission');
     }
-    if (this.active.size < this.limit && this.pending.size === 0) return this.grant(worker);
+    if (this.active.size < this.limit && this.pending.size === 0) {
+      this.counters[worker].immediate++;
+      return this.grant(worker);
+    }
 
     return new Promise<WorkerPermit | null>((resolve) => {
+      const queuedAt = performance.now();
       const cancel = () => {
-        this.pending.delete(worker);
+        if (!this.pending.delete(worker)) return;
+        this.recordWait(worker, queuedAt, 'cancelled');
         signal.removeEventListener('abort', cancel);
         resolve(null);
       };
-      this.pending.set(worker, { signal, resolve, cancel });
+      this.pending.set(worker, { signal, queuedAt, resolve, cancel });
       signal.addEventListener('abort', cancel, { once: true });
     });
   }
 
   snapshot() {
     return { limit: this.limit, active: this.active.size, waiting: this.pending.size };
+  }
+
+  telemetry(): AdmissionSnapshot {
+    const now = performance.now();
+    const observation = (worker: Worker) => {
+      const queuedAt = this.pending.get(worker)?.queuedAt;
+      return {
+        ...this.counters[worker],
+        held: this.active.has(worker),
+        pendingAgeMs: queuedAt === undefined ? null : Math.max(0, now - queuedAt),
+      };
+    };
+    return {
+      limit: this.limit,
+      workers: {
+        outbox: observation('outbox'),
+        email: observation('email'),
+        retention: observation('retention'),
+      },
+    };
+  }
+
+  private recordWait(worker: Worker, queuedAt: number, outcome: 'waited' | 'cancelled'): void {
+    const counts = this.counters[worker];
+    const elapsed = Math.max(0, performance.now() - queuedAt);
+    counts[outcome]++;
+    if (outcome === 'waited') counts.grantedWaitMs += elapsed;
+    else counts.cancelledWaitMs += elapsed;
   }
 
   private grant(worker: Worker): WorkerPermit {
@@ -66,7 +114,9 @@ export class NotificationWorkerAdmissionService {
       if (this.active.size >= this.limit) break;
       this.pending.delete(worker);
       entry.signal.removeEventListener('abort', entry.cancel);
-      entry.resolve(entry.signal.aborted ? null : this.grant(worker));
+      const aborted = entry.signal.aborted;
+      this.recordWait(worker, entry.queuedAt, aborted ? 'cancelled' : 'waited');
+      entry.resolve(aborted ? null : this.grant(worker));
     }
   }
 }

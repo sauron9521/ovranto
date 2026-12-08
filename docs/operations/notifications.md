@@ -89,6 +89,40 @@ No new alert rule, automated restart or readiness decision is authorized.
 Actual private worker scrape transport, load/overhead, calibrated thresholds
 and alert delivery remain acceptance work.
 
+### Process-local admission pressure (BW-R08.2)
+
+The authenticated scrape additionally reads the worker admission provider.
+These fixed series use the prefix `gym_api_notification_worker_admission_`
+and are absent in API-only composition. Failure is isolated from lifecycle
+and database snapshots; only admission snapshot success 0 is emitted for
+an invalid or failed admission observation.
+
+| Metric suffix       | Meaning                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| snapshot_success    | 1 for successful local read, 0 on failure                                      |
+| limit               | Configured process-local batch permit capacity                                 |
+| active              | Held permits, including final persistence                                      |
+| waiting             | Invocations waiting for permits, not stored job count                          |
+| saturated           | 1 when all permits are held                                                    |
+| permit_held         | 0/1 per worker                                                                 |
+| pending_age_seconds | Monotonic wait age per currently queued worker; otherwise absent               |
+| requests_total      | Per-worker immediate, waited or cancelled permit decisions                     |
+| wait_seconds_total  | Cumulative settled queued wait seconds, by worker and waited/cancelled outcome |
+
+Immediate and waited grants are permit decisions, not completed jobs.
+Cancellation counts only a pending invocation removed before grant; a
+grant followed by a shutdown race is still a grant, not proof of work.
+Disabled ticks, coalesced ticks and pre-aborted requests are not counted.
+Counters reset on process restart. Compute mean settled granted wait
+from the ratio of rates of wait seconds and waited requests (only where
+the denominator is positive); this is not a percentile. Pending age
+covers still-unsettled waits separately. Inspect by target and worker;
+do not sum the per-process limits or waiting gauges to infer global
+admission guarantees. A saturated permit budget alone is not an incident
+or a database pool saturation signal. Correlate with due lag, CPU, pool
+wait and HTTP latency before selecting limits. No new automatic actions,
+alert thresholds or runtime transport are approved.
+
 Queue gauges cover the shared database. Do not sum them across API
 replicas. Compare or deduplicate by database/cluster using max for queue
 depths and age; verify target identity and use per-target snapshot success.
