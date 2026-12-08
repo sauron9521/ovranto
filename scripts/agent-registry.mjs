@@ -75,7 +75,7 @@ function uniqueStrings(v, check, min = 0) {
   );
 }
 
-function scope(v) {
+export function isTaskScope(v) {
   return (
     typeof v === 'string' &&
     v.length <= 500 &&
@@ -123,7 +123,7 @@ function validateTask(task, length) {
     typeof task.title !== 'string' ||
     task.title.length > 200 ||
     !textPattern.test(task.title) ||
-    !uniqueStrings(task.scopes, scope, 1) ||
+    !uniqueStrings(task.scopes, isTaskScope, 1) ||
     typeof task.branch !== 'string' ||
     !branchPattern.test(task.branch) ||
     task.branch.length > 200 ||

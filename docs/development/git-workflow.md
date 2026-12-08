@@ -86,9 +86,9 @@ authorize another agent to take over or clean it.
 ### Current coordination boundary
 
 AGT01 is a procedural policy, not an enforced cross-agent lock. AGT02 provides
-local registry storage; until the operator CLI, conflict detector and
-cooperative locking are implemented, confirm overlapping or unpublished
-task ownership with the owner. Do not invent or invoke unimplemented agent
+local registry storage and AGT03 provides snapshot conflict inspection;
+until the operator CLI, cooperative locking and lifecycle integration are
+implemented, confirm overlapping or unpublished task ownership with the owner. Do not invent or invoke unimplemented agent
 CLI commands. The owner confirms that all other
 Git operations are stopped before any `--exclusive` operation; normal Git
 does not enforce this assertion. Periodic health reporting remains read-only.
@@ -158,10 +158,72 @@ indexes or worktree files. The owner label is a cooperative identity, not
 authentication or a security boundary.
 
 This is not a reservation of the actual filesystem, PR, database or Git
-worktree. Path aliases and overlapping scope prefixes are not resolved by
-AGT02; conflict detection, evidence reconciliation, locking across Git
-operations, stale task recovery and operator commands are separate steps.
+worktree. AGT03 inspects lexical scope overlaps, but real filesystem aliases,
+external evidence reconciliation, locking across Git operations, stale task
+recovery and operator commands remain separate concerns.
 Do not rely on this module to permit cleanup or override AGT01.
+
+## Registered task conflict inspection (AGT03)
+
+`scripts/agent-conflicts.mjs` exposes `classifyTaskScopes(scopes)` and
+`inspectTaskConflicts({ cwd, proposal })`. These are programmatic,
+read-only functions, not operator commands. The proposal supplies task ID,
+owner, literal scopes, branch, normalized absolute worktree, dependency IDs,
+and nullable Issue and PR numbers. On resume, use the registered identity;
+do not exclude another task just because it has the same owner.
+
+The detector compares the proposal with the validated AGT02 snapshot.
+Planned, active, blocked and PR-open records retain their claims regardless
+of age. Finished and cancelled records release only their registered
+claims; this is not evidence that the underlying worktree or PR is safe
+to reuse. A terminal task ID cannot be reused.
+
+### Conflict policy
+
+| Group                  | Examples of paths requiring coordination                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| Literal scope          | Same file, parent/child directory or repository-wide dot scope                              |
+| Database schema        | Prisma schema, migrations, configuration and generated Prisma client                        |
+| API contract           | API interfaces, OpenAPI, API client, core DTO/type/contract surfaces and public entrypoints |
+| Workspace dependencies | Root and workspace manifests, lockfile, workspace configuration and patches                 |
+| CI and hooks           | Workflows, composite actions, Husky, CI scripts, pre-push checks and Turbo configuration    |
+| Deployment             | Infrastructure, Dockerfiles and deployment/release/staging scripts                          |
+| Agent coordination     | AGENTS.md, this guide and agent/Git tooling                                                 |
+
+Path comparisons use segment boundaries, Unicode NFC and case-folding by
+lowercasing as a conservative policy. A broad directory includes its
+potentially shared files; declare narrow paths when appropriate. Same-named
+branches, overlapping absolute worktree paths, identical non-null Issue or
+PR IDs and conflicting task identity also require coordination. An explicit
+dependency must be recorded finished; missing, cancelled, unfinished or
+cyclic dependencies block independent work. A finished registry record is
+not verified GitHub merge evidence.
+
+The rules classify declared repository paths, not runtime activity or
+the semantic contents of files. For example, declare the API schema and
+generated client paths when a change affects them, even if the initial
+edit is in a frontend application. Shared databases, ports, containers,
+symlinks, filesystem aliases and production resources still require explicit
+owner coordination. The resource groups are intentionally conservative
+and not an exhaustive dependency graph.
+
+### Snapshot result
+
+The report returns the exact registry revision, generation, task ID,
+classified resource groups, conflicts and status. Each conflict identifies
+the other task and, where applicable, a representative overlapping path
+pair or shared group. `blocked` requires coordination; do not override
+it simply because the changes are in different files.
+`no-registered-conflict` means only that no conflict was found in this
+snapshot. An absent registry is not a complete inventory.
+
+Inspection never mutates refs, indexes, task state or checkout files and
+does not contact GitHub. The subsequent integration must use the inspected
+revision for any compare-and-swap registry mutation, recheck on a changed
+revision, and reconcile live Git/GitHub evidence. AGT03 does not enforce
+the policy at register/update time and does not reserve resources. Until
+AGT04–AGT06, the owner remains responsible for coordinating unpublished
+and overlapping work under AGT01.
 
 ## Read-only diagnostics
 
