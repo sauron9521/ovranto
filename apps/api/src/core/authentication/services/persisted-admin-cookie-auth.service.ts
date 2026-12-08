@@ -144,8 +144,9 @@ export class PersistedAdminCookieAuthService {
   }
 
   /**
-   * Resolve a browser POST operator in the same transaction as the protected command.
-   * Commands that modify the operator session need a write lock from the outset.
+   * Resolve a browser POST operator. Use this transaction for the command or
+   * recheck authority under the command's locks. Commands that modify the
+   * operator session need a write lock from the outset.
    */
   async resolvePostPrincipal(
     tx: Prisma.TransactionClient,

@@ -34,6 +34,14 @@ export const signInSchema = z.strictObject({
   password: signInPasswordSchema,
 });
 
+export const adminStepUpProofSchema = z.strictObject({
+  password: signInPasswordSchema,
+  code: z
+    .string()
+    .regex(/^[0-9]{6}$/)
+    .meta({ writeOnly: true }),
+});
+
 export const signUpSchema = z.strictObject({
   email: credentialsEmailSchema,
   password: strongPasswordSchema,

@@ -1,4 +1,5 @@
 import {
+  adminStepUpProofSchema,
   emailSchema,
   refreshTokenSchema,
   resetPasswordSchema,
@@ -84,5 +85,32 @@ describe('Auth Zod request schemas (pre-migration contract)', () => {
     expect(
       resetPasswordSchema.safeParse({ token: 'token', password: strongPassword, extra: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe('Admin step-up proof', () => {
+  const proof = { password: ' pass phrase ', code: '012345' };
+
+  it('preserves credentials and marks both fields write-only', () => {
+    expect(adminStepUpProofSchema.parse(proof)).toEqual(proof);
+    expect(adminStepUpProofSchema.shape.password.meta()).toMatchObject({ writeOnly: true });
+    expect(adminStepUpProofSchema.shape.code.meta()).toMatchObject({ writeOnly: true });
+  });
+
+  it('rejects malformed bodies, invalid credentials and caller-supplied identity', () => {
+    for (const input of [
+      null,
+      [],
+      {},
+      { password: proof.password },
+      { ...proof, password: ' \t ' },
+      { ...proof, code: 123456 },
+      { ...proof, code: '12345' },
+      { ...proof, code: '12345a' },
+      { ...proof, code: '123456\n' },
+      { ...proof, sessionId: 'unexpected' },
+    ]) {
+      expect(adminStepUpProofSchema.safeParse(input).success).toBe(false);
+    }
   });
 });

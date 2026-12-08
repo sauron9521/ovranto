@@ -854,3 +854,64 @@ The caller keeps the transaction open through its protected work. Commands
 that modify the operator session need the existing write-lock path.
 This adds an internal boundary for future commands. Controller wiring and
 fresh step-up for sensitive actions remain separate.
+
+## R4d.2e — Fresh TOTP for a protected Admin command
+
+The internal step-up service accepts a principal resolved by the trusted
+Admin request boundary. It applies a separate account quota and checks
+the current persisted TOTP session and all required permissions under
+locks before verifying a fresh authenticator code. A previously claimed
+code cannot authorize another command.
+
+The command receives the transaction used to claim the code. A command
+error rolls both changes back. Failed proof accounting commits while the
+command remains uncalled. The service rechecks the session after proof,
+and creates no reusable step-up grant. Existing HTTP routes retain their
+current behavior. R4d.2f adds password re-authentication.
+
+## R4d.2f — Confirm the current password before step-up
+
+A protected command now requires the account's current password and a
+fresh TOTP code under the existing step-up quota. Password verification
+runs outside the transaction. After acquiring the owner lock, the service
+checks current session authority and re-reads the stored password hash.
+A wrong or superseded password denies the command before the TOTP step
+is claimed.
+
+PostgreSQL coverage exercises a bad password and a credential change
+between verification and locking. The existing tests still cover proof
+replay, permission and session loss, and rollback with the command.
+The HTTP wiring and command-specific policies remain separate.
+
+## R4d.2g — Resolve the operator for browser step-up
+
+The internal browser step-up entry point accepts a trusted Admin POST
+and derives the operator from the dedicated verified Admin cookie. It
+checks all command permissions in a short lookup transaction, then
+releases those locks before verifying the password. The command transaction
+rechecks the same session and permissions and claims the fresh TOTP code
+atomically with the command.
+
+The PostgreSQL test exercises a pending cookie, a missing cookie or
+Origin, rejected password and TOTP proofs, and rollback through this entry
+point. Live Admin HTTP routes retain their current behavior.
+
+## R4d.2h — Roll back TOTP if Admin authority expires during step-up
+
+The post-proof authority check still runs under the command's locks. If
+the session expires before that check, the transaction rolls back the
+successful TOTP claim and returns a denied result. Invalid proof attempts
+still commit their failure accounting.
+
+The PostgreSQL regression test moves the clock to the session's idle
+deadline after successful TOTP verification. It checks that the command
+stays uncalled and the authenticator retains its previous claimed step.
+
+## R4d.2i — Validate the Admin step-up proof before database lookup
+
+The browser step-up entry point validates the proof before opening the
+principal lookup transaction. The shared strict schema requires the
+existing sign-in password format and exactly six ASCII digits, preserves
+both submitted values, and marks both fields as write-only. A malformed
+body or an unexpected field is denied before credential verification.
+The transaction-bound service uses the same schema for its internal callers.
