@@ -867,5 +867,18 @@ The command receives the transaction used to claim the code. A command
 error rolls both changes back. Failed proof accounting commits while the
 command remains uncalled. The service rechecks the session after proof,
 and creates no reusable step-up grant. Existing HTTP routes retain their
-current behavior. Password re-authentication, command-specific rules and
-routing remain separate.
+current behavior. R4d.2f adds password re-authentication.
+
+## R4d.2f — Confirm the current password before step-up
+
+A protected command now requires the account's current password and a
+fresh TOTP code under the existing step-up quota. Password verification
+runs outside the transaction. After acquiring the owner lock, the service
+checks current session authority and re-reads the stored password hash.
+A wrong or superseded password denies the command before the TOTP step
+is claimed.
+
+PostgreSQL coverage exercises a bad password and a credential change
+between verification and locking. The existing tests still cover proof
+replay, permission and session loss, and rollback with the command.
+The HTTP wiring and command-specific policies remain separate.

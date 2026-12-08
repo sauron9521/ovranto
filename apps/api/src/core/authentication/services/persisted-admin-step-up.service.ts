@@ -1,4 +1,4 @@
-import { AuthenticationStorage, MfaService } from '@nestjs/authentication';
+import { AuthenticationStorage, MfaService, type PasswordHasher } from '@nestjs/authentication';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma } from '#prisma/client';
 import type { AppConfigService } from '#common/config/app-config.types';
@@ -7,6 +7,8 @@ import {
   parseAdminPermissionRequirement,
   type AdminPermission,
 } from '#common/rbac/admin-permissions';
+import type { PrismaService } from '#infra/database/index';
+import { signInSchema } from '../dto/auth.schemas.js';
 import type { PrismaMfaStore } from '../stores/prisma-mfa.store.js';
 import {
   AUTH_ACCOUNT_THROTTLE_POLICIES,
@@ -15,6 +17,7 @@ import {
 import type { PersistedAdminSessionAuthorityService } from './persisted-admin-session-authority.service.js';
 
 type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
+type StepUpProof = Readonly<{ password: string; code: string }>;
 
 /**
  * Internal step-up for one command. The caller must resolve the principal
@@ -25,6 +28,8 @@ type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
 export class PersistedAdminStepUpService {
   constructor(
     private readonly config: AppConfigService,
+    private readonly database: Pick<PrismaService, 'user'>,
+    private readonly passwords: Pick<PasswordHasher, 'verify'>,
     private readonly authority: Pick<PersistedAdminSessionAuthorityService, 'permits'>,
     private readonly factors: Pick<PrismaMfaStore, 'withLockedOwner'>,
     private readonly throttle: Pick<AuthAccountThrottleService, 'assertAllowed'>,
@@ -33,7 +38,7 @@ export class PersistedAdminStepUpService {
   async execute<T>(
     { userId, sessionId }: AdminPrincipal,
     required: readonly AdminPermission[],
-    code: string,
+    { password, code }: StepUpProof,
     command: (tx: Prisma.TransactionClient, actor: AdminPrincipal) => Promise<T>,
   ): Promise<T | null> {
     const permissions = parseAdminPermissionRequirement(required);
@@ -41,6 +46,7 @@ export class PersistedAdminStepUpService {
       !userId ||
       !sessionId ||
       !permissions ||
+      !signInSchema.shape.password.safeParse(password).success ||
       typeof code !== 'string' ||
       !/^\d{6}$/.test(code)
     ) {
@@ -53,8 +59,17 @@ export class PersistedAdminStepUpService {
     const actor = { userId, sessionId };
     await this.throttle.assertAllowed(userId, AUTH_ACCOUNT_THROTTLE_POLICIES.adminMfaStepUp);
 
+    const where = { id: userId, status: 'ACTIVE', deletedAt: null } as const;
+    const select = { passwordHash: true } as const;
+    const initial = await this.database.user.findUnique({ where, select });
+    // Password hashing stays outside the transaction. Recheck the same
+    // credential under the owner lock before consuming the TOTP proof.
+    if (!initial || !(await this.passwords.verify(password, initial.passwordHash))) return null;
+
     return this.factors.withLockedOwner(userId, async (tx, store) => {
       if (!(await this.authority.permits(tx, actor, permissions))) return null;
+      const current = await tx.user.findUnique({ where, select });
+      if (current?.passwordHash !== initial.passwordHash) return null;
 
       const storage = new AuthenticationStorage();
       storage.registerSource({ mfa: store });
