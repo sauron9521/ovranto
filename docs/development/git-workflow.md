@@ -708,6 +708,49 @@ Do not transfer a dirty checkout, unrecorded head, planned or terminal
 task. This is not automatic stale-task takeover, worktree reconstruction,
 adoption or cancellation of an already started task.
 
+## Registry-aware stack consolidation planning (AGT11)
+
+The first consolidation stage is deliberately read-only. Inspect an
+existing, explicitly reviewed chain of two to four open same-repository
+PRs before designing any consolidation operation. The root must be the
+exact open PR of a registered task, targeting main. Every subsequent PR
+must be a draft targeting the preceding branch and descend linearly
+from that branch's exact live head. Use the existing task owner and
+ordered PR numbers:
+
+```sh
+pnpm git:stack consolidation-plan --task trainer-editor --owner trainer-agent --prs 123,124,125
+```
+
+The plan requires a clean canonical root worktree, a consistent registry
+revision, no registered root conflicts, verified live main and exact
+remote PR heads. Child branches must not belong to another nonterminal
+claim. It checks each child commit and the cumulative tracked diff
+against the root's reserved scope, rejects omitted PRs sharing a stack
+branch, bounds the inventory and commit ranges, and rechecks external
+evidence before returning. The output records the root, tip, main,
+merge base, individual steps, paths and registry revision. Missing local
+objects or incomplete GitHub evidence block inspection rather than
+triggering an implicit fetch.
+
+A stale main ancestor produces main-integration-required. Otherwise
+review-required means evidence is available for human review, **not**
+merge readiness or permission to consolidate. Both states explicitly
+return mutationAuthorized false. GitHub evidence is not an atomic
+snapshot and does not prove external child ownership or absence of
+unregistered work.
+
+This command does not register child tasks, create branches or PRs,
+update a root branch, close PRs, transfer claims, or merge anything.
+There is no apply mode. The existing guarded stack promotion restriction
+remains unchanged. Do not create an unregistered stack to exercise this
+diagnostic. Until a coordinated stack lifecycle is implemented and
+rolled out, accumulate related work in one registered PR using AGT08.
+A subsequent stage must reserve stack ownership, protect all member
+heads and reconcile partial publication and consolidation before
+releasing any claim. Owner review, exact-head CI and current-main CI
+remain mandatory.
+
 ## Read-only diagnostics
 
 - `pnpm git:doctor` — local branch, worktree and main divergence summary.
