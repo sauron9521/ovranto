@@ -5,11 +5,11 @@ import {
   type AdminPermission,
 } from '#common/rbac/admin-permissions';
 import type { PrismaService } from '#infra/database/index';
+import { adminStepUpProofSchema } from '../dto/auth.schemas.js';
 import type { PersistedAdminCookieAuthService } from './persisted-admin-cookie-auth.service.js';
 import type {
   AdminPrincipal,
   PersistedAdminStepUpService,
-  StepUpProof,
 } from './persisted-admin-step-up.service.js';
 
 /** Internal entry point for a sensitive command from the Admin browser. */
@@ -23,11 +23,12 @@ export class PersistedAdminBrowserStepUpService {
   async execute<T>(
     request: Pick<Request, 'headers' | 'method'>,
     required: readonly AdminPermission[],
-    { password, code }: StepUpProof,
+    input: unknown,
     command: (tx: Prisma.TransactionClient, actor: AdminPrincipal) => Promise<T>,
   ): Promise<T | null> {
     const permissions = parseAdminPermissionRequirement(required);
-    if (!permissions) return null;
+    const proof = adminStepUpProofSchema.safeParse(input);
+    if (!permissions || !proof.success) return null;
 
     // Release the lookup locks before password verification and the command's
     // owner lock. Step-up rechecks the same session and permissions under lock.
@@ -36,6 +37,6 @@ export class PersistedAdminBrowserStepUpService {
     );
     if (!actor) return null;
 
-    return this.stepUp.execute(actor, permissions, { password, code }, command);
+    return this.stepUp.execute(actor, permissions, proof.data, command);
   }
 }

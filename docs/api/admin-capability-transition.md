@@ -906,3 +906,12 @@ still commit their failure accounting.
 The PostgreSQL regression test moves the clock to the session's idle
 deadline after successful TOTP verification. It checks that the command
 stays uncalled and the authenticator retains its previous claimed step.
+
+## R4d.2i — Validate the Admin step-up proof before database lookup
+
+The browser step-up entry point validates the proof before opening the
+principal lookup transaction. The shared strict schema requires the
+existing sign-in password format and exactly six ASCII digits, preserves
+both submitted values, and marks both fields as write-only. A malformed
+body or an unexpected field is denied before credential verification.
+The transaction-bound service uses the same schema for its internal callers.

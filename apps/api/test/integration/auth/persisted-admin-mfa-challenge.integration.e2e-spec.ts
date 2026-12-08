@@ -540,6 +540,19 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       vi.setSystemTime(now + 30_000);
       const freshCode = codeAt(owner.secret);
       const proof = { password, code: freshCode };
+      const transaction = vi.fn(() => {
+        throw new Error('Malformed proof must not open a database transaction');
+      });
+      const validation = new PersistedAdminBrowserStepUpService(
+        { $transaction: transaction },
+        browser,
+        stepUp,
+      );
+      for (const input of [null, { ...proof, sessionId: actor.sessionId }]) {
+        expect(await validation.execute(adminPost, required, input, deniedCommand)).toBeNull();
+      }
+      expect(transaction).not.toHaveBeenCalled();
+
       await expect(
         browserStepUp.execute(
           { ...adminPost, headers: { cookie: adminPost.headers.cookie } },

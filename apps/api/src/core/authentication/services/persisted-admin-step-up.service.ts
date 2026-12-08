@@ -8,7 +8,7 @@ import {
   type AdminPermission,
 } from '#common/rbac/admin-permissions';
 import type { PrismaService } from '#infra/database/index';
-import { signInSchema } from '../dto/auth.schemas.js';
+import { adminStepUpProofSchema } from '../dto/auth.schemas.js';
 import type { PrismaMfaStore } from '../stores/prisma-mfa.store.js';
 import {
   AUTH_ACCOUNT_THROTTLE_POLICIES,
@@ -17,7 +17,6 @@ import {
 import type { PersistedAdminSessionAuthorityService } from './persisted-admin-session-authority.service.js';
 
 export type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
-export type StepUpProof = Readonly<{ password: string; code: string }>;
 
 class StepUpAuthorityLost extends Error {}
 
@@ -40,21 +39,14 @@ export class PersistedAdminStepUpService {
   async execute<T>(
     { userId, sessionId }: AdminPrincipal,
     required: readonly AdminPermission[],
-    { password, code }: StepUpProof,
+    input: unknown,
     command: (tx: Prisma.TransactionClient, actor: AdminPrincipal) => Promise<T>,
   ): Promise<T | null> {
     const permissions = parseAdminPermissionRequirement(required);
-    if (
-      !userId ||
-      !sessionId ||
-      !permissions ||
-      !signInSchema.shape.password.safeParse(password).success ||
-      typeof code !== 'string' ||
-      !/^\d{6}$/.test(code)
-    ) {
-      return null;
-    }
+    const proof = adminStepUpProofSchema.safeParse(input);
+    if (!userId || !sessionId || !permissions || !proof.success) return null;
 
+    const { password, code } = proof.data;
     const keyring = this.config.get('MFA_ENCRYPTION_KEYS');
     if (!keyring) throw new ServiceUnavailableException('Administrative step-up unavailable');
     const encryption = createMfaEncryptionOptions(keyring, this.config.getOrThrow('JWT_SECRET'));
