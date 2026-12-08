@@ -1,0 +1,246 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseAgentArgs, runAgentCommand } from './agent-cli.mjs';
+import { readRegistry } from './agent-registry.mjs';
+
+let dir, cwd, remote, base, path, file, prFile;
+const cli = fileURLToPath(new URL('./agent-cli.mjs', import.meta.url));
+const owner = ['--id', 'task-a', '--owner', 'agent-one'];
+function git(args, at = cwd) {
+  return execFileSync('git', args, {
+    cwd: at,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+function call(args, at = cwd) {
+  return runAgentCommand(parseAgentArgs(args), { cwd: at });
+}
+function apply(args, at = cwd, revision = readRegistry({ cwd }).revision) {
+  return call([...args, '--apply', '--reviewed', '--revision', revision ?? 'absent'], at);
+}
+function writeTask(id = 'task-a', extra = {}) {
+  const value = {
+    id,
+    owner: 'agent-one',
+    title: 'Task ' + id,
+    scopes: ['docs/a.md'],
+    branch: 'feat/' + id,
+    worktree: join(dir, id),
+    baseSha: base,
+    issueNumber: null,
+    dependencies: [],
+    ...extra,
+  };
+  const out = join(dir, id + '.json');
+  writeFileSync(out, JSON.stringify(value));
+  return out;
+}
+function activate() {
+  apply(['start', '--file', file]);
+  git(['worktree', 'add', '-b', 'feat/task-a', path, base]);
+  return apply(['heartbeat', ...owner], path);
+}
+function setPr(state, head, mergeCommit = null, extra = {}) {
+  writeFileSync(
+    prFile,
+    JSON.stringify({
+      number: 123,
+      state,
+      headRefName: 'feat/task-a',
+      headRefOid: head,
+      baseRefName: 'main',
+      headRepository: { nameWithOwner: 'example/repo' },
+      mergeCommit: mergeCommit ? { oid: mergeCommit } : null,
+      ...extra,
+    }),
+  );
+}
+function publishFixture() {
+  activate();
+  git(
+    [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'task',
+    ],
+    path,
+  );
+  const head = git(['rev-parse', 'HEAD'], path);
+  git(['push', 'origin', 'HEAD:refs/heads/feat/task-a'], path);
+  setPr('OPEN', head);
+  apply(['heartbeat', ...owner, '--pr', '123'], path);
+  return head;
+}
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ovranto-agent-cli-'));
+  cwd = join(dir, 'repo');
+  remote = join(dir, 'remote.git');
+  path = join(dir, 'task-a');
+  execFileSync('git', ['init', '-q', '-b', 'main', cwd]);
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
+  git([
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'base',
+  ]);
+  base = git(['rev-parse', 'HEAD']);
+  // Local transport for Git; report the canonical GitHub URL to the origin
+  // validation helper via a small fixture shim.
+  git(['remote', 'add', 'origin', remote]);
+  git(['push', '-u', 'origin', 'main']);
+  prFile = join(dir, 'pr.json');
+  const bin = join(dir, 'bin');
+  mkdirSync(bin);
+  const actualGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  const gitShim = join(bin, 'git');
+  writeFileSync(
+    gitShim,
+    '#!/bin/sh\nif [ "$1" = remote ] && [ "$2" = get-url ]; then printf "%s\\n" https://github.com/example/repo.git; else exec ' +
+      actualGit +
+      ' "$@"; fi\n',
+  );
+  chmodSync(gitShim, 0o700);
+  const gh = join(bin, 'gh');
+  writeFileSync(
+    gh,
+    '#!/bin/sh\ncase "$2" in view) cat "$TEST_PR_FILE";; list) echo "[]";; *) exit 1;; esac\n',
+  );
+  chmodSync(gh, 0o700);
+  vi.stubEnv('PATH', bin + ':' + process.env.PATH);
+  vi.stubEnv('TEST_PR_FILE', prFile);
+  file = writeTask();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe.skipIf(process.platform !== 'linux')('AGT05 coordination CLI', () => {
+  it('parses strict command-specific flags and requires explicit reviewed revision', () => {
+    expect(
+      parseAgentArgs(['start', '--file', file, '--apply', '--reviewed', '--revision', 'absent'])
+        .revision,
+    ).toBeNull();
+    for (const argv of [
+      ['status', '--apply'],
+      ['start', '--file', file, '--apply'],
+      ['heartbeat', ...owner, '--pr', '0'],
+      ['finish', '--id', 'task-a'],
+      ['check', '--file', file, ...owner],
+      ['doctor', '--unknown'],
+      ['start', '--file', file, '--file', file],
+    ])
+      expect(() => parseAgentArgs(argv)).toThrow();
+  });
+  it('reports absent registry and unregistered worktrees without initializing it', () => {
+    git(['worktree', 'add', '--detach', path, base]);
+    expect(call(['status'])).toMatchObject({ initialized: false, tasks: [] });
+    expect(call(['doctor']).issues.map((i) => i.code)).toEqual([
+      'registry-absent',
+      'unregistered-worktree',
+    ]);
+    expect(readRegistry({ cwd }).revision).toBeNull();
+  });
+  it('plans before mutation, reserves planned scope and rejects stale apply', () => {
+    expect(call(['start', '--file', file])).toMatchObject({ action: 'start-plan', revision: null });
+    expect(readRegistry({ cwd }).revision).toBeNull();
+    const first = apply(['start', '--file', file]);
+    expect(first.task.status).toBe('planned');
+    expect(call(['check', ...owner]).status).toBe('no-registered-conflict');
+    const other = writeTask('task-b', { scopes: ['docs/b.md'] });
+    expect(() => apply(['start', '--file', other], cwd, null)).toThrow(/revision changed/);
+    expect(readRegistry({ cwd }).state.tasks).toHaveLength(1);
+  });
+  it('blocks overlapping scope and rejects existing or nested checkout paths', () => {
+    apply(['start', '--file', file]);
+    expect(apply(['start', '--file', writeTask('task-b')])).toMatchObject({ status: 'blocked' });
+    const nested = writeTask('task-c', { scopes: ['docs/c.md'], worktree: join(cwd, 'nested') });
+    expect(() => call(['start', '--file', nested])).toThrow(/overlaps/);
+    git(['branch', 'feat/task-d']);
+    expect(() => call(['start', '--file', writeTask('task-d', { scopes: ['docs/d.md'] })])).toThrow(
+      /already exists/,
+    );
+  });
+  it('requires exact live base and canonical owner worktree for heartbeat', () => {
+    expect(() =>
+      call(['start', '--file', writeTask('wrong', { baseSha: 'a'.repeat(40) })]),
+    ).toThrow(/base/);
+    apply(['start', '--file', file]);
+    git(['worktree', 'add', '-b', 'feat/task-a', path, base]);
+    expect(() => apply(['heartbeat', ...owner])).toThrow(/owned task worktree/);
+    expect(() => apply(['heartbeat', '--id', 'task-a', '--owner', 'wrong'], path)).toThrow(
+      /ownership/,
+    );
+    const result = apply(['heartbeat', ...owner], path);
+    expect(result.task).toMatchObject({ status: 'active', headSha: base });
+  });
+  it('allows only additive scope updates, rejects expansion conflict, retains blocked claims', () => {
+    activate();
+    apply(['start', '--file', writeTask('task-b', { scopes: ['docs/b.md'] })]);
+    const scopes = join(dir, 'scopes.json');
+    writeFileSync(scopes, JSON.stringify(['docs/b.md']));
+    expect(() => apply(['heartbeat', ...owner, '--scopes-file', scopes], path)).toThrow(
+      /cannot be removed/,
+    );
+    writeFileSync(scopes, JSON.stringify(['docs/a.md', 'docs/b.md']));
+    expect(apply(['heartbeat', ...owner, '--scopes-file', scopes], path).status).toBe('blocked');
+    expect(apply(['heartbeat', ...owner, '--blocked'], path).task.status).toBe('blocked');
+    expect(readRegistry({ cwd }).state.tasks[0].scopes).toEqual(['docs/a.md']);
+  });
+  it('requires a matching open PR and live head before attaching it', () => {
+    activate();
+    setPr('OPEN', base, null, { headRefName: 'feat/other' });
+    expect(() => apply(['heartbeat', ...owner, '--pr', '123'], path)).toThrow(
+      /exact open task head/,
+    );
+    setPr('OPEN', base);
+    expect(() => apply(['heartbeat', ...owner, '--pr', '123'], path)).toThrow(/remote task head/);
+    git(['push', 'origin', 'HEAD:refs/heads/feat/task-a'], path);
+    expect(apply(['heartbeat', ...owner, '--pr', '123'], path).task.status).toBe('pr-open');
+  });
+  it('finishes only verified merged PR at the exact clean recorded head', () => {
+    const head = publishFixture();
+    expect(() => apply(['finish', ...owner], path)).toThrow(/verified same-repository merge/);
+    git(['merge', '--ff-only', head]);
+    git(['push', 'origin', 'main']);
+    git(['fetch', 'origin', 'main']);
+    setPr('MERGED', head, head);
+    writeFileSync(join(path, 'dirty.txt'), 'local');
+    expect(() => apply(['finish', ...owner], path)).toThrow(/clean checkout/);
+    rmSync(join(path, 'dirty.txt'));
+    expect(call(['finish', ...owner], path)).toMatchObject({ action: 'finish-plan' });
+    expect(apply(['finish', ...owner], path).task.status).toBe('finished');
+    expect(() => call(['heartbeat', ...owner], path)).toThrow(/terminal/);
+    expect(git(['rev-parse', 'HEAD'], path)).toBe(head);
+  });
+  it('allows only one concurrent CLI registration from the same reviewed revision', async () => {
+    const other = writeTask('task-b', { scopes: ['docs/b.md'] });
+    const run = (input) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          [cli, 'start', '--file', input, '--apply', '--reviewed', '--revision', 'absent'],
+          { cwd, stdio: 'ignore' },
+        );
+        child.on('error', reject);
+        child.on('exit', resolve);
+      });
+    expect((await Promise.all([run(file), run(other)])).sort()).toEqual([0, 1]);
+    expect(readRegistry({ cwd }).state.tasks).toHaveLength(1);
+  });
+});

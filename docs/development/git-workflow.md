@@ -87,10 +87,9 @@ authorize another agent to take over or clean it.
 
 AGT01 is a procedural policy, not an enforced cross-agent lock. AGT02 provides
 local registry storage and AGT03 provides snapshot conflict inspection;
-AGT04 provides a cooperative Linux repository lock primitive. Until the
-operator CLI and lifecycle integration are implemented, confirm overlapping
-or unpublished task ownership with the owner. Do not invent or invoke
-unimplemented agent CLI commands. The owner confirms that all other
+AGT04 provides a cooperative Linux repository lock primitive. AGT05 exposes the coordination CLI. Until lifecycle integration is complete,
+explicitly pair it with Git commands and confirm overlapping or unpublished
+task ownership with the owner. The owner confirms that all other
 Git operations are stopped before any `--exclusive` operation; normal Git
 does not enforce this assertion. Periodic health reporting remains read-only.
 Do not run global pruning, force removal, mirror pushes or delete recovery
@@ -100,9 +99,9 @@ refs as routine maintenance.
 
 `scripts/agent-registry.mjs` is the storage and validation contract for the
 future agent CLI. It exposes `readRegistry`, `registerTask` and `updateTask`
-as programmatic functions, not package commands. Do not manually initialize
-or mutate the live registry merely to test the module; use disposable Git
-repositories until the owner approves CLI/lifecycle integration.
+as programmatic storage functions. Use the AGT05 CLI for reviewed live
+registration, not direct calls to these functions; use disposable Git
+repositories for tests.
 
 ### State and ownership
 
@@ -231,7 +230,8 @@ and overlapping work under AGT01.
 `scripts/agent-lock.mjs` exports `withRepositoryLock(options, operation)`
 and `RepositoryLockBusyError`. This is a synchronous programmatic
 primitive, not a package command or an automatically installed Git hook.
-The existing Git and registry commands have not yet been wrapped with it.
+AGT05 uses this primitive around its coordination commands; existing Git
+commands are not yet wrapped with it.
 
 The Linux implementation uses util-linux `/usr/bin/flock` on an open file
 descriptor for a persistent, owner-private file named
@@ -292,10 +292,131 @@ system permission boundary; other processes using raw Git or older tooling
 may ignore it. It does not lock GitHub, reserve a task for the duration of
 a chat, or establish that a repository is clean. Never treat obtaining the
 lock as proof that no other agent owns a task. Keep the existing
-owner-confirmed exclusivity requirement for maintenance. AGT05–AGT06 will
-use this primitive around registry conflict checks, CAS updates and
-sensitive Git operations; registry validation and live evidence remain
+owner-confirmed exclusivity requirement for maintenance. AGT05 uses this primitive around its registry conflict checks and CAS
+updates. AGT06 will integrate sensitive Git operations; registry validation and live evidence remain
 required. Do not initialize live coordination data just to test locking.
+
+## Agent coordination CLI (AGT05)
+
+Use the CLI from an up-to-date tooling checkout on Linux. It shares state
+across linked worktrees in one clone. It does not automatically coordinate
+separate clones, GitHub-only sessions, raw Git, or older tool versions.
+Every command takes a cooperative shared lock for inspection or an
+exclusive lock for apply. The lock file may be created even by a read
+command; dry-runs do not initialize or mutate the task registry.
+
+| Command                | Purpose                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `pnpm agent:status`    | List recorded tasks, registry revision and generation                                  |
+| `pnpm agent:doctor`    | Review unregistered/missing worktrees, mismatched heads and recorded conflicts         |
+| `pnpm agent:check`     | Inspect a proposed or existing task against registered claims                          |
+| `pnpm agent:start`     | Plan or register a new independent task before creating its worktree                   |
+| `pnpm agent:heartbeat` | Verify the owned checkout, record activity, head, additive scope and exact open PR     |
+| `pnpm agent:finish`    | Record completion only after verifying the exact merged PR and clean recorded checkout |
+
+Status and doctor are local-only. Doctor reports unregistered worktrees,
+not whether they can be removed. No stale timestamps expire a claim.
+A successful check means no registered conflict in the inspected snapshot,
+not that external work, runtime resources or live PRs are safe.
+
+### Register and begin a task
+
+Prepare a JSON registration file outside the repository with these exact
+fields. Replace the example path and full base SHA with reviewed values.
+
+```json
+{
+  "id": "trainer-editor",
+  "owner": "trainer-agent",
+  "title": "Trainer editor improvements",
+  "scopes": ["apps/trainer/src/features/editor"],
+  "branch": "feat/trainer-editor",
+  "worktree": "/absolute/worktrees/trainer-editor",
+  "baseSha": "0123456789012345678901234567890123456789",
+  "issueNumber": null,
+  "dependencies": []
+}
+```
+
+Inspect open Issues/PRs, live main, unregistered worktrees and resource
+ownership under AGT01. Then run:
+
+```sh
+pnpm agent:status
+pnpm agent:doctor
+pnpm agent:check --file /absolute/task.json
+pnpm agent:start --file /absolute/task.json
+```
+
+Start additionally checks the live base and absence of the branch and
+worktree, rejects nested registered paths and requires a canonical existing
+parent. A reviewed start-plan contains the registry revision. To register,
+use the same proposal and exact revision:
+
+```sh
+pnpm agent:start --file /absolute/task.json --apply --reviewed --revision absent
+```
+
+Use `absent` only if the plan reports a null revision; otherwise replace
+it with the full reported registry SHA. All mutations require these flags;
+`--reviewed` is an operator assertion that the exact inputs and external
+evidence have been checked, not automatic verification of other chats.
+On contention or a changed revision, repeat inspection and review, never
+blindly retry. The registration creates a planned record only. Run
+`git:start` separately with the exact branch, path and verified base;
+if the base changes between commands, stop and coordinate recovery rather
+than attaching a different checkout to the claim.
+
+### Worktree activity and publication
+
+Run heartbeat from the registered worktree, first without apply, then
+repeat with `--apply --reviewed --revision REVISION` using its fresh plan:
+
+```sh
+pnpm agent:heartbeat --id trainer-editor --owner trainer-agent
+pnpm agent:check --id trainer-editor --owner trainer-agent
+```
+
+Heartbeat checks canonical checkout path, branch, registered head, ancestry
+from the recorded base and previous head, and hidden index/operation state.
+It records active status and current head. An optional `--scopes-file`
+accepts a JSON array with the existing scopes and additions; a conflicting
+expansion fails and existing claims remain. Scopes cannot be removed by
+heartbeat. Use `--blocked` to retain the claim while marking a blocker.
+Dirty local work can be reported before publication, but not attached as
+an exact clean PR head.
+
+Publish through git:pr and run heartbeat with `--pr 123` before owner
+merge. Record the new exact head again after any non-rewriting branch
+update. PR heartbeat verifies the same-repository open PR targeting main,
+branch, head SHA and live remote tip. A planned task must first be
+activated without a PR. A closed or merged PR is not an open-PR heartbeat;
+review the state before continuing.
+
+### Finish
+
+After owner merge and a verified fetch of main, from the task worktree:
+
+```sh
+pnpm agent:finish --id trainer-editor --owner trainer-agent
+```
+
+Review the plan and repeat with the same apply/review/revision flags.
+Finish calls the existing Git finish evidence checks and requires the
+recorded exact branch/PR head, clean worktree, reachable same-repository
+merge into current main and no conflicting open PR. It only records the
+finished state; it does not remove the branch or worktree. Cleanup
+remains separately authorized. Cancelled/abandoned tasks, missing
+worktrees, or unrecorded PRs already merged require manual reconciliation;
+no cancellation or automatic claim-release command is provided yet.
+
+Exit codes are 0 for a completed command, 1 for invalid/incomplete
+evidence or lock contention, and 2 for review findings or a blocked
+conflict report. AGT05 performs no Git branch/worktree creation, pushing,
+merging, fetching or cleanup. It validates declared scope, not the actual
+working diff. Registry writes still use CAS. AGT06 must integrate the
+actual Git lifecycle and protect cross-command gaps; until then maintain
+the owner coordination rules and do not infer permission from a claim.
 
 ## Read-only diagnostics
 

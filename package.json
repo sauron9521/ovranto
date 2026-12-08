@@ -51,7 +51,13 @@
     "git:finish": "node scripts/git-task.mjs finish",
     "git:stack": "node scripts/git-stack.mjs",
     "git:merge-plan": "node scripts/git-merge-plan.mjs",
-    "git:health": "node scripts/git-health.mjs"
+    "git:health": "node scripts/git-health.mjs",
+    "agent:status": "node scripts/agent-cli.mjs status",
+    "agent:check": "node scripts/agent-cli.mjs check",
+    "agent:start": "node scripts/agent-cli.mjs start",
+    "agent:heartbeat": "node scripts/agent-cli.mjs heartbeat",
+    "agent:finish": "node scripts/agent-cli.mjs finish",
+    "agent:doctor": "node scripts/agent-cli.mjs doctor"
   },
   "devDependencies": {
     "dependency-cruiser": "18.9.0",
