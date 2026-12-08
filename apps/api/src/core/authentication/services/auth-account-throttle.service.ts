@@ -47,6 +47,13 @@ export const AUTH_ACCOUNT_THROTTLE_POLICIES = {
     limit: 5,
     ttlMs: 15 * 60 * 1_000,
   },
+  adminMfaStepUp: {
+    namespace: 'auth:admin:mfa:step-up:v1\0',
+    keyPrefix: 'admin-mfa-step-up',
+    throttlerName: 'admin-mfa-step-up',
+    limit: 5,
+    ttlMs: 15 * 60 * 1_000,
+  },
   adminMfaRecoveryRegenerate: {
     namespace: 'auth:admin:mfa:recovery-regenerate:v1\0',
     keyPrefix: 'admin-mfa-recovery-regenerate',

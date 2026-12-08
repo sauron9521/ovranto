@@ -854,3 +854,18 @@ The caller keeps the transaction open through its protected work. Commands
 that modify the operator session need the existing write-lock path.
 This adds an internal boundary for future commands. Controller wiring and
 fresh step-up for sensitive actions remain separate.
+
+## R4d.2e — Fresh TOTP for a protected Admin command
+
+The internal step-up service accepts a principal resolved by the trusted
+Admin request boundary. It applies a separate account quota and checks
+the current persisted TOTP session and all required permissions under
+locks before verifying a fresh authenticator code. A previously claimed
+code cannot authorize another command.
+
+The command receives the transaction used to claim the code. A command
+error rolls both changes back. Failed proof accounting commits while the
+command remains uncalled. The service rechecks the session after proof,
+and creates no reusable step-up grant. Existing HTTP routes retain their
+current behavior. Password re-authentication, command-specific rules and
+routing remain separate.
