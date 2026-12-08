@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { NotificationWorkerMetricsRegistry } from '#common/http-metrics/notification-worker-metrics.registry';
@@ -7,10 +14,16 @@ import { EMAIL_BATCH_LIMIT, EMAIL_SEND_BUDGET_MS } from '../domain/notification-
 import { NotificationDeliveryRepository } from '../repositories/notification-delivery.repository.js';
 import { NotificationEmailSender } from '../delivery/notification-email.sender.js';
 
+import { WorkerDrain } from './worker-drain.js';
+
 @Injectable()
-export class NotificationEmailDispatchService implements OnModuleDestroy {
+export class NotificationEmailDispatchService
+  implements OnModuleDestroy, BeforeApplicationShutdown
+{
   private readonly logger = new Logger(NotificationEmailDispatchService.name);
-  private draining = false;
+  private readonly drain = new WorkerDrain(() =>
+    this.logger.error('NOTIFICATION_WORKER_DRAIN_BUDGET_EXCEEDED'),
+  );
   constructor(
     private readonly repository: NotificationDeliveryRepository,
     private readonly sender: NotificationEmailSender,
@@ -18,14 +31,24 @@ export class NotificationEmailDispatchService implements OnModuleDestroy {
     @Optional() private readonly metrics?: NotificationWorkerMetricsRegistry,
   ) {}
 
-  onModuleDestroy() {
-    this.draining = true;
+  onModuleDestroy(): void {
+    this.drain.stop();
+  }
+
+  beforeApplicationShutdown(): Promise<void> {
+    // Every module's destruction phase has finished; no new worker admissions.
+    // Prisma and MailModule close in the later onApplicationShutdown phase.
+    return this.drain.wait();
   }
 
   @Cron('*/15 * * * * *', { waitForCompletion: true })
-  async dispatch(): Promise<void> {
+  dispatch(): Promise<void> {
+    return this.drain.run(() => this.runBatch());
+  }
+
+  private async runBatch(): Promise<void> {
     if (
-      this.draining ||
+      this.drain.isStopping ||
       this.config.get('NOTIFICATION_DISPATCH_ENABLED') !== true ||
       this.config.get('NOTIFICATION_EMAIL_ENABLED') !== true ||
       !this.config.get('SMTP_URL')
@@ -42,7 +65,7 @@ export class NotificationEmailDispatchService implements OnModuleDestroy {
       lease_lost: 0,
     };
     try {
-      for (let i = 0; i < EMAIL_BATCH_LIMIT && !this.draining; i++) {
+      for (let i = 0; i < EMAIL_BATCH_LIMIT && !this.drain.isStopping; i++) {
         const next = await this.repository.claimEmail();
         if (!next) break;
         if (next.kind === 'terminal') {
@@ -59,7 +82,7 @@ export class NotificationEmailDispatchService implements OnModuleDestroy {
         const remaining = Math.floor(
           Math.min(EMAIL_SEND_BUDGET_MS, admission.remainingMs) - (performance.now() - started),
         );
-        const sending: boolean = !this.draining && remaining > 0;
+        const sending: boolean = !this.drain.isStopping && remaining > 0;
         const attemptStarted = performance.now();
         const outcome = sending
           ? await this.sender.send(next.claim.id, admission, AbortSignal.timeout(remaining))

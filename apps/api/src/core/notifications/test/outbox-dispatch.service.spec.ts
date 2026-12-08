@@ -56,6 +56,36 @@ describe('OutboxDispatchService', () => {
     expect(repository.claim).toHaveBeenCalledOnce();
   });
 
+  it('awaits retry persistence after shutdown without taking a second claim', async () => {
+    const { service, repository } = setup();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    repository.process.mockRejectedValueOnce(new Error('processing failed'));
+    repository.retry.mockImplementationOnce(async () => {
+      await gate;
+      return 'retry';
+    });
+    const batch = service.dispatch();
+    try {
+      await vi.waitFor(() => expect(repository.retry).toHaveBeenCalledOnce());
+      service.onModuleDestroy();
+      const closed = vi.fn();
+      const drain = service.beforeApplicationShutdown().then(closed);
+      await service.dispatch();
+      expect(repository.claim).toHaveBeenCalledOnce();
+      expect(closed).not.toHaveBeenCalled();
+      release();
+      await drain;
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      release();
+      await batch;
+    }
+    expect(repository.claim).toHaveBeenCalledOnce();
+  });
+
   it('routes processing failures to bounded retry and never logs payload or raw errors', async () => {
     const { service, repository, metrics } = setup();
     const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);

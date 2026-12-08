@@ -19,6 +19,7 @@ import { AvatarOrphanCleanupService } from '../../../src/core/accounts/avatar/av
 import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
 import { NotificationEmailDispatchService } from '../../../src/core/notifications/services/notification-email-dispatch.service.js';
+import { NotificationRetentionRepository } from '../../../src/core/notifications/repositories/notification-retention.repository.js';
 import { NotificationRetentionService } from '../../../src/core/notifications/services/notification-retention.service.js';
 import { NotificationWorkerMetricsRegistry } from '../../../src/common/http-metrics/notification-worker-metrics.registry.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -209,4 +210,72 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
     expect(apiRegistry?.getCronJobs().size).toBe(0);
     expect(workerRegistry?.getCronJobs().size).toBe(0);
   }, 30_000);
+});
+
+function deferredShutdownGate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe('Notification worker shutdown (BW-R04)', () => {
+  it('awaits active work and a real database query before disconnecting the pool', async () => {
+    useTestDatabase();
+    const context = await NestFactory.createApplicationContext(
+      await WorkerModule.forCompositionCheck(),
+      { logger: false, abortOnError: false },
+    );
+    const prisma = context.get(PrismaService);
+    const disconnect = vi.spyOn(prisma, '$disconnect');
+    const repository = context.get(NotificationRetentionRepository);
+    const retention = context.get(NotificationRetentionService);
+    const config = context.get(ConfigService);
+    const originalGet = config.get.bind(config);
+    const get = vi
+      .spyOn(config, 'get')
+      .mockImplementation((key) =>
+        key === 'NOTIFICATION_RETENTION_MODE' ? 'preview' : originalGet(key),
+      );
+    const admitted = deferredShutdownGate();
+    const release = deferredShutdownGate();
+    const queried = vi.fn();
+    // In-memory admission override for a mocked repository only; no real
+    // retention mutation, SMTP, scheduled jobs or persisted flag change.
+    const run = vi.spyOn(repository, 'run').mockImplementation(async () => {
+      admitted.resolve();
+      await release.promise;
+      expect(await prisma.$queryRaw`SELECT 1 AS ready`).toEqual([{ ready: 1 }]);
+      queried();
+      return { mode: 'preview', acquired: true, inbox: 0, email: 0 };
+    });
+    const destroy = vi.spyOn(retention, 'onModuleDestroy');
+    const batch = retention.cleanup();
+    let closing: Promise<void> | undefined;
+    try {
+      await admitted.promise;
+      closing = context.close();
+      await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
+      expect(disconnect).not.toHaveBeenCalled();
+      await retention.cleanup();
+      expect(run).toHaveBeenCalledOnce();
+      expect(queried).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      try {
+        await batch;
+        await (closing ?? context.close());
+      } finally {
+        get.mockRestore();
+        run.mockRestore();
+        destroy.mockRestore();
+      }
+    }
+    expect(queried).toHaveBeenCalledOnce();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(queried.mock.invocationCallOrder[0]).toBeLessThan(
+      disconnect.mock.invocationCallOrder[0]!,
+    );
+  }, 10_000);
 });

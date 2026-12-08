@@ -50,9 +50,21 @@ disjoint registered schedules and scheduler teardown. The API test uses
 disposable avatar storage; worker notification flags remain off. This does
 not prove independent process recovery or permit running combined and worker
 roles together. Least-privilege configuration, actual schedule handover,
-bounded shutdown, worker metrics/health, capacity and failure-recovery
+process-level shutdown acceptance, worker metrics/health, capacity and failure-recovery
 acceptance remain under BW03/BW09. No queue engine, deployment change or
 worker activation is included.
+
+The three notification workers stop admitting new batches/claims when Nest
+starts module destruction. Active operations (including result persistence)
+are awaited before application shutdown disconnects the Prisma pool. A
+30-second diagnostic threshold reports a fixed event if work does not
+settle, but does not abandon the wait or disconnect the pool early. It is
+not a database cancellation, SMTP deadline or guarantee that a lease is
+still valid. Do not force a successful close or retry an
+ambiguous send. Existing lease fencing and UNKNOWN recovery remain the
+authority. The budget is a candidate, not an approved deployment grace
+period; validate actual SIGTERM/SIGKILL, transport and database deadlines,
+all runtime shutdown hooks and orchestrator grace before rollout.
 
 ## Local development
 

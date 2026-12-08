@@ -194,6 +194,37 @@ describe('NotificationEmailDispatchService', () => {
     expect(repository.complete).toHaveBeenCalledWith(claim, 'not_sent_retryable');
   });
 
+  it('awaits an active send and persists UNKNOWN before completing shutdown', async () => {
+    const { repository, sender, service } = setup();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    sender.send.mockImplementationOnce(async () => {
+      await gate;
+      return 'unknown';
+    });
+    const batch = service.dispatch();
+    try {
+      await vi.waitFor(() => expect(sender.send).toHaveBeenCalledOnce());
+      service.onModuleDestroy();
+      const closed = vi.fn();
+      const drain = service.beforeApplicationShutdown().then(closed);
+      await service.dispatch();
+      expect(repository.complete).not.toHaveBeenCalled();
+      expect(closed).not.toHaveBeenCalled();
+      release();
+      await drain;
+      expect(repository.complete).toHaveBeenCalledExactlyOnceWith(claim, 'unknown');
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      release();
+      await batch;
+    }
+    expect(repository.claimEmail).toHaveBeenCalledOnce();
+    expect(sender.send).toHaveBeenCalledOnce();
+  });
+
   it('never repeats an ambiguous send after completion fails and logs no PII', async () => {
     const { repository, sender, service, metrics } = setup();
     const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
