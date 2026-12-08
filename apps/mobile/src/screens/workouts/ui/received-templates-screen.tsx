@@ -49,6 +49,9 @@ export function ReceivedTemplatesScreen() {
   const ready =
     available && scope?.isCurrent() && query.isSuccess && !query.isFetching && !query.isPaused;
   const rows = ready ? query.data : undefined;
+  if (rows && page > Math.max(1, rows.totalPages)) {
+    setPage(Math.max(1, rows.totalPages));
+  }
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>{t('title')}</Text>
