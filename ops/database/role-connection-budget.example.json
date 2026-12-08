@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "maxConnections": 100,
+  "superuserReserved": 3,
+  "reservedConnections": 0,
+  "providerReserved": 0,
+  "roleConnectionLimit": -1,
+  "databaseConnectionLimit": -1,
+  "otherConnections": 0,
+  "migrationConnections": 3,
+  "maintenanceConnections": 2,
+  "headroom": 10,
+  "steady": {
+    "combined": { "replicas": 0, "poolMax": 10 },
+    "api": { "replicas": 2, "poolMax": 10 },
+    "worker": { "replicas": 1, "poolMax": 5 }
+  },
+  "overlap": {
+    "combined": { "replicas": 1, "poolMax": 10 },
+    "api": { "replicas": 0, "poolMax": 10 },
+    "worker": { "replicas": 0, "poolMax": 5 }
+  }
+}

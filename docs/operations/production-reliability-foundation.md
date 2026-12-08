@@ -177,6 +177,62 @@ Realistic concurrent load, peak connection use, p95/p99 acquisition and
 request latency, migration/worker overlap, provider restrictions and
 two-container acceptance remain separate evidence under #922/#923.
 
+### BW-R05 — role-specific peak connection budget
+
+The same CLI accepts an explicit version 2 plan for candidate Combined,
+API-only and Worker roles, without changing the legacy calculator or
+disposable full-stack rehearsal:
+
+```sh
+node scripts/database-connection-budget.mjs ops/database/role-connection-budget.example.json
+```
+
+Supply all three role groups in both `steady` (target topology) and
+`overlap` (additional concurrently alive old or surge processes at the
+worst deployment instant). Each group requires an explicit replica count
+(0–1000) and pool maximum (1–50), even for zero replicas. Use separate
+pool maxima for old/new processes; if multiple pool sizes coexist within
+one group, conservatively use the largest. Steady requires an HTTP role
+and rejects mixed Combined and split ownership. Overlap models connection
+capacity only: it is **not** permission to run duplicate worker schedules.
+Include still-draining old pools until they have actually disconnected.
+
+| Component | Calculation                                                    |
+| --------- | -------------------------------------------------------------- |
+| Combined  | replicas × pool maximum + one lock connection per replica      |
+| API-only  | replicas × pool maximum + one lock connection per replica      |
+| Worker    | replicas × pool maximum (no dedicated Auth cleanup connection) |
+| Fixed     | other clients + migration + maintenance + headroom             |
+| Steady    | steady role totals + fixed                                     |
+| Peak      | steady + additional overlap role totals                        |
+
+Notification transaction advisory locks use their Prisma pool; only the
+HTTP roles carry the dedicated Auth cleanup session. The same conservative
+server/role/database minimum applies across the whole plan. Reserve peak
+migration, maintenance/monitoring, backup and other direct clients, including
+observation sessions, without double-counting provider reservations. Resolve
+unknowns before use; no implicit zero or assumed provider exemption.
+
+The illustrative split example has 97 usable slots, two API pools at 10,
+one Worker pool at 5, two Auth lock sessions, 15 fixed slots and one
+overlapping Combined pool at 10 plus its lock. Steady needs 42 slots;
+peak needs 53, leaving 44. These are hypothetical allowances, not actual
+host capacity or a recommendation to activate these roles. Exit 1 rejects
+a peak over-budget plan even if steady fits; exit 2 rejects incomplete or
+invalid inputs. No connection URL or database access is needed.
+
+For acceptance, use an isolated PostgreSQL 17 fixture and the actual
+resolved pool sizes, obtain numeric server/role/database limits, then
+record aggregate connection peaks during steady load, migrations and
+controlled overlap. Measure p95/p99 acquisition and HTTP latency, error
+rates, pool waits, active/idle sessions and database CPU/I/O. Verify that
+closing the old role releases its sessions, direct lock semantics are
+unchanged and headroom survives the peak. Repeat with a deliberately
+over-budget plan (reject before launch). This CLI is a planning check,
+not a runtime admission controller or saturation proof. Separate process,
+least-privilege, rollout and staging evidence remains required under
+#922/#923/#351; no PgBouncer, pool-default or deployment change.
+
 ### DEP10d — bounded opt-in k6 load profile
 
 Run from an independent checkout with Docker and Node 24:
