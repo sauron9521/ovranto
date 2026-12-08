@@ -24,7 +24,7 @@ const registrationKeys = [
 ];
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const idPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const mutations = new Set(['start', 'heartbeat', 'finish']);
+const mutations = new Set(['start', 'heartbeat', 'finish', 'cancel']);
 
 function fail(message) {
   throw new Error('Agent CLI: ' + message);
@@ -131,6 +131,75 @@ function checkWorktree(cwd, task) {
   if (sync.hidden || sync.inProgress)
     fail('task has hidden index entries or an in-progress Git operation');
   return { head, dirty: sync.dirty };
+}
+
+// A cancelled plan releases only a reservation. Never delete or adopt
+// a worktree, branch, PR or other evidence of an already started task.
+function verifyUnstartedPlan(cwd, snapshot, task) {
+  if (task.status !== 'planned' || task.headSha !== null || task.prNumber !== null)
+    fail('cancel supports only an unstarted planned task');
+  if (
+    snapshot.state.tasks.some(
+      (entry) => !terminal.has(entry.status) && entry.dependencies.includes(task.id),
+    )
+  )
+    fail('another nonterminal task depends on this plan');
+  if (realpathSync(dirname(task.worktree)) !== dirname(task.worktree))
+    fail('worktree parent is not canonical');
+  try {
+    lstatSync(task.worktree);
+    fail('planned worktree path exists; reconcile it first');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  if (
+    inventory(cwd).some(
+      (row) =>
+        row.branch === task.branch ||
+        pathContains(row.path, task.worktree) ||
+        pathContains(task.worktree, row.path),
+    )
+  )
+    fail('registered worktree evidence exists; reconcile it first');
+  const refs = git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']);
+  if (
+    refs
+      .trim()
+      .split('\n')
+      .some(
+        (ref) =>
+          ref === 'refs/heads/' + task.branch ||
+          (ref.startsWith('refs/remotes/') &&
+            ref.slice('refs/remotes/'.length).split('/').slice(1).join('/') === task.branch),
+      )
+  )
+    fail('local branch or remote-tracking evidence exists');
+  const origins = git(cwd, ['remote', 'get-url', '--all', 'origin']).trim().split('\n');
+  const pushes = git(cwd, ['remote', 'get-url', '--push', '--all', 'origin']).trim().split('\n');
+  if (origins.length !== 1 || pushes.length !== 1) fail('ambiguous origin');
+  const repo = githubRepository(origins[0]);
+  if (githubRepository(pushes[0]).toLowerCase() !== repo.toLowerCase())
+    fail('origin push and fetch repositories differ');
+  if (git(cwd, ['ls-remote', '--heads', 'origin', 'refs/heads/' + task.branch]).trim())
+    fail('live remote branch exists');
+  const rows = JSON.parse(
+    command(cwd, 'gh', [
+      'pr',
+      'list',
+      '--repo',
+      repo,
+      '--state',
+      'all',
+      '--head',
+      task.branch,
+      '--limit',
+      '100',
+      '--json',
+      'number,headRefName',
+    ]),
+  );
+  if (!Array.isArray(rows) || rows.length !== 0)
+    fail('PR history or incomplete PR evidence; reconcile manually');
 }
 
 function verifyOpenPr(cwd, task, number, head) {
@@ -244,9 +313,12 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
       });
     }
     const task = owned(snapshot, args.id, args.owner);
-    const checkout = checkWorktree(cwd, task);
     let changes;
-    if (action === 'heartbeat') {
+    if (action === 'cancel') {
+      verifyUnstartedPlan(cwd, snapshot, task);
+      changes = { status: 'cancelled' };
+    } else if (action === 'heartbeat') {
+      const checkout = checkWorktree(cwd, task);
       const scopes = args.scopesFile ? jsonFile(args.scopesFile) : task.scopes;
       if (!Array.isArray(scopes) || !task.scopes.every((scope) => scopes.includes(scope)))
         fail('scope claims cannot be removed by heartbeat');
@@ -271,6 +343,7 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
         status: args.blocked ? 'blocked' : number !== null ? 'pr-open' : 'active',
       };
     } else {
+      const checkout = checkWorktree(cwd, task);
       if (!task.prNumber || !task.headSha || task.status === 'planned')
         fail('record the task PR before finishing');
       if (checkout.dirty || checkout.head !== task.headSha)
@@ -298,9 +371,13 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
       owner: task.owner,
       changes,
     });
-    return report(next, action === 'finish' ? 'finished' : 'updated', {
-      task: next.state.tasks.find((entry) => entry.id === task.id),
-    });
+    return report(
+      next,
+      action === 'finish' ? 'finished' : action === 'cancel' ? 'cancelled' : 'updated',
+      {
+        task: next.state.tasks.find((entry) => entry.id === task.id),
+      },
+    );
   });
 }
 
@@ -314,9 +391,10 @@ export function parseAgentArgs(argv) {
     start: ['--file', ...common],
     heartbeat: ['--id', '--owner', '--pr', '--scopes-file', '--blocked', ...common],
     finish: ['--id', '--owner', ...common],
+    cancel: ['--id', '--owner', ...common],
   }[action];
   if (!allowed || !Array.isArray(allowed))
-    fail('expected status, doctor, check, start, heartbeat or finish');
+    fail('expected status, doctor, check, start, heartbeat, finish or cancel');
   const values = new Map();
   for (let i = 0; i < flags.length; i++) {
     const flag = flags[i];
@@ -332,7 +410,7 @@ export function parseAgentArgs(argv) {
     id = values.get('--id'),
     owner = values.get('--owner');
   if (action === 'start' && !file) fail('--file required');
-  if (['heartbeat', 'finish'].includes(action) || (action === 'check' && !file)) {
+  if (['heartbeat', 'finish', 'cancel'].includes(action) || (action === 'check' && !file)) {
     if (!idPattern.test(id ?? '') || !idPattern.test(owner ?? ''))
       fail('valid --id and --owner required');
   }
