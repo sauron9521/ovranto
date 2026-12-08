@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { useIntl } from 'react-intl';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { shouldRetryMobileRead } from '@/shared/api/api-error-policy';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 import { AsyncResourceState } from '@/shared/ui/async-resource-state';
 import { useInboxList } from '../model/inbox-query';
@@ -27,10 +28,11 @@ export function InboxScreen() {
   };
   const { scope, query, mutation } = useInboxList(filters);
   const coordinator = useInboxOpen(scope);
+  const nextPageError = query.isFetchNextPageError && shouldRetryMobileRead(0, query.error);
   const ready =
     !!scope &&
     scope.isCurrent() &&
-    query.isSuccess &&
+    (query.isSuccess || nextPageError) &&
     (!query.isFetching || query.isFetchingNextPage);
   const items = ready
     ? [
@@ -127,7 +129,7 @@ export function InboxScreen() {
               {t('openError')}
             </Text>
           ) : null}
-          {query.isError ? (
+          {query.isError && !ready ? (
             <AsyncResourceState
               kind="error"
               message={t('loadError')}
@@ -177,14 +179,22 @@ export function InboxScreen() {
         </View>
       )}
       ListFooterComponent={
-        ready && query.hasNextPage
-          ? button(
-              query.isFetchingNextPage ? t('loading') : t('loadMore'),
-              () => void query.fetchNextPage(),
-              query.isFetching,
-              'mobile-inbox-load-more',
-            )
-          : undefined
+        ready && nextPageError ? (
+          <AsyncResourceState
+            kind="error"
+            message={t('loadError')}
+            retryLabel={t('retry')}
+            onRetry={() => void query.fetchNextPage({ cancelRefetch: false })}
+            retrying={query.isFetchingNextPage}
+          />
+        ) : ready && query.hasNextPage ? (
+          button(
+            query.isFetchingNextPage ? t('loading') : t('loadMore'),
+            () => void query.fetchNextPage({ cancelRefetch: false }),
+            query.isFetching,
+            'mobile-inbox-load-more',
+          )
+        ) : undefined
       }
     />
   );
