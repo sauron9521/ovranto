@@ -1,9 +1,16 @@
-import { guardedExecFileSync as execFileSync, withGitGuard } from './agent-git-guard.mjs';
-import { lstatSync } from 'node:fs';
+import {
+  assertTaskDiffScope,
+  guardedExecFileSync as execFileSync,
+  withGitGuard,
+} from './agent-git-guard.mjs';
+import { withRepositoryLock } from './agent-lock.mjs';
+import { readRegistry } from './agent-registry.mjs';
+import { inspectTaskConflicts } from './agent-conflicts.mjs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { githubRepository, parseWorktrees } from './git-hygiene.mjs';
-import { verifyBase } from './git-sync.mjs';
+import { inspectSync, verifyBase } from './git-sync.mjs';
 
 const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const taskPattern =
@@ -16,7 +23,13 @@ function run(command, args, cwd) {
     encoding: 'utf8',
     timeout: 120_000,
     maxBuffer: 32 * 1024 * 1024,
-    env: { ...process.env, LC_ALL: 'C', GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+    env: {
+      ...process.env,
+      LC_ALL: 'C',
+      GIT_OPTIONAL_LOCKS: '0',
+      GH_PROMPT_DISABLED: '1',
+      GIT_TERMINAL_PROMPT: '0',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 }
@@ -137,6 +150,244 @@ export function inspectStack({
   };
 }
 
+// Advisory only: an existing stack is external evidence, not a new claim.
+// Keep the old promotion guard and registry schema unchanged.
+export function planConsolidation({
+  cwd = process.cwd(),
+  taskId,
+  owner,
+  prs,
+  github = gh,
+  getRepository = repository,
+}) {
+  if (!Array.isArray(prs) || prs.length < 2 || prs.length > 4)
+    throw new Error('Expected an ordered chain of two to four PR numbers');
+  for (const number of prs) validateNumber(number);
+  const numbers = prs.map(Number);
+  if (new Set(numbers).size !== numbers.length) throw new Error('PR numbers must be distinct');
+  return withRepositoryLock({ cwd, mode: 'shared' }, () => {
+    const snapshot = readRegistry({ cwd });
+    const task = snapshot.state.tasks.find((entry) => entry.id === taskId);
+    if (
+      !task ||
+      task.owner !== owner ||
+      task.status !== 'pr-open' ||
+      task.prNumber !== numbers[0] ||
+      !task.headSha
+    )
+      throw new Error('Expected the exact registered open root PR and owner');
+    const conflicts = inspectTaskConflicts({ cwd, proposal: task });
+    if (conflicts.revision !== snapshot.revision || conflicts.status !== 'no-registered-conflict')
+      throw new Error('Root claim has registered conflicts or changed revision');
+    const repo = getRepository(cwd);
+    // The production path checks the configured push repository too.
+    if (getRepository === repository) {
+      const pushes = git(cwd, ['remote', 'get-url', '--push', '--all', 'origin']).split('\n');
+      if (pushes.length !== 1 || githubRepository(pushes[0]).toLowerCase() !== repo.toLowerCase())
+        throw new Error('Origin push and fetch repositories differ');
+    }
+    const base = verifyBase(cwd).live;
+    const read = (number) => {
+      const pr = JSON.parse(
+        github(cwd, ['pr', 'view', String(number), '--repo', repo, '--json', fields + ',isDraft']),
+      );
+      validatePr(pr, number, repo);
+      if (pr.state !== 'OPEN' || remoteTip(cwd, pr.headRefName) !== pr.headRefOid)
+        throw new Error('Stack PR is not open or exact remote tip differs');
+      return pr;
+    };
+    const chain = numbers.map(read);
+    const root = chain[0];
+    if (
+      root.baseRefName !== 'main' ||
+      root.headRefName !== task.branch ||
+      root.headRefOid !== task.headSha
+    )
+      throw new Error('Root PR differs from the registered task');
+    const branches = new Set(chain.map((pr) => pr.headRefName.toLowerCase()));
+    if (branches.size !== chain.length) throw new Error('Stack branches must be distinct');
+    const liveTasks = snapshot.state.tasks.filter(
+      (entry) => entry.id !== task.id && !['finished', 'cancelled'].includes(entry.status),
+    );
+    function verifyRootCheckout() {
+      const inventory = parseWorktrees(git(cwd, ['worktree', 'list', '--porcelain', '-z']));
+      const rootTree = inventory.filter(
+        (row) => row.branch === task.branch && row.path === task.worktree,
+      );
+      if (
+        rootTree.length !== 1 ||
+        rootTree[0].locked ||
+        rootTree[0].prunable ||
+        rootTree[0].head !== task.headSha ||
+        inventory[0]?.path === task.worktree ||
+        realpathSync(task.worktree) !== task.worktree ||
+        git(task.worktree, ['symbolic-ref', 'HEAD']) !== 'refs/heads/' + task.branch ||
+        git(task.worktree, ['rev-parse', 'HEAD']) !== task.headSha
+      )
+        throw new Error('Root worktree does not match the registered head');
+      const state = inspectSync(task.worktree);
+      if (state.dirty || state.hidden || state.inProgress)
+        throw new Error('Root worktree must be clean without hidden index or Git operations');
+    }
+    function verifyOpenInventory() {
+      const rows = JSON.parse(
+        github(cwd, [
+          'pr',
+          'list',
+          '--repo',
+          repo,
+          '--state',
+          'open',
+          '--limit',
+          '200',
+          '--json',
+          'number,headRefName,baseRefName',
+        ]),
+      );
+      if (
+        !Array.isArray(rows) ||
+        rows.length >= 200 ||
+        rows.some(
+          (row) =>
+            !Number.isSafeInteger(row?.number) ||
+            typeof row.headRefName !== 'string' ||
+            typeof row.baseRefName !== 'string',
+        ) ||
+        new Set(rows.map((row) => row.number)).size !== rows.length
+      )
+        throw new Error('Incomplete open PR inventory');
+      for (const pr of chain) {
+        const row = rows.find((row) => row.number === pr.number);
+        if (!row || row.headRefName !== pr.headRefName || row.baseRefName !== pr.baseRefName)
+          throw new Error('Stack PR missing or changed in open inventory');
+      }
+      if (
+        rows.some(
+          (row) =>
+            !numbers.includes(row.number) &&
+            (branches.has(row.headRefName.toLowerCase()) ||
+              branches.has(row.baseRefName.toLowerCase())),
+        )
+      )
+        throw new Error('An unlisted PR shares a stack branch; review the complete chain');
+    }
+    verifyOpenInventory();
+    verifyRootCheckout();
+    if (!ancestor(cwd, task.baseSha, root.headRefOid))
+      throw new Error('Root no longer descends from its registered base');
+    const common = git(cwd, ['merge-base', base, root.headRefOid]);
+    const rootPaths = assertTaskDiffScope({
+      cwd,
+      base: common,
+      head: root.headRefOid,
+      scopes: task.scopes,
+    });
+    const steps = [
+      {
+        number: root.number,
+        branch: root.headRefName,
+        head: root.headRefOid,
+        base: root.baseRefName,
+        paths: rootPaths,
+      },
+    ];
+    for (let i = 1; i < chain.length; i++) {
+      const parent = chain[i - 1],
+        child = chain[i];
+      if (child.baseRefName !== parent.headRefName || child.isDraft !== true)
+        throw new Error('Child must be a draft targeting the preceding branch');
+      if (
+        liveTasks.some(
+          (entry) =>
+            entry.prNumber === child.number ||
+            entry.branch.toLowerCase() === child.headRefName.toLowerCase(),
+        )
+      )
+        throw new Error('Child has a separate active claim; do not absorb another task');
+      if (!ancestor(cwd, parent.headRefOid, child.headRefOid))
+        throw new Error('Child does not descend from exact preceding head');
+      const commits = git(cwd, [
+        'rev-list',
+        '--max-count=201',
+        '--reverse',
+        parent.headRefOid + '..' + child.headRefOid,
+      ])
+        .split('\n')
+        .filter(Boolean);
+      if (!commits.length || commits.length > 200)
+        throw new Error('Expected one to 200 child-only commits');
+      let previous = parent.headRefOid;
+      for (const commit of commits) {
+        if (
+          !oidPattern.test(commit) ||
+          git(cwd, ['show', '-s', '--format=%P', commit]) !== previous
+        )
+          throw new Error('Nonlinear child history requires manual review');
+        // Validate each child commit too: a later revert cannot hide an
+        // intermediate edit outside the reserved scope.
+        assertTaskDiffScope({ cwd, base: previous, head: commit, scopes: task.scopes });
+        previous = commit;
+      }
+      const paths = assertTaskDiffScope({
+        cwd,
+        base: parent.headRefOid,
+        head: child.headRefOid,
+        scopes: task.scopes,
+      });
+      steps.push({
+        number: child.number,
+        branch: child.headRefName,
+        head: child.headRefOid,
+        base: child.baseRefName,
+        commits,
+        paths,
+      });
+    }
+    const tip = chain.at(-1);
+    const paths = assertTaskDiffScope({
+      cwd,
+      base: common,
+      head: tip.headRefOid,
+      scopes: task.scopes,
+    });
+    // Recheck the exact external evidence and base; no network snapshot is
+    // atomic, so this is never permission to mutate or merge.
+    for (const original of chain) {
+      const fresh = read(original.number);
+      if (
+        fresh.headRefOid !== original.headRefOid ||
+        fresh.headRefName !== original.headRefName ||
+        fresh.baseRefName !== original.baseRefName ||
+        fresh.isDraft !== original.isDraft
+      )
+        throw new Error('Stack PR evidence changed; review again');
+    }
+    verifyOpenInventory();
+    verifyRootCheckout();
+    if (verifyBase(cwd).live !== base || readRegistry({ cwd }).revision !== snapshot.revision)
+      throw new Error('Main or registry changed during stack inspection');
+    return {
+      action: 'consolidation-plan',
+      revision: snapshot.revision,
+      generation: snapshot.state.generation,
+      taskId,
+      owner,
+      rootPr: root.number,
+      rootBranch: task.branch,
+      worktree: task.worktree,
+      rootHead: root.headRefOid,
+      tipHead: tip.headRefOid,
+      base,
+      mergeBase: common,
+      steps,
+      paths,
+      status: ancestor(cwd, base, tip.headRefOid) ? 'review-required' : 'main-integration-required',
+      mutationAuthorized: false,
+      next: 'Review external child ownership and other open PRs; no apply, publication or claim release is implemented',
+    };
+  });
+}
+
 export function promoteStack(options) {
   const { cwd = process.cwd(), name, path, apply = false, exclusive = false } = options;
   if (!taskPattern.test(name ?? '') || !isAbsolute(path ?? ''))
@@ -190,22 +441,24 @@ export function promoteStack(options) {
 export function parseStackArgs(args) {
   const [action, ...flags] = args;
   const allowed =
-    action === 'inspect'
-      ? ['--parent', '--child']
-      : action === 'promote'
-        ? [
-            '--parent',
-            '--child',
-            '--branch',
-            '--path',
-            '--apply',
-            '--exclusive',
-            '--parent-sha',
-            '--child-sha',
-            '--base-sha',
-          ]
-        : [];
-  if (!allowed.length) throw new Error('Expected inspect or promote');
+    action === 'consolidation-plan'
+      ? ['--task', '--owner', '--prs']
+      : action === 'inspect'
+        ? ['--parent', '--child']
+        : action === 'promote'
+          ? [
+              '--parent',
+              '--child',
+              '--branch',
+              '--path',
+              '--apply',
+              '--exclusive',
+              '--parent-sha',
+              '--child-sha',
+              '--base-sha',
+            ]
+          : [];
+  if (!allowed.length) throw new Error('Expected inspect, promote or consolidation-plan');
   const values = new Map();
   for (let i = 0; i < flags.length; i++) {
     const flag = flags[i];
@@ -216,6 +469,22 @@ export function parseStackArgs(args) {
       if (!flags[i + 1] || flags[i + 1].startsWith('--')) throw new Error('Missing flag value');
       values.set(flag, flags[++i]);
     }
+  }
+  if (action === 'consolidation-plan') {
+    const taskId = values.get('--task'),
+      owner = values.get('--owner');
+    const prs = (values.get('--prs') ?? '').split(',');
+    if (
+      !/^[a-z0-9][a-z0-9-]{0,79}$/.test(taskId ?? '') ||
+      !/^[a-z0-9][a-z0-9-]{0,79}$/.test(owner ?? '') ||
+      prs.length < 2 ||
+      prs.length > 4
+    )
+      throw new Error('Expected --task, --owner and two to four ordered --prs');
+    for (const number of prs) validateNumber(number);
+    if (new Set(prs.map(Number)).size !== prs.length)
+      throw new Error('PR numbers must be distinct');
+    return { action, taskId, owner, prs };
   }
   const result = { action, parent: values.get('--parent'), child: values.get('--child') };
   validateNumber(result.parent);
@@ -240,7 +509,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       JSON.stringify(
         options.action === 'inspect'
           ? inspectStack(options)
-          : withGitGuard({ action: 'stack-promote' }, () => promoteStack(options)),
+          : options.action === 'consolidation-plan'
+            ? planConsolidation(options)
+            : withGitGuard({ action: 'stack-promote' }, () => promoteStack(options)),
         null,
         2,
       ),
