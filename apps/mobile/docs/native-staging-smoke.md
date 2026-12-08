@@ -388,3 +388,46 @@ Do not expose tokens, credentials or user-bearing screenshots.
 
 Status: **prepared, NOT RUN**. Actual Android/iOS device runs remain necessary
 for #340; normal contract and component CI do not prove native acceptance.
+
+## Mobile Inbox account-switch acceptance (#574)
+
+Run #348 staging builds on an isolated Android test target and an authorized
+iOS simulator with Maestro 2.12.1. Verify the installed app ID and HTTPS staging
+API origin before running. Start with a signed-out app on a disposable device
+or simulator. Use two distinct verified athlete accounts with Ukrainian
+locale and no existing Inbox items.
+
+| Fixture   | Expected Inbox data                                     | Flow inputs                                            |
+| --------- | ------------------------------------------------------- | ------------------------------------------------------ |
+| Athlete A | Exactly one unread item, in category PROGRAM            | A's credentials and the UUID of its unread item        |
+| Athlete B | Exactly two unread ACCOUNT items, with no PROGRAM items | B's credentials and the UUID of its newest unread item |
+
+Seed synthetic user Inbox data through approved staging fixtures. Verify
+distinct recipient IDs and unread totals privately before the run. Keep the
+fixture rows unread and prevent unrelated staging notifications from reaching
+these accounts during the test. The item IDs must be notification UUIDs.
+
+From the repository root, invoke the flow directly against the installed
+staging build:
+
+```bash
+maestro test \
+  -e APP_ID="$STAGING_APP_ID" \
+  -e E2E_EMAIL="$STAGING_EMAIL" -e E2E_PASSWORD="$STAGING_PASSWORD" \
+  -e E2E_SECOND_EMAIL="$STAGING_SECOND_EMAIL" -e E2E_SECOND_PASSWORD="$STAGING_SECOND_PASSWORD" \
+  -e E2E_INBOX_A_ID="$STAGING_INBOX_A_ID" -e E2E_INBOX_B_ID="$STAGING_INBOX_B_ID" \
+  apps/mobile/maestro/flows/inbox-account-switch.yaml
+```
+
+The flow opens A's Inbox with one unread item, returns to the tabs with Android
+Back or an iOS left-edge swipe and signs out through Profile. In the same app
+process, it signs in as B, sees two unread items and B's fixture, checks that
+A's fixture is absent and verifies an empty Programs category. It makes no
+Inbox read-state writes. After the run, sign out of B and clean up both
+disposable fixtures.
+
+Record the verified build revision, platform, anonymized fixture IDs, unread
+counts and PASS/FAIL/NOT RUN privately. The Mobile CI contract checks the flow
+definition. This scenario starts with **device acceptance NOT RUN**. Web
+read-state parity, program navigation and permission denial still require
+separate acceptance evidence under #574 and #349.
