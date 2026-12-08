@@ -234,19 +234,20 @@ export default async function TrainerWorkspacePage({
           </ul>
         )}
 
-        {result.kind === 'ready' && result.totalPages > 1 ? (
+        {result.kind === 'ready' && (result.page > 1 || result.page < result.totalPages) ? (
           <nav
             className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5"
             aria-label={t.clientsPagination}
           >
             <span className="text-sm text-muted-foreground">
-              {t.pageLabel} {result.page} / {result.totalPages}
+              {t.pageLabel} {result.page}
+              {result.page <= result.totalPages ? ` / ${result.totalPages}` : null}
             </span>
             <div className="flex gap-3">
               {result.page > 1 ? (
                 <Link
                   className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-medium hover:bg-muted"
-                  href={`/workspace?clientsPage=${result.page - 1}`}
+                  href={`/workspace?clientsPage=${Math.max(1, Math.min(result.page - 1, result.totalPages))}`}
                   prefetch={false}
                 >
                   {t.previousPage}
