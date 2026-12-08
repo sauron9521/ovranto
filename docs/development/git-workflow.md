@@ -474,6 +474,46 @@ verifies the merge. A failed push, PR creation, heartbeat or process crash
 may leave a partial state. Inspect actual branch, worktree, remote and PR
 evidence before retrying; do not blindly repeat or discard the claim.
 
+### Updating a registered open PR (AGT08)
+
+After recording an open PR with heartbeat, review its current exact head
+and scope. Reserve any additive scope before editing, while the recorded
+head still matches the open PR. If main has advanced, fetch and verify
+origin/main without synchronizing the primary checkout during active
+claims. Merge the verified current main into the task branch without
+rewriting history, commit the intended changes and run local checks.
+
+From the owned task worktree, with its task identity environment variables:
+
+```sh
+pnpm git:pr --update --expected-head PREVIOUS_FULL_SHA
+pnpm git:pr --update --expected-head PREVIOUS_FULL_SHA --apply
+```
+
+Use the exact previous SHA from the recorded PR and review the plan before
+apply. This mode requires an initialized registry, an existing PR-open
+claim, the same PR number, a clean checkout, a verified current main
+ancestor, a descendant of the previous recorded head, and a committed
+net diff inside the registered scope. The current remote and GitHub PR
+head must agree with the previous SHA (or the exact intended new SHA for
+a retry). Normal pre-push hooks run for a new push. No force flag, PR
+creation, automatic merge or history rewrite is supported.
+
+The update runs under the cooperative repository lock and pushes the
+exact checked local commit. Recheck the remote afterward. The lock does
+not serialize external GitHub changes; normal Git fast-forward rules
+apply, and external writers must remain coordinated. If GitHub has not
+yet reflected the new head, or a post-push check fails, inspect the exact
+remote and PR before retrying. An exact already-updated head is idempotent.
+
+After successful publication, run the reviewed heartbeat protocol with
+the same PR number to record its new exact head. The old claim remains
+until that step succeeds. Do not merge before recording the new head and
+rechecking its CI and current main. A push may generate local declarations;
+review and preserve or restore only those known generated changes in the
+owned worktree before heartbeat. A closed or replaced PR, divergent
+remote, or changed base requires reconciliation rather than blind retries.
+
 ### Maintenance and limitations
 
 The guarded maintenance commands reject all nonterminal registered claims,

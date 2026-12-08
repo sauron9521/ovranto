@@ -101,11 +101,12 @@ export function withGitGuard(
     action,
     name,
     path,
+    expectedHead,
     identity = { id: process.env.OVRANTO_AGENT_TASK_ID, owner: process.env.OVRANTO_AGENT_OWNER },
   },
   operation,
 ) {
-  if (!['start', 'publish', 'maintenance', 'stack-promote'].includes(action))
+  if (!['start', 'publish', 'update-pr', 'maintenance', 'stack-promote'].includes(action))
     fail('unknown guarded action');
   return withRepositoryLock({ cwd, mode: 'exclusive' }, ({ run }) => {
     const snapshot = readRegistry({ cwd });
@@ -134,11 +135,16 @@ export function withGitGuard(
         if (
           root !== task.worktree ||
           branch !== 'refs/heads/' + task.branch ||
-          head !== task.headSha
+          (action !== 'update-pr' && head !== task.headSha)
         )
           fail('checkout or HEAD differs from recorded task; run agent:heartbeat');
+        if (action === 'update-pr') {
+          if (task.status !== 'pr-open' || !task.prNumber || task.headSha !== expectedHead)
+            fail('update requires the recorded open PR and exact previous head');
+          git(cwd, ['merge-base', '--is-ancestor', expectedHead, head]);
+        }
       }
-    } else if (identity.id || identity.owner) {
+    } else if (action === 'update-pr' || identity.id || identity.owner) {
       fail('task identity supplied but registry is absent');
     }
     if (readRegistry({ cwd }).revision !== snapshot.revision)

@@ -242,6 +242,87 @@ export function publishTask({
   return { action: 'published', name, sha, url };
 }
 
+// Updating an already recorded PR is separate from first publication.
+export function updatePublishedTask({
+  cwd = process.cwd(),
+  expectedHead,
+  apply = false,
+  github = gh,
+  getRepository = repository,
+  registeredTask,
+}) {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(expectedHead ?? ''))
+    throw new Error('Expected full previous PR head SHA');
+  const { name, sha } = cleanTask(cwd);
+  if (
+    !registeredTask ||
+    registeredTask.status !== 'pr-open' ||
+    !registeredTask.prNumber ||
+    registeredTask.branch !== name ||
+    registeredTask.headSha !== expectedHead
+  )
+    throw new Error('Update requires a recorded open PR and exact previous head');
+  const repo = getRepository(cwd);
+  const base = verifyBase(cwd).live;
+  if (sha === base || !ancestor(cwd, base, sha) || !ancestor(cwd, expectedHead, sha))
+    throw new Error('Update must fast-forward the recorded head on verified current main');
+  assertTaskDiffScope({ cwd, base, head: sha, scopes: registeredTask.scopes });
+
+  function inspect() {
+    const remote = remoteTip(cwd, name);
+    const rows = openPrs(cwd, repo, name, github);
+    const pr = rows[0];
+    if (
+      rows.length !== 1 ||
+      pr.state !== 'OPEN' ||
+      pr.number !== registeredTask.prNumber ||
+      !sameRepository(pr, repo) ||
+      pr.baseRefName !== 'main' ||
+      pr.headRefName !== name ||
+      pr.headRefOid !== remote ||
+      ![expectedHead, sha].includes(remote)
+    )
+      throw new Error('Open PR or remote head differs from reviewed update; reconcile manually');
+    return { remote, pr };
+  }
+  const before = inspect();
+  const result = {
+    name,
+    sha,
+    base,
+    previousHead: expectedHead,
+    number: before.pr.number,
+    url: before.pr.url,
+    next: 'Record exact open PR head with agent:heartbeat',
+  };
+  if (before.remote === sha) return { action: 'already-updated', ...result };
+  if (!apply) return { action: 'update-plan', ...result };
+  requireHook(cwd);
+  const fresh = cleanTask(cwd);
+  if (
+    fresh.name !== name ||
+    fresh.sha !== sha ||
+    verifyBase(cwd).live !== base ||
+    inspect().remote !== expectedHead
+  )
+    throw new Error('Task, base or remote changed before update');
+  // Push an immutable source SHA without force. Git itself rejects divergent
+  // remote histories. This is not a distributed lock over GitHub.
+  git(cwd, [
+    '-c',
+    'push.followTags=false',
+    'push',
+    '--no-follow-tags',
+    '--recurse-submodules=no',
+    'origin',
+    sha + ':refs/heads/' + name,
+  ]);
+  if (remoteTip(cwd, name) !== sha || verifyBase(cwd).live !== base || ref(cwd, 'HEAD') !== sha)
+    throw new Error('Update may have been pushed; reconcile exact remote and PR evidence');
+  // GitHub may lag after push. Heartbeat is the independent confirmation.
+  return { action: 'updated-remote', ...result };
+}
+
 export function finishTask({
   cwd = process.cwd(),
   number,
@@ -297,7 +378,7 @@ export function parseTaskArgs(args) {
   const [action, ...flags] = args;
   const allowed = {
     start: ['--branch', '--path', '--apply'],
-    pr: ['--title', '--body-file', '--apply'],
+    pr: ['--title', '--body-file', '--apply', '--update', '--expected-head'],
     finish: ['--number'],
   }[action];
   if (!allowed) throw new Error('Expected start, pr or finish');
@@ -306,7 +387,7 @@ export function parseTaskArgs(args) {
     const flag = flags[i];
     if (!allowed.includes(flag) || values.has(flag))
       throw new Error('Unknown or duplicate flag: ' + flag);
-    if (flag === '--apply') values.set(flag, true);
+    if (flag === '--apply' || flag === '--update') values.set(flag, true);
     else {
       if (!flags[i + 1] || flags[i + 1].startsWith('--'))
         throw new Error('Missing value for ' + flag);
@@ -316,8 +397,19 @@ export function parseTaskArgs(args) {
   const apply = values.has('--apply');
   if (action === 'start')
     return { action, name: values.get('--branch'), path: values.get('--path'), apply };
-  if (action === 'pr')
+  if (action === 'pr') {
+    if (values.has('--update')) {
+      if (
+        values.has('--title') ||
+        values.has('--body-file') ||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(values.get('--expected-head') ?? '')
+      )
+        throw new Error('Update requires --expected-head and no creation arguments');
+      return { action: 'update-pr', expectedHead: values.get('--expected-head'), apply };
+    }
+    if (values.has('--expected-head')) throw new Error('--expected-head requires --update');
     return { action, title: values.get('--title'), bodyFile: values.get('--body-file'), apply };
+  }
   return { action, number: values.get('--number') };
 }
 
@@ -334,7 +426,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             ? withGitGuard({ action: 'publish' }, ({ task }) =>
                 publishTask({ ...args, registeredTask: task }),
               )
-            : finishTask(args),
+            : args.action === 'update-pr'
+              ? withGitGuard({ action: 'update-pr', expectedHead: args.expectedHead }, ({ task }) =>
+                  updatePublishedTask({ ...args, registeredTask: task }),
+                )
+              : finishTask(args),
         null,
         2,
       ),
