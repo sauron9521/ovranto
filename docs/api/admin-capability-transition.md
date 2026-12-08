@@ -882,3 +882,16 @@ PostgreSQL coverage exercises a bad password and a credential change
 between verification and locking. The existing tests still cover proof
 replay, permission and session loss, and rollback with the command.
 The HTTP wiring and command-specific policies remain separate.
+
+## R4d.2g — Resolve the operator for browser step-up
+
+The internal browser step-up entry point accepts a trusted Admin POST
+and derives the operator from the dedicated verified Admin cookie. It
+checks all command permissions in a short lookup transaction, then
+releases those locks before verifying the password. The command transaction
+rechecks the same session and permissions and claims the fresh TOTP code
+atomically with the command.
+
+The PostgreSQL test exercises a pending cookie, a missing cookie or
+Origin, rejected password and TOTP proofs, and rollback through this entry
+point. Live Admin HTTP routes retain their current behavior.
