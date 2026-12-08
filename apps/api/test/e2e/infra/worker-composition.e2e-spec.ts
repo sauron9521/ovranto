@@ -1,10 +1,21 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { INestApplicationContext } from '@nestjs/common';
 import { ModulesContainer, NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
-import { SchedulerRegistry } from '@nestjs/schedule';
+import { CronExpression, SchedulerRegistry } from '@nestjs/schedule';
 import { describe, expect, it, vi } from 'vitest';
 
-import { WorkerModule, validateWorkerCompositionEnv } from '../../../src/worker.module.js';
+import { ApiOnlyModule } from '../../../src/api-only.module.js';
+import { WorkerModule } from '../../../src/worker.module.js';
+import { validateRoleCompositionEnv } from '../../../src/common/config/role-composition.config.js';
+import { enableUriVersioning } from '#common/http/uri-versioning';
+import { createOpenApiDocument } from '#infra/openapi/openapi';
+import { TokenCleanupService } from '../../../src/core/authentication/services/token-cleanup.service.js';
+import { AvatarOrphanCleanupService } from '../../../src/core/accounts/avatar/avatar-orphan-cleanup.service.js';
 import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
 import { NotificationEmailDispatchService } from '../../../src/core/notifications/services/notification-email-dispatch.service.js';
@@ -25,7 +36,7 @@ const fixture = {
 
 describe('Worker composition check (BW-R04)', () => {
   it('preserves validated off defaults', () => {
-    expect(validateWorkerCompositionEnv(fixture)).toMatchObject({
+    expect(validateRoleCompositionEnv(fixture)).toMatchObject({
       NOTIFICATION_DISPATCH_ENABLED: false,
       NOTIFICATION_EMAIL_ENABLED: false,
       NOTIFICATION_RETENTION_MODE: 'off',
@@ -51,7 +62,7 @@ describe('Worker composition check (BW-R04)', () => {
     { NOTIFICATION_RETENTION_MODE: 'preview' },
     { NOTIFICATION_RETENTION_MODE: 'apply' },
   ])('rejects an unsafe or active configuration before provider creation (%#)', (override) => {
-    expect(() => validateWorkerCompositionEnv({ ...fixture, ...override })).toThrow();
+    expect(() => validateRoleCompositionEnv({ ...fixture, ...override })).toThrow();
   });
 
   it('initializes only the required worker context and closes its real database pool', async () => {
@@ -95,4 +106,107 @@ describe('Worker composition check (BW-R04)', () => {
     }
     expect(disconnect).toHaveBeenCalledOnce();
   });
+});
+
+describe('Independent API and Worker role compositions (BW-R04)', () => {
+  it('rejects both independent role factories before provider initialization outside tests', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await expect(ApiOnlyModule.forCompositionCheck()).rejects.toThrow(
+        'Role composition check requires NODE_ENV=test',
+      );
+      await expect(WorkerModule.forRoleCompositionCheck()).rejects.toThrow(
+        'Role composition check requires NODE_ENV=test',
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps the two API maintenance schedules and three worker schedules mutually exclusive', async () => {
+    useTestDatabase();
+    const directory = await mkdtemp(join(tmpdir(), 'ovranto-role-composition-'));
+    vi.stubEnv('AVATAR_STORAGE_DIR', directory);
+    let api: INestApplicationContext | undefined;
+    let worker: INestApplicationContext | undefined;
+    let apiRegistry: SchedulerRegistry | undefined;
+    let workerRegistry: SchedulerRegistry | undefined;
+    try {
+      const http = await NestFactory.create(await ApiOnlyModule.forCompositionCheck(), {
+        logger: false,
+        abortOnError: false,
+      });
+      api = http;
+      enableUriVersioning(http);
+      await http.init();
+      apiRegistry = api.get<SchedulerRegistry>(SchedulerRegistry);
+      worker = await NestFactory.createApplicationContext(
+        await WorkerModule.forRoleCompositionCheck(),
+        { logger: false, abortOnError: false },
+      );
+      workerRegistry = worker.get<SchedulerRegistry>(SchedulerRegistry);
+      const apiJobs = [...apiRegistry.getCronJobs().values()];
+      const workerJobs = [...workerRegistry.getCronJobs().values()];
+      expect(apiJobs.map((job) => String(job.cronTime.source)).sort()).toEqual(
+        [CronExpression.EVERY_DAY_AT_3AM, '0 4 * * *'].sort(),
+      );
+      expect(workerJobs.map((job) => String(job.cronTime.source)).sort()).toEqual(
+        ['*/15 * * * * *', '*/15 * * * * *', '0 */15 * * * *'].sort(),
+      );
+      expect(apiJobs.every((job) => job.cronTime.timeZone === 'Europe/Kyiv')).toBe(true);
+      expect([...apiJobs, ...workerJobs].every((job) => job.waitForCompletion)).toBe(true);
+      for (const registry of [apiRegistry, workerRegistry]) {
+        expect(registry.getIntervals()).toHaveLength(0);
+        expect(registry.getTimeouts()).toHaveLength(0);
+      }
+      for (const provider of [TokenCleanupService, AvatarOrphanCleanupService]) {
+        expect(api.get(provider)).toBeInstanceOf(provider);
+        expect(() => worker?.get(provider)).toThrow();
+      }
+      for (const provider of [
+        OutboxDispatchService,
+        NotificationEmailDispatchService,
+        NotificationRetentionService,
+      ]) {
+        expect(worker.get(provider)).toBeInstanceOf(provider);
+        expect(() => api?.get(provider)).toThrow();
+      }
+      expect(
+        [...worker.get(ModulesContainer).values()].every((m) => m.controllers.size === 0),
+      ).toBe(true);
+      expect(
+        [...api.get(ModulesContainer).values()].some(
+          (m) => m.metatype === NotificationWorkerModule,
+        ),
+      ).toBe(false);
+      const canonical: unknown = JSON.parse(
+        readFileSync(new URL('../../../openapi/openapi.json', import.meta.url), 'utf8'),
+      );
+      expect(createOpenApiDocument(http)).toEqual(canonical);
+      // No listener is started. Separate pools connect to the same disposable database.
+      expect(api.get(PrismaService)).not.toBe(worker.get(PrismaService));
+      for (const context of [api, worker]) {
+        expect(await context.get(PrismaService).$queryRaw`SELECT 1 AS ready`).toEqual([
+          { ready: 1 },
+        ]);
+        const config = context.get(ConfigService);
+        expect(config.get('NOTIFICATION_DISPATCH_ENABLED')).toBe(false);
+        expect(config.get('NOTIFICATION_EMAIL_ENABLED')).toBe(false);
+        expect(config.get('NOTIFICATION_RETENTION_MODE')).toBe('off');
+      }
+    } finally {
+      try {
+        await worker?.close();
+      } finally {
+        try {
+          await api?.close();
+        } finally {
+          vi.unstubAllEnvs();
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    }
+    expect(apiRegistry?.getCronJobs().size).toBe(0);
+    expect(workerRegistry?.getCronJobs().size).toBe(0);
+  }, 30_000);
 });
