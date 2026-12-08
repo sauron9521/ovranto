@@ -19,6 +19,8 @@ import type { PersistedAdminSessionAuthorityService } from './persisted-admin-se
 export type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
 export type StepUpProof = Readonly<{ password: string; code: string }>;
 
+class StepUpAuthorityLost extends Error {}
+
 /**
  * Internal step-up for one command. The caller must resolve the principal
  * from a trusted Admin request and must use the supplied transaction for
@@ -66,20 +68,27 @@ export class PersistedAdminStepUpService {
     // credential under the owner lock before consuming the TOTP proof.
     if (!initial || !(await this.passwords.verify(password, initial.passwordHash))) return null;
 
-    return this.factors.withLockedOwner(userId, async (tx, store) => {
-      if (!(await this.authority.permits(tx, actor, permissions))) return null;
-      const current = await tx.user.findUnique({ where, select });
-      if (current?.passwordHash !== initial.passwordHash) return null;
+    try {
+      return await this.factors.withLockedOwner(userId, async (tx, store) => {
+        if (!(await this.authority.permits(tx, actor, permissions))) return null;
+        const current = await tx.user.findUnique({ where, select });
+        if (current?.passwordHash !== initial.passwordHash) return null;
 
-      const storage = new AuthenticationStorage();
-      storage.registerSource({ mfa: store });
-      const mfa = new MfaService(storage, { mfa: { encryption, issuer: 'OVRANTO' } });
-      // A failed proof returns inside the transaction so failure accounting commits.
-      if (!(await mfa.verifyTotp(userId, code))) return null;
-      // The session can expire while proof is being verified, even under locks.
-      if (!(await this.authority.permits(tx, actor, permissions))) return null;
+        const storage = new AuthenticationStorage();
+        storage.registerSource({ mfa: store });
+        const mfa = new MfaService(storage, { mfa: { encryption, issuer: 'OVRANTO' } });
+        // A failed proof returns inside the transaction so failure accounting commits.
+        if (!(await mfa.verifyTotp(userId, code))) return null;
+        // Roll back the successful claim if authority expired during verification.
+        if (!(await this.authority.permits(tx, actor, permissions))) {
+          throw new StepUpAuthorityLost('Administrative authority lost during step-up');
+        }
 
-      return command(tx, actor);
-    });
+        return command(tx, actor);
+      });
+    } catch (error: unknown) {
+      if (error instanceof StepUpAuthorityLost) return null;
+      throw error;
+    }
   }
 }

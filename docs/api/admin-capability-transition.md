@@ -895,3 +895,14 @@ atomically with the command.
 The PostgreSQL test exercises a pending cookie, a missing cookie or
 Origin, rejected password and TOTP proofs, and rollback through this entry
 point. Live Admin HTTP routes retain their current behavior.
+
+## R4d.2h — Roll back TOTP if Admin authority expires during step-up
+
+The post-proof authority check still runs under the command's locks. If
+the session expires before that check, the transaction rolls back the
+successful TOTP claim and returns a denied result. Invalid proof attempts
+still commit their failure accounting.
+
+The PostgreSQL regression test moves the clock to the session's idle
+deadline after successful TOTP verification. It checks that the command
+stays uncalled and the authenticator retains its previous claimed step.
