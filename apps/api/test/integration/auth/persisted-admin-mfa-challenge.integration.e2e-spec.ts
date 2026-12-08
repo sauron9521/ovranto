@@ -13,6 +13,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AdminStaffRole } from '#prisma/client';
 
+import { ADMIN_SESSION_IDLE_TTL_MS } from '../../../src/common/auth/admin-session-lifetime.policy.js';
 import type { AppConfigService } from '../../../src/common/config/app-config.types.js';
 import type { AdminPermission } from '../../../src/common/rbac/admin-permissions.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
@@ -27,6 +28,7 @@ import { AuthAccountThrottleService } from '../../../src/core/authentication/ser
 import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
 import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
+import { PersistedAdminStepUpService } from '../../../src/core/authentication/services/persisted-admin-step-up.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -69,6 +71,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: PersistedAdminMfaChallengeService;
   let browser: PersistedAdminCookieAuthService;
+  let stepUp: PersistedAdminStepUpService;
   let adminOrigin: string;
   let legacyOrigin: string;
   let certificate: Buffer;
@@ -239,6 +242,12 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       passwords,
       app.get(AuthAccountThrottleService),
       config,
+    );
+    stepUp = new PersistedAdminStepUpService(
+      config,
+      app.get(PersistedAdminSessionAuthorityService),
+      app.get(PrismaMfaStore),
+      app.get(AuthAccountThrottleService),
     );
     selectAdminOrigin(adminOrigin);
   }, 30_000);
@@ -497,6 +506,78 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     });
     expect(await resolve(ownerVerified.token, required)).toBeNull();
   });
+
+  it('requires a fresh TOTP step and rolls the proof back if the command fails', async () => {
+    const owner = await enrolled();
+    const now = Date.now();
+    const required = ['admin.accounts.manage'] as const;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const signInCode = codeAt(owner.secret);
+      const verified = (await service.complete(pending.token, signInCode))!;
+      const actor = { userId: owner.userId, sessionId: verified.session.id };
+      const deniedCommand = vi.fn(async () => 'unexpected');
+      expect(await stepUp.execute(actor, required, signInCode, deniedCommand)).toBeNull();
+
+      vi.setSystemTime(now + 30_000);
+      const freshCode = codeAt(owner.secret);
+      const where = { id: owner.userId };
+      const select = { preferredLocale: true } as const;
+      await expect(
+        stepUp.execute(actor, required, freshCode, async (tx) => {
+          await tx.user.update({ where, data: { preferredLocale: 'en' } });
+          throw new Error('Test command failed');
+        }),
+      ).rejects.toThrow('Test command failed');
+      expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBeNull();
+
+      expect(
+        await stepUp.execute(actor, required, freshCode, (tx, resolved) => {
+          expect(resolved).toEqual(actor);
+          return tx.user.update({ where, data: { preferredLocale: 'en' }, select });
+        }),
+      ).toEqual({ preferredLocale: 'en' });
+      expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBe('en');
+      expect(await stepUp.execute(actor, required, freshCode, deniedCommand)).toBeNull();
+      expect(deniedCommand).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['revoked', 'expired'] as const)(
+    'denies step-up for a pending or %s session',
+    async (status) => {
+      const owner = await enrolled();
+      const now = Date.now();
+      const required = ['admin.accounts.manage'] as const;
+      const command = vi.fn(async () => 'unexpected');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(now);
+        const pending = (await service.begin(owner.userId, password))!;
+        const signInCode = codeAt(owner.secret);
+        const pendingActor = { userId: owner.userId, sessionId: pending.session.id };
+        expect(await stepUp.execute(pendingActor, required, signInCode, command)).toBeNull();
+
+        const verified = (await service.complete(pending.token, signInCode))!;
+        const actor = { userId: owner.userId, sessionId: verified.session.id };
+        if (status === 'revoked') {
+          await prisma.adminMembership.update({
+            where: { userId: owner.userId },
+            data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+          });
+        }
+        vi.setSystemTime(now + (status === 'expired' ? ADMIN_SESSION_IDLE_TTL_MS : 30_000));
+        expect(await stepUp.execute(actor, required, codeAt(owner.secret), command)).toBeNull();
+        expect(command).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('resolves protected reads only from live verified TOTP browser cookies', async () => {
     const owner = await enrolled();
