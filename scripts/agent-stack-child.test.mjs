@@ -173,50 +173,54 @@ function fixture(callback) {
   }
 }
 
-linux('reserves, isolates and publishes a draft while ordinary guards stay closed', () =>
-  fixture((f) => {
-    const before = f.git(f.cwd, 'show-ref');
-    const plan = f.run(f.reserve);
-    assert.equal(plan.action, 'reserve-plan');
-    assert.equal(f.git(f.cwd, 'show-ref'), before);
-    assert.equal(existsSync(f.path), false);
-    const reserved = f.apply(f.reserve);
-    assert.equal(reserved.child.status, 'planned');
-    assert.deepEqual(reserved.child.scopes, ['module']);
-    assert.deepEqual(reserved.child.dependencies, ['root-task']);
-    assert.equal(reserved.child.baseSha, f.rootHead);
-    for (const task of readRegistry({ cwd: f.cwd }).state.tasks)
-      assert.equal(inspectTaskConflicts({ cwd: f.cwd, proposal: task }).status, 'blocked');
-    assert.throws(
-      () =>
-        withGitGuard(
-          {
-            cwd: f.cwd,
-            action: 'start',
-            name: 'feat/child',
-            path: f.path,
-            identity: { id: 'child-task', owner: 'stack-agent' },
-          },
-          () => {},
-        ),
-      /registered task conflict/,
-    );
-    const started = f.apply(f.start);
-    assert.equal(started.child.status, 'active');
-    assert.equal(f.git(f.path, 'rev-parse', 'HEAD'), f.rootHead);
-    const head = f.commit(f.path, 'module/child.txt', 'child');
-    const published = f.apply(f.publish(head), { cwd: f.path });
-    assert.equal(published.child.status, 'pr-open');
-    assert.equal(published.child.prNumber, 2);
-    assert.equal(published.child.headSha, head);
-    assert.equal(f.rows[1].isDraft, true);
-    assert.equal(f.rows[1].baseRefName, 'feat/root');
-    assert.equal(f.git(f.rootPath, 'rev-parse', 'HEAD'), f.rootHead);
-    assert.equal(f.git(f.cwd, 'rev-parse', 'main'), f.base);
-    assert.equal(readFileSync(f.log, 'utf8'), 'push\n');
-    assert.equal(f.apply(f.publish(head)).action, 'already-published');
-    assert.equal(readFileSync(f.log, 'utf8'), 'push\n');
-  }),
+linux(
+  'reserves, isolates and publishes a draft while ordinary guards stay closed',
+  () =>
+    fixture((f) => {
+      const before = f.git(f.cwd, 'show-ref');
+      const plan = f.run(f.reserve);
+      assert.equal(plan.action, 'reserve-plan');
+      assert.equal(f.git(f.cwd, 'show-ref'), before);
+      assert.equal(existsSync(f.path), false);
+      const reserved = f.apply(f.reserve);
+      assert.equal(reserved.child.status, 'planned');
+      assert.deepEqual(reserved.child.scopes, ['module']);
+      assert.deepEqual(reserved.child.dependencies, ['root-task']);
+      assert.equal(reserved.child.baseSha, f.rootHead);
+      for (const task of readRegistry({ cwd: f.cwd }).state.tasks)
+        assert.equal(inspectTaskConflicts({ cwd: f.cwd, proposal: task }).status, 'blocked');
+      assert.throws(
+        () =>
+          withGitGuard(
+            {
+              cwd: f.cwd,
+              action: 'start',
+              name: 'feat/child',
+              path: f.path,
+              identity: { id: 'child-task', owner: 'stack-agent' },
+            },
+            () => {},
+          ),
+        /registered task conflict/,
+      );
+      const started = f.apply(f.start);
+      assert.equal(started.child.status, 'active');
+      assert.equal(f.git(f.path, 'rev-parse', 'HEAD'), f.rootHead);
+      const head = f.commit(f.path, 'module/child.txt', 'child');
+      const published = f.apply(f.publish(head), { cwd: f.path });
+      assert.equal(published.child.status, 'pr-open');
+      assert.equal(published.child.prNumber, 2);
+      assert.equal(published.child.headSha, head);
+      assert.equal(f.rows[1].isDraft, true);
+      assert.equal(f.rows[1].baseRefName, 'feat/root');
+      assert.equal(f.git(f.rootPath, 'rev-parse', 'HEAD'), f.rootHead);
+      assert.equal(f.git(f.cwd, 'rev-parse', 'main'), f.base);
+      assert.equal(readFileSync(f.log, 'utf8'), 'push\n');
+      assert.equal(f.apply(f.publish(head)).action, 'already-published');
+      assert.equal(readFileSync(f.log, 'utf8'), 'push\n');
+    }),
+  // Real Git fixture: reserve/start/publish and exact-head retry under parallel CI load.
+  15_000,
 );
 
 linux('fails closed on stale reviewed revision, wrong identity and non-draft root', () =>
