@@ -26,3 +26,5 @@ The [agent coordination CLI](docs/development/git-workflow.md#agent-coordination
 For an already recorded open PR, use the [AGT08 guarded update protocol](docs/development/git-workflow.md#updating-a-registered-open-pr-agt08), then record the new exact head with heartbeat before owner merge.
 
 For an unstarted planned reservation that cannot proceed, use the [AGT09 cancellation protocol](docs/development/git-workflow.md#cancelling-an-unstarted-reservation-agt09) after owner review. Never cancel a started task or remove evidence to release a claim.
+
+For interrupted or transferred tasks, use the [AGT10 recovery and handoff protocol](docs/development/git-workflow.md#resuming-and-handing-off-a-started-task-agt10). The owner must approve a transfer; retain the original task ID and claim, and verify the exact clean recorded head before changing ownership.

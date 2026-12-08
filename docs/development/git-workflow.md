@@ -126,7 +126,7 @@ chat transcripts or user data. The registry is local, not an off-host backup.
 
 Use distinct IDs for distinct tasks. Active records cannot claim identical
 branch names, worktree paths or non-null PR numbers; finished and cancelled
-records are retained and immutable. Identity and initial base are immutable;
+records are retained and immutable. Task ID, branch, worktree and initial base are immutable; ownership can change only through the explicit AGT10 handoff.
 update status, head, PR, scopes and dependencies through the owning record.
 A recorded PR number cannot be replaced. A finished record requires a head
 and PR number, but recording that state is not verification of a merged PR.
@@ -658,6 +658,55 @@ objects, external clones and raw Git activity are not an exhaustive
 part of the check. The owner must still coordinate external work and
 must not remove evidence to make cancellation pass. No expiry or
 automatic claim release is introduced.
+
+## Resuming and handing off a started task (AGT10)
+
+After an interruption, read the current main guidance, inspect the
+registry status and doctor report, then find the exact existing task
+record. Do not create a replacement task or reset the registry. Check
+the worktree, branch, index, HEAD, in-progress Git operations, live main,
+open PRs and remote head. Preserve local changes. If publication was
+interrupted, reconcile the remote and PR before retrying; if the PR was
+merged, use the verified finish protocol instead of an open-PR heartbeat.
+The same owner may resume with the reviewed heartbeat protocol once the
+evidence is consistent. A missing worktree, unknown commit, divergent
+remote or unresolved operation requires manual reconciliation.
+
+For a different agent to continue the same started task, obtain explicit
+owner approval and confirm that the previous agent has stopped writing
+and that the receiving agent has accepted the handoff. Worktree-local
+ignored artifacts, runtime processes, databases, credentials and external
+clones must be reviewed separately. Save a handoff record with the check
+results, remaining work, blockers, prior/new owner, exact head and revision.
+
+From the canonical task worktree, using current tooling:
+
+```sh
+pnpm agent:handoff --id trainer-editor --owner trainer-agent --to-owner trainer-agent-two --expected-head FULL_TASK_HEAD
+pnpm agent:handoff --id trainer-editor --owner trainer-agent --to-owner trainer-agent-two --expected-head FULL_TASK_HEAD --apply --reviewed --revision FULL_REGISTRY_SHA
+```
+
+Replace the placeholders with the reviewed full hashes. Dry-run requires
+an active, blocked or PR-open task with the exact recorded head, clean
+checkout, verified live main, in-scope committed changes, and no registered
+conflicts. For an unpublished task, require no live branch or PR history;
+for a published task, verify the existing open PR and exact remote head.
+Unrecorded remote publication must be reconciled first. Apply repeats the
+checks under the exclusive repository lock and compares the reviewed
+registry revision. It changes only the owner and update timestamp; task
+ID, base, head, scopes, dependencies, status, worktree and PR stay intact.
+No claims are released and no files or refs are removed. The existing
+registry schema is unchanged; it does not store a permanent ownership
+audit trail. Keep the reviewed handoff evidence outside the registry.
+
+The recipient sets the new task owner environment variable, checks the
+existing claim and uses the reviewed heartbeat before editing. The former
+owner must stop using the task. The current CLI rejects the former
+identity after transfer, but cooperative identifiers are not credentials
+and raw Git, old scripts and external writers are outside that guarantee.
+Do not transfer a dirty checkout, unrecorded head, planned or terminal
+task. This is not automatic stale-task takeover, worktree reconstruction,
+adoption or cancellation of an already started task.
 
 ## Read-only diagnostics
 

@@ -58,6 +58,7 @@
     "agent:heartbeat": "node scripts/agent-cli.mjs heartbeat",
     "agent:finish": "node scripts/agent-cli.mjs finish",
     "agent:cancel": "node scripts/agent-cli.mjs cancel",
+    "agent:handoff": "node scripts/agent-cli.mjs handoff",
     "agent:doctor": "node scripts/agent-cli.mjs doctor"
   },
   "devDependencies": {

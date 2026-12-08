@@ -147,6 +147,109 @@ describe.skipIf(process.platform !== 'linux')('AGT05 coordination CLI', () => {
     ])
       expect(() => parseAgentArgs(argv)).toThrow();
   });
+  function handoff(head = base) {
+    return ['handoff', ...owner, '--to-owner', 'agent-two', '--expected-head', head];
+  }
+  it('hands off a clean active task without changing its scope, head or worktree', () => {
+    const active = activate();
+    const plan = call(handoff(), path);
+    expect(plan).toMatchObject({
+      action: 'handoff-plan',
+      fromOwner: 'agent-one',
+      toOwner: 'agent-two',
+      headSha: base,
+      status: 'active',
+      revision: active.revision,
+    });
+    expect(readRegistry({ cwd }).revision).toBe(active.revision);
+    expect(() => apply(handoff(), cwd)).toThrow(/owned task worktree/);
+    expect(() => apply(handoff(), path, 'a'.repeat(40))).toThrow(/revision changed/);
+    const next = apply(handoff(), path);
+    expect(next.task).toEqual({
+      ...active.task,
+      owner: 'agent-two',
+      updatedAt: next.task.updatedAt,
+    });
+    expect(next.action).toBe('handed-off');
+    expect(() => call(['check', ...owner], path)).toThrow(/ownership/);
+    expect(() => apply(['heartbeat', ...owner], path)).toThrow(/ownership/);
+    expect(apply(['heartbeat', '--id', 'task-a', '--owner', 'agent-two'], path).task.owner).toBe(
+      'agent-two',
+    );
+    expect(call(['check', '--file', writeTask('other', { owner: 'agent-three' })]).status).toBe(
+      'blocked',
+    );
+  });
+  it('refuses handoff of planned, dirty, wrong-head and unrecorded commit states', () => {
+    apply(['start', '--file', file]);
+    expect(() => apply(handoff(), cwd)).toThrow(/started task/);
+    git(['worktree', 'add', '-b', 'feat/task-a', path, base]);
+    apply(['heartbeat', ...owner], path);
+    expect(() => apply(handoff('a'.repeat(40)), path)).toThrow(/recorded head/);
+    writeFileSync(join(path, 'keep'), 'unpublished');
+    expect(() => apply(handoff(), path)).toThrow(/clean checkout/);
+    rmSync(join(path, 'keep'));
+    git(
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-qm',
+        'later',
+      ],
+      path,
+    );
+    expect(() => apply(handoff(), path)).toThrow(/recorded head/);
+    expect(readRegistry({ cwd }).state.tasks[0].owner).toBe('agent-one');
+  });
+  it('refuses handoff with an unrecorded remote publication', () => {
+    activate();
+    git(['push', 'origin', 'HEAD:refs/heads/feat/task-a'], path);
+    expect(() => apply(handoff(), path)).toThrow(/live remote branch/);
+    expect(readRegistry({ cwd }).state.tasks[0].owner).toBe('agent-one');
+  });
+  it('hands off the exact recorded open PR and refuses mismatching or closed PR evidence', () => {
+    const head = publishFixture();
+    setPr('CLOSED', head);
+    expect(() => apply(handoff(head), path)).toThrow(/exact open task head/);
+    setPr('OPEN', base);
+    expect(() => apply(handoff(head), path)).toThrow(/exact open task head/);
+    setPr('OPEN', head);
+    const before = readRegistry({ cwd }).state.tasks[0];
+    const next = apply(handoff(head), path);
+    expect(next.task).toEqual({ ...before, owner: 'agent-two', updatedAt: next.task.updatedAt });
+    expect(next.task).toMatchObject({ status: 'pr-open', prNumber: 123, headSha: head });
+    expect(() => apply(['heartbeat', ...owner, '--pr', '123'], path)).toThrow(/ownership/);
+    expect(
+      apply(['heartbeat', '--id', 'task-a', '--owner', 'agent-two', '--pr', '123'], path).task
+        .status,
+    ).toBe('pr-open');
+  });
+  it('refuses handoff if committed changes exceed registered scope', () => {
+    activate();
+    writeFileSync(join(path, 'outside.md'), 'outside scope');
+    git(['add', 'outside.md'], path);
+    git(
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'outside'],
+      path,
+    );
+    const active = apply(['heartbeat', ...owner], path);
+    expect(() => apply(handoff(active.task.headSha), path)).toThrow(/outside registered scope/);
+    expect(readRegistry({ cwd }).state.tasks[0].owner).toBe('agent-one');
+  });
+  it('validates handoff flags before inspection', () => {
+    for (const argv of [
+      ['handoff', ...owner],
+      ['handoff', ...owner, '--to-owner', 'agent-one', '--expected-head', base],
+      ['handoff', ...owner, '--to-owner', 'agent-two', '--expected-head', 'abc'],
+      ['handoff', ...owner, '--to-owner', 'agent-two', '--expected-head', base, '--apply'],
+      ['heartbeat', ...owner, '--to-owner', 'agent-two'],
+    ])
+      expect(() => parseAgentArgs(argv)).toThrow();
+  });
   it('cancels only reviewed unstarted reservations and preserves terminal history', () => {
     const started = apply(['start', '--file', file]);
     const refs = git(['show-ref']);

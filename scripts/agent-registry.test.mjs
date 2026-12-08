@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readRegistry, registerTask, registryRef, updateTask } from './agent-registry.mjs';
+import {
+  readRegistry,
+  registerTask,
+  registryRef,
+  transferTask,
+  updateTask,
+} from './agent-registry.mjs';
 
 const now = '2026-01-01T00:00:00.000Z';
 const later = '2026-01-02T00:00:00.000Z';
@@ -53,6 +59,48 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('shared agent task registry', () => {
+  it('transfers only explicit started ownership with exact revision and head', () => {
+    const initial = register();
+    const args = {
+      cwd,
+      id: 'agt02',
+      owner: 'agent-one',
+      toOwner: 'agent-two',
+      expectedHead: head,
+      expectedRevision: initial.revision,
+      now: later,
+    };
+    expect(() => transferTask(args)).toThrow(/started task/);
+    const active = updateTask({
+      cwd,
+      id: 'agt02',
+      owner: 'agent-one',
+      expectedRevision: initial.revision,
+      changes: { status: 'active', headSha: head },
+      now: later,
+    });
+    expect(() => transferTask(args)).toThrow(/changed/);
+    const reviewed = { ...args, expectedRevision: active.revision };
+    expect(() => transferTask({ ...reviewed, owner: 'wrong' })).toThrow(/ownership/);
+    expect(() => transferTask({ ...reviewed, expectedHead: 'a'.repeat(40) })).toThrow(
+      /recorded head/,
+    );
+    expect(() => transferTask({ ...reviewed, toOwner: 'agent-one' })).toThrow(/new owner/);
+    const next = transferTask(reviewed);
+    expect(next.state.tasks[0]).toEqual({ ...active.state.tasks[0], owner: 'agent-two' });
+    expect(next.state.generation).toBe(active.state.generation + 1);
+    expect(() =>
+      updateTask({
+        cwd,
+        expectedRevision: next.revision,
+        id: 'agt02',
+        owner: 'agent-one',
+        changes: { status: 'blocked' },
+        now: later,
+      }),
+    ).toThrow(/ownership/);
+    expect(readRegistry({ cwd })).toEqual(next);
+  });
   it('reads an absent registry without creating refs or modifying the checkout', () => {
     const refs = git(['show-ref']);
     expect(readRegistry({ cwd })).toEqual({
