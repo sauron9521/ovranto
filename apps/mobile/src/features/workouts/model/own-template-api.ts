@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { assertCurrent, scopedApi, verifyRead, type TemplateScope } from './received-template-api';
-import { uuid } from '../lib/received-template';
+import { revision, uuid } from '../lib/received-template';
 import {
   folderSchema,
   summarySchema,
@@ -8,6 +8,7 @@ import {
   parseOwnSnapshot,
   type LibraryQuery,
   type OwnFolder,
+  type OwnSnapshot,
 } from '../lib/own-template';
 
 export async function readOwnLibrary(
@@ -91,19 +92,87 @@ export type FolderIntent =
   | { kind: 'rename'; id: string; name: string }
   | { kind: 'archive'; id: string }
   | { kind: 'reorder'; expectedIds: string[]; folderIds: string[] };
-export type FolderResult = {
-  kind:
-    | 'saved'
-    | 'invalid'
-    | 'conflict'
-    | 'unauthenticated'
-    | 'forbidden'
-    | 'not_found'
-    | 'rate_limited'
-    | 'uncertain'
-    | 'offline'
-    | 'session_changed';
-};
+type OwnWriteFailure =
+  | 'invalid'
+  | 'conflict'
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'not_found'
+  | 'rate_limited'
+  | 'uncertain'
+  | 'offline'
+  | 'session_changed';
+export type FolderResult = { kind: 'saved' | OwnWriteFailure };
+type CloneResult = { kind: 'saved'; id: string } | { kind: OwnWriteFailure };
+
+async function classifyWriteFailure(
+  scope: TemplateScope,
+  status: number,
+): Promise<{ kind: OwnWriteFailure }> {
+  switch (status) {
+    case 401:
+      await scope.signOut();
+      return { kind: 'unauthenticated' };
+    case 403:
+      return { kind: 'forbidden' };
+    case 404:
+      return { kind: 'not_found' };
+    case 409:
+      return { kind: 'conflict' };
+    case 429:
+      return { kind: 'rate_limited' };
+    case 400:
+    case 413:
+    case 422:
+      return { kind: 'invalid' };
+    default:
+      return { kind: 'uncertain' };
+  }
+}
+
+export async function cloneOwnTemplate(
+  scope: TemplateScope,
+  source: OwnSnapshot,
+  name: string,
+): Promise<CloneResult> {
+  if (!scope.isCurrent()) return { kind: 'session_changed' };
+  if (!onlineManager.isOnline()) return { kind: 'offline' };
+  const { id, folderId, archivedAt } = source.template;
+  const title = name.trim();
+  if (
+    archivedAt !== null ||
+    !uuid.safeParse(id).success ||
+    !revision.safeParse(source.revision).success ||
+    (folderId !== null && !uuid.safeParse(folderId).success) ||
+    title.length < 2 ||
+    title.length > 120
+  )
+    return { kind: 'invalid' };
+
+  try {
+    const response = await scopedApi(scope).POST('/v1/workout-templates/{id}/clone', {
+      params: { path: { id } },
+      body: { title, expectedRevision: source.revision, folderId },
+    });
+    if (!scope.isCurrent()) return { kind: 'session_changed' };
+    if (response.response.status !== 201) {
+      return await classifyWriteFailure(scope, response.response.status);
+    }
+    const copy = parseOwnSnapshot(response.data, null)?.template;
+    if (
+      !copy ||
+      copy.id.toLowerCase() === id.toLowerCase() ||
+      copy.folderId !== folderId ||
+      copy.title !== title ||
+      copy.archivedAt !== null
+    )
+      return { kind: 'uncertain' };
+    return { kind: 'saved', id: copy.id };
+  } catch {
+    return { kind: scope.isCurrent() ? 'uncertain' : 'session_changed' };
+  }
+}
+
 export async function writeOwnFolder(
   scope: TemplateScope,
   intent: FolderIntent,
@@ -148,25 +217,9 @@ export async function writeOwnFolder(
               });
     if (!scope.isCurrent()) return { kind: 'session_changed' };
     const status = response.response.status;
-    if (status === 401) {
-      await scope.signOut();
-      return { kind: 'unauthenticated' };
+    if (status !== (intent.kind === 'create' ? 201 : 200)) {
+      return await classifyWriteFailure(scope, status);
     }
-    if (status !== (intent.kind === 'create' ? 201 : 200))
-      return {
-        kind:
-          status === 403
-            ? 'forbidden'
-            : status === 404
-              ? 'not_found'
-              : status === 409
-                ? 'conflict'
-                : status === 429
-                  ? 'rate_limited'
-                  : [400, 413, 422].includes(status)
-                    ? 'invalid'
-                    : 'uncertain',
-      };
     const value: unknown = response.data;
     if (intent.kind === 'reorder') {
       if (

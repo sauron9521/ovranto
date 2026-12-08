@@ -8,6 +8,7 @@ import {
   templateReadOptions,
 } from './received-template-query';
 import {
+  cloneOwnTemplate,
   readOwnLibrary,
   readOwnTemplate,
   writeOwnFolder,
@@ -65,5 +66,32 @@ export function useOwnTemplate(id: string) {
     }, [scope, client, key]),
   );
   const mutation = useApplyTemplate(scope, id, 'own');
-  return { query, scope, available, mutation };
+  const cloneMutation = useMutation({
+    mutationFn: async ({
+      revision,
+      title,
+    }: {
+      revision: string;
+      title: string;
+    }): ReturnType<typeof cloneOwnTemplate> => {
+      if (!scope?.isCurrent()) return { kind: 'session_changed' };
+      if (!available) return { kind: 'offline' };
+      if (
+        !query.isSuccess ||
+        query.isFetching ||
+        query.isPaused ||
+        query.data.revision !== revision
+      )
+        return { kind: 'conflict' };
+      return cloneOwnTemplate(scope, query.data, title);
+    },
+    retry: false,
+    networkMode: 'always',
+    onSuccess: (result) => {
+      if (result.kind === 'saved' && scope?.isCurrent()) {
+        void client.invalidateQueries({ queryKey: ['account', owner, 'own-templates'] });
+      }
+    },
+  });
+  return { query, scope, available, mutation, cloneMutation };
 }
