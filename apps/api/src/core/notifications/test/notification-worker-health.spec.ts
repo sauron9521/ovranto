@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { NotificationWorkerMetricsRegistry } from '#common/http-metrics/notification-worker-metrics.registry';
 import type { AppEnv } from '#common/config/env.schema';
 
 import type { NotificationDeliveryRepository } from '../repositories/notification-delivery.repository.js';
@@ -31,13 +32,16 @@ function fixture(options: Partial<AppEnv> = {}) {
     retentionRepository as unknown as NotificationRetentionRepository,
     config,
   );
-  const health = new NotificationWorkerHealthService(outbox, email, retention);
+  const metrics = new NotificationWorkerMetricsRegistry();
+  const health = new NotificationWorkerHealthService(outbox, email, retention, metrics);
+  health.onModuleInit();
   return {
     config,
     outbox,
     email,
     retention,
     health,
+    metrics,
     outboxRepository,
     emailRepository,
     retentionRepository,
@@ -46,6 +50,35 @@ function fixture(options: Partial<AppEnv> = {}) {
 }
 
 describe('NotificationWorkerHealthService', () => {
+  it('publishes a fresh lifecycle snapshot through the same process registry', async () => {
+    const { outbox, metrics, outboxRepository } = fixture({ NOTIFICATION_DISPATCH_ENABLED: true });
+    expect(metrics.render()).toContain(
+      'gym_api_notification_worker_phase{worker="outbox",phase="awaiting-first-run"} 1',
+    );
+    await outbox.dispatch();
+    expect(metrics.render()).toContain(
+      'gym_api_notification_worker_batches_total{worker="outbox",outcome="completed"} 1',
+    );
+    expect(metrics.render()).toContain(
+      'gym_api_notification_worker_last_batch_duration_seconds{worker="outbox"} ',
+    );
+    outboxRepository.claim.mockRejectedValueOnce(new Error('private failure'));
+    await outbox.dispatch();
+    const failed = metrics.render();
+    expect(failed).toContain(
+      'gym_api_notification_worker_batches_total{worker="outbox",outcome="failed"} 1',
+    );
+    expect(failed).toContain(
+      'gym_api_notification_worker_last_batch_outcome{worker="outbox",outcome="failed"} 1',
+    );
+    expect(failed).not.toContain('private failure');
+    outbox.onModuleDestroy();
+    expect(metrics.render()).toContain(
+      'gym_api_notification_worker_phase{worker="outbox",phase="stopped"} 1',
+    );
+    await outbox.beforeApplicationShutdown();
+  });
+
   it('reports disabled workers without database or SMTP work or fabricated timestamps', async () => {
     const {
       outbox,

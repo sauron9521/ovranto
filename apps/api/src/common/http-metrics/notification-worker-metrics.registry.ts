@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { renderWorkerLifecycle } from './notification-worker-lifecycle.metrics.js';
+import type { WorkerLifecycleReader } from './notification-worker-lifecycle.types.js';
 
 const outboxOutcomes = ['processed', 'skipped', 'dead_letter', 'lease_lost', 'retry'] as const;
 const emailOutcomes = [
@@ -23,6 +25,12 @@ export class NotificationWorkerMetricsRegistry {
   private readonly durations = buckets.map(() => 0);
   private durationCount = 0;
   private durationSum = 0;
+  private lifecycleReader?: WorkerLifecycleReader;
+
+  registerLifecycleReader(reader: WorkerLifecycleReader): void {
+    if (this.lifecycleReader) throw new Error('Worker lifecycle reader already registered');
+    this.lifecycleReader = reader;
+  }
 
   recordOutbox(counts: Counts<(typeof outboxOutcomes)[number]>) {
     for (const [i, key] of outboxOutcomes.entries()) {
@@ -78,6 +86,6 @@ export class NotificationWorkerMetricsRegistry {
       'gym_api_notification_email_attempt_duration_seconds_sum ' + this.durationSum,
       '',
     ];
-    return lines.join('\n');
+    return lines.join('\n') + renderWorkerLifecycle(this.lifecycleReader);
   }
 }

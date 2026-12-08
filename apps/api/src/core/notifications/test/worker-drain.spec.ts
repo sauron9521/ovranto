@@ -102,6 +102,9 @@ describe('WorkerDrain health observations', () => {
       lastOutcome: null,
       heartbeatAgeMs: null,
       activeForMs: null,
+      lastBatchDurationMs: null,
+      completedBatches: 0,
+      failedBatches: 0,
     });
     await drain.run(work, () => false);
     expect(work).not.toHaveBeenCalled();
@@ -134,6 +137,9 @@ describe('WorkerDrain health observations', () => {
       lastOutcome: 'completed',
       heartbeatAgeMs: 50,
       activeForMs: null,
+      lastBatchDurationMs: 150,
+      completedBatches: 1,
+      failedBatches: 0,
     });
     expect(work).toHaveBeenCalledOnce();
     wall = 600;
@@ -142,6 +148,8 @@ describe('WorkerDrain health observations', () => {
       lastOutcome: 'failed',
       lastFinishedAtMs: 600,
       lastCompletedAtMs: 500,
+      completedBatches: 1,
+      failedBatches: 1,
     });
     drain.stop();
     expect(drain.snapshot(true).phase).toBe('stopped');

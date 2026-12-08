@@ -52,6 +52,43 @@ and representative production-scale query plans before activation.
 | worker_batch_failures_total    | Process-local interrupted batch count                                  |
 | email_attempt_duration_seconds | Process-local adapter latency histogram; excludes queue time           |
 
+### Process-local lifecycle (BW-R06)
+
+The existing authenticated scrape additionally reads a registered worker
+lifecycle source in the combined API process. No new endpoint, DB query,
+timer or external transport is introduced. The API-only composition omits
+the new families entirely; a separate worker context can render them in
+memory but does not yet expose a scrape transport.
+
+| Metric suffix                           | Meaning                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| worker_lifecycle_snapshot_success       | Local read success (1) or failure (0); absent without a registered worker source                        |
+| worker_lifecycle_enabled                | Effective local worker configuration, including retention; not readiness                                |
+| worker_phase                            | Six one-hot lifecycle states per worker: disabled, awaiting-first-run, idle, running, draining, stopped |
+| worker_last_started_timestamp_seconds   | Last admitted batch start (Unix epoch seconds)                                                          |
+| worker_last_finished_timestamp_seconds  | Last batch finish (Unix epoch seconds)                                                                  |
+| worker_last_completed_timestamp_seconds | Last finish without a batch-level failure (Unix epoch seconds)                                          |
+| worker_heartbeat_age_seconds            | Monotonic time since active batch start or most recent finish                                           |
+| worker_active_duration_seconds          | Current active batch duration; absent when not running or draining                                      |
+| worker_last_batch_duration_seconds      | Last finished batch duration (monotonic seconds)                                                        |
+| worker_last_batch_outcome               | One-hot completed/failed status of the last finished batch                                              |
+| worker_batches_total                    | Process-local completed/failed batch counts for outbox, email and retention                             |
+
+Missing observations are omitted rather than represented as zero. A failed
+local snapshot omits its lifecycle families and emits success 0; existing
+queue and worker outcome series remain available. The local source is read
+fresh on every authorized scrape even when the database snapshot is cached
+or failed. Disabled workers and canceled/duplicate invocations do not
+manufacture a heartbeat. Heartbeat measures batch activity, not process
+liveness, delivery success, queue clearance or provider availability.
+The retention schedule differs from dispatch; do not reuse a single
+staleness threshold for all workers. Use process/target identity and
+per-process rates for counters; do not add `worker_batches_total` failures
+to legacy `worker_batch_failures_total` (overlapping observations).
+No new alert rule, automated restart or readiness decision is authorized.
+Actual private worker scrape transport, load/overhead, calibrated thresholds
+and alert delivery remain acceptance work.
+
 Queue gauges cover the shared database. Do not sum them across API
 replicas. Compare or deduplicate by database/cluster using max for queue
 depths and age; verify target identity and use per-target snapshot success.

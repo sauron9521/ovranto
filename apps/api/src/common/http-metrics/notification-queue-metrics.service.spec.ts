@@ -67,10 +67,29 @@ describe('Notification queue metrics snapshot', () => {
     workers.recordOutbox({ processed: 4, retry: 2 });
     workers.recordEmail({ accepted: 3, unknown: 1 });
     workers.batchFailed('email');
+    const idle = {
+      enabled: true,
+      phase: 'awaiting-first-run' as const,
+      lastStartedAtMs: null,
+      lastFinishedAtMs: null,
+      lastCompletedAtMs: null,
+      lastOutcome: null,
+      heartbeatAgeMs: null,
+      activeForMs: null,
+      lastBatchDurationMs: null,
+      completedBatches: 0,
+      failedBatches: 0,
+    };
+    workers.registerLifecycleReader(() => ({ outbox: idle, email: idle, retention: idle }));
     const output = await service.render();
     expect(output).toContain('gym_api_notification_outbox_results_total{outcome="processed"} 4');
     expect(output).toContain('gym_api_notification_email_results_total{outcome="accepted"} 3');
     expect(output).toContain('gym_api_notification_worker_batch_failures_total{worker="email"} 1');
+    expect(output).toContain('gym_api_notification_worker_lifecycle_snapshot_success 1');
+    expect(output).toContain(
+      'gym_api_notification_worker_phase{worker="outbox",phase="awaiting-first-run"} 1',
+    );
+    expect(output).not.toContain('gym_api_notification_worker_heartbeat_age_seconds{');
     expect(output).not.toContain('secret');
   });
 });
