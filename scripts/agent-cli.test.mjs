@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAgentArgs, runAgentCommand } from './agent-cli.mjs';
-import { readRegistry } from './agent-registry.mjs';
+import { readRegistry, registerTask } from './agent-registry.mjs';
 
 let dir, cwd, remote, base, path, file, prFile;
 const cli = fileURLToPath(new URL('./agent-cli.mjs', import.meta.url));
@@ -118,7 +118,7 @@ beforeEach(() => {
   const gh = join(bin, 'gh');
   writeFileSync(
     gh,
-    '#!/bin/sh\ncase "$2" in view) cat "$TEST_PR_FILE";; list) echo "[]";; *) exit 1;; esac\n',
+    '#!/bin/sh\ncase "$2" in view) cat "$TEST_PR_FILE";; list) if [ -n "$TEST_PR_LIST_FILE" ]; then cat "$TEST_PR_LIST_FILE"; else echo "[]"; fi;; *) exit 1;; esac\n',
   );
   chmodSync(gh, 0o700);
   vi.stubEnv('PATH', bin + ':' + process.env.PATH);
@@ -146,6 +146,91 @@ describe.skipIf(process.platform !== 'linux')('AGT05 coordination CLI', () => {
       ['start', '--file', file, '--file', file],
     ])
       expect(() => parseAgentArgs(argv)).toThrow();
+  });
+  it('cancels only reviewed unstarted reservations and preserves terminal history', () => {
+    const started = apply(['start', '--file', file]);
+    const refs = git(['show-ref']);
+    const plan = call(['cancel', ...owner]);
+    expect(plan).toMatchObject({
+      action: 'cancel-plan',
+      revision: started.revision,
+      changes: { status: 'cancelled' },
+    });
+    expect(git(['show-ref'])).toBe(refs);
+    expect(() => apply(['cancel', ...owner], cwd, 'a'.repeat(40))).toThrow(/revision changed/);
+    expect(() => apply(['cancel', '--id', 'task-a', '--owner', 'other'])).toThrow(/ownership/);
+    const cancelled = apply(['cancel', ...owner]);
+    expect(cancelled).toMatchObject({
+      action: 'cancelled',
+      task: { status: 'cancelled', headSha: null, prNumber: null },
+    });
+    expect(() => apply(['cancel', ...owner])).toThrow(/terminal/);
+    const other = writeTask('task-b', { branch: 'feat/task-a', worktree: path });
+    expect(apply(['start', '--file', other]).task.status).toBe('planned');
+    expect(readRegistry({ cwd }).state.tasks.map((t) => t.status)).toEqual([
+      'cancelled',
+      'planned',
+    ]);
+  });
+  it('refuses cancellation if the planned checkout exists or has registered metadata', () => {
+    apply(['start', '--file', file]);
+    mkdirSync(path);
+    writeFileSync(join(path, 'keep'), 'unpublished');
+    expect(() => apply(['cancel', ...owner])).toThrow(/path exists/);
+    rmSync(path, { recursive: true });
+    git(['worktree', 'add', '-b', 'feat/task-a', path, base]);
+    rmSync(path, { recursive: true });
+    expect(() => apply(['cancel', ...owner])).toThrow(/worktree evidence/);
+    expect(readRegistry({ cwd }).state.tasks[0].status).toBe('planned');
+  });
+  it('refuses cancellation for a local or remote-tracking ref or live remote branch', () => {
+    apply(['start', '--file', file]);
+    git(['branch', 'feat/task-a']);
+    expect(() => apply(['cancel', ...owner])).toThrow(/local branch/);
+    git(['branch', '-d', 'feat/task-a']);
+    git(['update-ref', 'refs/remotes/origin/feat/task-a', base]);
+    expect(() => apply(['cancel', ...owner])).toThrow(/remote-tracking/);
+    git(['update-ref', '-d', 'refs/remotes/origin/feat/task-a']);
+    git(['push', 'origin', base + ':refs/heads/feat/task-a']);
+    git(['update-ref', '-d', 'refs/remotes/origin/feat/task-a']);
+    expect(() => apply(['cancel', ...owner])).toThrow(/live remote branch/);
+    expect(readRegistry({ cwd }).state.tasks[0].status).toBe('planned');
+  });
+  it('refuses cancellation with historical PR or unavailable/malformed PR evidence', () => {
+    apply(['start', '--file', file]);
+    vi.stubEnv('TEST_PR_LIST_FILE', prFile);
+    writeFileSync(prFile, JSON.stringify([{ number: 12, headRefName: 'feat/task-a' }]));
+    expect(() => apply(['cancel', ...owner])).toThrow(/PR history/);
+    writeFileSync(prFile, '{}');
+    expect(() => apply(['cancel', ...owner])).toThrow(/incomplete PR evidence/);
+    rmSync(prFile);
+    expect(() => apply(['cancel', ...owner])).toThrow();
+    expect(readRegistry({ cwd }).state.tasks[0].status).toBe('planned');
+  });
+  it('refuses cancellation when a nonterminal task depends on the reservation', () => {
+    const first = apply(['start', '--file', file]);
+    registerTask({
+      cwd,
+      expectedRevision: first.revision,
+      task: {
+        id: 'dependent',
+        owner: 'agent-two',
+        title: 'Dependent task',
+        scopes: ['docs/b.md'],
+        branch: 'feat/dependent',
+        worktree: join(dir, 'dependent'),
+        baseSha: base,
+        issueNumber: null,
+        dependencies: ['task-a'],
+      },
+    });
+    expect(() => apply(['cancel', ...owner])).toThrow(/depends on this plan/);
+    expect(readRegistry({ cwd }).state.tasks.map((t) => t.status)).toEqual(['planned', 'planned']);
+  });
+  it('rejects cancellation of active tasks even if no PR is recorded', () => {
+    activate();
+    expect(() => apply(['cancel', ...owner], path)).toThrow(/only an unstarted planned task/);
+    expect(readRegistry({ cwd }).state.tasks[0].status).toBe('active');
   });
   it('reports absent registry and unregistered worktrees without initializing it', () => {
     git(['worktree', 'add', '--detach', path, base]);

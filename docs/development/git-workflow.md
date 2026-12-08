@@ -408,7 +408,7 @@ merge into current main and no conflicting open PR. It only records the
 finished state; it does not remove the branch or worktree. Cleanup
 remains separately authorized. Cancelled/abandoned tasks, missing
 worktrees, or unrecorded PRs already merged require manual reconciliation;
-no cancellation or automatic claim-release command is provided yet.
+AGT09 supports cancellation only for verified unstarted planned reservations; started or abandoned tasks still require reconciliation. No automatic claim release is provided.
 
 Exit codes are 0 for a completed command, 1 for invalid/incomplete
 evidence or lock contention, and 2 for review findings or a blocked
@@ -534,7 +534,7 @@ arbitrary raw Git commands, imported low-level primitives, separate clones,
 GitHub API calls or older versions of the scripts. It does not enforce
 all file writes and cannot guarantee descendant processes retain fd 3.
 Owner coordination, exact Git/GitHub evidence and normal CI gates remain
-mandatory. No automatic merge, force push, cancellation, registry adoption
+mandatory. No automatic merge, force push, automatic cancellation, registry adoption
 or cleanup is introduced.
 
 ## Parallel rollout and acceptance (AGT07)
@@ -604,7 +604,7 @@ successful push followed by failed PR creation retains the original
 claim and permits retry with that exact remote head after fresh review.
 If main advanced between registration and start, or a task cannot reach
 a verified merged PR, retain its claim and escalate for reconciliation;
-the CLI does not yet implement cancellation, adoption or plan rebasing.
+use AGT09 cancellation only for a verified unstarted plan. Started-task cancellation, adoption and plan rebasing remain unsupported.
 Do not write the registry directly to make an operator report green.
 
 ### New and resumed sessions
@@ -624,6 +624,40 @@ base/head, scope, PR and checks. Resume by reading current evidence, not
 by creating a duplicate task. The owner retains merge authority and
 coordinates cross-clone sessions, raw Git, shared runtime resources and
 legacy work outside the registry.
+
+## Cancelling an unstarted reservation (AGT09)
+
+If a planned task cannot start (for example, main advanced after
+registration), the owner may review cancellation of that reservation.
+From the current tooling checkout run:
+
+```sh
+pnpm agent:cancel --id trainer-editor --owner trainer-agent
+pnpm agent:cancel --id trainer-editor --owner trainer-agent --apply --reviewed --revision FULL_REGISTRY_SHA
+```
+
+Use the exact revision returned by the dry-run. Confirm the task owner
+has stopped and there are no unpublished external changes. The command
+requires planned status, null head and PR, no nonterminal task depending
+on it, and no existing worktree path or overlapping registered checkout.
+It checks local branches, remote-tracking refs, the live origin branch
+and same-repository PR search history. Missing or unavailable evidence
+blocks cancellation. The original base need not still be current, so
+a stale plan can be released without altering its immutable base.
+
+Dry-run takes the shared lock; apply repeats the checks under the
+exclusive lock and uses registry CAS. It changes only the task status
+to cancelled, preserving the record and releasing its scope claim.
+It does not delete any file, ref, worktree, PR or Issue. Use a new task
+ID for a later registration. A cancelled record is not evidence that
+any dependency was fulfilled.
+
+This is intentionally not a cancellation command for started, blocked
+or published tasks, nor a recovery or adoption procedure. Historical
+objects, external clones and raw Git activity are not an exhaustive
+part of the check. The owner must still coordinate external work and
+must not remove evidence to make cancellation pass. No expiry or
+automatic claim release is introduced.
 
 ## Read-only diagnostics
 
