@@ -173,6 +173,28 @@ These are controlled process-boundary tests, not deployed container,
 natural expiry, provider reconciliation, restore or exactly-once delivery
 proof. UNKNOWN still requires operator reconciliation, never auto-resend.
 
+### Independent process SIGTERM evidence (BW-R07.3)
+
+```sh
+pnpm --filter @ovranto/api test:e2e worker-sigterm.integration
+```
+
+The local disposable database test forks a minimal IPC-only Nest context
+using explicit real Outbox, retention service and Prisma provider values
+(no scheduler, HTTP or SMTP). With one permit, it pauses a real claimed
+Outbox event before processing and queues retention behind it. A real
+SIGTERM invokes Nest shutdown hooks, cancels the queued admission and
+prevents further claims. Releasing the test gate allows the actual
+repository transaction to finish; the pool shutdown hook verifies the
+durable Inbox effect before disconnecting. The parent observes SIGTERM
+exit, verifies the second event remains untouched, then processes it
+through its separate repository/pool. No lease or system clock changes.
+
+This is controlled OS-process lifecycle evidence, not the deployed
+WorkerModule composition, container stop deadline, simultaneous live
+replica load, slow dependency, external SMTP drain or rollout approval.
+The fixture timeout is a test safety bound, not a production SLO.
+
 ## Local development
 
 From the monorepo root:
