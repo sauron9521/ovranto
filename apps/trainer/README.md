@@ -102,7 +102,10 @@ hides only the program preview and renders a retry. True empty results show
 
 Relevant tests cover trusted origin, exact five-item limit, malformed payloads,
 empty and revoked states. The real Trainer browser/PostgreSQL test seeds
-one owned and one foreign trainer program and asserts only the owned preview.
+one owned and one foreign trainer program, asserts only the owned preview,
+follows its actual dashboard link to the protected detail, rejects a foreign
+program URL, and checks that the previously accessible detail is denied after
+live Trainer revocation.
 
 ## Trainer program library and draft creation (#365)
 
