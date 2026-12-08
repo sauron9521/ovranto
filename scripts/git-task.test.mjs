@@ -4,7 +4,13 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
-import { finishTask, parseTaskArgs, publishTask, startTask } from './git-task.mjs';
+import {
+  finishTask,
+  parseTaskArgs,
+  publishTask,
+  startTask,
+  updatePublishedTask,
+} from './git-task.mjs';
 
 const repo = 'owner/ovranto';
 function fixture(callback) {
@@ -172,4 +178,105 @@ test('parser rejects mutation flags for finish and force flags everywhere', () =
   assert.throws(() => parseTaskArgs(['finish', '--number', '1', '--apply']));
   assert.throws(() => parseTaskArgs(['pr', '--force']));
   assert.throws(() => parseTaskArgs(['start', '--branch', 'feat/a', '--branch', 'feat/b']));
+});
+
+function updateFixture(f) {
+  const t = task(f);
+  f.git(f.path, 'push', 'origin', f.name);
+  const expectedHead = t.sha;
+  writeFileSync(join(f.path, 'allowed.md'), 'new revision');
+  f.git(f.path, 'add', 'allowed.md');
+  f.git(f.path, 'commit', '-m', 'revision');
+  const head = f.git(f.path, 'rev-parse', 'HEAD');
+  const registeredTask = {
+    status: 'pr-open',
+    prNumber: 1,
+    branch: f.name,
+    headSha: expectedHead,
+    scopes: ['allowed.md'],
+  };
+  const github = (_cwd, args) => {
+    assert.equal(args[1], 'list');
+    return JSON.stringify([
+      {
+        number: 1,
+        state: 'OPEN',
+        headRefName: f.name,
+        headRefOid: f.git(f.origin, 'rev-parse', 'refs/heads/' + f.name),
+        baseRefName: 'main',
+        headRepository: { nameWithOwner: repo },
+        url: 'https://github.com/owner/ovranto/pull/1',
+      },
+    ]);
+  };
+  return { ...t, expectedHead, head, registeredTask, github };
+}
+
+test('registered PR update plans, runs hook, pushes fast-forward and permits exact retry', () =>
+  fixture((f) => {
+    const u = updateFixture(f);
+    const remote = () => f.git(f.origin, 'rev-parse', 'refs/heads/' + f.name);
+    assert.equal(updatePublishedTask(u).action, 'update-plan');
+    assert.equal(remote(), u.expectedHead);
+    const hook = join(f.cwd, '.git', 'hooks', 'pre-push');
+    writeFileSync(hook, '#!/bin/sh\nexit 1\n');
+    chmodSync(hook, 0o755);
+    assert.throws(() => updatePublishedTask({ ...u, apply: true }));
+    assert.equal(remote(), u.expectedHead);
+    writeFileSync(hook, '#!/bin/sh\nexit 0\n');
+    assert.equal(updatePublishedTask({ ...u, apply: true }).action, 'updated-remote');
+    assert.equal(remote(), u.head);
+    assert.equal(updatePublishedTask({ ...u, apply: true }).action, 'already-updated');
+    assert.equal(u.registeredTask.headSha, u.expectedHead);
+  }));
+
+test('registered PR update rejects stale identity, changed remote, wrong PR and out-of-scope diff', () =>
+  fixture((f) => {
+    const u = updateFixture(f);
+    assert.throws(
+      () => updatePublishedTask({ ...u, registeredTask: undefined }),
+      /recorded open PR/,
+    );
+    assert.throws(() => updatePublishedTask({ ...u, expectedHead: f.base }), /recorded open PR/);
+    for (const change of [
+      { number: 2 },
+      { state: 'CLOSED' },
+      { baseRefName: 'other' },
+      { headRepository: { nameWithOwner: 'fork/ovranto' } },
+      { headRefOid: f.base },
+    ]) {
+      const github = (...args) =>
+        JSON.stringify(JSON.parse(u.github(...args)).map((pr) => ({ ...pr, ...change })));
+      assert.throws(() => updatePublishedTask({ ...u, github, apply: true }), /differs/);
+    }
+    assert.throws(() => updatePublishedTask({ ...u, github: () => '[]' }), /differs/);
+    assert.throws(
+      () =>
+        updatePublishedTask({
+          ...u,
+          registeredTask: { ...u.registeredTask, scopes: ['other.md'] },
+        }),
+      /outside registered scope/,
+    );
+    f.git(f.path, 'reset', '--hard', f.base);
+    f.git(f.path, 'commit', '--allow-empty', '-m', 'rewritten history');
+    assert.throws(() => updatePublishedTask(u), /fast-forward/);
+    assert.equal(f.git(f.origin, 'rev-parse', 'refs/heads/' + f.name), u.expectedHead);
+  }));
+
+test('PR update flags require an explicit previous SHA and forbid creation flags', () => {
+  const sha = 'a'.repeat(40);
+  assert.deepEqual(parseTaskArgs(['pr', '--update', '--expected-head', sha]), {
+    action: 'update-pr',
+    expectedHead: sha,
+    apply: false,
+  });
+  for (const args of [
+    ['pr', '--update'],
+    ['pr', '--expected-head', sha],
+    ['pr', '--update', '--expected-head', sha, '--title', 'other'],
+    ['pr', '--update', '--expected-head', 'abc'],
+    ['pr', '--update', '--force'],
+  ])
+    assert.throws(() => parseTaskArgs(args));
 });

@@ -171,6 +171,12 @@ const args = process.argv.slice(2);
 const get = (key) => args[args.indexOf(key) + 1];
 const file = process.env.FIXTURE_PRS;
 const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+for (const pr of rows) {
+  if (pr.state === 'OPEN') pr.headRefOid = cp.execFileSync(process.env.FIXTURE_GIT,
+    ['--git-dir=' + process.env.FIXTURE_REMOTE, 'rev-parse', 'refs/heads/' + pr.headRefName],
+    { encoding: 'utf8' }).trim();
+}
+
 if (args[0] !== 'pr') process.exit(1);
 if (args[1] === 'list') {
   const result = rows.filter(p => p.state.toLowerCase() === get('--state')
@@ -262,6 +268,24 @@ describe.skipIf(process.platform !== 'linux')('AGT07 parallel operator lifecycle
     for (const actor of [trainer, admin]) apply(['heartbeat', ...identity(actor)], actor.worktree);
     expect(ok(publish(trainer)).sha).toBe(trainerHead);
     expect(attach(trainer, 1).task.status).toBe('pr-open');
+    const revisedHead = commit(trainer, 'apps/trainer/src/editor-revision.ts');
+    const updateArgs = ['pr', '--update', '--expected-head', trainerHead];
+    expect(cli('git-task', updateArgs, trainer.worktree, admin).status).not.toBe(0);
+    expect(ok(cli('git-task', updateArgs, trainer.worktree, trainer)).action).toBe('update-plan');
+    expect(ok(cli('git-task', [...updateArgs, '--apply'], trainer.worktree, trainer)).sha).toBe(
+      revisedHead,
+    );
+    expect(ok(cli('git-task', [...updateArgs, '--apply'], trainer.worktree, trainer)).action).toBe(
+      'already-updated',
+    );
+    expect(attach(trainer, 1).task.headSha).toBe(revisedHead);
+    // Preserve the simulated GitHub merged head after deleting its branch.
+    writeFileSync(
+      prFile,
+      JSON.stringify(
+        prs().map((pr) => (pr.number === 1 ? { ...pr, headRefOid: revisedHead } : pr)),
+      ),
+    );
     const merged = merge(trainer, 1);
     expect(merged).not.toBe(trainerHead);
     expect(apply(['finish', ...identity(trainer)], trainer.worktree).task.status).toBe('finished');
@@ -279,11 +303,13 @@ describe.skipIf(process.platform !== 'linux')('AGT07 parallel operator lifecycle
     expect(status.tasks.map((t) => t.status)).toEqual(['finished', 'finished']);
     expect(readFileSync(hookLog, 'utf8').trim().split('\n')).toEqual([
       trainer.worktree,
+      trainer.worktree,
       admin.worktree,
     ]);
     expect(git(root, 'status', '--porcelain')).toBe('');
     expect(git(root, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n')).toEqual([
       'apps/admin/src/dashboard.ts',
+      'apps/trainer/src/editor-revision.ts',
       'apps/trainer/src/editor.ts',
     ]);
     expect(cli('git-sync', ['--apply', '--exclusive']).status).toBe(0);
