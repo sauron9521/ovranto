@@ -1,23 +1,28 @@
 import { NotificationWorkerAdmissionService } from '../../../src/core/notifications/services/notification-worker-admission.service.js';
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { MailModule, Mailer, FileTemplateEngine, SmtpTransport } from '@nestjs/mail';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppEnv } from '../../../src/common/config/env.schema.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { TrainerReviewRepository } from '../../../src/core/trainer-onboarding/repositories/trainer-review.repository.js';
 import { OutboxDispatchRepository } from '../../../src/core/notifications/repositories/outbox-dispatch.repository.js';
-import { NotificationDeliveryRepository } from '../../../src/core/notifications/repositories/notification-delivery.repository.js';
+import {
+  NotificationDeliveryRepository,
+  type EmailClaim,
+} from '../../../src/core/notifications/repositories/notification-delivery.repository.js';
 import { NotificationEmailSender } from '../../../src/core/notifications/delivery/notification-email.sender.js';
 import { NotificationEmailDispatchService } from '../../../src/core/notifications/services/notification-email-dispatch.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 // A loopback-only SMTP peer exercises the installed @nestjs/mail transport,
 // including the real DATA acceptance boundary, without outside email delivery.
-type Mode = 'accept' | 'temporary' | 'permanent' | 'lost-data-reply';
+type Mode = 'accept' | 'temporary' | 'permanent' | 'lost-data-reply' | 'hold-data-reply';
 function smtpPeer() {
   let mode: Mode = 'accept';
   const messages: { to: string; mime: string }[] = [];
@@ -48,7 +53,7 @@ function smtpPeer() {
               socket.destroy();
               return;
             }
-            socket.write('250 2.0.0 Accepted\r\n');
+            if (mode !== 'hold-data-reply') socket.write('250 2.0.0 Accepted\r\n');
           } else mime += line + '\r\n';
           continue;
         }
@@ -384,6 +389,156 @@ describe('Optional notification email from committed review (PostgreSQL + SMTP)'
     await worker.dispatch();
     expect(peer.connections).toBe(1);
   });
+
+  async function crashEmail(
+    checkpoint: 'claimed' | 'data' | 'accepted',
+    deliveryId: string,
+  ): Promise<EmailClaim> {
+    const url = process.env.TEST_DATABASE_URL;
+    if (process.env.NODE_ENV !== 'test' || !url || process.env.DATABASE_URL !== url)
+      throw new Error('Email crash test requires identical explicit test URLs');
+    const db = new URL(url);
+    if (
+      !['127.0.0.1', 'localhost'].includes(db.hostname) ||
+      !decodeURIComponent(db.pathname.slice(1)).toLowerCase().endsWith('_test')
+    )
+      throw new Error('Email crash test requires local disposable database');
+    const child = fork(
+      fileURLToPath(new URL('../../support/email-process-recovery.fixture.ts', import.meta.url)),
+      [checkpoint, deliveryId, owner, config.getOrThrow('SMTP_URL')],
+      {
+        cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+        execArgv: ['--import', 'tsx'],
+        env: { NODE_ENV: 'test', DATABASE_URL: url, TEST_DATABASE_URL: url },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      },
+    );
+    const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+      child.once('close', (code, signal) => resolve({ code, signal })),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const claim = await new Promise<EmailClaim>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('Email child checkpoint timeout')), 15_000);
+        child.once('error', () => reject(new Error('Email child could not start')));
+        child.once('exit', () => reject(new Error('Email child exited before checkpoint')));
+        child.on('message', (message) => {
+          const m = message as { stage?: string; pid?: number; claim?: EmailClaim };
+          if (
+            m.pid !== child.pid ||
+            m.pid === process.pid ||
+            m.claim?.id !== deliveryId ||
+            typeof m.claim.token !== 'string'
+          ) {
+            reject(new Error('Invalid email child checkpoint'));
+            return;
+          }
+          if (m.stage === (checkpoint === 'data' ? 'claimed' : checkpoint)) resolve(m.claim);
+          else if (m.stage !== 'claimed') reject(new Error('Unexpected email checkpoint'));
+        });
+      });
+      clearTimeout(timer);
+      if (checkpoint !== 'claimed') {
+        await vi.waitFor(() => expect(peer.messages).toHaveLength(1), { timeout: 10_000 });
+        expect(peer.messages[0]!.to).toContain(owner + '@example.test');
+      } else expect(peer.connections).toBe(0);
+      const live = await prisma.notificationDelivery.findUniqueOrThrow({
+        where: { id: deliveryId },
+      });
+      expect(live).toMatchObject({
+        status: checkpoint === 'claimed' ? 'CLAIMED' : 'SENDING',
+        attemptCount: checkpoint === 'claimed' ? 0 : 1,
+        claimToken: claim.token,
+      });
+      expect(child.kill('SIGKILL')).toBe(true);
+      expect(await closed).toEqual({ code: null, signal: 'SIGKILL' });
+      return claim;
+    } finally {
+      clearTimeout(timer);
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await closed;
+    }
+  }
+
+  it('recovers an abandoned pre-send claim and sends exactly one message', async () => {
+    const { notification } = await publish();
+    const row = await delivery(notification.id);
+    await prisma.notificationDelivery.update({ where: { id: row.id }, data: { availableAt: old } });
+    const stale = await crashEmail('claimed', row.id);
+    expect(await delivery(notification.id)).toMatchObject({
+      status: 'CLAIMED',
+      attemptCount: 0,
+      claimToken: stale.token,
+    });
+    expect(peer.connections).toBe(0);
+    await prisma.notificationDelivery.update({ where: { id: row.id }, data: { leaseUntil: old } });
+    const fresh = await repo.claimEmail();
+    expect(fresh?.kind).toBe('claimed');
+    if (fresh?.kind !== 'claimed') throw new Error('Expected reclaimed delivery');
+    expect(fresh.claim.id).toBe(row.id);
+    expect(fresh.claim.token).not.toBe(stale.token);
+    expect(await repo.beginSend(stale)).toBe('lease_lost');
+    expect(await repo.complete(stale, 'accepted')).toBe('lease_lost');
+    // Re-expire the synthetic pre-send claim for the real recovery worker.
+    await prisma.notificationDelivery.update({ where: { id: row.id }, data: { leaseUntil: old } });
+    await worker.dispatch();
+    expect(await delivery(notification.id)).toMatchObject({
+      status: 'SENT',
+      attemptCount: 1,
+      claimToken: null,
+      leaseUntil: null,
+    });
+    await worker.dispatch();
+    expect(peer.connections).toBe(1);
+    expect(peer.messages).toHaveLength(1);
+    expect(
+      await prisma.notificationDelivery.count({ where: { notificationId: notification.id } }),
+    ).toBe(1);
+  }, 30_000);
+
+  it.each(['data', 'accepted'] as const)(
+    'never resends after SIGKILL at SMTP %s boundary',
+    async (checkpoint) => {
+      const { notification } = await publish();
+      const row = await delivery(notification.id);
+      await prisma.notificationDelivery.update({
+        where: { id: row.id },
+        data: { availableAt: old },
+      });
+      if (checkpoint === 'data') peer.reset('hold-data-reply');
+      const stale = await crashEmail(checkpoint, row.id);
+      expect(await delivery(notification.id)).toMatchObject({
+        status: 'SENDING',
+        attemptCount: 1,
+        claimToken: stale.token,
+      });
+      expect(peer.messages).toHaveLength(1);
+      await prisma.notificationDelivery.update({
+        where: { id: row.id },
+        data: { leaseUntil: old },
+      });
+      await worker.dispatch();
+      const terminal = await delivery(notification.id);
+      expect(terminal).toMatchObject({
+        status: 'UNKNOWN',
+        attemptCount: 1,
+        claimToken: null,
+        leaseUntil: null,
+        lastErrorCode: 'SEND_OUTCOME_UNKNOWN',
+      });
+      expect(terminal.finishedAt).not.toBeNull();
+      expect(await repo.complete(stale, 'accepted')).toBe('lease_lost');
+      expect(await repo.complete(stale, 'not_sent_retryable')).toBe('lease_lost');
+      await worker.dispatch();
+      expect(await delivery(notification.id)).toEqual(terminal);
+      expect(peer.connections).toBe(1);
+      expect(peer.messages).toHaveLength(1);
+      expect(
+        await prisma.notificationDelivery.count({ where: { notificationId: notification.id } }),
+      ).toBe(1);
+    },
+    30_000,
+  );
 
   it('renders both deterministic HTML/text templates with escaped values and no review details', async () => {
     const engine = new FileTemplateEngine({
