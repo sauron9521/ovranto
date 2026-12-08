@@ -125,6 +125,54 @@ describe('Admin Inbox', () => {
       expect(unreadCount).toHaveBeenCalledTimes(calls);
     },
   );
+  it.each(['allowed', 'denied'] as const)(
+    'fences cached notifications and actions during permission revalidation (%s)',
+    async (outcome) => {
+      render(tree());
+      await screen.findByRole('heading', { name: 'Trainer application requires review' });
+      await screen.findByRole('link', { name: 'Unread notifications: 1' });
+
+      let resolveCount!: (value: number) => void;
+      let rejectCount!: (reason: unknown) => void;
+      vi.mocked(unreadCount).mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            resolveCount = resolve;
+            rejectCount = reject;
+          }),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(resolveCount).toBeTypeOf('function'));
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: /Unread notifications/ })).toBeNull();
+        expect(
+          screen.queryByRole('heading', { name: 'Trainer application requires review' }),
+        ).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Open review queue' })).toBeNull();
+      });
+      expect(markRead).not.toHaveBeenCalled();
+
+      await act(async () => {
+        if (outcome === 'allowed') resolveCount(1);
+        else rejectCount(new InboxError(403));
+      });
+      if (outcome === 'allowed') {
+        await screen.findByRole('link', { name: 'Unread notifications: 1' });
+        await screen.findByRole('button', { name: 'Mark read' });
+      } else {
+        expect((await screen.findByRole('alert')).textContent).toContain(
+          'Notification access changed.',
+        );
+        expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+        expect(screen.queryByRole('link', { name: /Unread notifications/ })).toBeNull();
+        const calls = vi.mocked(unreadCount).mock.calls.length;
+        fireEvent(window, new Event('focus'));
+        expect(unreadCount).toHaveBeenCalledTimes(calls);
+      }
+    },
+  );
   it('hides on background/offline and fences account switch', async () => {
     const view = render(tree());
     await screen.findByRole('heading', { name: 'Trainer application requires review' });
