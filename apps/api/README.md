@@ -149,6 +149,30 @@ natural expiry timing, SIGTERM transport drain, external SMTP acceptance
 recovery, multi-container behavior, restore or RPO/RTO. Those remain
 separate BW09/#923/#351 acceptance work.
 
+### Optional email process crash evidence (BW-R07.2)
+
+The existing PostgreSQL + loopback SMTP integration suite also verifies
+three actual SIGKILL checkpoints using an IPC-only child process and the
+real email dispatcher. Run with the same local disposable database guard:
+
+```sh
+pnpm --filter @ovranto/api test:e2e notification-email.integration
+```
+
+The fixture only accepts its synthetic review delivery and a loopback SMTP
+sink, with no inherited mail credentials or scheduled jobs. It verifies
+recovery from a pre-send claim, process loss after DATA reaches the sink
+but before its reply, and process loss after the SMTP acceptance response
+but before durable completion. Only the synthetic lease is advanced.
+A reclaimed pre-send claim gets a new token, while an expired SENDING
+record becomes UNKNOWN; stale completion cannot overwrite it. Assertions
+check persisted status, attempts, one logical delivery and actual sink
+message/connection counts. No external email is sent.
+
+These are controlled process-boundary tests, not deployed container,
+natural expiry, provider reconciliation, restore or exactly-once delivery
+proof. UNKNOWN still requires operator reconciliation, never auto-resend.
+
 ## Local development
 
 From the monorepo root:
