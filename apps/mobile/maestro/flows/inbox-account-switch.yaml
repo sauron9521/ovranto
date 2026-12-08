@@ -1,0 +1,99 @@
+# Approved staging build and disposable Ukrainian-locale athletes only. See native-staging-smoke.md.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: sign-in-email
+    timeout: 30000
+- tapOn:
+    id: sign-in-email
+- inputText: ${E2E_EMAIL}
+- tapOn:
+    id: sign-in-password
+- inputText: ${E2E_PASSWORD}
+- tapOn: Увійти
+- extendedWaitUntil:
+    visible:
+      id: mobile-inbox-bell
+      text: '^Сповіщення \(1 непрочитаних\)$'
+    timeout: 30000
+- tapOn:
+    id: mobile-inbox-bell
+- scrollUntilVisible:
+    element:
+      id: mobile-inbox-read-${E2E_INBOX_A_ID}
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: mobile-inbox-read-${E2E_INBOX_A_ID}
+# Navigate back to Profile and sign out without restarting the application process.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 1%, 50%
+          end: 80%, 50%
+- extendedWaitUntil:
+    visible:
+      id: mobile-tab-profile
+    timeout: 15000
+- tapOn:
+    id: mobile-tab-profile
+- scrollUntilVisible:
+    element:
+      text: Вийти
+    direction: DOWN
+    timeout: 15000
+- tapOn: Вийти
+- extendedWaitUntil:
+    visible:
+      id: sign-in-email
+    timeout: 30000
+- assertNotVisible:
+    id: mobile-inbox-bell
+- tapOn:
+    id: sign-in-email
+- inputText: ${E2E_SECOND_EMAIL}
+- tapOn:
+    id: sign-in-password
+- inputText: ${E2E_SECOND_PASSWORD}
+- tapOn: Увійти
+- extendedWaitUntil:
+    visible:
+      id: mobile-inbox-bell
+      text: '^Сповіщення \(2 непрочитаних\)$'
+    timeout: 30000
+- tapOn:
+    id: mobile-inbox-bell
+- assertNotVisible:
+    id: mobile-inbox-read-${E2E_INBOX_A_ID}
+- scrollUntilVisible:
+    element:
+      id: mobile-inbox-read-${E2E_INBOX_B_ID}
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: mobile-inbox-read-${E2E_INBOX_B_ID}
+- assertNotVisible:
+    id: mobile-inbox-read-${E2E_INBOX_A_ID}
+# Check A's category explicitly so a row outside the viewport cannot satisfy the test.
+- scrollUntilVisible:
+    element:
+      text: ^Програми$
+    direction: UP
+    timeout: 15000
+- tapOn: ^Програми$
+- scrollUntilVisible:
+    element:
+      text: '^Немає сповіщень\.$'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '^Немає сповіщень\.$'
