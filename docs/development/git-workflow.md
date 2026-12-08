@@ -87,9 +87,9 @@ authorize another agent to take over or clean it.
 
 AGT01 is a procedural policy, not an enforced cross-agent lock. AGT02 provides
 local registry storage and AGT03 provides snapshot conflict inspection;
-AGT04 provides a cooperative Linux repository lock primitive. AGT05 exposes the coordination CLI. Until lifecycle integration is complete,
-explicitly pair it with Git commands and confirm overlapping or unpublished
-task ownership with the owner. The owner confirms that all other
+AGT04 provides a cooperative Linux repository lock primitive. AGT05 exposes
+the coordination CLI and AGT06 guards sensitive Git CLI operations.
+Confirm overlapping or unpublished task ownership with the owner. The owner confirms that all other
 Git operations are stopped before any `--exclusive` operation; normal Git
 does not enforce this assertion. Periodic health reporting remains read-only.
 Do not run global pruning, force removal, mirror pushes or delete recovery
@@ -130,7 +130,7 @@ records are retained and immutable. Identity and initial base are immutable;
 update status, head, PR, scopes and dependencies through the owning record.
 A recorded PR number cannot be replaced. A finished record requires a head
 and PR number, but recording that state is not verification of a merged PR.
-The future lifecycle integration must validate actual Git/GitHub evidence
+Use the AGT05 finish command to validate actual Git/GitHub evidence
 before marking completion or releasing an ownership claim.
 
 ### Read and update contract
@@ -222,7 +222,7 @@ does not contact GitHub. The subsequent integration must use the inspected
 revision for any compare-and-swap registry mutation, recheck on a changed
 revision, and reconcile live Git/GitHub evidence. AGT03 does not enforce
 the policy at register/update time and does not reserve resources. Until
-AGT05–AGT06, the owner remains responsible for coordinating unpublished
+the AGT07 rollout is complete, the owner remains responsible for coordinating unpublished
 and overlapping work under AGT01.
 
 ## Cooperative repository lock (AGT04)
@@ -230,8 +230,8 @@ and overlapping work under AGT01.
 `scripts/agent-lock.mjs` exports `withRepositoryLock(options, operation)`
 and `RepositoryLockBusyError`. This is a synchronous programmatic
 primitive, not a package command or an automatically installed Git hook.
-AGT05 uses this primitive around its coordination commands; existing Git
-commands are not yet wrapped with it.
+AGT05 uses this primitive around its coordination commands, and AGT06 wraps
+the sensitive Git CLI entrypoints.
 
 The Linux implementation uses util-linux `/usr/bin/flock` on an open file
 descriptor for a persistent, owner-private file named
@@ -293,8 +293,8 @@ may ignore it. It does not lock GitHub, reserve a task for the duration of
 a chat, or establish that a repository is clean. Never treat obtaining the
 lock as proof that no other agent owns a task. Keep the existing
 owner-confirmed exclusivity requirement for maintenance. AGT05 uses this primitive around its registry conflict checks and CAS
-updates. AGT06 will integrate sensitive Git operations; registry validation and live evidence remain
-required. Do not initialize live coordination data just to test locking.
+updates. AGT06 integrates sensitive Git CLI operations; registry validation
+and live evidence remain required. Do not initialize live coordination data just to test locking.
 
 ## Agent coordination CLI (AGT05)
 
@@ -413,10 +413,88 @@ no cancellation or automatic claim-release command is provided yet.
 Exit codes are 0 for a completed command, 1 for invalid/incomplete
 evidence or lock contention, and 2 for review findings or a blocked
 conflict report. AGT05 performs no Git branch/worktree creation, pushing,
-merging, fetching or cleanup. It validates declared scope, not the actual
-working diff. Registry writes still use CAS. AGT06 must integrate the
-actual Git lifecycle and protect cross-command gaps; until then maintain
-the owner coordination rules and do not infer permission from a claim.
+merging, fetching or cleanup. It validates declared scope and, when attaching a PR, its committed net diff
+against the verified main merge base. Registry writes still use CAS.
+AGT06 guards the Git lifecycle; maintain the owner coordination rules
+and do not infer permission from a claim.
+
+## Guarded Git lifecycle (AGT06)
+
+The current Git CLI takes the same cooperative exclusive lock as the agent
+CLI around start, PR publication, branch archive/restore, worktree removal,
+main synchronization and stack promotion. This includes the start and
+publication plans. Direct synchronous Git/gh children of these guarded
+operations inherit the lock descriptor. Read-only diagnostics stay
+read-only; the hygiene report marks nonterminal claimed branches as
+registered-agent-task, and health compares the registry revision when
+checking snapshot consistency.
+
+### Rollout boundary
+
+An absent registry preserves the legacy start/publication workflow, with
+the cooperative lock. The first registration activates the guarded mode
+for this clone; the guard remains active even when all tasks are terminal.
+Do not remove the registry ref to disable the guard. Before initialization,
+the owner must review existing worktrees, branches and PRs, reconcile
+unregistered tasks, and arrange for all sessions to use the current
+tooling. An existing unregistered task cannot be adopted automatically.
+The live rollout and parallel scenario tests belong to AGT07.
+
+For a new independent task, register its scope through the reviewed
+agent:start protocol. Set the following task identity in that session
+before running the Git CLI:
+
+```sh
+export OVRANTO_AGENT_TASK_ID=trainer-editor
+export OVRANTO_AGENT_OWNER=trainer-agent
+```
+
+These are cooperative identifiers, not authentication credentials.
+git:start requires the exact planned branch, canonical worktree path and
+registered base. The existing live-main check still applies. If the
+base advances before creation, stop and reconcile the planned record.
+After creation, activate the task using agent:heartbeat. Before publication,
+record the exact current HEAD with heartbeat, and resolve any conflicts
+or additive scope expansion.
+
+git:pr requires an active or PR-open claim matching the current checkout
+and recorded HEAD, a conflict-free registry snapshot, and the existing
+clean-checkout, verified-base and hook requirements. The committed net
+diff against current main must stay within the declared literal
+repository-relative paths or directory prefixes. Rename detection is
+disabled for the path check so both removed and added names are checked.
+Path coverage is case-sensitive; invalid path encodings require review.
+This is a net committed diff check, not a scan of every intermediate
+commit, ignored file, runtime resource or uncommitted editor change.
+
+After publication, record the exact open PR through heartbeat. A recorded
+PR cannot be silently replaced; keep the task claim until agent:finish
+verifies the merge. A failed push, PR creation, heartbeat or process crash
+may leave a partial state. Inspect actual branch, worktree, remote and PR
+evidence before retrying; do not blindly repeat or discard the claim.
+
+### Maintenance and limitations
+
+The guarded maintenance commands reject all nonterminal registered claims,
+even claims unrelated to the selected branch or worktree. This deliberately
+conservative policy also requires the existing owner-confirmed exclusive
+access and exact recovery evidence. A lock does not prove that no editor
+or unregistered agent is working. A stale local main checkout may remain
+behind while tasks are active; coordinate an explicit fetch of origin/main
+and recheck the base without synchronizing the primary checkout.
+
+Stack promotion is unavailable through the guarded CLI once the registry
+has been initialized, pending a registered-task reconciliation protocol.
+Do not bypass it with an older script. Read-only stack inspection remains
+available.
+
+The guard applies to current operator CLI entrypoints on Linux, not
+arbitrary raw Git commands, imported low-level primitives, separate clones,
+GitHub API calls or older versions of the scripts. It does not enforce
+all file writes and cannot guarantee descendant processes retain fd 3.
+Owner coordination, exact Git/GitHub evidence and normal CI gates remain
+mandatory. No automatic merge, force push, cancellation, registry adoption
+or cleanup is introduced.
 
 ## Read-only diagnostics
 

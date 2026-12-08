@@ -1,3 +1,4 @@
+import { assertTaskDiffScope } from './agent-git-guard.mjs';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
@@ -254,6 +255,8 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
         fail('published PR identity cannot be replaced');
       if (number !== null) {
         if (checkout.dirty) fail('PR heartbeat requires a clean task checkout');
+        const base = git(cwd, ['merge-base', verifyBase(cwd).live, checkout.head]).trim();
+        assertTaskDiffScope({ cwd, base, head: checkout.head, scopes });
         verifyOpenPr(cwd, task, number, checkout.head);
       }
       const conflicts = inspectProposal(cwd, { ...task, scopes, prNumber: number }, snapshot);

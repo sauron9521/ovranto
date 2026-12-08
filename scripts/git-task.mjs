@@ -1,9 +1,13 @@
-import { execFileSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { githubRepository, parseWorktrees } from './git-hygiene.mjs';
 import { verifyBase } from './git-sync.mjs';
+import {
+  assertTaskDiffScope,
+  guardedExecFileSync as execFileSync,
+  withGitGuard,
+} from './agent-git-guard.mjs';
 
 const taskPattern =
   /^(feat|fix|refactor|infra|ci|docs|test|chore)\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/;
@@ -79,7 +83,7 @@ function exists(path) {
   }
 }
 
-export function startTask({ cwd = process.cwd(), name, path, apply = false }) {
+export function startTask({ cwd = process.cwd(), name, path, apply = false, expectedBase }) {
   validateName(name);
   if (!isAbsolute(path ?? '')) throw new Error('Worktree path must be absolute');
   const target = resolve(path);
@@ -92,6 +96,8 @@ export function startTask({ cwd = process.cwd(), name, path, apply = false }) {
   )
     throw new Error('Branch or worktree already exists');
   const base = verifyBase(cwd).live;
+  if (expectedBase !== undefined && base !== expectedBase)
+    throw new Error('Planned task base changed; reconcile registration');
   if (apply) git(cwd, ['worktree', 'add', '-b', name, target, base]);
   return { action: apply ? 'started' : 'start-plan', name, path: target, base };
 }
@@ -164,6 +170,7 @@ export function publishTask({
   apply = false,
   github = gh,
   getRepository = repository,
+  registeredTask,
 }) {
   if (!title?.trim() || !bodyFile) throw new Error('A PR title and body file are required');
   const body = resolve(cwd, bodyFile);
@@ -174,6 +181,11 @@ export function publishTask({
   const base = verifyBase(cwd).live;
   if (sha === base || !ancestor(cwd, base, sha))
     throw new Error('Task must contain commits on the verified current main');
+  if (registeredTask) {
+    if (name !== registeredTask.branch || sha !== registeredTask.headSha)
+      throw new Error('Recorded task head changed');
+    assertTaskDiffScope({ cwd, base, head: sha, scopes: registeredTask.scopes });
+  }
   const remote = remoteTip(cwd, name);
   const existing = openPrs(cwd, repo, name, github);
   if (existing.length) {
@@ -182,11 +194,14 @@ export function publishTask({
       sameRepository(existing[0], repo) &&
       existing[0].baseRefName === 'main' &&
       existing[0].headRefOid === sha &&
+      (!registeredTask?.prNumber || existing[0].number === registeredTask.prNumber) &&
       remote === sha
     )
       return { action: 'already-open', pr: existing[0] };
     throw new Error('An open PR already uses this branch; review manually');
   }
+  if (registeredTask?.prNumber)
+    throw new Error('Recorded PR is not open; reconcile task before publication');
   if (remote && remote !== sha)
     throw new Error('Remote branch has a different tip; review manually');
   if (!apply) return { action: 'publish-plan', name, sha, base, repo, remote };
@@ -312,9 +327,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(
       JSON.stringify(
         args.action === 'start'
-          ? startTask(args)
+          ? withGitGuard({ action: 'start', name: args.name, path: args.path }, ({ task }) =>
+              startTask({ ...args, expectedBase: task?.baseSha }),
+            )
           : args.action === 'pr'
-            ? publishTask(args)
+            ? withGitGuard({ action: 'publish' }, ({ task }) =>
+                publishTask({ ...args, registeredTask: task }),
+              )
             : finishTask(args),
         null,
         2,

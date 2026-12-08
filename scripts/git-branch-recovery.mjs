@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { guardedExecFileSync as execFileSync } from './agent-git-guard.mjs';
 
 const mainRef = 'refs/remotes/origin/main';
 const candidateStatuses = new Set(['candidate-ancestor', 'candidate-merged-pr']);

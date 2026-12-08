@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { guardedExecFileSync as execFileSync, withGitGuard } from './agent-git-guard.mjs';
 import { randomUUID } from 'node:crypto';
 import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -207,7 +207,14 @@ export function parseWorktreeArgs(args) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const options = parseWorktreeArgs(process.argv.slice(2));
-    if (options.action === 'remove') console.log(JSON.stringify(removeWorktree(options), null, 2));
+    if (options.action === 'remove')
+      console.log(
+        JSON.stringify(
+          withGitGuard({ action: 'maintenance' }, () => removeWorktree(options)),
+          null,
+          2,
+        ),
+      );
     else {
       const trees = inspectWorktrees();
       if (options.json) console.log(JSON.stringify(trees, null, 2));

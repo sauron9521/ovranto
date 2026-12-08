@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { guardedExecFileSync as execFileSync, withGitGuard } from './agent-git-guard.mjs';
 import { lstatSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -238,7 +238,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const options = parseStackArgs(process.argv.slice(2));
     console.log(
       JSON.stringify(
-        options.action === 'inspect' ? inspectStack(options) : promoteStack(options),
+        options.action === 'inspect'
+          ? inspectStack(options)
+          : withGitGuard({ action: 'stack-promote' }, () => promoteStack(options)),
         null,
         2,
       ),
