@@ -11,6 +11,7 @@ import {
   createWorkerReady,
   validateWorkerReady,
   hasGuardianStopJob,
+  validateLoadedCredentialLayout,
 } from './staging-vm-live-connector-guardian.mjs';
 const now = Date.parse('2026-12-06T18:00:00.000Z');
 const uuid = '12345678-1234-1234-1234-123456789abc';
@@ -127,4 +128,86 @@ test('only a queued/running guardian stop is an ordered cancellation', () => {
     `13 ${guardianUnit}.other stop running`,
   ])
     assert.equal(hasGuardianStopJob(s), false);
+});
+
+test('accepts only the observed systemd 255 named-user credential ACL on read-only tmpfs', () => {
+  const directory = '/run/credentials/fixture.service';
+  const uid = 995;
+  const dir = {
+    uid: 0,
+    gid: 0,
+    mode: 0o40550,
+    nlink: 2,
+    isDirectory: () => true,
+    isSymbolicLink: () => false,
+  };
+  const file = {
+    uid: 0,
+    gid: 0,
+    mode: 0o100440,
+    nlink: 1,
+    size: 21,
+    isFile: () => true,
+    isSymbolicLink: () => false,
+  };
+  const dirAcl = 'user::r-x\nuser:995:r-x\ngroup::---\nmask::r-x\nother::---';
+  const fileAcl = 'user::r--\nuser:995:r--\ngroup::---\nmask::r--\nother::---';
+  const entry = {
+    target: directory,
+    fstype: 'tmpfs',
+    options:
+      'ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap',
+  };
+  const mount = (e = entry) => JSON.stringify({ filesystems: [e] });
+  const verify = (d = dir, f = file, da = dirAcl, fa = fileAcl, m = mount(), u = uid) =>
+    validateLoadedCredentialLayout(directory, u, d, f, da, fa, m);
+  verify();
+  for (const d of [
+    { ...dir, mode: 0o40750 },
+    { ...dir, gid: 987 },
+    { ...dir, uid: 995 },
+    { ...dir, nlink: 3 },
+    { ...dir, isSymbolicLink: () => true },
+  ])
+    assert.throws(() => verify(d));
+  for (const f of [
+    { ...file, mode: 0o100640 },
+    { ...file, mode: 0o100444 },
+    { ...file, uid: 995 },
+    { ...file, gid: 987 },
+    { ...file, nlink: 2 },
+    { ...file, size: 0 },
+    { ...file, size: 4097 },
+    { ...file, isSymbolicLink: () => true },
+  ])
+    assert.throws(() => verify(dir, f));
+  for (const bad of [
+    fileAcl.replace('user:995:', 'user:996:'),
+    fileAcl.replace('group::---', 'group::r--'),
+    fileAcl.replace('other::---', 'other::r--'),
+    fileAcl.replace('mask::r--', 'mask::rw-'),
+    fileAcl + '\nuser:996:r--',
+    fileAcl.replace('user:995:r--\n', ''),
+  ])
+    assert.throws(() => verify(dir, file, dirAcl, bad));
+  for (const bad of [
+    dirAcl.replace('user:995:r-x', 'user:995:rwx'),
+    dirAcl.replace('group::---', 'group::r-x'),
+    dirAcl + '\ndefault:user::rwx',
+  ])
+    assert.throws(() => verify(dir, file, bad));
+  for (const e of [
+    { ...entry, target: '/run/credentials' },
+    { ...entry, fstype: 'ext4' },
+    { ...entry, options: entry.options.replace('ro,', 'rw,') },
+    ...['nosuid', 'nodev', 'noexec', 'nosymfollow', 'noswap'].map((flag) => ({
+      ...entry,
+      options: entry.options
+        .split(',')
+        .filter((x) => x !== flag)
+        .join(','),
+    })),
+  ])
+    assert.throws(() => verify(dir, file, dirAcl, fileAcl, mount(e)));
+  assert.throws(() => verify(dir, file, dirAcl, fileAcl, mount(), 996));
 });

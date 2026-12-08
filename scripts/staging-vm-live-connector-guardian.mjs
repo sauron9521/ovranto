@@ -452,6 +452,50 @@ function workerMarker(state, workerInvocation) {
     workerInvocation: invocation(workerInvocation),
   };
 }
+// systemd 255 on the accepted VM uses a root-owned, read-only tmpfs and
+// named-user POSIX ACLs. Group mode bits are the ACL mask, not group access.
+// Reject unobserved layouts rather than relaxing the credential boundary.
+export function validateLoadedCredentialLayout(directory, uid, dir, file, dirAcl, fileAcl, mount) {
+  assert.ok(Number.isSafeInteger(uid) && uid > 0);
+  assert.ok(dir.isDirectory() && !dir.isSymbolicLink() && dir.nlink === 2);
+  assert.ok(file.isFile() && !file.isSymbolicLink() && file.nlink === 1);
+  assert.ok(file.size > 0 && file.size <= 4096);
+  for (const st of [dir, file]) {
+    assert.equal(st.uid, 0);
+    assert.equal(st.gid, 0);
+  }
+  assert.equal(dir.mode & 0o7777, 0o550);
+  assert.equal(file.mode & 0o7777, 0o440);
+  assert.equal(dirAcl, `user::r-x\nuser:${uid}:r-x\ngroup::---\nmask::r-x\nother::---`);
+  assert.equal(fileAcl, `user::r--\nuser:${uid}:r--\ngroup::---\nmask::r--\nother::---`);
+  const mounts = JSON.parse(mount).filesystems;
+  assert.ok(Array.isArray(mounts) && mounts.length === 1);
+  const entry = mounts[0];
+  exact(entry, ['target', 'fstype', 'options']);
+  assert.equal(entry.target, directory);
+  assert.equal(entry.fstype, 'tmpfs');
+  const options = entry.options.split(',');
+  for (const required of ['ro', 'nosuid', 'nodev', 'noexec', 'nosymfollow', 'noswap'])
+    assert.ok(options.includes(required));
+  for (const forbidden of ['rw', 'suid', 'dev', 'exec', 'symfollow', 'swap'])
+    assert.ok(!options.includes(forbidden));
+}
+export function verifyLoadedCredential(directory, uid, digest) {
+  assert.equal(process.env.CREDENTIALS_DIRECTORY, directory);
+  const loaded = directory + '/tunnel-token';
+  assert.equal(realpathSync(directory), directory);
+  assert.equal(realpathSync(loaded), loaded);
+  validateLoadedCredentialLayout(
+    directory,
+    uid,
+    lstatSync(directory),
+    lstatSync(loaded),
+    run('/usr/bin/getfacl', ['-cpn', '--', directory]),
+    run('/usr/bin/getfacl', ['-cpn', '--', loaded]),
+    run('/usr/bin/findmnt', ['-J', '-T', loaded, '-o', 'TARGET,FSTYPE,OPTIONS']),
+  );
+  assert.equal(sha(readFileSync(loaded)), digest);
+}
 async function gate() {
   verifyTrustedHomePaths();
   await withExclusiveHomeLock(hostPaths.lock, async () => {
@@ -464,21 +508,11 @@ async function gate() {
     assert.equal(unit(liveWorkerUnit, 'ControlGroup'), '/system.slice/' + liveWorkerUnit);
     verifyResources(state);
     verifyCredentials(state.context.connectorContext);
-    const credentialDirectory = '/run/credentials/' + liveWorkerUnit;
-    assert.equal(process.env.CREDENTIALS_DIRECTORY, credentialDirectory);
-    const loaded = credentialDirectory + '/tunnel-token';
-    const credential = lstatSync(loaded);
-    assert.ok(
-      credential.isFile() &&
-        !credential.isSymbolicLink() &&
-        credential.nlink === 1 &&
-        credential.size > 0 &&
-        credential.size <= 4096,
+    verifyLoadedCredential(
+      '/run/credentials/' + liveWorkerUnit,
+      state.context.connectorContext.connectorUid,
+      state.context.connectorContext.tunnelTokenSha256,
     );
-    assert.ok((credential.mode & 0o077) === 0);
-    assert.ok([0, state.context.connectorContext.connectorUid].includes(credential.uid));
-    assert.equal(realpathSync(loaded), loaded);
-    assert.equal(sha(readFileSync(loaded)), state.context.connectorContext.tunnelTokenSha256);
     assert.deepEqual(processIds(), []);
     checkBpf(liveWorkerUnit);
     validateWorkerReady(ready, state);

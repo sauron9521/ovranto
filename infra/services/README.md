@@ -345,3 +345,14 @@ as `{ "type": "icmpx", "expr": 1 }`. The validator accepts this exact
 Linux UAPI code or its symbolic spelling; all other non-default reject
 codes, types, additional fields and the remaining policy checks stay
 strict. The VM rehearsal must be repeated after installing the fix.
+
+Systemd 255 on the accepted VM exposes loaded credentials in a root-owned
+`0550` directory and `0440` file, with exact named-user POSIX ACL entries
+for the connector UID and no owning-group or other permissions. Both the
+privileged pre-start and unprivileged synthetic worker observed the same
+read-only tmpfs layout; ingress and egress BPF attachments were present.
+The live gate validates that exact ACL and mount boundary (including
+`nosuid,nodev,noexec,nosymfollow,noswap`), file type, links, size, owner,
+real paths and approved token digest. Unobserved layouts fail closed.
+The source token remains root-only `0600`. Repeat the synthetic credential
+fixture using the installed verifier before any live consent.
