@@ -1,0 +1,1047 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "description": "Choose a Prometheus datasource when importing",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    },
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "state-timeline",
+      "name": "State timeline",
+      "version": ""
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "schemaVersion": 39,
+  "style": "dark",
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "OVRANTO | Background Workers",
+  "uid": "ovranto-background-workers",
+  "version": 1,
+  "tags": ["ovranto", "operator", "background-workers", "notifications"],
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "description": "Process-local lifecycle, admission and execution; shared database gauges remain per target. No data is UNKNOWN. Offline import, no automatic deployment.",
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "label": "Scrape job (one environment)",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "label_values(gym_api_notification_queue_snapshot_success, job)",
+        "query": {
+          "query": "label_values(gym_api_notification_queue_snapshot_success, job)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "instance",
+        "label": "Target",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
+        "definition": "label_values(up{job=\"$job\"}, instance)",
+        "query": {
+          "query": "label_values(up{job=\"$job\"}, instance)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Telemetry integrity",
+      "description": "1 = successful observation, 0 = explicit failure. Missing series are UNKNOWN, not healthy; API-only omits optional worker sources. Monitor up separately.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{job}} / {{instance}} up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "gym_api_notification_queue_snapshot_success{job=\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{job}} / {{instance}} queue",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "expr": "gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{job}} / {{instance}} worker_lifecycle",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "D",
+          "expr": "gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"}",
+          "legendFormat": "{{job}} / {{instance}} worker_admission",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Worker lifecycle phases",
+      "description": "One-hot phase per worker and target; 1 active, 0 inactive, gaps UNKNOWN. Disabled, awaiting first run and stopped are distinct states; not readiness.",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_worker_phase{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}} / {{phase}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "gray",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Inactive",
+                  "color": "gray"
+                },
+                "1": {
+                  "text": "Active",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "center",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Heartbeat and active batch age",
+      "description": "Monotonic elapsed seconds. Heartbeat means observed batch activity, not process liveness. Retention and dispatch have different schedules.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_worker_heartbeat_age_seconds{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}} heartbeat",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "(gym_api_notification_worker_active_duration_seconds{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}} active",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Last finished batch duration",
+      "description": "Latest local finished batch duration; includes failure. Not a percentile.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_worker_last_batch_duration_seconds{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Batch throughput by outcome",
+      "description": "Five-minute per-target counter rate; completed is not delivery or backlog clearance. Retention is included.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(rate(gym_api_notification_worker_batches_total{job=\"$job\",instance=~\"$instance\"}[5m])) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}} / {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Admission slots",
+      "description": "Local permits, not connection pool capacity. Saturation alone is not an incident.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_worker_admission_limit{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} limit",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "(gym_api_notification_worker_admission_active{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} active",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "expr": "(gym_api_notification_worker_admission_waiting{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} waiting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "D",
+          "expr": "(gym_api_notification_worker_admission_saturated{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} saturated",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Current admission waiting age",
+      "description": "Only currently queued invocations. No data can mean no waiting; check snapshot success, waiting count and up.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_worker_admission_pending_age_seconds{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Mean settled granted wait",
+      "description": "Per-target and worker mean; omit when there are no grants in the range. Not p95/p99, excludes cancelled and unsettled waits.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(rate(gym_api_notification_worker_admission_wait_seconds_total{job=\"$job\",instance=~\"$instance\",outcome=\"waited\"}[5m]) / (rate(gym_api_notification_worker_admission_requests_total{job=\"$job\",instance=~\"$instance\",outcome=\"waited\"}[5m]) > 0)) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Permit decisions",
+      "description": "Five-minute counter rates for immediate, waited and cancelled decisions. Grants are not jobs completed.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(rate(gym_api_notification_worker_admission_requests_total{job=\"$job\",instance=~\"$instance\"}[5m])) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{worker}} / {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Due queue rows and expired leases",
+      "description": "Shared DB gauges per target, never sum replicas. Values capped at 10001 are lower bounds.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_due_rows{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{queue}} due_rows",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "(gym_api_notification_expired_leases{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{queue}} expired_leases",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Oldest due age",
+      "description": "Age of oldest due pending row, not full end-to-end latency. Shared database gauges remain per target.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_oldest_due_seconds{job=\"$job\",instance=~\"$instance\"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{queue}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Dead letter and UNKNOWN",
+      "description": "Stored unresolved terminal outcomes. UNKNOWN means ambiguous send, never blindly retry. Not a lifetime count.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(gym_api_notification_queue_rows{job=\"$job\",instance=~\"$instance\",state=~\"dead_letter|unknown\"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job=\"$job\",instance=~\"$instance\"} == 1 and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} / {{queue}} / {{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Recorded outbox and email outcomes",
+      "description": "Five-minute process-local rates. SMTP acceptance is not delivery. Distinct from batch counters.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(gym_api_notification_outbox_results_total{job=\"$job\",instance=~\"$instance\"}[5m]) and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} outbox_results_total / {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "rate(gym_api_notification_email_results_total{job=\"$job\",instance=~\"$instance\"}[5m]) and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}} email_results_total / {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Email adapter p95 attempt latency",
+      "description": "Per-target histogram quantile; excludes queue time. Only shown for positive attempt rate, not averaged percentiles.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, rate(gym_api_notification_email_attempt_duration_seconds_bucket{job=\"$job\",instance=~\"$instance\"}[5m])) and on(job, instance) (rate(gym_api_notification_email_attempt_duration_seconds_count{job=\"$job\",instance=~\"$instance\"}[5m]) > 0) and on(job, instance) up{job=\"$job\",instance=~\"$instance\"} == 1",
+          "legendFormat": "{{job}} / {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "UNKNOWN",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "spanNulls": false,
+            "insertNulls": false,
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}

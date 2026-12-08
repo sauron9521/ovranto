@@ -85,7 +85,7 @@ The retention schedule differs from dispatch; do not reuse a single
 staleness threshold for all workers. Use process/target identity and
 per-process rates for counters; do not add `worker_batches_total` failures
 to legacy `worker_batch_failures_total` (overlapping observations).
-No new alert rule, automated restart or readiness decision is authorized.
+No automated restart or readiness decision is authorized.
 Actual private worker scrape transport, load/overhead, calibrated thresholds
 and alert delivery remain acceptance work.
 
@@ -121,7 +121,7 @@ do not sum the per-process limits or waiting gauges to infer global
 admission guarantees. A saturated permit budget alone is not an incident
 or a database pool saturation signal. Correlate with due lag, CPU, pool
 wait and HTTP latency before selecting limits. No new automatic actions,
-alert thresholds or runtime transport are approved.
+performance thresholds or runtime transport are approved.
 
 Queue gauges cover the shared database. Do not sum them across API
 replicas. Compare or deduplicate by database/cluster using max for queue
@@ -153,6 +153,46 @@ deletion. Monitor scrape-target `up` separately; absence of optional
 series does not fire these rules. Quiet-hours deferrals are not due before
 their next scheduled availability. Do not interpret provider acceptance
 as receipt, reading or guaranteed exactly-once delivery.
+
+## Background Workers dashboard (BW-R06.3)
+
+Import `ops/monitoring/grafana/ovranto-background-workers.json` into a
+trusted Grafana instance and select the approved Prometheus datasource.
+Use a single environment-specific scrape job and select one or more
+instances. Ensure job/instance pairs are unique in that datasource;
+do not mix environments or federated targets with ambiguous identities.
+Queue charts remain per target to prevent counting the same database
+twice. Counters use five-minute rates; p95 email adapter latency is
+per target and requires observations, not an average of percentiles.
+
+The 14 panels cover scrape/snapshot integrity, phase, heartbeat and
+batch age, duration, throughput, local permits, current pending age,
+mean settled grant wait, permit decisions, due rows and expired leases,
+due age, unresolved terminal outcomes, outcome rates and SMTP latency.
+Gaps are not zero-filled. Inspect snapshot success and target availability
+first. If an optional family is absent, the source may be API-only,
+unconfigured, unavailable or not yet observed. A completely absent job
+may require selecting the target in Prometheus directly. The dashboard
+does not infer readiness, global capacity, CPU, memory or pool health;
+correlate with the existing API/host dashboard.
+
+Two candidate warnings are added to the existing rules file:
+`GymNotificationWorkerLifecycleSnapshotFailed` and
+`GymNotificationWorkerAdmissionSnapshotFailed`. They require an explicit
+failed snapshot and successful scrape of the same target for two minutes
+(the existing snapshot warning convention). Missing optional series,
+target outage and brief failures do not trigger these warnings. Monitor
+target availability independently. No new stale-heartbeat, wait-duration,
+saturation or restart rule is adopted: calibrate by worker schedule and
+load measurements. Existing alerts are preserved.
+
+Offline promtool cases exercise target isolation, sustained failure,
+transient failures, recovery, API-only absence and down targets.
+Before importing or enabling alerts, verify the actual private scrape,
+target labels, datasource access, rendered queries with representative
+data, scrape overhead, independent receiver delivery and rollback.
+No provisioning, receiver routing, live deployment or owner receipt
+is implied by this source change.
 
 ## Incident procedure
 
