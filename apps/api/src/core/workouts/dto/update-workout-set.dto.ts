@@ -14,6 +14,7 @@ import {
 export const updateWorkoutSetSchema = z
   .strictObject({
     status: workoutSetUpdateStatusSchema,
+    expectedRevision: z.int().min(0).max(2147483647).optional(),
 
     actualReps: workoutRepsSchema.nullable().optional(),
     actualWeightKg: workoutWeightSchema.nullable().optional(),

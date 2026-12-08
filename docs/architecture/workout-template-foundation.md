@@ -355,6 +355,438 @@ marked closed before this increment; this change implements its residual
 recipient read/application and successful-application audit scope, not
 release approval.
 
+## Trainer template library (#366, increment 1)
+
+Trainer Web exposes a protected, uncached library at
+`/workspace/templates` with a navigation entry and Ukrainian/English
+copy. The server first checks the current Trainer capability, then
+loads owner-scoped versioned folder and template lists through the
+existing cookie transport. The selected folder is checked by its own
+detail route before its template list is fetched. Unexpected response
+shape, missing/foreign folder, scope mismatch and authorization failure
+fail closed; no partial private list is rendered on error.
+
+Active folders load in one bounded list of at most 100 so reorder
+always sends the complete expected and desired ID permutations.
+Archived folders and active/archived template summaries use 20-item
+pages. Root is represented by an omitted folder ID. Archived folders
+remain readable, but have no mutation controls. Lists preserve filters
+in the URL. Desktop has a folder sidebar and template list; narrow
+screens stack the panels. The shared loading boundary provides the
+loading state.
+
+The folder manager uses the existing same-origin v1 API for creation,
+rename, archive and adjacent-position reorder. The single-attempt
+client lock prevents duplicate writes within the mounted manager.
+Only canonical matching success responses are confirmed. After success,
+conflict, access failure, rate limit or uncertain transport result,
+further mutations are blocked until the user reloads/reconciles the
+library. Validation errors may be corrected locally. There is no
+automatic retry, client-provided owner or new API surface. The API
+remains authoritative for empty-folder archive checks and concurrent
+ordering. Rename/archive retain the existing backend semantics (no
+expected revision for an individual folder rename). The browser does
+not persist names or private data in local storage.
+
+This increment is a read-only template summary list and full folder
+manager, not a template editor or sharing UI. Template creation,
+prescription editing, clone/move/archive/reorder, share management,
+recipient application UI and feedback remain separate. No new API routes,
+new dependency, migration, cutover or production release approval.
+Folder/template list and detail reads use the existing bounded 60/minute
+read preset, consistent with program navigation. Mutation limits and
+authorization remain unchanged.
+
+## Trainer template content editor (#366, increment 2)
+
+The protected library links to a new-template route and an owned template
+detail route. The server verifies current Trainer capability, validates
+the selected active destination folder (for creation) or exact template
+snapshot (for existing content), and obtains the current authenticated
+account identity for catalog filtering. All reads use the existing
+uncached versioned transport; inaccessible resources fail closed.
+
+The editor keeps title, notes, ordered exercises and all set targets
+locally until explicit save. It uses the shared Trainer exercise search
+and existing Program Builder set validation, including decimal-comma
+input. The client offers GLOBAL and owned TRAINER_CUSTOM catalog entries;
+the backend remains authoritative. Repeated catalog exercises are
+allowed, as in the template contract. Limits are 40 exercises, 50 sets
+per exercise and 200 sets total. Incomplete templates may be saved;
+sharing and application still require a complete prescription.
+
+Creation sends one POST with the selected folder. Update sends one PATCH
+with the exact reviewed revision and full replacement content. No owner
+or persisted child identity is supplied by the client. A confirmed
+canonical response must match the requested prescription and folder;
+replacement child IDs and refreshed exercise snapshots are server-owned.
+No-op updates are suppressed. Changing existing content revokes active
+shares, with an explicit confirmation before save. The editor retains
+local values and blocks retry on conflict or ambiguous transport loss;
+reviewing the saved version requires a deliberate navigation. Authorization
+failure hides private content. Ordinary unload and same-origin link
+navigation warn about unsaved input; local edits are not persisted across
+reloads and browser-history behavior is not fully guarded.
+
+Archived templates are read-only. No new backend routes, dependencies,
+schema or migration changes. Clone, move, archive and template-level
+reorder UI, program-builder integration and share management remain
+follow-ups. Unit and component tests cover projection, request boundaries,
+local editing, conflict and authorization handling. Full browser
+integration of the new editor is still an acceptance gate.
+
+## Trainer template lifecycle (#366, increment 3)
+
+The protected detail route links to a dedicated management page for active
+templates. Separating this from the editor avoids competing mutations
+against unsaved content. The page loads the current scoped snapshot and
+complete bounded list of active owned folders. The root destination uses
+null. Archived sources have no mutation controls.
+
+Clone, move and archive use existing versioned API contracts, binding
+the exact reviewed source revision. Clone accepts a new title and
+destination, preserves the prescription and creates independent child
+identities; it does not copy shares. Move and archive require explicit
+confirmation of share invalidation. The response must match the
+requested identity, destination, archive state, changed revision,
+prescription and saved exercise names. Move/archive retain child IDs;
+clone must return fresh ones. No-op move is suppressed. One request
+is sent per action, with no retry. Ambiguous or conflicting outcomes
+block writes until a fresh read. Successful lifecycle actions offer
+the confirmed detail link instead of silently modifying the editor.
+Authorization failures hide private content.
+
+The library retains normal 20-item pagination. A dedicated order route
+loads all active templates in the selected folder/root with a bound of
+100 and rejects a partial or archived scope. The user stages adjacent
+moves locally and confirms one PATCH with the complete expected and
+desired ID permutations. A successful response must contain the exact
+requested compact order and same scope. Concurrent prescription edits
+are allowed by the existing order contract, which guards membership and
+order rather than content revision. Reorder invalidates open shares on
+all rewritten rows; the UI warns before saving. Conflict or ambiguous
+transport loss preserves the proposed order and requires explicit
+reload. The order screen guards browser unload and its back link;
+other in-app navigation can discard an unsaved permutation.
+
+No new API routes, dependencies or database changes. The real browser
+scenario covers creation with an exercise/set, cloning its prescription,
+reordering, archive read-only, moving to a folder, foreign management
+denial and narrow viewport. Full editor-update browser acceptance and
+staging approval remain separate. Program Builder integration and
+share management UI are subsequent increments.
+
+## Program Builder template import (#366, increment 4)
+
+The draft schedule editor offers an on-demand picker of the current
+trainer's active template folders and paginated templates. The existing
+authenticated versioned same-origin transport is used for folder, list
+and exact detail GETs. The selected template must match the requested
+folder, be active, and contain at least one exercise and one set per
+exercise. Source reads are cancellable and a late result after closing
+or switching the selection cannot stage content. Failed reads clear
+the private picker results.
+
+Preview checks current catalog availability for every distinct exercise
+in bounded groups of four. Only GLOBAL and owned TRAINER_CUSTOM exercises
+are offered for import. The copy uses current exercise names because the
+existing program-save service constructs authoritative snapshots.
+The selected template is a reviewed copy, not a live reference; source
+changes after review do not update staged program content.
+
+Import creates a new local training day in an unoccupied week/day slot
+within program duration, with fresh workout, exercise and set UUIDs.
+It copies title, notes, exercise order, planned targets and set notes.
+No template or share ID is persisted in the program. Existing days are
+never replaced. The normal local structural planner, recovery opt-in,
+discard and revision-guarded Save Draft workflow apply. No writes occur
+during preview or import. The final Save Draft submits the existing
+single atomic batch; the backend remains authoritative for permissions,
+catalog eligibility, source-independent program state and conflicts.
+A catalog change between preview and save may cause rejection or
+unconfirmed canonical response, which follows existing reconciliation.
+
+The existing batch ceiling of 50 commands (and 500 writes) is preserved.
+One imported day uses one command plus one per exercise and set. An
+oversized template, or a copy that exceeds the remaining staged batch
+budget, is rejected as a whole; no partial import or automatic split.
+This is intentional until a separately reviewed large-template import
+contract exists. The picker does not support importing from received
+shares, replacing a day, or exporting a day back to a template.
+
+Unit/component coverage exercises copy independence, current catalog
+names and eligibility, occupied slots, exact batch budget, scoped reads,
+late-result cancellation and single-click staging. Full browser
+acceptance of import/save remains unverified. No API route, schema,
+dependency or migration changes.
+
+## Trainer template sharing UI (increment 5)
+
+The active, complete template detail links to a protected sharing
+route. The server checks Trainer capability and loads the exact owned
+template snapshot before reading client identities. It requests only
+active trainer-scoped relationships, eight per page, verifies owner,
+participant IDs and ordinary recipient identity, and re-reads the
+selected relationship before displaying the grant control. Selection
+must belong to the current page. Foreign, stale or malformed responses
+fail closed. The preview shows the reviewed revision, ordered exercises,
+set targets and notes; no catalog or relationship authority is extended.
+
+One explicitly confirmed POST sends templateId, relationshipId and
+expectedRevision only. A canonical 201 must confirm both participants,
+the exact relationship, template and revision, and an unrevoked receipt.
+Duplicate clicks are locked, and no automatic retries occur. Conflicts,
+lost responses and other failures direct the user to issued-share
+reconciliation. Backend capability, catalog, source-revision and
+relationship checks remain authoritative.
+
+The library links to a separate paginated issued-share journal, using
+the existing direction=issued metadata route (20 rows per page).
+Every receipt must belong to the authenticated trainer. The existing
+API returns identifiers and audit dates, not historical display names;
+the journal shows those IDs with links to the protected template and
+client detail routes rather than performing unbounded enrichment.
+An unrevoked receipt is labeled Not revoked, never proof of currently
+effective access. Previously revoked receipts remain readable. The
+trainer may explicitly revoke an unrevoked receipt via a single DELETE.
+The canonical response must preserve immutable audit identity and
+include a revocation timestamp; concurrent revoker identity is
+preserved. Further writes are blocked after ambiguous failure until
+reload. Revocation does not delete existing recipient Workout history.
+
+No new backend route, dependency or migration. Unit/component tests and
+a real Chromium/PostgreSQL scenario cover active-client selection,
+foreign and pending relationship exclusion, grant, revocation,
+reload and narrow viewport. This completes the five planned Trainer
+template UI increments, not end-to-end release acceptance. Recipient
+inbox/application UI, editor-update and program-import browser
+acceptance, feedback and staging owner acceptance remain separate.
+
+## Athlete received-template library and application
+
+Athlete Web links from the Workout journal to a protected, paginated
+received-share list at `/workouts/templates` and a detail route keyed by
+share ID. Both routes check the live athlete capability and use uncached
+cookie-forwarded versioned API reads. List rows must belong to the
+current recipient. The metadata-only receipt list shows stable IDs,
+grant dates and revocation state, not historical names or a guarantee of
+effective access. Only unrevoked receipts offer the content link. The
+detail endpoint remains authoritative for current receipt, relationship,
+capability, source revision and catalog eligibility. Its bounded
+prescription is projected and validated before rendering exercise
+snapshots, ordered sets, notes and exact decimal targets.
+
+Application requires explicit confirmation and sends a single same-origin
+POST to the existing from-shared-template endpoint with the reviewed
+shareId and expectedRevision. This increment creates an unscheduled
+planned Workout; scheduling and subsequent edits use existing Workout
+flows. A random Idempotency-Key is retained in sessionStorage before the
+request, scoped by account, share and revision. No prescription,
+credentials or token is stored. If storage cannot retain a valid key,
+the write is not sent. A mounted form prevents concurrent duplicate
+clicks. No automatic retries occur. Explicit retry after an uncertain
+or rate-limited result, including after reload in the same tab, uses the
+same key and body. A canonical success must identify an independent
+Workout owned and created by the current actor. A replay can return
+the current edited or started Workout rather than the original response.
+On confirmed success the pending key is removed and the UI offers the
+Workout link and invalidates existing Workout queries. Failed storage
+cleanup safely retains the key. A later intentional application may
+create another independent Workout.
+
+This is not global deduplication across independently opened tabs or
+devices. Pending keys are scoped to the tab/account, may survive sign-out
+in that tab, and are lost when the tab/sessionStorage is discarded.
+An inaccessible source cannot be reopened just to retry; review the
+Workout journal after revocation or loss of access. Server-side keyed
+replay and atomic application audit are unchanged. Authorization failure
+hides prescription content, and HTTP 401 follows existing auth-failure
+handling.
+
+No new API routes, dependencies or migrations. Ukrainian and English
+copy lives in the shared i18n catalog. Real Chromium/PostgreSQL acceptance
+covers actual grant, recipient preview, loss of the committed response,
+reload and same-key recovery, exactly one Workout and application audit,
+revocation denial, preserved history and narrow viewport. Recipient
+self-revocation UI, own-template management, Mobile parity, previous
+editor/import browser acceptance, feedback and staging acceptance are
+separate follow-ups.
+
+## Athlete own-template library and folder management
+
+The Workout journal has separate links to received templates and the
+private owned library at `/workouts/my-templates`. Live athlete
+capability is verified per protected route. Cookie-scoped versioned
+reads load a bounded complete active folder list (100 maximum) or
+paginated archived folders, the exact selected folder, and a 20-item
+template page with independent active/archive filters. Invalid folder
+identity, mismatched scope, malformed order or partial reads fail
+closed. Foreign resources remain inaccessible through the existing API.
+
+Folder creation, rename, archive and adjacent reorder use existing
+versioned contracts and canonical response checks. Reordering sends the
+complete reviewed active ID sequence and desired permutation. Archive
+requires confirmation; the server remains authoritative for nonempty
+folders. A mounted form locks duplicate writes and does not automatically
+retry. Success, conflict or uncertainty blocks additional changes until
+a fresh read; a confirmed change offers reload. Loss of authorization
+hides private library rows. Folder rename/archive use the existing
+non-revisioned API contract.
+
+The owned detail route shares the validated prescription projection and
+application presentation with received templates. Incomplete and archived
+owned templates remain readable but cannot be applied. Complete active
+templates can create independent unscheduled workouts using the existing
+from-template route and exact reviewed revision. The per-tab pending
+application key uses a separate own-template namespace; it never collides
+with a received-template application. The same-key recovery, canonical
+owned Workout confirmation, query invalidation and storage limitations
+described above apply. No new backend route, schema, dependency or
+migration.
+
+This is the library/application increment, not the full owned-template
+editor. Creating or editing template prescriptions, template-level
+move/clone/archive/reorder UI, recipient self-revocation, Mobile parity
+and release acceptance remain follow-ups. Unit/component tests cover
+scope, complete order, mutation confirmation, own application, incomplete
+and archived states. New owned-library real-browser acceptance is not
+verified.
+
+## Athlete own-template content editor
+
+Protected new and edit routes are separate from the owned read-only
+prescription review and application workflow. Creation validates the
+exact active owned destination or root; editing loads the current owned
+snapshot and redirects archived templates to read-only review.
+The editor stages title, notes, ordered exercise rows and ordered set
+targets locally. It reuses the Workout feature's approved exercise
+catalog integration and filters candidates to active global and owned
+custom exercises, including owned trainer-created exercises. Server
+catalog eligibility remains authoritative. Decimal comma input is
+supported, zero is distinct from null, and limits are 40 exercises,
+50 sets per exercise and 200 sets total. Incomplete drafts may be
+saved but cannot be applied.
+
+One explicit save sends full content using the existing POST or
+revision-guarded PATCH. No-op updates are suppressed, duplicate clicks
+are locked and the response must confirm exact identity, folder,
+revision and normalized prescription. Server-created child identities
+and refreshed catalog snapshots are not editable request fields.
+Editing warns that existing shares are revoked. A conflict or
+unconfirmed outcome retains local values and blocks further writes
+until explicit review; access loss hides the editor. Ordinary unload
+and same-origin link navigation warn before discarding changes. Local
+drafts are not persisted across reload or protected against every
+browser-history navigation path.
+
+No new backend route, dependency or migration. Unit/component tests
+and a real Chromium/PostgreSQL test cover creation, decimal targets,
+duplication, revision-guarded editing, stale revision rejection,
+retained local edits and narrow viewport. Template-level move, clone,
+archive and reorder are a separate next increment, rather than adding
+competing mutation controls to an unsaved editor.
+
+## Athlete template lifecycle and complete-folder ordering
+
+Active owned template details link to a dedicated management route.
+The route checks current athlete capability and loads the exact owned
+snapshot, then all active owned destination folders (maximum 100).
+Archived templates remain read-only. Clone creates an independent
+prescription with fresh template, exercise and set identities; shares
+are not copied. Move and archive preserve child identities. They
+require confirmation of existing share invalidation. Each operation
+uses the reviewed revision and a single request. Canonical responses
+must confirm exact folder, archive state, changed revision, preserved
+prescription (including saved names and types) and appropriate IDs.
+A no-op move is suppressed. After success the confirmed result links
+to its detail; conflict or uncertainty requires a fresh read. Lost
+authorization hides private data.
+
+The order route verifies the active destination (or root) and loads
+the entire active sequence of up to 100 rows, independently of normal
+library pagination. Adjacent moves stage a local permutation; explicit
+save sends the original and requested ID sequences. The response must
+confirm the complete compact order in the same folder. The existing
+API protects membership and order rather than content revisions;
+concurrent content edits are permitted. Rewritten rows invalidate
+existing shares. Failed or uncertain saves retain the staged order
+and block further writes until reload. The back link and browser
+unload warn about unsaved changes; other in-app navigation can
+discard them.
+
+No new API, dependency or migration. This completes the planned
+owned Athlete Web template lifecycle increment. Recipient
+self-revocation, Mobile parity, remaining acceptance scenarios and
+staging approval remain separate.
+
+## Mobile received templates (increment 1)
+
+Athlete-only Expo stack routes expose received-share pagination and
+the exact received prescription from the Workout journal. The screens
+use the existing authenticated scoped bearer client and account query
+epoch fence. The API projection validates recipient identity, scope,
+receipt state, ordered exercises/sets and bounded decimal targets.
+Reads use only the versioned routes, never a fallback after denial.
+List entries distinguish unrevoked receipts from actual access; the
+content endpoint rechecks current access. Data is not shown from a
+failed, fetching or offline query. Focus and reconnect trigger fresh
+reads, with no background polling or persisted prescription cache.
+
+Application requires explicit confirmation of the reviewed revision.
+One POST uses the required Idempotency-Key header, a random UUID and
+the exact share/revision pair. A process-local bounded attempt map
+(100 unresolved intents) retains keys across navigation and sign-out
+for the same account, share and revision; it never evicts an
+unresolved attempt. A confirmed owned independent Workout clears the
+key. No automatic retries, offline queue or persistent private data.
+The scope is checked before sending and after receiving; an outdated
+session cannot attach another account's token or publish a result.
+The current Workout journal is invalidated on confirmed success.
+The user can explicitly retry a lost response with the same key while
+the process is alive. Restarting the app loses the keys; cross-device
+or cross-process global deduplication is not guaranteed. At the
+pending-intent limit review the Workout journal before restarting.
+A revoked or otherwise inaccessible share cannot be reopened merely
+to recover a previous response.
+
+The native UI reuses existing UK/EN localized template messages and
+theme primitives. No API, dependency or migration changes. Unit and
+React Native renderer tests exercise scope, application, confirmation,
+offline/denied content and navigation; they are not device-level
+Maestro acceptance. Own mobile templates, persistent recovery design,
+recipient self-revocation and Android/iOS device acceptance are
+separate follow-ups.
+
+## Mobile own-template library (increment 2)
+
+Athlete-only routes expose owned folder and template lists, independent
+active/archive filters and paginated archived folders. The active folder
+sequence is complete (maximum 100) to support adjacent reorder.
+Selected folders and template details are verified by exact identity;
+foreign or malformed reads fail closed. Reads use the existing scoped
+bearer client and account epoch. Offline, failed or refreshing queries
+do not expose cached private content.
+
+Folder creation, rename, archive and reorder use typed versioned
+contracts, explicit archive confirmation and canonical response checks.
+Writes are not automatically retried. Confirmed or ambiguous writes
+block further writes on the mounted library until explicit reload.
+Reorder sends both complete ID sequences. The existing server contract
+remains authoritative for nonempty folders and concurrent changes.
+No revision guard exists for folder rename/archive. Unconfirmed
+folder creation is not idempotent across unmount or restart.
+
+Own and received template detail screens share prescription review and
+application UI. Owned incomplete and archived templates are read-only.
+Application uses the exact reviewed revision and the appropriate
+versioned endpoint; the existing process-local pending-intent map
+separates own and received keys. Retry on a mounted review is limited
+to the originally attempted revision. Process restart loses unresolved
+keys. No offline writes, new dependencies, API or migrations.
+Unit/native renderer and navigation contract tests cover the increment.
+The own content editor, template-level lifecycle, recipient self-
+revocation and physical device acceptance remain separate.
+
 ## Delivery sequence
 
 1. #301: persistence, indexes, constraints and ownership policy.

@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { AppConfigService } from '#common/config/app-config.types';
-import { isAdminSessionExpired } from '#common/auth/admin-session-lifetime.policy';
+import {
+  ADMIN_SESSION_ACTIVITY_WRITE_INTERVAL_MS,
+  isAdminSessionExpired,
+} from '#common/auth/admin-session-lifetime.policy';
 import { PrismaService } from '#infra/database/index';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
@@ -55,7 +58,10 @@ export class AdminMfaSessionReader {
 
     // Pending challenges are absolute-only and never slide. A verified
     // session must still exist and retain its owner/factor state at touch.
-    if (record.mfa === 'verified' && now - record.lastActiveAt.getTime() >= 60_000) {
+    if (
+      record.mfa === 'verified' &&
+      now - record.lastActiveAt.getTime() >= ADMIN_SESSION_ACTIVITY_WRITE_INTERVAL_MS
+    ) {
       const lastActiveAt = new Date(now);
       const touched = await this.prisma.session.updateMany({
         where: {

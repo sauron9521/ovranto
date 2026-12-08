@@ -97,6 +97,20 @@ describe('PersistedAdminMfaChallengeService', () => {
     );
   });
 
+  it('uses dummy password verification for unknown and unenrolled accounts', async () => {
+    const { service, passwords, tx, factors } = setup();
+    expect(await service.begin(undefined, 'password')).toBeNull();
+    expect(tx.user.findUnique).not.toHaveBeenCalled();
+    tx.user.findUnique.mockResolvedValueOnce(null);
+    expect(await service.begin(userId, 'password')).toBeNull();
+    expect(passwords.verify.mock.calls).toEqual([
+      ['password', undefined],
+      ['password', undefined],
+    ]);
+    expect(factors.withLockedOwner).not.toHaveBeenCalled();
+    expect(tx.session.create).not.toHaveBeenCalled();
+  });
+
   it('rejects changed credentials after acquiring owner and membership locks', async () => {
     const { service, tx } = setup();
     tx.user.findUnique

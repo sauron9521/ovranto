@@ -13,6 +13,9 @@ import { TrainerAthletesController } from '#interfaces/shared/trainer-athlete-re
 import { TrainingProgramsController } from '#interfaces/trainer/training-programs/controllers/training-programs.controller';
 import { TrainingProgramVersionsController } from '#interfaces/trainer/training-programs/controllers/training-program-versions.controller';
 
+import { TemplateFoldersController } from '#interfaces/shared/workout-templates/controllers/template-folders.controller';
+import { WorkoutTemplatesController } from '#interfaces/shared/workout-templates/controllers/workout-templates.controller';
+
 describe('Endpoint-aware throttling policies', () => {
   it('centralizes the global default and every semantic endpoint budget', () => {
     expect(RATE_LIMIT_POLICIES).toEqual({
@@ -53,6 +56,10 @@ describe('Endpoint-aware throttling policies', () => {
     [TrainerReviewController, 'revoke', 3],
     [TrainerAthletesController, 'findMany', 60],
     [TrainerAthletesController, 'findOne', 60],
+    [TemplateFoldersController, 'list', 60],
+    [TemplateFoldersController, 'findOne', 60],
+    [WorkoutTemplatesController, 'list', 60],
+    [WorkoutTemplatesController, 'findOne', 60],
     [TrainingProgramsController, 'findMany', 60],
     [TrainingProgramsController, 'findOne', 60],
     [TrainingProgramVersionsController, 'findVersions', 60],
@@ -103,5 +110,18 @@ describe('Endpoint-aware throttling policies', () => {
     expect(handler).toBeTypeOf('function');
     expect(Reflect.getMetadata(limitKey, handler)).toBeUndefined();
     expect(Reflect.getMetadata(ttlKey, handler)).toBeUndefined();
+  });
+  it('retains the global policy for template library mutations', () => {
+    for (const [controller, methods] of [
+      [TemplateFoldersController, ['create', 'update', 'archive', 'reorder']],
+      [WorkoutTemplatesController, ['create', 'update', 'archive', 'reorder', 'move', 'clone']],
+    ] as const) {
+      for (const method of methods) {
+        const handler = Object.getOwnPropertyDescriptor(controller.prototype, method)?.value;
+        expect(handler).toBeTypeOf('function');
+        expect(Reflect.getMetadata(limitKey, handler)).toBeUndefined();
+        expect(Reflect.getMetadata(ttlKey, handler)).toBeUndefined();
+      }
+    }
   });
 });

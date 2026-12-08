@@ -9,3 +9,4 @@ export { AsyncFeedback } from './async-feedback';
 export type { AsyncFeedbackState } from './async-feedback';
 export { ThemeSelect } from './theme-select';
 export { LocaleSelect } from './locale-select';
+export { SetFieldGroup } from './set-field-group';

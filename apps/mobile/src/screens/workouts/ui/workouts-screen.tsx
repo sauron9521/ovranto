@@ -130,6 +130,30 @@ export function WorkoutsScreen() {
               </Text>
             </Pressable>
           ) : null}
+          {hasAthleteAccess(capabilities) && (
+            <Pressable
+              testID="workouts-received-templates"
+              accessibilityRole="button"
+              style={styles.moreButton}
+              onPress={() => router.push('/workouts/templates')}
+            >
+              <Text style={styles.subtitle}>
+                {intl.formatMessage({ id: 'web.receivedTemplates.title' })}
+              </Text>
+            </Pressable>
+          )}
+          {hasAthleteAccess(capabilities) && (
+            <Pressable
+              testID="workouts-own-templates"
+              accessibilityRole="button"
+              style={styles.moreButton}
+              onPress={() => router.push('/workouts/my-templates')}
+            >
+              <Text style={styles.subtitle}>
+                {intl.formatMessage({ id: 'web.ownTemplates.title' })}
+              </Text>
+            </Pressable>
+          )}
           <View style={styles.filters}>
             {filters.map((choice) => (
               <Pressable

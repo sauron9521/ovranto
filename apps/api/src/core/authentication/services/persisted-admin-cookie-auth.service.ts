@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { SessionRecord } from '@nestjs/authentication';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { Prisma } from '#prisma/client';
 import {
@@ -11,6 +11,8 @@ import {
 import { isAllowedAdminOrigin } from '#common/auth/admin-origin.guard';
 import type { AppConfigService } from '#common/config/app-config.types';
 import type { AdminPermission } from '#common/rbac/admin-permissions';
+import type { UsersAuthFacade } from '#core/accounts/public-api';
+import type { SignInInput } from '../dto/auth.schemas.js';
 import {
   persistedAdminPendingMetadata,
   PERSISTED_ADMIN_MFA_FLOW,
@@ -21,6 +23,7 @@ import type { PrismaSessionStore } from '../stores/prisma-session.store.js';
 
 const cookieName = '__Host-admin-sid';
 const cookieAttributes = 'Path=/; Secure; HttpOnly; SameSite=Strict';
+const expiredCookie = `${cookieName}=; Max-Age=0; ${cookieAttributes}`;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 type BrowserRequest = Pick<Request, 'headers' | 'method'>;
 type CookieResponse = Pick<Response, 'append'>;
@@ -90,8 +93,7 @@ function proofCookie(proof: IssuedProof, state: 'pending' | 'verified'): string 
 
 /**
  * Dormant browser boundary. Never register alongside legacy HTTP issuance.
- * A future sign-in adapter must resolve the owner server-side from credentials,
- * retain HTTP quotas and translate null into generic credential failure.
+ * The HTTP adapter must retain the Admin sign-in quota.
  */
 export class PersistedAdminCookieAuthService {
   private readonly origin: string;
@@ -101,6 +103,7 @@ export class PersistedAdminCookieAuthService {
     private readonly challenges: PersistedAdminMfaChallengeService,
     private readonly authority: PersistedAdminSessionAuthorityService,
     private readonly sessions: Pick<PrismaSessionStore, 'discardPersistedAdminSession'>,
+    private readonly accounts: Pick<UsersAuthFacade, 'findCredentials'>,
   ) {
     const url = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL'));
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -140,10 +143,26 @@ export class PersistedAdminCookieAuthService {
     }
   }
 
-  async begin(userId: string, password: string, request: BrowserRequest, response: CookieResponse) {
+  /**
+   * Resolve a browser POST operator in the same transaction as the protected command.
+   * Commands that modify the operator session need a write lock from the outset.
+   */
+  async resolvePostPrincipal(
+    tx: Prisma.TransactionClient,
+    request: BrowserRequest,
+    required: readonly AdminPermission[],
+  ) {
     this.assertTrustedWrite(request);
-    const issued = await this.challenges.begin(userId, password);
-    if (!issued) return null;
+    const token = readPersistedAdminCookie(request);
+    if (!token) return null;
+    return this.authority.resolve(tx, sessionIdFromToken(token), required);
+  }
+
+  async signIn(body: SignInInput, request: BrowserRequest, response: CookieResponse) {
+    this.assertTrustedWrite(request);
+    const account = await this.accounts.findCredentials(body.email);
+    const issued = await this.challenges.begin(account?.id, body.password);
+    if (!issued) throw new UnauthorizedException('Invalid credentials');
     response.append('Set-Cookie', proofCookie(issued, 'pending'));
     return { mfaRequired: true };
   }
@@ -166,6 +185,22 @@ export class PersistedAdminCookieAuthService {
     if (token) {
       await this.sessions.discardPersistedAdminSession(sessionIdFromToken(token));
     }
-    response.append('Set-Cookie', `${cookieName}=; Max-Age=0; ${cookieAttributes}`);
+    response.append('Set-Cookie', expiredCookie);
+  }
+
+  async revokeAll(request: BrowserRequest, response: CookieResponse): Promise<boolean> {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    if (!token || !(await this.authority.revokeAll(sessionIdFromToken(token)))) return false;
+
+    response.append('Set-Cookie', expiredCookie);
+    return true;
+  }
+
+  /** Explicit activity command. The caller owns the dedicated transaction. */
+  async recordActivity(tx: Prisma.TransactionClient, request: BrowserRequest): Promise<boolean> {
+    this.assertTrustedWrite(request);
+    const token = readPersistedAdminCookie(request);
+    return token !== null && this.authority.recordActivity(tx, sessionIdFromToken(token));
   }
 }

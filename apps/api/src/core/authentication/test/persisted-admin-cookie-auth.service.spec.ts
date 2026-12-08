@@ -12,6 +12,7 @@ import {
 } from '../policies/persisted-admin-session.policy.js';
 
 const origin = 'https://admin.example.test';
+const credentials = { email: 'owner@example.test', password: 'password' };
 const epoch = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
 const token = randomBytes(32).toString('base64url');
 
@@ -36,21 +37,23 @@ function issue(state: 'pending' | 'verified') {
 function setup() {
   const config = { get: () => origin, getOrThrow: () => origin };
   const challenges = { begin: vi.fn(), complete: vi.fn() };
-  const authority = { resolve: vi.fn() };
+  const authority = { resolve: vi.fn(), recordActivity: vi.fn(), revokeAll: vi.fn() };
   const sessions = { discardPersistedAdminSession: vi.fn<(id: string) => Promise<void>>() };
+  const accounts = { findCredentials: vi.fn().mockResolvedValue({ id: 'owner' }) };
   sessions.discardPersistedAdminSession.mockResolvedValue(undefined);
   const service = new PersistedAdminCookieAuthService(
     config as never,
     challenges as never,
     authority as never,
     sessions,
+    accounts,
   );
   const response = { append: vi.fn() };
   const request = {
     method: 'POST',
     headers: { origin, cookie: `__Host-admin-sid=${token}` },
   };
-  return { service, challenges, authority, sessions, response, request };
+  return { service, challenges, authority, sessions, accounts, response, request };
 }
 
 describe('persisted Admin browser boundary', () => {
@@ -71,8 +74,9 @@ describe('persisted Admin browser boundary', () => {
     expect(readPersistedAdminCookie({ ...request, headers: { cookie } })).toBe(token);
   });
 
-  it('requires a trusted explicit POST Origin before proof or sign-out', async () => {
-    const { service, challenges, sessions, response } = setup();
+  it('requires a trusted explicit POST Origin before browser writes', async () => {
+    const { service, challenges, authority, sessions, accounts, response } = setup();
+    const tx = {} as Prisma.TransactionClient;
     for (const request of [
       { method: 'GET', headers: { origin } },
       { method: 'POST', headers: {} },
@@ -80,15 +84,69 @@ describe('persisted Admin browser boundary', () => {
       { method: 'POST', headers: { origin, referer: 'https://foreign.example.test/' } },
     ]) {
       await expect(
-        service.begin('owner', 'password', request, response as never),
+        service.resolvePostPrincipal(tx, request, ['admin.accounts.manage']),
       ).rejects.toThrow();
+      await expect(service.signIn(credentials, request, response)).rejects.toThrow();
       await expect(service.complete('123456', request, response as never)).rejects.toThrow();
       await expect(service.signOut(request, response as never)).rejects.toThrow();
+      await expect(service.recordActivity(tx, request)).rejects.toThrow();
+      await expect(service.revokeAll(request, response as never)).rejects.toThrow();
     }
     expect(challenges.begin).not.toHaveBeenCalled();
     expect(challenges.complete).not.toHaveBeenCalled();
+    expect(authority.resolve).not.toHaveBeenCalled();
+    expect(authority.recordActivity).not.toHaveBeenCalled();
+    expect(authority.revokeAll).not.toHaveBeenCalled();
+    expect(accounts.findCredentials).not.toHaveBeenCalled();
     expect(sessions.discardPersistedAdminSession).not.toHaveBeenCalled();
     expect(response.append).not.toHaveBeenCalled();
+  });
+
+  it('clears only the dedicated cookie after bulk revocation commits', async () => {
+    const { service, authority, request, response } = setup();
+    let finish!: (accepted: boolean) => void;
+    const transaction = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    authority.revokeAll.mockReturnValue(transaction);
+
+    const revoke = service.revokeAll(request, response as never);
+    expect(authority.revokeAll).toHaveBeenCalledExactlyOnceWith(
+      createHash('sha256').update(token).digest('base64url'),
+    );
+    expect(response.append).not.toHaveBeenCalled();
+    finish(true);
+    await expect(revoke).resolves.toBe(true);
+    expect(response.append).toHaveBeenCalledExactlyOnceWith(
+      'Set-Cookie',
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    );
+  });
+
+  it('leaves cookies intact on bulk revocation denial or storage failure', async () => {
+    const { service, authority, request, response } = setup();
+    const ordinary = { method: 'POST', headers: { origin, cookie: `__Host-sid=${token}` } };
+    await expect(service.revokeAll(ordinary, response as never)).resolves.toBe(false);
+    expect(authority.revokeAll).not.toHaveBeenCalled();
+    authority.revokeAll.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('database'));
+    await expect(service.revokeAll(request, response as never)).resolves.toBe(false);
+    await expect(service.revokeAll(request, response as never)).rejects.toThrow('database');
+    expect(response.append).not.toHaveBeenCalled();
+  });
+
+  it('records activity using only the exact Admin cookie in the supplied transaction', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    authority.recordActivity.mockResolvedValueOnce(true);
+    await expect(service.recordActivity(tx, request)).resolves.toBe(true);
+    await expect(
+      service.recordActivity(tx, {
+        method: 'POST',
+        headers: { origin, cookie: `__Host-sid=${token}` },
+      }),
+    ).resolves.toBe(false);
+    expect(authority.recordActivity).toHaveBeenCalledExactlyOnceWith(tx, sessionId);
   });
 
   it('resolves protected reads from the exact dedicated cookie in the caller transaction', async () => {
@@ -123,6 +181,36 @@ describe('persisted Admin browser boundary', () => {
     ]) {
       await expect(
         service.resolveReadPrincipal(tx, input, ['admin.console.read']),
+      ).resolves.toBeNull();
+    }
+    expect(authority.resolve).not.toHaveBeenCalled();
+  });
+
+  it('authenticates a trusted browser POST with the supplied transaction and permissions', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    const sessionId = createHash('sha256').update(token).digest('base64url');
+    const principal = { userId: 'owner', sessionId };
+    const required = ['admin.accounts.manage', 'admin.roles.assign'] as const;
+    authority.resolve.mockResolvedValueOnce(principal);
+
+    await expect(service.resolvePostPrincipal(tx, request, required)).resolves.toEqual(principal);
+    expect(authority.resolve).toHaveBeenCalledExactlyOnceWith(tx, sessionId, required);
+  });
+
+  it('does not look up a browser POST principal without one canonical Admin cookie', async () => {
+    const { service, authority, request } = setup();
+    const tx = {} as Prisma.TransactionClient;
+    for (const cookie of [
+      undefined,
+      '__Host-admin-sid=malformed',
+      `__Host-sid=${token}`,
+      `${request.headers.cookie}; ${request.headers.cookie}`,
+    ]) {
+      await expect(
+        service.resolvePostPrincipal(tx, { method: 'POST', headers: { origin, cookie } }, [
+          'admin.accounts.manage',
+        ]),
       ).resolves.toBeNull();
     }
     expect(authority.resolve).not.toHaveBeenCalled();
@@ -173,11 +261,12 @@ describe('persisted Admin browser boundary', () => {
   });
 
   it('issues only a secure host-only cookie and no raw token in the result', async () => {
-    const { service, challenges, response, request } = setup();
+    const { service, challenges, accounts, response, request } = setup();
     const issued = issue('pending');
     challenges.begin.mockResolvedValueOnce(issued);
-    const result = await service.begin('owner', 'password', request, response as never);
+    const result = await service.signIn(credentials, request, response);
     expect(result).toEqual({ mfaRequired: true });
+    expect(accounts.findCredentials).toHaveBeenCalledExactlyOnceWith(credentials.email);
     expect(challenges.begin).toHaveBeenCalledWith('owner', 'password');
     const cookie = String(response.append.mock.calls[0]?.[1]);
     expect(cookie).toContain(`__Host-admin-sid=${issued.token}; Max-Age=`);
@@ -246,9 +335,7 @@ describe('persisted Admin browser boundary', () => {
       { ...issued.session, createdAt: new Date(Number.NaN) },
     ]) {
       challenges.begin.mockResolvedValueOnce({ ...issued, session });
-      await expect(
-        service.begin('owner', 'password', request, response as never),
-      ).rejects.toThrow();
+      await expect(service.signIn(credentials, request, response)).rejects.toThrow();
     }
     expect(response.append).not.toHaveBeenCalled();
   });

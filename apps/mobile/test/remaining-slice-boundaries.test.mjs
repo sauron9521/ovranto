@@ -22,7 +22,7 @@ const surfaces = {
   'screens/progress': ['index', 'exercise'],
   'screens/sign-in': ['index'],
   'screens/trainer-athletes': ['index'],
-  'screens/workouts': ['index', 'create', 'calendar', 'details'],
+  'screens/workouts': ['index', 'create', 'calendar', 'details', 'templates'],
 };
 
 for (const platform of ['native', 'web']) {

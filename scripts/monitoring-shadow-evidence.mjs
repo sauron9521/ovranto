@@ -146,7 +146,17 @@ export function validateShadowSample(sample, fixtureId) {
     reject('SHADOW_SAMPLE_TIME', phase);
   }
   const fresh = lastSeen !== null && evaluation - lastSeen >= -5 && evaluation - lastSeen <= 60;
-  return { candidate, reference, lastSeen, evaluation, fresh };
+  // Both reference collectors run inside this exact sampling interval.
+  // A recent but pre-existing textfile is not evidence of this observation.
+  const withinSample = (name) =>
+    Number.isFinite(reference[name]) &&
+    reference[name] >= sample.before &&
+    reference[name] <= evaluation;
+  const referenceFresh = {
+    resources: withinSample('gym_api_docker_last_sample_timestamp_seconds'),
+    signals: withinSample('gym_api_docker_signals_last_sample_timestamp_seconds'),
+  };
+  return { candidate, reference, lastSeen, evaluation, fresh, referenceFresh };
 }
 
 export function summarizeShadow({ fixtureId, series, samples, diagnosticsClean }) {
@@ -164,33 +174,38 @@ export function summarizeShadow({ fixtureId, series, samples, diagnosticsClean }
   }
   for (const labels of series.data) checkLabels(labels, fixtureId, 'series');
   const observations = samples.map((sample) => {
-    const { candidate, reference, lastSeen, evaluation, fresh } = validateShadowSample(
-      sample,
-      fixtureId,
-    );
+    const { candidate, reference, lastSeen, evaluation, fresh, referenceFresh } =
+      validateShadowSample(sample, fixtureId);
     const comparisons = [
-      ['cpuPercent', 'gym_api_docker_cpu_percent', 'gym_shadow:cpu_percent'],
-      ['memoryPercent', 'gym_api_docker_memory_percent', 'gym_shadow:memory_percent'],
-      ['pids', 'gym_api_docker_pids', 'container_threads'],
-      ['cpuPeriods', 'gym_api_docker_cpu_periods_total', 'container_cpu_cfs_periods_total'],
+      ['cpuPercent', 'gym_api_docker_cpu_percent', 'gym_shadow:cpu_percent', 'resources'],
+      ['memoryPercent', 'gym_api_docker_memory_percent', 'gym_shadow:memory_percent', 'resources'],
+      ['pids', 'gym_api_docker_pids', 'container_threads', 'resources'],
+      [
+        'cpuPeriods',
+        'gym_api_docker_cpu_periods_total',
+        'container_cpu_cfs_periods_total',
+        'signals',
+      ],
       [
         'throttledPeriods',
         'gym_api_docker_cpu_throttled_periods_total',
         'container_cpu_cfs_throttled_periods_total',
+        'signals',
       ],
       [
         'throttledSeconds',
         'gym_api_docker_cpu_throttled_seconds_total',
         'container_cpu_cfs_throttled_seconds_total',
+        'signals',
       ],
-    ].map(([metric, ref, shadow]) => {
+    ].map(([metric, ref, shadow, source]) => {
       const a = reference[ref] ?? null;
       const b = candidate[shadow]?.value ?? null;
       return {
         metric,
         reference: a,
         candidate: b,
-        difference: fresh && a !== null && b !== null ? b - a : null,
+        difference: fresh && referenceFresh[source] && a !== null && b !== null ? b - a : null,
       };
     });
     return {
@@ -199,6 +214,7 @@ export function summarizeShadow({ fixtureId, series, samples, diagnosticsClean }
       evaluatedAt: evaluation,
       lastSeen,
       fresh,
+      referenceFresh,
       comparisons,
       reference,
       candidate: Object.fromEntries(
@@ -211,6 +227,8 @@ export function summarizeShadow({ fixtureId, series, samples, diagnosticsClean }
     observations.every(
       (o) =>
         o.fresh &&
+        o.referenceFresh.resources &&
+        o.referenceFresh.signals &&
         o.comparisons.slice(0, 2).every((m) => m.reference !== null && m.candidate !== null),
     );
   return {
@@ -241,6 +259,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           phase +
           '; candidate freshness: ' +
           (observation.fresh ? 'fresh' : 'missing-or-stale') +
+          '; reference resources: ' +
+          (observation.referenceFresh.resources ? 'fresh' : 'missing-or-stale') +
+          '; reference signals: ' +
+          (observation.referenceFresh.signals ? 'fresh' : 'missing-or-stale') +
           '\n',
       );
     } else {

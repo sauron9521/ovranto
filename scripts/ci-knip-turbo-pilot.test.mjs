@@ -174,3 +174,24 @@ test('Knip excludes only the intentionally deferred Mobile OTA runtime', () => {
   assert.equal(app.updates?.url, undefined);
   assert.equal(app.userInterfaceStyle, 'automatic');
 });
+
+test('source duplication is an advisory manual diagnostic with a pinned scanner', () => {
+  const audit = read('.github/workflows/tooling-audit.yml');
+  const start = audit.indexOf('      - name: Report source duplication (advisory)');
+  const end = audit.indexOf('      - name: Check workspace imports', start);
+  assert.ok(start >= 0 && end > start);
+  const scan = audit.slice(start, end);
+  assert.match(scan, /set -euo pipefail/);
+  assert.match(scan, /npm exec --yes --ignore-scripts --package=jscpd@5\.4\.3 -- jscpd/);
+  assert.match(scan, /apps packages scripts tooling/);
+  assert.match(scan, /--format javascript,jsx,typescript,tsx/);
+  assert.match(scan, /--mode mild --min-lines 10 --min-tokens 70 --fail-on-empty/);
+  for (const excluded of ['**/generated/**', '**/test/**', '**/e2e/**', '**/*.test.*']) {
+    assert.ok(scan.includes(excluded));
+  }
+  assert.match(scan, /--reporters console,json/);
+  assert.match(scan, /test -s "\$RUNNER_TEMP\/jscpd\/jscpd-report\.json"/);
+  assert.doesNotMatch(scan, /--threshold|--exit-code|--fail-on-new-clones|--update-baseline/);
+  assert.ok(audit.includes('${{ runner.temp }}/jscpd/jscpd-report.json'));
+  assert.ok(audit.includes('${{ runner.temp }}/jscpd.txt'));
+});

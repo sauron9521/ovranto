@@ -230,6 +230,12 @@ describe('OpenAPI / HTTP contract regression (PostgreSQL)', () => {
     }
   }, 20_000);
 
+  it('keeps persisted Admin TOTP completion outside the standard API composition', async () => {
+    const path = '/v1/auth/admin-mfa/totp';
+    expect(document.paths?.[path]).toBeUndefined();
+    await request(app!.getHttpServer()).post(path).send({ code: '000000' }).expect(404);
+  });
+
   it('documents every existing non-204 success response with content or an intentional void description', () => {
     const missing: string[] = [];
     for (const [path, methods] of Object.entries(document.paths ?? {})) {

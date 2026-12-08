@@ -8,6 +8,18 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./received-template": {
+      "types": "./src/received-template.ts",
+      "default": "./src/received-template.ts"
+    },
+    "./prescription-fields": {
+      "types": "./src/prescription-fields.ts",
+      "default": "./src/prescription-fields.ts"
+    },
+    "./template-lifecycle": {
+      "types": "./src/template-lifecycle.ts",
+      "default": "./src/template-lifecycle.ts"
     }
   },
   "scripts": {
@@ -16,7 +28,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "openapi-fetch": "0.17.0"
+    "openapi-fetch": "0.17.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",

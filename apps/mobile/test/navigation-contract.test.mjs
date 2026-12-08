@@ -226,3 +226,40 @@ test('reminder cleanup owns both pending and presented inventories without globa
   assert.match(lifecycle, /requestCleanup\(false\)/);
   assert.match(lifecycle, /presentedCleanupRequired/);
 });
+
+test('received templates have athlete-protected account-keyed routes and a journal entry', () => {
+  const layout = read('../src/app/_layout.tsx');
+  const athlete = layout
+    .split('<Stack.Protected guard={hasAthleteAccess(capabilities)}>')[1]
+    .split('</Stack.Protected>')[0];
+  for (const route of ['workouts/templates/index', 'workouts/templates/[shareId]'])
+    assert.ok(athlete.includes('name="' + route + '"'));
+  for (const route of ['index', '[shareId]']) {
+    const source = read('../src/app/workouts/templates/' + route + '.tsx');
+    assert.ok(source.includes('!account || !hasAthleteAccess(capabilities)'));
+    assert.ok(source.includes('key={account.id'));
+  }
+  assert.ok(
+    read('../src/screens/workouts/ui/workouts-screen.tsx').includes(
+      "router.push('/workouts/templates')",
+    ),
+  );
+});
+
+test('own templates are athlete-protected, account-keyed and reachable from the journal', () => {
+  const layout = read('../src/app/_layout.tsx');
+  const athlete = layout
+    .split('<Stack.Protected guard={hasAthleteAccess(capabilities)}>')[1]
+    .split('</Stack.Protected>')[0];
+  for (const route of ['index', '[templateId]']) {
+    assert.ok(athlete.includes('name="workouts/my-templates/' + route + '"'));
+    const source = read('../src/app/workouts/my-templates/' + route + '.tsx');
+    assert.ok(source.includes('!account || !hasAthleteAccess(capabilities)'));
+    assert.ok(source.includes('key={account.id'));
+  }
+  assert.ok(
+    read('../src/screens/workouts/ui/workouts-screen.tsx').includes(
+      "router.push('/workouts/my-templates')",
+    ),
+  );
+});

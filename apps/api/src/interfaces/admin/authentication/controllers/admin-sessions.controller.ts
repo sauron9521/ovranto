@@ -1,11 +1,10 @@
-import { CurrentUser, Authenticate, Public } from '@nestjs/authentication';
+import { CurrentUser, Authenticate } from '@nestjs/authentication';
 import {
   Controller,
   Get,
   HttpCode,
   UseGuards,
   Post,
-  UnauthorizedException,
   UseInterceptors,
   Version,
   VERSION_NEUTRAL,
@@ -60,22 +59,5 @@ export class AdminSessionsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     await this.adminSessions.revokeAll(userId, request, response);
-  }
-
-  /** Public to let a pending MFA admin session be cleared safely. */
-  @Public()
-  @StableHttpOperation('SessionsController', 'adminSignOut', 'Sessions')
-  @Post('admin-sign-out')
-  @Version([VERSION_NEUTRAL, '1'])
-  @HttpCode(204)
-  @UseGuards(AdminOriginGuard)
-  @ApiNoContentResponse()
-  async adminSignOut(
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<void> {
-    if (!(await this.adminSessions.signOut(request, response))) {
-      throw new UnauthorizedException();
-    }
   }
 }

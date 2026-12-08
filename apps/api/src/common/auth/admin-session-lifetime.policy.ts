@@ -7,6 +7,8 @@ export const ADMIN_SESSION_ABSOLUTE_TTL_MS = 8 * 60 * 60 * 1000;
 export const ADMIN_MFA_PENDING_TTL_MS = 5 * 60 * 1000;
 /** Admin sessions time out after 15 minutes without recorded activity. */
 export const ADMIN_SESSION_IDLE_TTL_MS = 15 * 60 * 1000;
+/** Persist verified Admin activity at most once per minute. */
+export const ADMIN_SESSION_ACTIVITY_WRITE_INTERVAL_MS = 60_000;
 
 type LifetimeFields = Pick<SessionRecord, 'createdAt' | 'expiresAt' | 'lastActiveAt' | 'metadata'>;
 

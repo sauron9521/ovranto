@@ -395,6 +395,7 @@ export class WorkoutsService {
       const updatedSet = await this.workoutsRepository.updateSet(setId, data, {
         workoutId,
         athleteId: actor.id,
+        expectedRevision: input.expectedRevision,
         authorize: async (tx) => {
           assertWorkoutAthlete(
             await this.accountCapabilities.getAccountCapabilitiesForWrite(tx, actor.id),

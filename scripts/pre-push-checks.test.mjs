@@ -552,3 +552,69 @@ test('Turbo runtime preserves the environment and propagates task failures', () 
     rmSync(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+test('CLA12 preserves exact scoped command order for every combination of workspace paths', () => {
+  const cases = [
+    ['apps/api/src/main.ts', 'api', ['db:generate', 'lint', 'typecheck']],
+    ['packages/api-client/src/generated/schema.d.ts', 'api-client', ['typecheck']],
+    ['apps/athlete/src/app/page.tsx', 'athlete', ['lint', 'typecheck']],
+    ['apps/website/src/app/page.tsx', 'website', ['lint', 'typecheck']],
+    ['apps/admin/src/app/page.tsx', 'admin', ['lint', 'typecheck']],
+    ['apps/trainer/src/app/page.tsx', 'trainer', ['lint', 'typecheck']],
+    ['apps/mobile/app/index.tsx', 'mobile', ['lint', 'typecheck']],
+  ];
+  for (let mask = 0; mask < 2 ** cases.length; mask++) {
+    const selected = cases.filter((_, index) => mask & (1 << index));
+    const files = selected.map(([path]) => path);
+    const workspaces = new Set(selected.map(([, workspace]) => workspace));
+    if (workspaces.has('api-client')) {
+      for (const name of ['athlete', 'admin', 'trainer', 'mobile']) workspaces.add(name);
+    }
+    const expected = cases
+      .filter(([, workspace]) => workspaces.has(workspace))
+      .flatMap(([, workspace, tasks]) =>
+        tasks.map((task) => ['pnpm', '--filter', '@ovranto/' + workspace, task]),
+      );
+    const plan = createPrePushPlan({ full: false, files, deletedFiles: files });
+    assert.equal(plan.scopes.full, false);
+    assert.deepEqual(plan.commands, expected, 'workspace mask ' + mask);
+    for (const command of plan.commands) {
+      assert.deepEqual(resolvePrePushCommand(command, { platform: 'win32' }), {
+        executable: 'pnpm',
+        args: command.slice(1),
+        shell: true,
+      });
+    }
+  }
+});
+
+test('CLA12 preserves the full plan and isolates returned command arrays from static policy', () => {
+  const input = { full: true, files: [] };
+  const expected = [
+    ['pnpm', 'format:check'],
+    ['pnpm', '--filter', '@ovranto/api', 'db:generate'],
+    ['pnpm', 'lint'],
+    ['pnpm', 'typecheck'],
+  ];
+  const full = createPrePushPlan(input);
+  assert.deepEqual(full.commands, expected);
+  for (const command of full.commands) {
+    assert.equal(resolvePrePushCommand(command, { platform: 'win32' }).shell, true);
+  }
+  full.commands[0][1] = 'untrusted';
+  assert.deepEqual(createPrePushPlan(input).commands, expected);
+  assert.throws(() => resolvePrePushCommand(full.commands[0], { platform: 'win32' }));
+
+  const scoped = { full: false, files: ['apps/trainer/src/app/page.tsx'] };
+  const first = createPrePushPlan(scoped);
+  const original = createPrePushPlan(scoped);
+  first.commands[1][2] = '@ovranto/api-client';
+  first.commands[1][3] = 'lint';
+  assert.deepEqual(createPrePushPlan(scoped), original);
+  assert.throws(() => resolvePrePushCommand(first.commands[1], { platform: 'win32' }));
+  assert.throws(() =>
+    resolvePrePushCommand(['pnpm', '--filter', '@ovranto/trainer', 'db:generate'], {
+      platform: 'win32',
+    }),
+  );
+});

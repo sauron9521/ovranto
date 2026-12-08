@@ -71,3 +71,11 @@ Preserve original measurements, SHAs, run IDs, dates and caveats when relocating
 [Notebook Staging network and edge observations — 2026-12-05](notebook-staging-network-edge-2026-12-05.md) — disposable firewall and private TLS evidence, cleanup caveats and acceptance boundaries.
 
 [Trainer builder scoped acceptance — 2026-12-06](trainer-builder-acceptance-2026-12-06.md) — feature comparison, archived read-only parity and remaining cutover gates.
+
+[Trainer drag-and-drop evaluation — 2026-12-07 (CLA09)](trainer-dnd-kit-evaluation-2026-12-07.md) — conditional dnd-kit pilot, compatibility and interaction acceptance gates; no dependency adoption.
+
+[CLA13 — Worker and BullMQ evaluation — 2026-12-07](worker-bullmq-evaluation-2026-12-07.md) — current outbox inventory, candidate comparison and evidence-gated worker composition; no queue adoption or deployment approval.
+
+[CLA14 — Feature flag and OpenFeature evaluation — 2026-12-07](feature-flag-evaluation-2026-12-07.md) — scoped operational-control inventory, provider review and safe pilot contract; FF01 evidence only.
+
+[CLA16 — Final cleanup and repeat diagnostic audit — 2026-12-07](cla16-cleanup-acceptance-2026-12-07.md) — pinned Knip/jscpd comparison, architecture checks, delivered sequence and residual evidence-gated work.

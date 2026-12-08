@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { searchTrainerExercises } from '../src/features/training-programs/lib/search-trainer-exercises';
+import { searchTrainerExercises } from '../src/shared/api/search-trainer-exercises';
 import { writeTrainerDraftExercise } from '../src/features/training-programs/lib/write-trainer-draft-exercise';
 import { parseDraftSchedule } from '../src/shared/lib/program-draft-schedule';
 

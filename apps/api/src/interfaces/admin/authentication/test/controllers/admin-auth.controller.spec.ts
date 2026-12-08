@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
-import type { AdminSignInService } from '#core/authentication/public-api';
 import { AdminAuthController } from '../../controllers/admin-auth.controller.js';
 
 describe('AdminAuthController', () => {
   const signIn = vi.fn();
-  const controller = new AdminAuthController({ signIn } as unknown as AdminSignInService);
+  const controller = new AdminAuthController({ signIn });
   const body = { email: 'admin@example.test', password: 'StrongPassword123!' };
   const request = { headers: {}, method: 'POST' } as Request;
   const response = { append: vi.fn() } as unknown as Response;

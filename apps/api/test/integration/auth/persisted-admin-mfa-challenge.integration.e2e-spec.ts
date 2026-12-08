@@ -1,16 +1,27 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
-import type { INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Module,
+  StandardSchemaValidationPipe,
+  type INestApplication,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AdminStaffRole } from '#prisma/client';
 
 import type { AppConfigService } from '../../../src/common/config/app-config.types.js';
+import type { AdminPermission } from '../../../src/common/rbac/admin-permissions.js';
+import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import {
   ADMIN_MEMBERSHIP_READER,
+  UsersAuthFacade,
   type AdminMembershipReader,
 } from '../../../src/core/accounts/public-api.js';
+import { AuthenticationModule } from '../../../src/core/authentication/authentication.module.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
 import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
@@ -19,6 +30,24 @@ import { PersistedAdminSessionAuthorityService } from '../../../src/core/authent
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
+import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
+import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
+import { AdminBrowserRevokeAllEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-revoke-all.endpoint.js';
+import { AdminBrowserSessionReadEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-session-read.endpoint.js';
+import {
+  ADMIN_BROWSER_SIGN_IN,
+  type AdminBrowserSignIn,
+} from '../../../src/interfaces/admin/authentication/admin-browser-sign-in.provider.js';
+import {
+  ADMIN_BROWSER_SIGN_OUT,
+  type AdminBrowserSignOut,
+} from '../../../src/interfaces/admin/authentication/admin-browser-sign-out.provider.js';
+import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
+import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
+import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
+import { launchAdminChromium } from '../../utility/admin-chromium.js';
+import { startAdminNextProxy } from '../../utility/admin-next-proxy.js';
+import { createLoopbackTlsIdentity } from '../../utility/loopback-tls.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -26,12 +55,23 @@ const domain = `membership-mfa-${randomUUID()}.test`;
 const password = 'Test-only membership MFA password';
 const keyring = createHash('sha256').update('membership MFA integration key').digest('base64url');
 
+function differentTotpCode(secret: string) {
+  const step = Math.floor(Date.now() / 30_000);
+  const nearbyCodes = [-2, -1, 0, 1, 2].map((offset) => codeAt(secret, step + offset));
+  return ['000000', '000001', '000002', '000003', '000004', '000005'].find(
+    (candidate) => !nearbyCodes.includes(candidate),
+  )!;
+}
+
 describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
   let app: INestApplication;
+  let legacyApp: INestApplication;
   let prisma: PrismaService;
   let service: PersistedAdminMfaChallengeService;
   let browser: PersistedAdminCookieAuthService;
   let adminOrigin: string;
+  let legacyOrigin: string;
+  let certificate: Buffer;
   let grantorId: string;
   let hash: string;
 
@@ -43,12 +83,12 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     return id;
   }
 
-  async function enrolled() {
+  async function enrolled(role: AdminStaffRole = 'SUPER_ADMIN') {
     const userId = await account();
     const membership = await prisma.adminMembership.create({
       data: {
         userId,
-        role: 'SUPER_ADMIN',
+        role,
         status: 'ACTIVE',
         origin: 'EXPLICIT_ASSIGNMENT',
         grantedAt: new Date(),
@@ -83,12 +123,109 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     });
   }
 
+  function httpsRequests() {
+    const http = request(adminOrigin);
+    return {
+      get: (path: string) => http.get(path).ca(certificate),
+      head: (path: string) => http.head(path).ca(certificate),
+      post: (path: string) => http.post(path).ca(certificate),
+    };
+  }
+
+  function selectAdminOrigin(origin: string) {
+    const config = app.get<AppConfigService>(ConfigService);
+    const originalAdminUrl = process.env.ADMIN_APP_URL;
+    // Standard AppModule checks in this file keep the original configured Origin.
+    try {
+      config.set('ADMIN_APP_URL', origin);
+    } finally {
+      if (originalAdminUrl === undefined) delete process.env.ADMIN_APP_URL;
+      else process.env.ADMIN_APP_URL = originalAdminUrl;
+    }
+    browser = new PersistedAdminCookieAuthService(
+      config,
+      service,
+      app.get(PersistedAdminSessionAuthorityService),
+      app.get(PrismaSessionStore),
+      app.get(UsersAuthFacade),
+    );
+  }
+
   beforeAll(async () => {
     useTestDatabase();
     const { AppModule } = await import('../../../src/app.module.js');
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = module.createNestApplication();
-    await app.init();
+    const signIn: AdminBrowserSignIn = {
+      signIn: (body, req, res) => browser.signIn(body, req, res),
+    };
+    const signOut: AdminBrowserSignOut = (req, res) => browser.signOut(req, res);
+    @Controller('auth')
+    class PersistedAdminActivityTestController extends AdminBrowserActivityEndpoint {
+      constructor() {
+        super((req) => prisma.$transaction((tx) => browser.recordActivity(tx, req)));
+      }
+    }
+    @Controller('auth')
+    class PersistedAdminTotpTestController extends AdminBrowserTotpEndpoint {
+      constructor() {
+        super((code, req, res) => browser.complete(code, req, res));
+      }
+    }
+    @Controller('auth')
+    class PersistedAdminSessionReadTestController extends AdminBrowserSessionReadEndpoint {
+      constructor() {
+        super((req) =>
+          prisma.$transaction((tx) =>
+            browser.resolveReadPrincipal(tx, req, ['admin.console.read']),
+          ),
+        );
+      }
+    }
+    @Controller('auth')
+    class PersistedAdminRevocationTestController extends AdminBrowserRevokeAllEndpoint {
+      constructor() {
+        super((req, res) => browser.revokeAll(req, res));
+      }
+    }
+    @Module({
+      imports: [AuthenticationModule],
+      controllers: [
+        AdminAuthController,
+        AdminSignOutController,
+        PersistedAdminActivityTestController,
+        PersistedAdminTotpTestController,
+        PersistedAdminSessionReadTestController,
+        PersistedAdminRevocationTestController,
+      ],
+      providers: [
+        { provide: ADMIN_BROWSER_SIGN_IN, useValue: signIn },
+        { provide: ADMIN_BROWSER_SIGN_OUT, useValue: signOut },
+      ],
+    })
+    class PersistedAdminAuthenticationTestModule {}
+
+    const legacyModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    legacyApp = legacyModule.createNestApplication();
+    enableUriVersioning(legacyApp);
+    await legacyApp.init();
+    const legacyConfig = legacyApp.get<AppConfigService>(ConfigService);
+    legacyOrigin = new URL(legacyConfig.get('ADMIN_APP_URL') ?? legacyConfig.getOrThrow('APP_URL'))
+      .origin;
+
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideModule(AdminAuthenticationApiModule)
+      .useModule(PersistedAdminAuthenticationTestModule)
+      .compile();
+    const httpsOptions = createLoopbackTlsIdentity();
+    certificate = httpsOptions.cert;
+    const browserApp = module.createNestApplication<NestExpressApplication>({ httpsOptions });
+    browserApp.set('trust proxy', 'loopback');
+    browserApp.useGlobalPipes(new StandardSchemaValidationPipe());
+    app = browserApp;
+    enableUriVersioning(app);
+    await browserApp.listen(0, '127.0.0.1');
+    adminOrigin = new URL(await browserApp.getUrl()).origin;
     prisma = app.get(PrismaService);
     const config = app.get<AppConfigService>(ConfigService);
     config.set('MFA_ENCRYPTION_KEYS', keyring);
@@ -103,13 +240,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       app.get(AuthAccountThrottleService),
       config,
     );
-    browser = new PersistedAdminCookieAuthService(
-      config,
-      service,
-      app.get(PersistedAdminSessionAuthorityService),
-      app.get(PrismaSessionStore),
-    );
-    adminOrigin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
+    selectAdminOrigin(adminOrigin);
   }, 30_000);
 
   afterAll(async () => {
@@ -126,9 +257,246 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         await prisma.user.deleteMany({ where: { id: { in: ids } } });
       }
     } finally {
-      await app?.close();
+      await Promise.all([app?.close(), legacyApp?.close()]);
     }
   }, 20_000);
+
+  it('accepts HTTPS only with explicit trust for the test certificate', async () => {
+    expect(new URL(adminOrigin).protocol).toBe('https:');
+    await expect(request(adminOrigin).get('/health/live')).rejects.toMatchObject({
+      code: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+    });
+    await httpsRequests().get('/health/live').expect(200);
+  });
+
+  it('opens an exact Admin MFA challenge through the existing login route and its v1 alias', async () => {
+    const owner = await enrolled();
+    const unenrolled = await account();
+    const email = `${owner.userId}@${domain}`.toUpperCase();
+    const http = httpsRequests();
+    const login = (path: string, tracker: string) =>
+      http.post(path).set('X-Forwarded-For', tracker).expect('Cache-Control', 'no-store');
+    const legacyPath = '/auth/admin-login';
+    const versionedPath = '/v1/auth/admin-login';
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+
+    await login(legacyPath, '192.0.2.10')
+      .send({ email, password })
+      .expect(403)
+      .expect(expectNoCookie);
+    await login(versionedPath, '192.0.2.10')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .send({ email, password })
+      .expect(403)
+      .expect(expectNoCookie);
+    await login(versionedPath, '192.0.2.10')
+      .set('Origin', adminOrigin)
+      .send({ email, password, userId: owner.userId })
+      .expect(400)
+      .expect(expectNoCookie);
+
+    for (const body of [
+      { email: `unknown@${domain}`, password },
+      { email: `${unenrolled}@${domain}`, password },
+      { email, password: 'incorrect-password' },
+    ]) {
+      await login(versionedPath, '192.0.2.11')
+        .set('Origin', adminOrigin)
+        .send(body)
+        .expect(401)
+        .expect(expectNoCookie)
+        .expect(({ body: error }) => expect(error.message).toBe('Invalid credentials'));
+    }
+    await login(legacyPath, '192.0.2.11')
+      .set('Origin', adminOrigin)
+      .send({ email, password })
+      .expect(429)
+      .expect(expectNoCookie);
+    expect(
+      await prisma.session.count({
+        where: {
+          userId: { in: [owner.userId, unenrolled] },
+          metadata: { path: ['adminMfaFlow'], equals: 'membership-v2' },
+        },
+      }),
+    ).toBe(0);
+
+    for (const path of [legacyPath, versionedPath]) {
+      const result = await login(path, '192.0.2.12')
+        .set('Origin', adminOrigin)
+        .send({ email, password })
+        .expect(200, { mfaRequired: true });
+      const cookies = result.headers['set-cookie'] as unknown as string[];
+      expect(cookies).toHaveLength(1);
+      expect(cookies[0]).toMatch(
+        /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+      );
+      const [cookie] = cookies[0].split(';');
+      const token = cookie.slice('__Host-admin-sid='.length);
+      const id = createHash('sha256').update(token).digest('base64url');
+      expect(await prisma.session.findUnique({ where: { id } })).toMatchObject({
+        userId: owner.userId,
+        mfa: 'pending',
+        metadata: {
+          purpose: 'admin',
+          adminMfaFlow: 'membership-v2',
+          adminMembershipEpoch: owner.membership.sessionEpoch,
+        },
+      });
+      expect(await prisma.session.findUnique({ where: { id: token } })).toBeNull();
+      expect(
+        await prisma.$transaction((tx) =>
+          browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
+            'admin.console.read',
+          ]),
+        ),
+      ).toBeNull();
+    }
+    expect(await successCount(owner.userId)).toBe(0);
+  });
+
+  it('rotates a password-issued Admin cookie only after valid TOTP over HTTP', async () => {
+    const owner = await enrolled();
+    const http = httpsRequests();
+    const login = await http
+      .post('/v1/auth/admin-login')
+      .set('Origin', adminOrigin)
+      .set('X-Forwarded-For', '192.0.2.20')
+      .send({ email: `${owner.userId}@${domain}`, password })
+      .expect(200, { mfaRequired: true });
+    const pending = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    const sessionId = (cookie: string) =>
+      createHash('sha256').update(cookie.slice('__Host-admin-sid='.length)).digest('base64url');
+    const pendingId = sessionId(pending);
+    const path = '/v1/auth/admin-mfa/totp';
+    const confirm = (tracker: string) =>
+      http.post(path).set('X-Forwarded-For', tracker).expect('Cache-Control', 'no-store');
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+    const code = codeAt(owner.secret);
+
+    await confirm('192.0.2.20')
+      .set('Cookie', pending)
+      .send({ code })
+      .expect(403)
+      .expect(expectNoCookie);
+    await confirm('192.0.2.20')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', pending)
+      .send({ code })
+      .expect(403)
+      .expect(expectNoCookie);
+    await confirm('192.0.2.20')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code, recoveryCode: 'unexpected' })
+      .expect(400)
+      .expect(expectNoCookie);
+    await http.post('/auth/admin-mfa/totp').set('Origin', adminOrigin).send({ code }).expect(404);
+
+    const ordinary = pending.replace('__Host-admin-sid=', '__Host-sid=');
+    for (const cookie of ['', ordinary, `${pending}; ${pending}`]) {
+      await confirm('192.0.2.21')
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookie)
+        .send({ code })
+        .expect(401)
+        .expect(expectNoCookie);
+    }
+    await confirm('192.0.2.21')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: codeAt(owner.secret) })
+      .expect(429)
+      .expect(expectNoCookie);
+    const pendingRow = await prisma.session.findUniqueOrThrow({ where: { id: pendingId } });
+    expect(pendingRow.mfa).toBe('pending');
+    expect(await successCount(owner.userId)).toBe(0);
+
+    const wrongCode = differentTotpCode(owner.secret);
+    await confirm('192.0.2.23')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: wrongCode })
+      .expect(401)
+      .expect(expectNoCookie);
+
+    const result = await confirm('192.0.2.22')
+      .set('Origin', adminOrigin)
+      .set('Cookie', pending)
+      .send({ code: codeAt(owner.secret) })
+      .expect(200, { mfaRequired: false });
+    const cookies = result.headers['set-cookie'] as unknown as string[];
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(
+      /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+    );
+    const verified = cookies[0].split(';')[0];
+    expect(verified).not.toBe(pending);
+    expect(await prisma.session.findUnique({ where: { id: pendingId } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: sessionId(verified) } })).toMatchObject({
+      mfa: 'verified',
+      userId: owner.userId,
+      createdAt: pendingRow.createdAt,
+      metadata: { adminMfaMethod: 'totp' },
+    });
+    const read = (cookie: string) =>
+      prisma.$transaction((tx) =>
+        browser.resolveReadPrincipal(tx, { method: 'GET', headers: { cookie } }, [
+          'admin.console.read',
+        ]),
+      );
+    expect(await read(verified)).toEqual({ userId: owner.userId, sessionId: sessionId(verified) });
+    expect(await read(pending)).toBeNull();
+
+    for (const cookie of [pending, verified]) {
+      await confirm('192.0.2.22')
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookie)
+        .send({ code: codeAt(owner.secret) })
+        .expect(401)
+        .expect(expectNoCookie);
+    }
+    expect(await successCount(owner.userId)).toBe(1);
+  });
+
+  it('requires current persisted permissions for a browser POST principal', async () => {
+    const resolve = (token: string, required: readonly AdminPermission[]) =>
+      prisma.$transaction((tx) =>
+        browser.resolvePostPrincipal(
+          tx,
+          { method: 'POST', headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` } },
+          required,
+        ),
+      );
+    const required = ['admin.console.read', 'admin.accounts.manage'] as const;
+
+    const admin = await enrolled('ADMIN');
+    const adminPending = (await service.begin(admin.userId, password))!;
+    expect(await resolve(adminPending.token, ['admin.console.read'])).toBeNull();
+    const adminVerified = (await service.complete(adminPending.token, codeAt(admin.secret)))!;
+    expect(await resolve(adminVerified.token, ['admin.console.read'])).toEqual({
+      userId: admin.userId,
+      sessionId: adminVerified.session.id,
+    });
+    expect(await resolve(adminVerified.token, required)).toBeNull();
+
+    const owner = await enrolled();
+    const ownerPending = (await service.begin(owner.userId, password))!;
+    const ownerVerified = (await service.complete(ownerPending.token, codeAt(owner.secret)))!;
+    expect(await resolve(ownerVerified.token, [])).toBeNull();
+    expect(await resolve(ownerVerified.token, required)).toEqual({
+      userId: owner.userId,
+      sessionId: ownerVerified.session.id,
+    });
+
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    expect(await resolve(ownerVerified.token, required)).toBeNull();
+  });
 
   it('resolves protected reads only from live verified TOTP browser cookies', async () => {
     const owner = await enrolled();
@@ -168,11 +536,11 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await service.complete(pending.token, codeAt(owner.secret))).toBeNull();
     expect(await successCount(owner.userId)).toBe(1);
 
-    const admin = await request(app.getHttpServer())
+    const admin = await request(legacyApp.getHttpServer())
       .get('/auth/admin-session')
       .set('Cookie', `__Host-admin-sid=${verified.token}`);
     expect(admin.status).toBe(401);
-    const ordinary = await request(app.getHttpServer())
+    const ordinary = await request(legacyApp.getHttpServer())
       .get('/users/me')
       .set('Cookie', `__Host-sid=${verified.token}`);
     expect(ordinary.status).toBe(401);
@@ -189,7 +557,83 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await read(verifiedCookie)).toBeNull();
   });
 
-  it('signs out only the presented membership-v2 browser session', async () => {
+  it('returns the existing Admin identity contract from a verified persisted browser session', async () => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const verifiedCookie = `__Host-admin-sid=${verified.token}`;
+    const pendingCookie = `__Host-admin-sid=${pending.token}`;
+    const ordinaryCookie = `__Host-sid=${verified.token}`;
+    const neutral = '/auth/admin-session';
+    const versioned = '/v1/auth/admin-session';
+    await request(legacyApp.getHttpServer())
+      .get(versioned)
+      .set('Cookie', verifiedCookie)
+      .expect(401);
+
+    // An activity command would be eligible to advance the idle timer.
+    const readTime = verified.session.lastActiveAt.getTime() + 120_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(readTime);
+    try {
+      const http = httpsRequests();
+      const expectNoCookie = (response: request.Response) =>
+        expect(response.headers['set-cookie']).toBeUndefined();
+      const read = (path = versioned) =>
+        http
+          .get(path)
+          .set('X-Forwarded-For', '192.0.2.40')
+          .expect('Cache-Control', 'no-store')
+          .expect(expectNoCookie);
+      const identity = { id: owner.userId, role: 'ADMIN' };
+
+      await read(neutral).set('Cookie', verifiedCookie).expect(200, identity);
+      await read()
+        .set('Origin', adminOrigin)
+        .set('Cookie', `${ordinaryCookie}; ${verifiedCookie}`)
+        .expect(200, identity);
+      await http
+        .head(versioned)
+        .set('X-Forwarded-For', '192.0.2.40')
+        .set('Cookie', verifiedCookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200)
+        .expect(expectNoCookie);
+
+      await read()
+        .set('Origin', 'https://untrusted.example.invalid')
+        .set('Cookie', verifiedCookie)
+        .expect(403);
+      await read().expect(401);
+      for (const cookie of [
+        pendingCookie,
+        ordinaryCookie,
+        `${verifiedCookie}; ${verifiedCookie}`,
+      ]) {
+        await read().set('Cookie', cookie).expect(401);
+      }
+      expect(
+        await prisma.session.findUniqueOrThrow({ where: { id: verified.session.id } }),
+      ).toMatchObject({
+        lastActiveAt: verified.session.lastActiveAt,
+        expiresAt: verified.session.expiresAt,
+      });
+
+      clock.mockReturnValue(verified.session.expiresAt.getTime());
+      await read().set('Cookie', verifiedCookie).expect(401);
+      clock.mockReturnValue(readTime);
+
+      await prisma.adminMembership.update({
+        where: { userId: owner.userId },
+        data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+      });
+      await read().set('Cookie', verifiedCookie).expect(401);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('signs out only the presented membership-v2 browser session over HTTP', async () => {
     const owner = await enrolled();
     const pending = (await service.begin(owner.userId, password))!;
     const rotating = (await service.begin(owner.userId, password))!;
@@ -215,14 +659,28 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       });
       preserved.push({ id, token });
     }
-    const signOut = (token: string) =>
-      browser.signOut(
-        { method: 'POST', headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` } },
-        { append: vi.fn() },
-      );
+    const http = httpsRequests();
+    const ordinaryCookie = `__Host-sid=${preserved[0]!.token}`;
+    const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
+    const signOut = async (token: string, path = '/v1/auth/admin-sign-out') => {
+      const response = await http
+        .post(path)
+        .set('Origin', adminOrigin)
+        .set('Cookie', `${ordinaryCookie}; __Host-admin-sid=${token}`)
+        .expect('Cache-Control', 'no-store')
+        .expect(204);
+      expect(response.text).toBe('');
+      expect(response.headers['set-cookie']).toEqual([cleared]);
+    };
     const exists = (id: string) => prisma.session.count({ where: { id } });
 
-    await signOut(rotating.token);
+    await http
+      .post('/v1/auth/admin-sign-out')
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', `__Host-admin-sid=${verified.token}`)
+      .expect(403)
+      .expect((response) => expect(response.headers['set-cookie']).toBeUndefined());
+    await signOut(rotating.token, '/auth/admin-sign-out');
     expect(await exists(verified.session.id)).toBe(1);
     await prisma.adminMembership.update({
       where: { userId: owner.userId },
@@ -242,7 +700,456 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       await signOut(token);
       expect(await exists(id)).toBe(1);
     }
+    const missing = await http
+      .post('/v1/auth/admin-sign-out')
+      .set('Origin', adminOrigin)
+      .set('Cookie', ordinaryCookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(204);
+    expect(missing.headers['set-cookie']).toEqual([cleared]);
   });
+
+  it('records activity over the v1 route only for a current verified Admin cookie', async ({
+    onTestFinished,
+  }) => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const where = { id: verified.session.id };
+    const oldActivity = verified.session.lastActiveAt;
+    const activityTime = oldActivity.getTime() + 120_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(activityTime);
+    onTestFinished(() => {
+      clock.mockRestore();
+    });
+
+    const http = httpsRequests();
+    const path = '/v1/auth/admin-session/activity';
+    const verifiedCookie = `__Host-admin-sid=${verified.token}`;
+    const activity = (cookie: string, origin = adminOrigin) =>
+      http
+        .post(path)
+        .set('Origin', origin)
+        .set('Cookie', cookie)
+        .expect('Cache-Control', 'no-store');
+
+    await activity(verifiedCookie, 'https://untrusted.example.invalid').expect(403);
+    await http
+      .post(path)
+      .set('Cookie', verifiedCookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403);
+    await activity(`__Host-sid=${verified.token}`).expect(401);
+    await activity(`__Host-admin-sid=${pending.token}`).expect(401);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({
+      lastActiveAt: oldActivity,
+    });
+    const recorded = await activity(verifiedCookie).expect(204);
+    expect(recorded.text).toBe('');
+    expect(recorded.headers['set-cookie']).toBeUndefined();
+    const touched = await prisma.session.findUniqueOrThrow({ where });
+    expect(touched.lastActiveAt.getTime()).toBe(activityTime);
+    expect(touched.expiresAt).toEqual(verified.session.expiresAt);
+    await activity(verifiedCookie).expect(204);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(touched);
+
+    await prisma.adminMembership.update({
+      where: { userId: owner.userId },
+      data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+    });
+    await activity(verifiedCookie).expect(401);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(touched);
+    await http.post('/auth/admin-session/activity').set('Origin', adminOrigin).expect(404);
+  });
+
+  it('revokes all persisted Admin sessions through the replacement HTTP binding', async () => {
+    const owner = await enrolled();
+    const pending = (await service.begin(owner.userId, password))!;
+    const proof = (await service.begin(owner.userId, password))!;
+    const verified = (await service.complete(proof.token, codeAt(owner.secret)))!;
+    const ordinaryToken = randomBytes(32).toString('base64url');
+    const ordinaryId = createHash('sha256').update(ordinaryToken).digest('base64url');
+    const now = new Date();
+    await prisma.session.create({
+      data: {
+        id: ordinaryId,
+        userId: owner.userId,
+        createdAt: now,
+        lastActiveAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      },
+    });
+
+    const path = '/v1/auth/admin-sessions/revoke-all';
+    const ordinaryCookie = `__Host-sid=${ordinaryToken}`;
+    const cookie = `${ordinaryCookie}; __Host-admin-sid=${verified.token}`;
+    await request(legacyApp.getHttpServer())
+      .post(path)
+      .set('Origin', legacyOrigin)
+      .set('Cookie', cookie)
+      .expect(401);
+
+    const http = httpsRequests();
+    const revoke = (cookies: string) =>
+      http
+        .post(path)
+        .set('Origin', adminOrigin)
+        .set('Cookie', cookies)
+        .expect('Cache-Control', 'no-store');
+    const expectNoCookie = (response: request.Response) =>
+      expect(response.headers['set-cookie']).toBeUndefined();
+
+    await http
+      .post(path)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403)
+      .expect(expectNoCookie);
+    await http
+      .post(path)
+      .set('Origin', 'https://untrusted.example.invalid')
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(403)
+      .expect(expectNoCookie);
+    await revoke(ordinaryCookie).expect(401).expect(expectNoCookie);
+    await revoke(`__Host-admin-sid=${pending.token}`).expect(401).expect(expectNoCookie);
+    expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).not.toBeNull();
+
+    const revoked = await revoke(cookie).expect(204);
+    expect(revoked.text).toBe('');
+    expect(revoked.headers['set-cookie']).toEqual([
+      '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+    ]);
+    expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
+    await http
+      .post('/auth/admin-sessions/revoke-all')
+      .set('Origin', adminOrigin)
+      .set('Cookie', cookie)
+      .expect('Cache-Control', 'no-store')
+      .expect(401)
+      .expect(expectNoCookie);
+  });
+
+  it('carries the Admin session lifecycle over HTTPS using separate cookie jars', async () => {
+    const owner = await enrolled();
+    const ordinaryToken = randomBytes(32).toString('base64url');
+    const digest = (token: string) => createHash('sha256').update(token).digest('base64url');
+    const ordinaryId = digest(ordinaryToken);
+    const now = new Date();
+    await prisma.session.create({
+      data: {
+        id: ordinaryId,
+        userId: owner.userId,
+        createdAt: now,
+        lastActiveAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      },
+    });
+
+    const first = request.agent(adminOrigin, { ca: certificate });
+    const second = request.agent(adminOrigin, { ca: certificate });
+    const post = (client: request.Agent, path: string) =>
+      client
+        .post(`/v1/auth/${path}`)
+        .set('Origin', adminOrigin)
+        .set('X-Forwarded-For', '192.0.2.30')
+        .expect('Cache-Control', 'no-store');
+    const read = (client: request.Agent) =>
+      client
+        .get('/v1/auth/admin-session')
+        .set('X-Forwarded-For', '192.0.2.30')
+        .expect('Cache-Control', 'no-store');
+    const adminCookie = (result: request.Response) => {
+      const cookies = result.headers['set-cookie'] as unknown as string[];
+      expect(cookies).toHaveLength(1);
+      expect(cookies[0]).toMatch(
+        /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+      );
+      return cookies[0].split(';')[0];
+    };
+    const stored = (cookie: string) =>
+      prisma.session.findUnique({
+        where: { id: digest(cookie.slice('__Host-admin-sid='.length)) },
+      });
+    const login = async (client: request.Agent) =>
+      adminCookie(
+        await post(client, 'admin-login')
+          .send({ email: `${owner.userId}@${domain}`, password })
+          .expect(200, { mfaRequired: true }),
+      );
+    const cleared = '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict';
+
+    const firstPending = await login(first);
+    await read(first).expect(401);
+    const verified = adminCookie(
+      await post(first, 'admin-mfa/totp')
+        .send({ code: codeAt(owner.secret) })
+        .expect(200, { mfaRequired: false }),
+    );
+    expect(verified).not.toBe(firstPending);
+    expect(await stored(firstPending)).toBeNull();
+    await read(first).expect(200, { id: owner.userId, role: 'ADMIN' });
+    await read(second).expect(401);
+    await post(first, 'admin-session/activity').expect(204);
+
+    const secondPending = await login(second);
+    expect(await stored(secondPending)).toMatchObject({ mfa: 'pending' });
+    const signOut = await post(second, 'admin-sign-out').expect(204);
+    expect(signOut.headers['set-cookie']).toEqual([cleared]);
+    expect(await stored(secondPending)).toBeNull();
+    await read(first).expect(200, { id: owner.userId, role: 'ADMIN' });
+
+    const thirdPending = await login(second);
+    expect(await stored(thirdPending)).toMatchObject({ mfa: 'pending' });
+    const revoked = await post(first, 'admin-sessions/revoke-all').expect(204);
+    expect(revoked.headers['set-cookie']).toEqual([cleared]);
+    await read(first).expect(401);
+    expect(await stored(verified)).toBeNull();
+    expect(await stored(thirdPending)).toBeNull();
+    expect(await prisma.session.findUnique({ where: { id: ordinaryId } })).not.toBeNull();
+    expect(await successCount(owner.userId)).toBe(1);
+  });
+
+  it('carries Admin MFA cookies and the exact Origin through the real Next.js rewrite', async () => {
+    const proxy = await startAdminNextProxy(adminOrigin, certificate);
+    try {
+      selectAdminOrigin(proxy.origin);
+      const owner = await enrolled();
+      const client = request
+        .agent(proxy.origin, { ca: proxy.certificate })
+        .set('X-Forwarded-For', '192.0.2.50');
+      const post = (path: string, origin = proxy.origin) =>
+        client
+          .post(`/backend/v1/auth/${path}`)
+          .set('Origin', origin)
+          .expect('Cache-Control', 'no-store');
+      const read = () =>
+        client.get('/backend/v1/auth/admin-session').expect('Cache-Control', 'no-store');
+      const browserCookie = (response: request.Response) => {
+        const cookies = response.headers['set-cookie'] as unknown as string[];
+        expect(cookies).toHaveLength(1);
+        expect(cookies[0]).toMatch(
+          /^__Host-admin-sid=[A-Za-z0-9_-]{43}; Max-Age=\d+; Path=\/; Secure; HttpOnly; SameSite=Strict$/,
+        );
+        return cookies[0].split(';')[0];
+      };
+
+      const pending = browserCookie(
+        await post('admin-login')
+          .send({ email: `${owner.userId}@${domain}`, password })
+          .expect(200, { mfaRequired: true }),
+      );
+      await read().expect(401);
+      const foreign = await post('admin-mfa/totp', adminOrigin)
+        .send({ code: codeAt(owner.secret) })
+        .expect(403);
+      expect(foreign.headers['set-cookie']).toBeUndefined();
+      expect(await successCount(owner.userId)).toBe(0);
+
+      const verified = browserCookie(
+        await post('admin-mfa/totp')
+          .send({ code: codeAt(owner.secret) })
+          .expect(200, { mfaRequired: false }),
+      );
+      expect(verified).not.toBe(pending);
+      await read().expect(200, { id: owner.userId, role: 'ADMIN' });
+      expect(await successCount(owner.userId)).toBe(1);
+
+      const signedOut = await post('admin-sign-out').expect(204);
+      expect(signedOut.headers['set-cookie']).toEqual([
+        '__Host-admin-sid=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+      ]);
+      await read().expect(401);
+    } finally {
+      selectAdminOrigin(adminOrigin);
+      await proxy.close();
+    }
+  }, 90_000);
+
+  it.runIf(process.env.OVRANTO_ADMIN_MFA_CHROMIUM === '1')(
+    'Chromium completes the Admin MFA sign-in form through the HTTPS Next.js proxy',
+    async () => {
+      const adminHost = 'localhost';
+      const proxy = await startAdminNextProxy(adminOrigin, certificate, {
+        dnsNames: [adminHost],
+        persistedTotpForm: true,
+      });
+      try {
+        const proxyPort = new URL(proxy.origin).port;
+        const browserOrigin = `https://${adminHost}:${proxyPort}`;
+        const peerOrigin = proxy.origin;
+        selectAdminOrigin(browserOrigin);
+        const owner = await enrolled();
+        const chromium = await launchAdminChromium(proxy.certificate);
+        try {
+          const context = await chromium.newContext({ locale: 'uk-UA' });
+          const page = await context.newPage();
+          const peer = await context.newPage();
+          expect((await page.goto(browserOrigin + '/sign-in'))?.status()).toBe(200);
+          expect((await peer.goto(peerOrigin + '/backend/health/live'))?.status()).toBe(200);
+          for (const tab of [page, peer]) {
+            expect(await tab.evaluate(() => window.isSecureContext)).toBe(true);
+          }
+
+          const submit = page.locator('form button[type="submit"]');
+          const passwordInput = page.locator('#admin-password');
+          const codeInput = page.getByRole('textbox', { name: 'Код підтвердження' });
+          const waitForAuth = (path: string, method: 'GET' | 'POST') =>
+            page.waitForResponse(
+              (response) =>
+                response.url() === browserOrigin + '/backend/v1/auth/' + path &&
+                response.request().method() === method,
+            );
+
+          const call = (tab: typeof page, path: string, body?: Record<string, string>) =>
+            tab.evaluate(
+              async ({ path, body }) => {
+                const response = await fetch(
+                  `/backend/v1/auth/${path}`,
+                  body && {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                  },
+                );
+                return {
+                  status: response.status,
+                  cacheControl: response.headers.get('cache-control'),
+                  data: response.status === 200 ? await response.json() : null,
+                };
+              },
+              { path, body },
+            );
+          const cookieName = '__Host-admin-sid';
+          const cookiesAt = async (origin: string) =>
+            (await context.cookies(origin)).filter((cookie) => cookie.name === cookieName);
+          const adminCookie = {
+            domain: adminHost,
+            secure: true,
+            httpOnly: true,
+            sameSite: 'Strict',
+            path: '/',
+          };
+
+          const begin = async () => {
+            await passwordInput.fill(password);
+            const [login] = await Promise.all([waitForAuth('admin-login', 'POST'), submit.click()]);
+            expect(login.status()).toBe(200);
+            expect(login.headers()['cache-control']).toBe('no-store');
+            expect(await login.json()).toEqual({ mfaRequired: true });
+            await codeInput.waitFor({ state: 'visible' });
+            await passwordInput.waitFor({ state: 'detached' });
+            expect(await codeInput.getAttribute('autocomplete')).toBe('one-time-code');
+            const pending = await cookiesAt(browserOrigin);
+            expect(pending).toHaveLength(1);
+            expect(pending[0]).toMatchObject(adminCookie);
+            return pending[0];
+          };
+          const pendingSessions = () =>
+            prisma.session.count({ where: { userId: owner.userId, mfa: 'pending' } });
+
+          await page.locator('#admin-email').fill(`${owner.userId}@${domain}`);
+          const abandoned = await begin();
+          expect(await pendingSessions()).toBe(1);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+
+          await codeInput.fill('000000');
+          const [restart] = await Promise.all([
+            waitForAuth('admin-sign-out', 'POST'),
+            page.getByRole('button', { name: 'Почати заново', exact: true }).click(),
+          ]);
+          expect(restart.status()).toBe(204);
+          expect(restart.headers()['cache-control']).toBe('no-store');
+          await passwordInput.waitFor({ state: 'visible' });
+          await codeInput.waitFor({ state: 'detached' });
+          expect(await passwordInput.inputValue()).toBe('');
+          expect(page.url()).toBe(browserOrigin + '/sign-in');
+          expect(await cookiesAt(browserOrigin)).toHaveLength(0);
+          expect(await pendingSessions()).toBe(0);
+          expect(await successCount(owner.userId)).toBe(0);
+
+          const pending = await begin();
+          expect(pending.value !== abandoned.value).toBe(true);
+          expect(await codeInput.inputValue()).toBe('');
+          expect(await pendingSessions()).toBe(1);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          expect((await call(peer, 'admin-mfa/totp', { code: codeAt(owner.secret) })).status).toBe(
+            403,
+          );
+          expect(await cookiesAt(peerOrigin)).toHaveLength(0);
+
+          await codeInput.fill(differentTotpCode(owner.secret));
+          const [invalid] = await Promise.all([
+            waitForAuth('admin-mfa/totp', 'POST'),
+            submit.click(),
+          ]);
+          expect(invalid.status()).toBe(401);
+          await page
+            .getByRole('alert')
+            .filter({ hasText: 'Код неправильний або час для входу минув.' })
+            .waitFor();
+          expect(await codeInput.inputValue()).toBe('');
+          expect(page.url()).toBe(browserOrigin + '/sign-in');
+          const afterInvalid = await cookiesAt(browserOrigin);
+          expect(afterInvalid).toHaveLength(1);
+          expect(afterInvalid[0].value === pending.value).toBe(true);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          expect(await successCount(owner.userId)).toBe(0);
+
+          await codeInput.fill(codeAt(owner.secret));
+          const [confirmation, identity] = await Promise.all([
+            waitForAuth('admin-mfa/totp', 'POST'),
+            waitForAuth('admin-session', 'GET'),
+            submit.click(),
+          ]);
+          expect(confirmation.status()).toBe(200);
+          expect(confirmation.headers()['cache-control']).toBe('no-store');
+          expect(await confirmation.json()).toEqual({ mfaRequired: false });
+          expect(identity.status()).toBe(200);
+          expect(identity.headers()['cache-control']).toBe('no-store');
+          expect(await identity.json()).toEqual({ id: owner.userId, role: 'ADMIN' });
+          await page.waitForURL(browserOrigin + '/');
+          await page
+            .getByRole('heading', { name: 'Адміністративна консоль', exact: true })
+            .waitFor();
+          const verified = await cookiesAt(browserOrigin);
+          expect(verified).toHaveLength(1);
+          expect(verified[0]).toMatchObject(adminCookie);
+          expect(verified[0].value !== pending.value).toBe(true);
+          expect(await page.evaluate(() => document.cookie.includes('__Host-admin-sid='))).toBe(
+            false,
+          );
+          expect(await cookiesAt(peerOrigin)).toHaveLength(0);
+          expect((await call(peer, 'admin-session')).status).toBe(403);
+          const [signedOut] = await Promise.all([
+            waitForAuth('admin-sign-out', 'POST'),
+            page.getByRole('button', { name: 'Вийти', exact: true }).click(),
+          ]);
+          expect(signedOut.status()).toBe(204);
+          expect(signedOut.headers()['cache-control']).toBe('no-store');
+          await page.waitForURL(browserOrigin + '/sign-in');
+          await page.getByRole('heading', { name: 'Вхід адміністратора', exact: true }).waitFor();
+          expect(await cookiesAt(browserOrigin)).toHaveLength(0);
+          expect((await call(page, 'admin-session')).status).toBe(401);
+          await page.goto(browserOrigin + '/');
+          await page
+            .getByRole('heading', { name: 'Адмін-панель недоступна', exact: true })
+            .waitFor();
+          expect(await successCount(owner.userId)).toBe(1);
+        } finally {
+          await chromium.close();
+        }
+      } finally {
+        selectAdminOrigin(adminOrigin);
+        await proxy.close();
+      }
+    },
+    90_000,
+  );
 
   it('allows only one TOTP step across two concurrent pending tokens', async () => {
     const owner = await enrolled();

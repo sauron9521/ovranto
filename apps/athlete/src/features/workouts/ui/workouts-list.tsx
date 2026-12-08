@@ -39,6 +39,8 @@ type WorkoutsState =
 
 export function WorkoutsList() {
   const t = useTranslations('web.workoutList');
+  const templates = useTranslations('web.receivedTemplates');
+  const own = useTranslations('web.ownTemplates');
   const locale = useLocale() === 'en' ? 'en' : 'uk';
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -102,6 +104,16 @@ export function WorkoutsList() {
         </Button>
         <Button asChild variant="outline">
           <Link href="/workouts/calendar">{t('calendar')}</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link prefetch={false} href="/workouts/my-templates">
+            {own('title')}
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link prefetch={false} href="/workouts/templates">
+            {templates('title')}
+          </Link>
         </Button>
       </div>
 

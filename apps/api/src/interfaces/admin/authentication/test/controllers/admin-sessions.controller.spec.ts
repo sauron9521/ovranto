@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { UnauthorizedException } from '@nestjs/common';
 import type { AdminSessionFacade } from '#core/authentication/public-api';
 import { AdminSessionsController } from '../../controllers/admin-sessions.controller.js';
 
@@ -8,7 +7,8 @@ describe('AdminSessionsController', () => {
     const adminSessions = { revokeAll: vi.fn(), signOut: vi.fn() };
     const request = { headers: {}, method: 'POST' } as never;
     const response = { append: vi.fn() } as never;
-    const controller = new AdminSessionsController(adminSessions as unknown as AdminSessionFacade);
+    const facade = adminSessions as unknown as AdminSessionFacade;
+    const controller = new AdminSessionsController(facade);
     return { controller, adminSessions, request, response };
   };
 
@@ -40,15 +40,5 @@ describe('AdminSessionsController', () => {
       'Admin revocation storage unavailable',
     );
     expect(adminSessions.signOut).not.toHaveBeenCalled();
-  });
-
-  it('admin-sign-out only delegates the scoped command and denies no-session callers', async () => {
-    const { controller, adminSessions, request, response } = makeController();
-    adminSessions.signOut.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    await expect(controller.adminSignOut(request, response)).resolves.toBeUndefined();
-    await expect(controller.adminSignOut(request, response)).rejects.toThrow(UnauthorizedException);
-    expect(adminSessions.signOut).toHaveBeenCalledTimes(2);
-    expect(adminSessions.signOut).toHaveBeenCalledWith(request, response);
-    expect(adminSessions.revokeAll).not.toHaveBeenCalled();
   });
 });

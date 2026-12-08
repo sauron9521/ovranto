@@ -1,4 +1,5 @@
 import type { operations } from '@ovranto/api-client';
+import { z } from 'zod';
 
 type Creation = operations['TrainingProgramsController_create_v1'];
 type DraftBody = Creation['requestBody']['content']['application/json'];
@@ -6,7 +7,18 @@ type CreatedDraft = Creation['responses'][201]['content']['application/json'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type DraftFields = { title: string; description: string; durationWeeks: string };
+export const trainerDraftFieldsSchema = z.object({
+  title: z.string().refine((value) => {
+    const length = value.trim().length;
+    return length >= 2 && length <= 120;
+  }),
+  description: z.string().refine((value) => value.trim().length <= 5000),
+  durationWeeks: z.string().refine((value) => {
+    const weeks = value.trim();
+    return !weeks || (/^\d+$/.test(weeks) && Number(weeks) >= 1 && Number(weeks) <= 52);
+  }),
+});
+type DraftFields = z.infer<typeof trainerDraftFieldsSchema>;
 export type DraftFieldErrors = Partial<Record<keyof DraftFields, true>>;
 
 export function validateTrainerDraft(fields: DraftFields) {
@@ -15,10 +27,13 @@ export function validateTrainerDraft(fields: DraftFields) {
   const weeks = fields.durationWeeks.trim();
   const durationWeeks = Number(weeks);
   const errors: DraftFieldErrors = {};
-  if (title.length < 2 || title.length > 120) errors.title = true;
-  if (description.length > 5000) errors.description = true;
-  if (weeks && (!/^\d+$/.test(weeks) || durationWeeks < 1 || durationWeeks > 52)) {
-    errors.durationWeeks = true;
+  const parsed = trainerDraftFieldsSchema.safeParse(fields);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0];
+      if (field === 'title' || field === 'description' || field === 'durationWeeks')
+        errors[field] = true;
+    }
   }
   const body: DraftBody = {
     title,

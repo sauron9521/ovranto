@@ -653,3 +653,27 @@ The [Alertmanager delivery rehearsal](../../ops/monitoring/alert-delivery/README
 ## Operational naming continuity
 
 The [NM09 operational continuity runbook](../architecture/naming/nm09-operational-continuity.md) records protected metric and systemd identities and separately gated cutover/rollback prerequisites. Existing operator commands and identifiers remain authoritative; this record does not authorize changes on a live host.
+
+### CLA15 — paired reference freshness (2026-12-07)
+
+Source baseline [b1ea95f0](https://github.com/sauron9521/ovranto/commit/b1ea95f087ee144c4aea949fd36f34718274cdac).
+The basic shadow evidence validator previously checked candidate last-seen
+freshness but did not verify the two independent reference collection
+timestamps. Require both reference timestamps within the exact inclusive
+sampling interval (before to evaluation), retaining the existing candidate
+freshness check. A missing, old or future reference timestamp suppresses
+differences for its own metric group (resources or signals), and makes the
+overall observation report inconclusive. Valid comparisons from the other
+group remain diagnostic only. Schema 1 reports gain additive
+`referenceFresh.resources` and `referenceFresh.signals` booleans; early CLI
+diagnostics retain fixed messages and no raw values. Inconclusive reports
+continue to exit 2; malformed or disallowed evidence exits 1.
+
+Local synthetic tests cover missing, old and future reference timestamps,
+inclusive boundaries, independent comparison groups, and the CLI exit
+status and sanitized report. Historical evidence and digests are unchanged.
+This improves comparison integrity, not measured collector equivalence.
+No live or privileged pilot, production metric, alert, workflow,
+dependency, timer or collector replacement is included. The separate
+quota/throttling and lifecycle/OOM resume checkpoints above remain open;
+the existing collectors stay authoritative.

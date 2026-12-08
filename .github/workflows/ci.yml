@@ -337,6 +337,10 @@ jobs:
       - run: pnpm --filter @ovranto/api build
       - name: Real NestJS PostgreSQL and Admin Next browser E2E
         run: pnpm --filter @ovranto/admin test:e2e:real-api
+      - name: Persisted Admin MFA through the HTTPS Next proxy in Chromium
+        run: pnpm --filter @ovranto/api test:e2e persisted-admin-mfa-challenge.integration -t "Chromium completes"
+        env:
+          OVRANTO_ADMIN_MFA_CHROMIUM: '1'
       - name: Retain Admin browser traces on failure
         if: failure()
         uses: actions/upload-artifact@v7
@@ -1257,7 +1261,8 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       - name: Install locked dependencies
-        run: pnpm --filter ovranto --filter @ovranto/api... --filter @ovranto/api-client... install --frozen-lockfile
+        # The persisted Admin MFA suite runs the Admin Next.js rewrite against the test API.
+        run: pnpm --filter ovranto --filter @ovranto/api... --filter @ovranto/api-client... --filter @ovranto/admin... install --frozen-lockfile
 
       - name: Guard disposable test database
         working-directory: apps/api

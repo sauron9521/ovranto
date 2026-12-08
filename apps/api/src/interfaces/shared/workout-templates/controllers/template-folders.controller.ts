@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
+import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import {
   arraySchema,
   dateTimeSchema,
@@ -66,7 +67,12 @@ type Actor = { id: string };
 @Controller('template-folders')
 export class TemplateFoldersController {
   constructor(private readonly service: TemplateFoldersService) {}
-  @StableHttpOperation('TemplateFoldersController', 'list', 'Workout Templates')
+  @StableHttpOperation(
+    'TemplateFoldersController',
+    'list',
+    'Workout Templates',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: list })
@@ -96,7 +102,12 @@ export class TemplateFoldersController {
   ) {
     return this.service.reorder(actor.id, body);
   }
-  @StableHttpOperation('TemplateFoldersController', 'findOne', 'Workout Templates')
+  @StableHttpOperation(
+    'TemplateFoldersController',
+    'findOne',
+    'Workout Templates',
+    RATE_LIMIT_POLICIES.read,
+  )
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id')
   @ApiOkResponse({ schema: folder })

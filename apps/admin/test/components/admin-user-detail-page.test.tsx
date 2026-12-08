@@ -1,4 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render as renderDom, screen } from '@testing-library/react';
+import { getMessages } from '@ovranto/i18n';
+import { NextIntlClientProvider } from 'next-intl';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const { headersMock, cookiesMock, sessionMock, detailMock, locale } = vi.hoisted(() => ({
@@ -57,6 +60,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function render(page: ReactElement) {
+  return renderDom(
+    <NextIntlClientProvider locale={locale.value} messages={getMessages(locale.value)}>
+      {page}
+    </NextIntlClientProvider>,
+  );
+}
+
 describe('Admin account details read-only page', () => {
   test.each(['unauthenticated', 'forbidden', 'unavailable'] as const)(
     'never fetches details before valid ADMIN session: %s',
@@ -66,6 +77,11 @@ describe('Admin account details read-only page', () => {
       expect(screen.getByRole('alert')).toBeTruthy();
       expect(detailMock).not.toHaveBeenCalled();
       expect(cookiesMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
+      const signIn = screen.queryByRole('link', { name: 'Увійти' });
+      expect(signIn?.getAttribute('href')).toBe(
+        kind === 'unauthenticated' ? '/sign-in' : undefined,
+      );
       expect(container.textContent).not.toContain('coach@example.test');
       expect(container.textContent).not.toContain('sid=private');
     },
@@ -78,6 +94,7 @@ describe('Admin account details read-only page', () => {
     expect(detailMock).toHaveBeenCalledExactlyOnceWith('sid=private', id);
     expect(screen.getByRole('heading', { level: 1, name: 'Деталі користувача' })).toBeTruthy();
     expect(screen.getAllByText('coach@example.test')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Вийти' })).toBeTruthy();
     expect(screen.getByText('Підтверджена')).toBeTruthy();
     expect(
       screen.getByText('Перегляд без редагування. Зміна ролей і статусів поки недоступна.'),
@@ -104,6 +121,8 @@ describe('Admin account details read-only page', () => {
     detailMock.mockResolvedValue({ kind });
     const { container } = render(await makePage());
     expect(screen.getByRole('alert').textContent).toContain(message);
+    const signIn = screen.queryByRole('link', { name: 'Увійти' });
+    expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(container.textContent).not.toContain('coach@example.test');
     expect(container.textContent).not.toContain('sid=private');
   });

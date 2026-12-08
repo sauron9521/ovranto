@@ -2,11 +2,10 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { cookies } from 'next/headers';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 
 import type { Locale } from '@ovranto/i18n';
 
-import { getTrainerCopy } from '@/shared/i18n/copy';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { TrainerShell } from '@/widgets/trainer-shell';
 
@@ -25,7 +24,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     cookies(),
   ]);
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
-  const copy = getTrainerCopy(locale as Locale);
+  const t = await getTranslations('trainer.workspace');
 
   return (
     <html lang={locale} className={theme === 'system' ? undefined : theme}>
@@ -34,7 +33,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           href="#main-content"
           className="sr-only rounded-lg bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"
         >
-          {copy.skip}
+          {t('skip')}
         </a>
         <NextIntlClientProvider locale={locale} messages={messages}>
           <TrainerShell locale={locale as Locale} initialTheme={theme}>

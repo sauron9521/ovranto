@@ -5,6 +5,7 @@ import {
   type DirectoryFilters,
   type DirectoryResult,
 } from '@/shared/api/admin-directory';
+import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 
 export type DirectoryCopy = {
   search: string;
@@ -168,6 +169,7 @@ export function UsersTable({
             <p className="mx-auto max-w-lg text-sm text-muted-foreground">
               {notices[result.kind][1]}
             </p>
+            {result.kind === 'unauthenticated' && <AdminSignInLink />}
           </div>
         )}
         {available && result.data.length === 0 && (

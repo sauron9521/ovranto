@@ -5,6 +5,7 @@ export const workoutSetSelect = {
   id: true,
   workoutExerciseId: true,
   setNumber: true,
+  revision: true,
   setType: true,
   status: true,
 

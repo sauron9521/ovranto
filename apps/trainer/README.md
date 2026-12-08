@@ -494,3 +494,38 @@ It is not real NestJS authorization, browser HTTPS or CSRF acceptance.
 Existing real API E2E and #351 remain required. No production release,
 DNS changes or GHCR promotion. See the
 [full-stack plan](../../docs/operations/full-stack-deployment-plan.md).
+
+## Draft settings form pilot (CLA05)
+
+The draft settings screen uses React Hook Form and the same Zod field schema
+as the draft creation validator. Form state tracks raw edits; normalized PATCH
+changes, the minimum scheduled week, synchronous single-flight protection,
+and uncertain-write review remain application-owned. No other form migration
+is implied. Use `useWatch` instead of the imperative `watch()` API for
+render subscriptions, and keep hook libraries inline in the DOM test runner
+to resolve the app-owned React renderer.
+
+## Explicit exercise catalog search (CLA08)
+
+Both the template and program draft editors use the shared
+`useExerciseCatalogSearch` hook with the existing workspace QueryClient.
+The query identity includes owner, mounted editor, term, page and explicit
+request revision. Search is user-triggered; no automatic retry, background
+refetch, persistent cache or previous-page placeholder is used. Inactive
+queries are garbage-collected immediately; changing input or owner, clearing
+the search, ending the session and unmounting discard obsolete reads through
+the consumed cancellation signal. The existing API response checks and
+owner filtering remain authoritative client-side guards; the server still
+enforces access. Draft mutations and recovery are unchanged.
+
+## Internal compatibility cleanup (CLA10)
+
+The exercise catalog transport is owned by `src/shared/api/search-trainer-exercises.ts`.
+Both editors use the shared query hook; tests of the transport import its
+canonical implementation. The former feature-local forwarding module is
+retired. No request, response, ownership or cancellation contract changes.
+
+Retain active layer entrypoints and resolver mappings. The root developer
+command aliases and deployed origin/identity compatibility remain intentional
+under the naming acceptance policy; external usage is not established by an
+in-repository grep alone.

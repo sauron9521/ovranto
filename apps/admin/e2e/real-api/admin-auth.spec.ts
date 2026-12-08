@@ -43,11 +43,13 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await owner.request.get('/backend/v1/admin/trainer-applications')).status()).toBe(401);
     await signIn(owner); // Admin sign-in 1/3.
-    await expect(owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' })).toBeVisible();
-    await owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' }).click();
+    const bell = owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' });
+    await expect(bell).toBeVisible();
+    await bell.click();
     await expect(
       owner.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toBeVisible();
+    await expect(owner.getByRole('button', { name: 'Вийти', exact: true })).toBeVisible();
     await expect(owner.locator('main')).not.toContainText('Private browser fixture note');
     await expect(owner.locator('main')).not.toContainText('admin-browser-applicant@example.test');
     const read = owner.waitForResponse(
@@ -126,14 +128,18 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await other.request.get('/backend/admin/users?page=1&limit=20')).status()).toBe(200);
 
-    const signedOut = await owner.evaluate(async () => {
-      const response = await fetch('/backend/auth/admin-sign-out', {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
-      return response.status;
-    });
-    expect(signedOut).toBe(204);
+    // Sign out directly from the review queue.
+    const [signedOut] = await Promise.all([
+      owner.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/backend/v1/auth/admin-sign-out',
+      ),
+      owner.getByRole('button', { name: 'Вийти', exact: true }).click(),
+    ]);
+    expect(signedOut.status()).toBe(204);
+    await expect(owner).toHaveURL(origin + '/sign-in');
+    await expect(owner.getByRole('heading', { name: 'Вхід адміністратора' })).toBeVisible();
     expect((await first.cookies(origin)).some((entry) => entry.name === '__Host-admin-sid')).toBe(
       false,
     );
@@ -148,17 +154,26 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
     expect((await other.request.get('/backend/admin/users?page=1&limit=20')).status()).toBe(401);
     expect((await owner.request.get('/backend/users/me')).status()).toBe(200);
     await other.getByRole('button', { name: 'Оновити', exact: true }).click();
-    await expect(other.locator('main')).toContainText('Доступ до сповіщень змінився.');
+    await expect(other.getByRole('main').getByRole('alert')).toContainText(
+      'потрібна окрема адміністративна сесія',
+    );
     await expect(
       other.getByRole('heading', { name: 'Заявка тренера потребує розгляду' }),
     ).toHaveCount(0);
+    const signInLink = other.getByRole('link', { name: 'Увійти', exact: true });
+    await signInLink.click();
+    await expect(other).toHaveURL(origin + '/sign-in');
+    await expect(other.getByRole('heading', { name: 'Вхід адміністратора' })).toBeVisible();
+
     const deniedQueue = await other.goto('/trainer-applications');
     expect(deniedQueue?.headers()['cache-control']).toContain('no-store');
     await expect(other.getByRole('main').getByRole('alert')).toContainText(
       'потрібна окрема адміністративна сесія',
     );
+    await expect(other.getByRole('button', { name: 'Вийти', exact: true })).toHaveCount(0);
     await expect(other.getByText('Private browser fixture note')).toHaveCount(0);
     await expect(other.getByText('Заявок на розгляді:', { exact: false })).toHaveCount(0);
+    await expect(signInLink).toHaveAttribute('href', '/sign-in');
   } finally {
     await first.close();
     await second.close();

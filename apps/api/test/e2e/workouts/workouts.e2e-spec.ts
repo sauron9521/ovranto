@@ -2714,6 +2714,86 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
     }
   }, 20_000);
 
+  it('accepts exactly one concurrent conditional set write across API instances and preserves its result', async () => {
+    let workoutId: string | undefined;
+    let peer: INestApplication | undefined;
+    try {
+      const created = await request(app!.getHttpServer())
+        .post('/workouts')
+        .set('Cookie', ownerCookie)
+        .send(workoutPayload('Conditional Set Race'));
+      expect(created.status).toBe(201);
+      workoutId = created.body.id as string;
+      const setId = created.body.exercises[0].sets[0].id as string;
+      expect(created.body.exercises[0].sets[0].revision).toBe(0);
+      expect(
+        (
+          await request(app!.getHttpServer())
+            .post(`/workouts/${workoutId}/start`)
+            .set('Cookie', ownerCookie)
+        ).status,
+      ).toBe(200);
+      peer = await createWorkoutApplication();
+      const route = `/workouts/${workoutId}/sets/${setId}`;
+      const first = request(app!.getHttpServer())
+        .patch(route)
+        .set('Cookie', ownerCookie)
+        .send({ status: 'COMPLETED', actualReps: 8, actualWeightKg: 60, expectedRevision: 0 });
+      const second = request(peer.getHttpServer())
+        .patch('/v1' + route)
+        .set('Cookie', ownerCookie)
+        .send({ status: 'COMPLETED', actualReps: 10, actualWeightKg: 65, expectedRevision: 0 });
+      const results = await Promise.all([first, second]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
+      const winner = results.find((r) => r.status === 200)!;
+      expect(winner.body.revision).toBe(1);
+      const saved = await prisma.workoutSet.findUniqueOrThrow({ where: { id: setId } });
+      expect(saved.revision).toBe(1);
+      expect(saved.actualReps).toBe(winner.body.actualReps);
+      expect(saved.actualWeightKg?.toString()).toBe(winner.body.actualWeightKg);
+      const fetched = await request(app!.getHttpServer())
+        .get(`/workouts/${workoutId}`)
+        .set('Cookie', ownerCookie);
+      expect(fetched.status).toBe(200);
+      expect(fetched.body.exercises[0].sets[0].revision).toBe(1);
+      // A legacy unconditioned write advances the same revision.
+      const legacy = await request(app!.getHttpServer())
+        .patch(route)
+        .set('Cookie', ownerCookie)
+        .send({ status: 'COMPLETED', actualReps: 12 });
+      expect(legacy.status).toBe(200);
+      expect(legacy.body.revision).toBe(2);
+      const stale = await request(app!.getHttpServer())
+        .patch(route)
+        .set('Cookie', ownerCookie)
+        .send({ status: 'SKIPPED', expectedRevision: 1 });
+      expect(stale.status).toBe(409);
+      const retry = await request(peer.getHttpServer())
+        .patch('/v1' + route)
+        .set('Cookie', ownerCookie)
+        .send({ status: 'COMPLETED', actualReps: 13, expectedRevision: 2 });
+      expect(retry.status).toBe(200);
+      expect(retry.body.revision).toBe(3);
+      // Direct old-binary-equivalent write does not know the revision column.
+      await prisma.$executeRaw`UPDATE "workout_sets" SET "notes" = 'legacy update' WHERE "id" = ${setId}`;
+      const final = await prisma.workoutSet.findUniqueOrThrow({ where: { id: setId } });
+      expect(final.revision).toBe(4);
+      expect(final.actualReps).toBe(13);
+      expect(final.notes).toBe('legacy update');
+      const denied = await request(app!.getHttpServer())
+        .patch(route)
+        .set('Cookie', otherAthleteCookie)
+        .send({ status: 'COMPLETED', expectedRevision: 4 });
+      expect([403, 404]).toContain(denied.status);
+      expect((await prisma.workoutSet.findUniqueOrThrow({ where: { id: setId } })).revision).toBe(
+        4,
+      );
+    } finally {
+      await peer?.close();
+      if (workoutId) await prisma.workout.deleteMany({ where: { id: workoutId } });
+    }
+  }, 20_000);
+
   it('should reject set updates when workout completes during the request', async () => {
     let workoutId: string | undefined;
 

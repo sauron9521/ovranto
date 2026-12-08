@@ -14,7 +14,7 @@ const adopted = clientEntrypointShadow('mobile', {
   'screens/progress': ['index', 'exercise'],
   'screens/sign-in': ['index'],
   'screens/trainer-athletes': ['index'],
-  'screens/workouts': ['index', 'create', 'calendar', 'details'],
+  'screens/workouts': ['index', 'create', 'calendar', 'details', 'templates'],
 });
 
 export function mobileSlicesShadow(platform) {

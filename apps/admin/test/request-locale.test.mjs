@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveRequestLocale } from '../src/i18n/resolve-request-locale';
+import { resolveRequestLocale } from '@ovranto/i18n/request-locale';
 
 describe('Admin request locale selection', () => {
   it('defaults to Ukrainian for missing or unsupported languages', () => {

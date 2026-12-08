@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { blankSet, ownCatalogExercise, type LocalExercise } from '../lib/own-template-editor';
 
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 import { exerciseListQueryOptions, ExerciseListRequestError } from '@features/exercises/client';
@@ -162,6 +164,134 @@ export function WorkoutExercisePicker({
               </Button>
             </nav>
           )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function OwnTemplateExercisePicker({
+  actorId,
+  disabled,
+  onAdd,
+}: {
+  actorId: string;
+  disabled: boolean;
+  onAdd: (exercise: LocalExercise) => void;
+}) {
+  const t = useTranslations('web.ownTemplates'),
+    common = useTranslations('web.receivedTemplates'),
+    auth = useAuthFailure();
+  const [term, setTerm] = useState(''),
+    [search, setSearch] = useState(''),
+    [page, setPage] = useState(1);
+  const query = useQuery({
+    ...exerciseListQueryOptions({
+      search,
+      page,
+      exerciseType: 'ALL',
+      muscleGroup: '',
+      equipment: '',
+    }),
+    enabled: !!search && !disabled,
+  });
+  const denied =
+    query.error instanceof ExerciseListRequestError && [401, 403].includes(query.error.status ?? 0);
+  useEffect(() => {
+    if (query.error instanceof ExerciseListRequestError) auth(query.error);
+  }, [query.error, auth]);
+  const current = term.trim() === search;
+  const rows =
+    current && !query.isError && !query.isFetching && !query.isPending
+      ? (query.data?.exercises.filter((row) => ownCatalogExercise(row, actorId)) ?? [])
+      : [];
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4">
+      <label className="block text-sm">
+        {t('search')}
+        <input
+          className="mt-1 min-h-11 w-full rounded-md border border-input bg-background px-3"
+          value={term}
+          maxLength={100}
+          disabled={disabled}
+          onChange={(e) => setTerm(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (!disabled && term.trim()) {
+                setSearch(term.trim());
+                setPage(1);
+              }
+            }
+          }}
+        />
+      </label>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={disabled || !term.trim()}
+        onClick={() => {
+          setSearch(term.trim());
+          setPage(1);
+        }}
+      >
+        {t('find')}
+      </Button>
+      {search && current && query.isFetching && <p role="status">{t('searching')}</p>}
+      {search && current && query.isError && (
+        <p role="alert">{denied ? common('forbidden') : t('searchFailed')}</p>
+      )}
+      {search && current && !query.isFetching && !query.isPending && !query.isError && (
+        <>
+          {!rows.length ? (
+            <p>{t('noExercises')}</p>
+          ) : (
+            <ul className="space-y-2">
+              {rows.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2"
+                >
+                  <span className="min-w-0 break-words">{row.name}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={disabled}
+                    aria-label={t('addExercise') + ': ' + row.name}
+                    onClick={() =>
+                      onAdd({
+                        key: crypto.randomUUID(),
+                        exerciseId: row.id,
+                        name: row.name,
+                        notes: '',
+                        sets: [{ key: crypto.randomUUID(), fields: blankSet() }],
+                      })
+                    }
+                  >
+                    {t('addExercise')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={disabled || page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              {common('previous')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={disabled || page >= (query.data?.pages ?? 1)}
+              onClick={() => setPage(page + 1)}
+            >
+              {common('next')}
+            </Button>
+          </div>
         </>
       )}
     </section>

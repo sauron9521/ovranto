@@ -5,6 +5,11 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import {
+  ADMIN_SESSION_ABSOLUTE_TTL_MS,
+  ADMIN_SESSION_IDLE_TTL_MS,
+} from '../../../src/common/auth/admin-session-lifetime.policy.js';
+import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import {
@@ -71,6 +76,7 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     const { AppModule } = await import('../../../src/app.module.js');
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();
+    enableUriVersioning(app);
     await app.init();
     prisma = app.get(PrismaService);
     app
@@ -255,6 +261,9 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     });
     expect(regrant.sessionEpoch).not.toBe(principal.membership.sessionEpoch);
     expect(await permits(principal)).toBe(false);
+    expect(await prisma.$transaction((tx) => service.recordActivity(tx, principal.sessionId))).toBe(
+      false,
+    );
   });
 
   it('never reuses an explicitly supplied epoch when replacing a row', async () => {
@@ -279,6 +288,7 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     const principal = await fixture();
     await prisma.user.update({ where: { id: principal.userId }, data: { status: 'SUSPENDED' } });
     expect(await permits(principal)).toBe(false);
+    expect(await service.revokeAll(principal.sessionId)).toBe(false);
     await prisma.user.update({
       where: { id: principal.userId },
       data: {
@@ -287,6 +297,52 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
       },
     });
     expect(await permits(principal)).toBe(false);
+    expect(await service.revokeAll(principal.sessionId)).toBe(false);
+  });
+
+  it('serializes owner-wide revocation across browsers and preserves other session realms', async () => {
+    const actor = await fixture('ADMIN');
+    const other = await fixture('ADMIN');
+    const { createdAt, lastActiveAt, expiresAt } = await prisma.session.findUniqueOrThrow({
+      where: { id: actor.sessionId },
+    });
+    const base = { userId: actor.userId, createdAt, lastActiveAt, expiresAt };
+    const pendingId = randomUUID();
+    const secondId = randomUUID();
+    const ordinaryId = randomUUID();
+    const legacyId = randomUUID();
+    await prisma.session.createMany({
+      data: [
+        {
+          ...base,
+          id: pendingId,
+          mfa: 'pending',
+          metadata: persistedAdminPendingMetadata(actor.membership.sessionEpoch),
+        },
+        {
+          ...base,
+          id: secondId,
+          mfa: 'verified',
+          metadata: persistedAdminTotpMetadata(actor.membership.sessionEpoch),
+        },
+        { ...base, id: ordinaryId, metadata: { purpose: 'web' } },
+        { ...base, id: legacyId, metadata: { purpose: 'admin', adminMfaFlow: 'challenge-v1' } },
+      ],
+    });
+
+    expect(await service.revokeAll(pendingId)).toBe(false);
+    const results = await Promise.all([
+      service.revokeAll(actor.sessionId),
+      service.revokeAll(secondId),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const remaining = await prisma.session.findMany({
+      where: { userId: actor.userId },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    expect(remaining.map(({ id }) => id)).toEqual([ordinaryId, legacyId].sort());
+    expect(await permits(other)).toBe(true);
   });
 
   it('retains owner, membership and exact session locks and denies contention', async () => {
@@ -324,6 +380,48 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
     expect(await permits(principal)).toBe(false);
   });
 
+  it('serializes concurrent activity updates without moving the absolute expiry', async () => {
+    const principal = await fixture();
+    const where = { id: principal.sessionId };
+    const now = Date.now();
+    const expiresAt = new Date(now + 60_000);
+    const createdAt = new Date(expiresAt.getTime() - ADMIN_SESSION_ABSOLUTE_TTL_MS);
+    const lastActiveAt = new Date(now - 120_000);
+    await prisma.session.update({ where, data: { createdAt, lastActiveAt, expiresAt } });
+    expect(await permits(principal)).toBe(true);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({ lastActiveAt });
+
+    const activity = () => prisma.$transaction((tx) => service.recordActivity(tx, where.id));
+    expect(await Promise.all([activity(), activity()])).toEqual([true, true]);
+    const renewed = await prisma.session.findUniqueOrThrow({ where });
+    expect(renewed.lastActiveAt.getTime()).toBeGreaterThanOrEqual(now);
+    expect(renewed).toMatchObject({ createdAt, expiresAt });
+    expect(await activity()).toBe(true);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toEqual(renewed);
+  });
+
+  it.each([
+    {
+      deadline: 'idle',
+      age: ADMIN_SESSION_IDLE_TTL_MS + 120_000,
+      idle: ADMIN_SESSION_IDLE_TTL_MS,
+      ttl: 60_000,
+    },
+    { deadline: 'absolute', age: ADMIN_SESSION_ABSOLUTE_TTL_MS, idle: 120_000, ttl: 60_000 },
+    { deadline: 'stored', age: 120_000, idle: 120_000, ttl: 0 },
+  ])('rejects activity after the $deadline deadline', async ({ age, idle, ttl }) => {
+    const principal = await fixture();
+    const where = { id: principal.sessionId };
+    const now = Date.now();
+    const lastActiveAt = new Date(now - idle);
+    await prisma.session.update({
+      where,
+      data: { createdAt: new Date(now - age), lastActiveAt, expiresAt: new Date(now + ttl) },
+    });
+    expect(await prisma.$transaction((tx) => service.recordActivity(tx, where.id))).toBe(false);
+    expect(await prisma.session.findUniqueOrThrow({ where })).toMatchObject({ lastActiveAt });
+  });
+
   it('keeps future-format sessions out of both live cookie realms', async () => {
     const principal = await fixture('ADMIN');
     expect(await permits(principal)).toBe(true);
@@ -335,5 +433,9 @@ describe('Persisted Admin session authority (internal PostgreSQL)', () => {
       .get('/users/me')
       .set('Cookie', `__Host-sid=${principal.token}`);
     expect(ordinary.status).toBe(401);
+    await request(app.getHttpServer())
+      .post('/v1/auth/admin-session/activity')
+      .set('Cookie', `__Host-admin-sid=${principal.token}`)
+      .expect(404);
   });
 });

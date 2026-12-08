@@ -11,7 +11,11 @@ const config = {
       name: 'athlete-workouts-public-entrypoint',
       severity: 'warn',
       from: { path: '^apps/athlete/src/', pathNot: workouts },
-      to: { path: workouts, pathNot: workouts + '(?:index|create|details|calendar|client)\\.ts$' },
+      to: {
+        path: workouts,
+        pathNot:
+          workouts + '(?:index|create|details|calendar|client|received-templates-server)\\.ts$',
+      },
     },
   ],
 };

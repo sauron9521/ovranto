@@ -210,6 +210,10 @@ export const workoutSetResponseSchema = objectSchema({
   id: uuidSchema,
   workoutExerciseId: uuidSchema,
   setNumber: integerSchema,
+  revision: {
+    ...integerSchema,
+    description: 'Server-owned set revision; send as expectedRevision for conditional writes',
+  },
   setType: setTypes,
   status: enumSchema(['PENDING', 'COMPLETED', 'SKIPPED']),
   plannedReps: nullable(integerSchema),

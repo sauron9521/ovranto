@@ -576,3 +576,281 @@ issued by a completed rotation remains a separate session. A future browser
 caller must serialize sign-out with proof submission. This private operation
 preserves ordinary cookies, other Admin sessions and legacy rows. Public
 route wiring, activity renewal and bulk revocation remain separate slices.
+
+## R4d.2c.4d — HTTP composition for browser sign-out
+
+The existing `POST /auth/admin-sign-out` and `POST /v1/auth/admin-sign-out`
+routes delegate through one Admin browser sign-out provider. The API module
+binds it to the current Admin session facade, preserving the existing success
+and 401 responses. The route retains its origin guard, cache policy, status
+and version metadata. Broad session revocation remains a separate command.
+
+The PostgreSQL HTTP acceptance test selects the membership-v2 command in a
+dedicated Nest test composition and exercises both routes. That command
+returns 204 for repeated or missing cookies, expires only the dedicated Admin
+cookie and deletes only the matching membership-v2 session. This is the
+response behavior to validate on staging before cutover. The API module
+continues to select the existing provider. The live binding requires the
+coordinated Admin migration and approved cutover.
+
+## R4d.2c.4e — verified browser activity
+
+The private membership-v2 browser command accepts a dedicated Admin cookie
+on POST from the trusted Admin Origin. The caller opens a dedicated
+transaction. The authority locks the current account and membership, then
+takes the session write lock before checking the current TOTP factor,
+membership epoch, credential fence and deadlines. Time is sampled after
+locking. The command returns false for an invalid session and runs with the
+existing `admin.console.read` permission.
+
+A valid session can advance `lastActiveAt` at most once per minute. The
+stored expiry and the original issuance time still bound the session at
+eight hours. Concurrent renewals take the session write lock directly.
+Regular session reads remain side-effect free. This browser command is an
+internal prerequisite for route integration and staging acceptance.
+
+## R4d.2c.4f — browser activity HTTP contract
+
+The Nest test controller composes `POST /v1/auth/admin-session/activity`
+with the membership-v2 command in its own transaction. The endpoint uses
+the Admin origin guard, the existing authentication cache policy and the
+default request quota. The selected command requires the exact browser
+Origin and dedicated cookie. A current session receives an empty 204.
+Rejected origins receive 403, and missing or ineligible sessions receive 401. Activity leaves the cookie and stored expiry intact.
+
+The route implementation is ready for the migrated Admin controller. The
+normal API composition produces 404 until the coordinated cutover.
+
+## R4d.2c.4g — revoke all persisted Admin sessions
+
+The private command requires a trusted POST with a current, verified Admin
+cookie and `admin.console.read`. It derives the owner from that exact
+session. In one transaction it takes the exclusive account lock used by
+credential issuance, revalidates the session and membership, and deletes all
+membership-v2 Admin sessions for that owner, including pending challenges.
+Other accounts, ordinary sessions, legacy sessions and refresh tokens are
+outside the command's scope.
+
+The browser clears the dedicated Admin cookie once the database transaction
+commits. A concurrent duplicate encounters the revoked session and is denied.
+A subsequent sign-in can start a new session through normal proof. This
+command prepares the coordinated Admin migration and staging tests.
+
+## R4d.2c.4h — revoke all over HTTP
+
+The test composition replaces the existing revoke-all binding for both
+`POST /auth/admin-sessions/revoke-all` and its `/v1` alias. The replacement
+retains the stable operation identifier, request quota and no-store policy.
+The persisted command verifies the dedicated cookie under the same transaction
+that revokes sessions. It returns an empty 204 and expires the Admin cookie on
+success. Invalid or already-revoked sessions receive 401. Untrusted Origins
+receive 403.
+
+The standard API composition selects legacy session authority. The verified
+membership-v2 route is prepared for the coordinated cutover and staging
+acceptance.
+
+## R4d.2c.4i — password challenge over HTTP
+
+The Admin login controller delegates through a browser sign-in provider and
+retains the existing request schema, operation ID and shared quota for both
+`POST /auth/admin-login` and its `/v1` alias. The standard API still selects
+the legacy provider. A dedicated Nest test composition selects the
+membership-v2 provider.
+
+The replacement requires the exact Admin Origin before account lookup.
+It resolves the owner from the submitted email through the Accounts facade
+and checks the password against the current credentials. Unknown and
+unenrolled accounts receive generic credential rejection with dummy password
+verification. An eligible account receives `{ "mfaRequired": true }` and a
+host-only Admin cookie for the pending challenge. The cookie can identify
+that challenge but cannot authorize a protected read. The new flow needs
+the TOTP completion route and coordinated cutover before activation.
+
+## R4d.2c.4j — TOTP challenge completion over HTTP
+
+The Nest test composition exposes `POST /v1/auth/admin-mfa/totp` for the
+membership-v2 challenge. It accepts a six-digit code from the exact Admin
+Origin, uses the dedicated Admin cookie to find the pending challenge, and
+enforces the authentication HTTP quota as well as the existing account-level
+quota. The request body contains only the code. Failed proof returns a
+generic 401 and sends no cookie. Rejected Origin requests receive 403.
+
+On success, the pending session is consumed and the browser receives a
+rotated host-only cookie and `{ "mfaRequired": false }` after the verified
+session and its audit event commit. Responses use the authentication
+no-store policy. The endpoint is registered only in the test composition.
+The standard API returns 404 before the coordinated cutover.
+
+## R4d.2c.4k — Admin session identity over HTTP
+
+The Nest test composition replaces the session identity binding for
+`GET /auth/admin-session` and its `/v1` alias, including HEAD. The selected
+reader resolves the dedicated verified cookie in a transaction with the
+`admin.console.read` permission. Success returns the existing
+`{ "id": "<account id>", "role": "ADMIN" }` browser contract. The role
+field is a compatibility value and administrative permissions come from
+the current membership.
+
+The endpoint retains the operation identifier, quota and no-store policy.
+Trusted server-side reads can omit Origin. Foreign Origins receive 403,
+and missing, pending, ordinary, ambiguous, expired or revoked cookies
+receive 401.
+Reads neither replace the cookie nor extend the idle or absolute deadline.
+The standard API continues to use the existing session reader until the
+coordinated cutover.
+
+## R4d.2c.4l — Admin session lifecycle in one HTTP composition
+
+The PostgreSQL suite replaces the Admin authentication module once per test
+application. That composition selects the membership-v2 password, TOTP,
+identity, activity, sign-out and revoke-all operations. A second application
+uses the standard composition for legacy rejection checks.
+
+One HTTP scenario traces the password-issued cookie through TOTP rotation,
+identity and activity. Scoped sign-out clears a separate pending session
+while the verified session remains usable. Revoke-all then removes that
+verified session and the owner's remaining pending challenge, preserving their
+ordinary session. The sign-out controller is shared by both compositions
+with its existing route and legacy production provider.
+
+## R4d.2c.4m — Admin session lifecycle over loopback HTTPS
+
+The persisted Admin test composition listens on HTTPS on an ephemeral loopback
+port and uses that address as its trusted Admin Origin. Requests verify a
+temporary certificate explicitly. A client without that certificate fails
+the TLS handshake.
+
+Two isolated HTTP cookie jars exercise password login, TOTP rotation,
+session identity, activity, scoped sign-out and bulk revocation. They carry
+the Admin cookies between requests and assert the Secure, HttpOnly, host-only
+and SameSite=Strict attributes. This covers HTTPS and cookie handoff
+in the Nest test composition. Browser behavior through the Next.js proxy
+and HTTPS staging acceptance remain separate.
+
+## R4d.2c.4n — Admin MFA through the Next.js rewrite
+
+The PostgreSQL integration suite also starts the actual Next.js Admin
+server and exercises its `/backend/*` rewrite to the persisted Admin test
+composition. Both listeners use loopback HTTPS and independently generated
+test certificates. The proxy trusts the Nest certificate and the test
+client trusts the Next.js certificate.
+
+The scenario passes the exact Next.js Origin through the rewrite. It rejects
+the upstream Origin on TOTP, forwards the pending and rotated host-only
+cookies, and verifies session identity and sign-out through the proxy. The
+scenario uses an HTTP cookie jar. Browser rendering and HTTPS staging are
+outside this test.
+
+## R4d.2c.4o — Chromium cookie behavior over HTTPS
+
+The Admin browser CI job also runs the membership-v2 password, TOTP,
+session identity and sign-out flow in real Chromium through the Next.js
+rewrite. It uses `localhost` as the Admin host and the loopback IP as a
+separate host on the same listener.
+The browser's certificate exception is limited to the temporary proxy key.
+
+Browser requests supply their own Origin and cookies. The scenario checks
+that Chromium stores a Secure, HttpOnly, SameSite=Strict cookie on the
+Admin host, replaces it after TOTP, keeps it off the second host and
+removes it on sign-out. This first version drove the browser's fetch API.
+R4d.2c.4q extends the same scenario to the sign-in form.
+
+## R4d.2c.4p — Admin TOTP sign-in form
+
+The Admin sign-in feature can render an explicit persisted-TOTP mode.
+After password proof starts a pending challenge, it clears the password
+and prompts for the six-digit authenticator code. Verification and session
+identity use the versioned routes, and the form opens the Admin workspace
+only after the API returns an authorized session.
+
+Invalid proof and rate limits preserve the challenge for manual retry.
+Restart and unusable verification send a scoped sign-out request and
+return to the credentials form. The standard sign-in page continues
+selecting the legacy mode. Enabling this flow requires the coordinated
+API and Admin rollout.
+
+## R4d.2c.4q — Admin TOTP form in Chromium
+
+The HTTPS Chromium scenario renders the real Admin sign-in form in
+persisted-TOTP mode. A route in the disposable Next.js app selects the
+mode and uses the real rewrite to the PostgreSQL-backed Nest test
+composition. The standard Admin route continues to select legacy mode.
+
+The browser submits credentials and sees the TOTP prompt. A wrong code
+leaves the challenge pending and the workspace inaccessible. A fresh code
+rotates the host-only cookie, triggers the form's versioned identity
+check, and opens the actual Admin workspace. The test also verifies
+cookie isolation from the loopback peer host and removal on sign-out.
+HTTPS staging acceptance and rollout remain separate.
+
+## R4d.2c.4r — Sign out from the Admin overview
+
+The Admin overview offers a browser sign-out action using the existing
+versioned endpoint. It replaces the protected page with the sign-in
+document once the API ends the session or reports it unauthorized.
+Transport and other HTTP failures leave the action available to retry.
+
+The real legacy browser suite verifies that ordinary sessions and the
+Admin session in a second browser survive scoped sign-out. The HTTPS
+membership-v2 browser scenario verifies the cookie is removed and the
+server denies a fresh request to the protected overview.
+
+## R4d.2c.4s — Sign out from protected Admin pages
+
+The users directory, account detail, notifications and trainer application
+queue share the overview's sign-out action. Each page exposes it after its
+existing server-side Admin session check, including when the signed-in
+operator cannot read the requested resource.
+
+The real browser suite signs out from the trainer application queue and
+verifies that the ordinary product session and the other browser's Admin
+session remain authorized. The queue hides the action when the Admin
+session check fails.
+
+## R4d.2c.4t — Return to Admin sign-in
+
+Protected server-rendered Admin pages link to the dedicated sign-in form
+when the session is missing or unauthorized. The directory, account detail
+and trainer application queue also show the link if their protected API read
+returns 401 after the session check. Permission and availability errors keep
+their existing messages.
+
+Chromium covers the link from all protected routes with an ordinary product
+session and follows it from the trainer queue after real Admin revocation.
+
+## R4d.2c.4u — Session recovery in an open Admin inbox
+
+If a count, list or mark-read request reports HTTP 401, the open inbox
+hides private data, clears the owner's notification queries and offers
+the same sign-in link as the protected server-rendered pages. The
+existing access-change message and reopen action still apply to 403
+and 409. The inbox never replays a failed mutation.
+
+The real browser test revokes the session from another context, refreshes
+the open inbox and follows its sign-in link after the notification content
+disappears.
+
+## R4d.2c.4v — Restart a pending Admin MFA sign-in
+
+The HTTPS Chromium scenario now presses **Start over** in the real Admin
+TOTP form. Scoped sign-out removes the pending row from PostgreSQL and
+clears the browser cookie. The form returns to the credentials step with
+a blank password, and the canceled attempt produces no verification event.
+
+Resubmitting credentials creates a fresh pending cookie and a blank
+code field. The scenario then checks rejection of an invalid code,
+successful TOTP confirmation and sign-out from the protected workspace.
+
+## R4d.2d — Verified principal for protected browser POST commands
+
+The internal browser adapter resolves the operator for POST commands only
+after the exact trusted Admin Origin and dedicated cookie checks. The
+existing persisted authority requires a current verified TOTP session and
+every permission requested by the caller. A missing session, an empty
+permission list or a revoked membership denies authorization.
+
+The caller keeps the transaction open through its protected work. Commands
+that modify the operator session need the existing write-lock path.
+This adds an internal boundary for future commands. Controller wiring and
+fresh step-up for sensitive actions remain separate.
