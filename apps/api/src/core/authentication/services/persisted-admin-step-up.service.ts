@@ -16,8 +16,8 @@ import {
 } from './auth-account-throttle.service.js';
 import type { PersistedAdminSessionAuthorityService } from './persisted-admin-session-authority.service.js';
 
-type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
-type StepUpProof = Readonly<{ password: string; code: string }>;
+export type AdminPrincipal = Readonly<{ userId: string; sessionId: string }>;
+export type StepUpProof = Readonly<{ password: string; code: string }>;
 
 /**
  * Internal step-up for one command. The caller must resolve the principal

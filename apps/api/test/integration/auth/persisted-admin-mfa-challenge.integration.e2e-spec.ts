@@ -25,6 +25,7 @@ import {
 import { AuthenticationModule } from '../../../src/core/authentication/authentication.module.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
+import { PersistedAdminBrowserStepUpService } from '../../../src/core/authentication/services/persisted-admin-browser-step-up.service.js';
 import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
 import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
@@ -509,7 +510,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await resolve(ownerVerified.token, required)).toBeNull();
   });
 
-  it('requires a fresh TOTP step and rolls the proof back if the command fails', async () => {
+  it('requires a verified Admin browser POST and rolls step-up back if the command fails', async () => {
     const owner = await enrolled();
     const now = Date.now();
     const required = ['admin.accounts.manage'] as const;
@@ -518,18 +519,46 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       vi.setSystemTime(now);
       const pending = (await service.begin(owner.userId, password))!;
       const signInCode = codeAt(owner.secret);
+      const browserStepUp = new PersistedAdminBrowserStepUpService(prisma, browser, stepUp);
+      const post = (token: string) => ({
+        method: 'POST',
+        headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` },
+      });
+      const deniedCommand = vi.fn(async () => 'unexpected');
+      const signInProof = { password, code: signInCode };
+      expect(
+        await browserStepUp.execute(post(pending.token), required, signInProof, deniedCommand),
+      ).toBeNull();
+
       const verified = (await service.complete(pending.token, signInCode))!;
       const actor = { userId: owner.userId, sessionId: verified.session.id };
-      const deniedCommand = vi.fn(async () => 'unexpected');
+      const adminPost = post(verified.token);
       expect(
-        await stepUp.execute(actor, required, { password, code: signInCode }, deniedCommand),
+        await browserStepUp.execute(adminPost, required, signInProof, deniedCommand),
       ).toBeNull();
 
       vi.setSystemTime(now + 30_000);
       const freshCode = codeAt(owner.secret);
+      const proof = { password, code: freshCode };
+      await expect(
+        browserStepUp.execute(
+          { ...adminPost, headers: { cookie: adminPost.headers.cookie } },
+          required,
+          proof,
+          deniedCommand,
+        ),
+      ).rejects.toThrow('Administrative request origin not trusted');
       expect(
-        await stepUp.execute(
-          actor,
+        await browserStepUp.execute(
+          { ...adminPost, headers: { origin: adminOrigin } },
+          required,
+          proof,
+          deniedCommand,
+        ),
+      ).toBeNull();
+      expect(
+        await browserStepUp.execute(
+          adminPost,
           required,
           { password: 'incorrect-password', code: freshCode },
           deniedCommand,
@@ -538,7 +567,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       const where = { id: owner.userId };
       const select = { preferredLocale: true } as const;
       await expect(
-        stepUp.execute(actor, required, { password, code: freshCode }, async (tx) => {
+        browserStepUp.execute(adminPost, required, proof, async (tx) => {
           await tx.user.update({ where, data: { preferredLocale: 'en' } });
           throw new Error('Test command failed');
         }),
@@ -546,15 +575,13 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBeNull();
 
       expect(
-        await stepUp.execute(actor, required, { password, code: freshCode }, (tx, resolved) => {
+        await browserStepUp.execute(adminPost, required, proof, (tx, resolved) => {
           expect(resolved).toEqual(actor);
           return tx.user.update({ where, data: { preferredLocale: 'en' }, select });
         }),
       ).toEqual({ preferredLocale: 'en' });
       expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBe('en');
-      expect(
-        await stepUp.execute(actor, required, { password, code: freshCode }, deniedCommand),
-      ).toBeNull();
+      expect(await browserStepUp.execute(adminPost, required, proof, deniedCommand)).toBeNull();
       expect(deniedCommand).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
