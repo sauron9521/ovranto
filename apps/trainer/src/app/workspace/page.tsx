@@ -158,9 +158,13 @@ export default async function TrainerWorkspacePage({
                   key={program.id}
                   className="flex min-w-0 items-center justify-between gap-3 py-3"
                 >
-                  <span className="min-w-0 truncate font-medium" title={program.title}>
+                  <Link
+                    href={'/workspace/programs/' + encodeURIComponent(program.id)}
+                    prefetch={false}
+                    className="min-w-0 rounded-sm py-3 font-medium break-words text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
                     {program.title}
-                  </span>
+                  </Link>
                   <span className="shrink-0 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
                     {program.status === 'DRAFT'
                       ? t.programStatusDraft
