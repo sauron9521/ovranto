@@ -54,7 +54,16 @@ test('verification only consumes email token after explicit user action', async 
     'utf8',
   );
   const page = await readFile(new URL('../src/app/verify-email/page.tsx', import.meta.url), 'utf8');
-  const backend = await readFile(new URL('../../api/src/app.module.ts', import.meta.url), 'utf8');
+  const backend = await readFile(
+    new URL('../../api/src/http-composition.ts', import.meta.url),
+    'utf8',
+  );
+  const backendRoot = await readFile(
+    new URL('../../api/src/app.module.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(backendRoot, /from '\.\/http-composition\.js'/);
+  assert.match(backendRoot, /\.\.\.createHttpImports\(/);
   const contract = await readFile(
     new URL('../../../packages/api-client/src/generated/schema.d.ts', import.meta.url),
     'utf8',
