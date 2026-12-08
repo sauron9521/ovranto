@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardedExecFileSync as execFileSync, withGitGuard } from './agent-git-guard.mjs';
 
 const mainRef = 'refs/heads/main';
 const trackingRef = 'refs/remotes/origin/main';
@@ -173,7 +173,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const options = parseSyncArgs(process.argv.slice(2));
     const result =
       options.action === 'apply'
-        ? syncMain(options)
+        ? withGitGuard({ action: 'maintenance' }, () => syncMain(options))
         : options.action === 'check-base'
           ? verifyBase()
           : inspectSync();

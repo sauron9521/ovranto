@@ -99,7 +99,11 @@ export function withRepositoryLock(
     assertFile(path, fd);
     held.add(path);
     let active = true;
-    const run = (command, args, { input, timeoutMs = 300000 } = {}) => {
+    const run = (
+      command,
+      args,
+      { input, timeoutMs = 300000, cwd: childCwd = cwd, env = process.env } = {},
+    ) => {
       if (!active) throw new Error('Agent lock: critical section ended');
       if (
         typeof command !== 'string' ||
@@ -114,13 +118,13 @@ export function withRepositoryLock(
       // The synchronous child inherits the locked open file description.
       // If the parent dies, a surviving child that retains fd 3 keeps the lock.
       return spawnSync(command, args, {
-        cwd,
+        cwd: childCwd,
         input,
         encoding: 'utf8',
         stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe', fd],
         timeout: timeoutMs,
         maxBuffer: 32 * 1024 * 1024,
-        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
+        env: { ...env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
       });
     };
     let value;

@@ -10,6 +10,7 @@ export const advisoryTargets = Object.freeze({ branches: 15, worktrees: 6, behin
 function inventoryKey(report) {
   return JSON.stringify({
     main: report.trackingMain,
+    registryRevision: report.registryRevision,
     branches: report.branches.map(({ name, sha }) => [name, sha]),
     worktrees: report.worktrees,
   });

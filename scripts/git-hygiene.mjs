@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { guardedExecFileSync as execFileSync, withGitGuard } from './agent-git-guard.mjs';
+import { readRegistry } from './agent-registry.mjs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { archiveBranch, parseMutationArgs, restoreBranch } from './git-branch-recovery.mjs';
@@ -153,11 +154,24 @@ export function inspectRepository({ cwd = process.cwd(), github = false } = {}) 
   } else {
     warnings.push('Local snapshot only; use --github for live PR and remote evidence.');
   }
-  const classified = branches.map((branch) => ({ ...branch, ...classifyBranch(branch, evidence) }));
+  const registry = readRegistry({ cwd });
+  const claimed = new Set(
+    registry.state.tasks
+      .filter((task) => !['finished', 'cancelled'].includes(task.status))
+      .map((task) => task.branch),
+  );
+  const classified = branches.map((branch) => ({
+    ...branch,
+    ...(claimed.has(branch.name) && branch.name !== 'main'
+      ? { status: 'registered-agent-task' }
+      : classifyBranch(branch, evidence)),
+  }));
+
   const counts = {};
   for (const branch of classified) counts[branch.status] = (counts[branch.status] ?? 0) + 1;
   return {
     root,
+    registryRevision: registry.revision,
     trackingMain,
     ahead,
     behind,
@@ -189,10 +203,11 @@ function main() {
   const args = process.argv.slice(2);
   if (args[0] === 'restore' || args.includes('--apply')) {
     const mutation = parseMutationArgs(args);
-    const result =
+    const result = withGitGuard({ action: 'maintenance' }, () =>
       mutation.command === 'restore'
         ? restoreBranch(mutation)
-        : archiveBranch({ ...mutation, inspect: inspectRepository });
+        : archiveBranch({ ...mutation, inspect: inspectRepository }),
+    );
     console.log(JSON.stringify(result, null, 2));
     return;
   }

@@ -252,3 +252,23 @@ test('CLI accepts only diagnostic flags and distinguishes review from incomplete
   assert.throws(() => parseHealthArgs(['--github', '--github']));
   assert.equal(reportExitCode({ status: 'incomplete' }, true), 1);
 });
+
+test('registry revision changes invalidate otherwise identical live inventory', () => {
+  let calls = 0;
+  const report = collectHealth(
+    options({
+      github: true,
+      repository: ({ github }) => ({
+        ...local(),
+        liveVerified: github,
+        registryRevision: ++calls === 3 ? 'b'.repeat(40) : 'c'.repeat(40),
+        remoteBranches: 1,
+        counts: {},
+        warnings: [],
+      }),
+    }),
+  );
+  assert.equal(report.status, 'incomplete');
+  assert.equal(report.live.cleanup, null);
+  assert.equal(report.live.merge, null);
+});
