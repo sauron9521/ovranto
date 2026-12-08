@@ -5,8 +5,9 @@ import { loadTrainerClients, parseTrainerClientsPage } from '../src/shared/api/t
 const apiOrigin = 'https://api.internal.test';
 const cookie = '__Host-sid=opaque';
 
+const relationId = '123e4567-e89b-42d3-a456-426614174000';
 const record = {
-  id: 'relation-1',
+  id: relationId,
   trainerId: 'trainer-1',
   athleteId: 'athlete-1',
   status: 'ACTIVE',
@@ -60,7 +61,7 @@ describe('Trainer dashboard read boundary', () => {
     const result = await loadTrainerClients(cookie, 2, apiOrigin, send);
     expect(result).toEqual({
       kind: 'ready',
-      clients: [{ id: 'relation-1', email: 'athlete@example.test' }],
+      clients: [{ id: relationId, email: 'athlete@example.test' }],
       page: 2,
       total: 9,
       totalPages: 2,
@@ -130,6 +131,43 @@ describe('Trainer dashboard read boundary', () => {
         await loadTrainerClients(cookie, 2, apiOrigin, async () => Response.json(payload)),
       ).toEqual({ kind: 'unavailable' });
     }
+  });
+
+  it.each([
+    { ...pageResponse, meta: { ...pageResponse.meta, totalPages: 3 } },
+    { ...pageResponse, meta: { ...pageResponse.meta, total: 8, totalPages: 1 } },
+    { ...pageResponse, meta: { ...pageResponse.meta, skip: 0 } },
+    {
+      data: [record, { ...record, id: relationId.toUpperCase() }],
+      meta: { total: 10, skip: 8, take: 8, totalPages: 2 },
+    },
+    { ...pageResponse, data: [{ ...record, id: '..' }] },
+    { ...pageResponse, data: [{ ...record, athlete: { ...record.athlete, email: '' } }] },
+    {
+      ...pageResponse,
+      data: [{ ...record, athlete: { ...record.athlete, email: 'a@@example.test' } }],
+    },
+    {
+      ...pageResponse,
+      data: [
+        { ...record, athlete: { ...record.athlete, email: 'a'.repeat(320) + '@example.test' } },
+      ],
+    },
+    { ...pageResponse, data: [null] },
+  ])('rejects inconsistent metadata and invalid or duplicate rows %#', async (payload) => {
+    expect(
+      await loadTrainerClients(cookie, 2, apiOrigin, async () => Response.json(payload)),
+    ).toEqual({ kind: 'unavailable' });
+  });
+
+  it('accepts a consistent empty out-of-range page without a second request', async () => {
+    let calls = 0;
+    const result = await loadTrainerClients(cookie, 2, apiOrigin, async () => {
+      calls += 1;
+      return Response.json({ data: [], meta: { total: 1, skip: 8, take: 8, totalPages: 1 } });
+    });
+    expect(result).toEqual({ kind: 'ready', clients: [], page: 2, total: 1, totalPages: 1 });
+    expect(calls).toBe(1);
   });
 
   it('fails closed on unsafe origin, redirect, malformed JSON or network outage', async () => {
