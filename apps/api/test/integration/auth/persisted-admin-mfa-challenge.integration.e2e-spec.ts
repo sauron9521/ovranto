@@ -245,6 +245,8 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     );
     stepUp = new PersistedAdminStepUpService(
       config,
+      prisma,
+      passwords,
       app.get(PersistedAdminSessionAuthorityService),
       app.get(PrismaMfaStore),
       app.get(AuthAccountThrottleService),
@@ -519,14 +521,24 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       const verified = (await service.complete(pending.token, signInCode))!;
       const actor = { userId: owner.userId, sessionId: verified.session.id };
       const deniedCommand = vi.fn(async () => 'unexpected');
-      expect(await stepUp.execute(actor, required, signInCode, deniedCommand)).toBeNull();
+      expect(
+        await stepUp.execute(actor, required, { password, code: signInCode }, deniedCommand),
+      ).toBeNull();
 
       vi.setSystemTime(now + 30_000);
       const freshCode = codeAt(owner.secret);
+      expect(
+        await stepUp.execute(
+          actor,
+          required,
+          { password: 'incorrect-password', code: freshCode },
+          deniedCommand,
+        ),
+      ).toBeNull();
       const where = { id: owner.userId };
       const select = { preferredLocale: true } as const;
       await expect(
-        stepUp.execute(actor, required, freshCode, async (tx) => {
+        stepUp.execute(actor, required, { password, code: freshCode }, async (tx) => {
           await tx.user.update({ where, data: { preferredLocale: 'en' } });
           throw new Error('Test command failed');
         }),
@@ -534,14 +546,61 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBeNull();
 
       expect(
-        await stepUp.execute(actor, required, freshCode, (tx, resolved) => {
+        await stepUp.execute(actor, required, { password, code: freshCode }, (tx, resolved) => {
           expect(resolved).toEqual(actor);
           return tx.user.update({ where, data: { preferredLocale: 'en' }, select });
         }),
       ).toEqual({ preferredLocale: 'en' });
       expect((await prisma.user.findUniqueOrThrow({ where, select })).preferredLocale).toBe('en');
-      expect(await stepUp.execute(actor, required, freshCode, deniedCommand)).toBeNull();
+      expect(
+        await stepUp.execute(actor, required, { password, code: freshCode }, deniedCommand),
+      ).toBeNull();
       expect(deniedCommand).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects a password that changed between verification and the command transaction', async () => {
+    const owner = await enrolled();
+    const passwords = app.get(PasswordHasher);
+    const replacementPassword = 'Test-only replaced Admin password';
+    const replacementHash = await passwords.hash(replacementPassword);
+    const verify = passwords.verify.bind(passwords);
+    const now = Date.now();
+    const required = ['admin.accounts.manage'] as const;
+    const command = vi.fn(async () => 'done');
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+      const actor = { userId: owner.userId, sessionId: verified.session.id };
+      vi.setSystemTime(now + 30_000);
+      const code = codeAt(owner.secret);
+      const verification = vi
+        .spyOn(passwords, 'verify')
+        .mockImplementationOnce(async (submitted, storedHash) => {
+          const matches = await verify(submitted, storedHash);
+          // Isolate the password equality check from the independent session fence.
+          await prisma.user.update({
+            where: { id: owner.userId },
+            data: { passwordHash: replacementHash },
+          });
+          return matches;
+        });
+      try {
+        expect(await stepUp.execute(actor, required, { password, code }, command)).toBeNull();
+        expect(command).not.toHaveBeenCalled();
+      } finally {
+        verification.mockRestore();
+      }
+
+      expect(
+        await stepUp.execute(actor, required, { password: replacementPassword, code }, command),
+      ).toBe('done');
+      expect(command).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }
@@ -560,7 +619,9 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         const pending = (await service.begin(owner.userId, password))!;
         const signInCode = codeAt(owner.secret);
         const pendingActor = { userId: owner.userId, sessionId: pending.session.id };
-        expect(await stepUp.execute(pendingActor, required, signInCode, command)).toBeNull();
+        expect(
+          await stepUp.execute(pendingActor, required, { password, code: signInCode }, command),
+        ).toBeNull();
 
         const verified = (await service.complete(pending.token, signInCode))!;
         const actor = { userId: owner.userId, sessionId: verified.session.id };
@@ -571,7 +632,9 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
           });
         }
         vi.setSystemTime(now + (status === 'expired' ? ADMIN_SESSION_IDLE_TTL_MS : 30_000));
-        expect(await stepUp.execute(actor, required, codeAt(owner.secret), command)).toBeNull();
+        expect(
+          await stepUp.execute(actor, required, { password, code: codeAt(owner.secret) }, command),
+        ).toBeNull();
         expect(command).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
