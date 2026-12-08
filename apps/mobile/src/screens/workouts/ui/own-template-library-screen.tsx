@@ -43,6 +43,13 @@ export function OwnTemplateLibraryScreen() {
       ? query.data
       : undefined;
   const blocked = mutation.isPending || (!!result && result.kind !== 'invalid');
+  if (data && !blocked) {
+    const folderPage = Math.min(filters.folderPage, Math.max(1, data.folders.totalPages));
+    const page = Math.min(filters.page, Math.max(1, data.templates.totalPages));
+    if (folderPage !== filters.folderPage || page !== filters.page) {
+      setFilters({ ...filters, folderPage, page });
+    }
+  }
   function change(next: Partial<LibraryQuery>) {
     if (blocked || lock.current) return;
     setArchive(null);

@@ -150,6 +150,46 @@ describe('Own template mobile UI', () => {
     await view.rerender(tree());
     expect(view.queryByText('Own plan')).toBeNull();
   });
+  it.each(['page', 'folderPage'] as const)('recovers an out-of-range %s', async (field) => {
+    const list = field === 'page' ? 'templates' : 'folders';
+    const folderList = field === 'folderPage';
+    let totalPages = 3;
+    vi.mocked(useOwnLibrary).mockImplementation(
+      (filters) =>
+        ({
+          query: {
+            ...query,
+            data: {
+              ...library,
+              [list]: {
+                ...library[list],
+                data: filters[field] > totalPages ? [] : library[list].data,
+                totalPages,
+              },
+            },
+          },
+          scope: { isCurrent: mocks.current },
+          mutation: { mutate: mocks.mutate, isPending: false },
+          available: true,
+        }) as unknown as ReturnType<typeof useOwnLibrary>,
+    );
+    const view = await render(tree());
+    if (folderList) {
+      await fireEvent.press(view.getAllByText('Archived')[0]!);
+    }
+    await fireEvent.press(view.getByText('Next'));
+    await fireEvent.press(view.getByText('Next'));
+    expect(useOwnLibrary).toHaveBeenLastCalledWith(expect.objectContaining({ [field]: 3 }));
+
+    totalPages = 2;
+    await view.rerender(tree());
+
+    expect(useOwnLibrary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ [field]: 2, folderStatus: folderList ? 'archived' : 'active' }),
+    );
+    expect(view.getByText(folderList ? folder.name : row.title)).toBeTruthy();
+  });
+
   it('shows incomplete and archived templates without apply controls', async () => {
     vi.mocked(canApplyOwn).mockReturnValue(false);
     const resource = {
