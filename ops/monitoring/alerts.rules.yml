@@ -269,3 +269,25 @@ groups:
           severity: warning
         annotations:
           summary: 'Notification worker reported a batch failure'
+
+      # Explicit failures only: optional absence and scrape outage are UNKNOWN.
+      # Candidate warnings; activate only after private scrape/receiver acceptance.
+      - alert: GymNotificationWorkerLifecycleSnapshotFailed
+        expr: |
+          gym_api_notification_worker_lifecycle_snapshot_success == 0
+          and on(job, instance) up == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Notification worker lifecycle metrics cannot be collected'
+
+      - alert: GymNotificationWorkerAdmissionSnapshotFailed
+        expr: |
+          gym_api_notification_worker_admission_snapshot_success == 0
+          and on(job, instance) up == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Notification worker admission metrics cannot be collected'

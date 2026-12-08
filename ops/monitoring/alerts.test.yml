@@ -511,3 +511,192 @@ tests:
       - eval_time: 10m
         alertname: GymNotificationUnknownDelivery
         exp_alerts: []
+
+  - name: 'worker telemetry explicit failures are independent, sustained and target scoped'
+    interval: 1m
+    input_series:
+      - series: 'up{job="api",instance="lifecycle"}'
+        values: '1+0x8'
+      - series: 'up{job="api",instance="admission"}'
+        values: '1+0x8'
+      - series: 'gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance="lifecycle"}'
+        values: '0 0 0 0 1 1 1 1 1'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="lifecycle"}'
+        values: '1+0x8'
+      - series: 'gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance="admission"}'
+        values: '1+0x8'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="admission"}'
+        values: '1 0 0 0 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GymNotificationWorkerLifecycleSnapshotFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: GymNotificationWorkerLifecycleSnapshotFailed
+        exp_alerts:
+          - exp_labels: { severity: warning, job: api, instance: lifecycle }
+            exp_annotations:
+              summary: 'Notification worker lifecycle metrics cannot be collected'
+      - eval_time: 3m
+        alertname: GymNotificationWorkerAdmissionSnapshotFailed
+        exp_alerts:
+          - exp_labels: { severity: warning, job: api, instance: admission }
+            exp_annotations:
+              summary: 'Notification worker admission metrics cannot be collected'
+      - eval_time: 5m
+        alertname: GymNotificationWorkerLifecycleSnapshotFailed
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: GymNotificationWorkerAdmissionSnapshotFailed
+        exp_alerts: []
+
+  - name: 'worker telemetry absence, transient failures and scrape outages do not fire snapshot alerts'
+    interval: 1m
+    input_series:
+      - series: 'up{job="api",instance="api-only"}'
+        values: '1+0x8'
+      - series: 'up{job="api",instance="down"}'
+        values: '0+0x8'
+      - series: 'gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance="down"}'
+        values: '0+0x8'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="down"}'
+        values: '0+0x8'
+      - series: 'up{job="api",instance="transient"}'
+        values: '1+0x8'
+      - series: 'gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance="transient"}'
+        values: '1 0 1 1 1 1 1 1 1'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="transient"}'
+        values: '1 0 1 1 1 1 1 1 1'
+      - series: 'gym_api_notification_worker_admission_saturated{job="api",instance="transient"}'
+        values: '1+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: GymNotificationWorkerLifecycleSnapshotFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GymNotificationWorkerAdmissionSnapshotFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: GymNotificationWorkerLifecycleSnapshotFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: GymNotificationWorkerAdmissionSnapshotFailed
+        exp_alerts: []
+
+  - name: 'all dashboard queries preserve missing observations'
+    interval: 1m
+    promql_expr_test:
+      - expr: 'up{job="api",instance=~".*"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'gym_api_notification_queue_snapshot_success{job="api",instance=~".*"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_phase{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_heartbeat_age_seconds{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_active_duration_seconds{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_last_batch_duration_seconds{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(rate(gym_api_notification_worker_batches_total{job="api",instance=~".*"}[5m])) and on(job, instance) gym_api_notification_worker_lifecycle_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_admission_limit{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_admission_active{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_admission_waiting{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_admission_saturated{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_worker_admission_pending_age_seconds{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(rate(gym_api_notification_worker_admission_wait_seconds_total{job="api",instance=~".*",outcome="waited"}[5m]) / (rate(gym_api_notification_worker_admission_requests_total{job="api",instance=~".*",outcome="waited"}[5m]) > 0)) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(rate(gym_api_notification_worker_admission_requests_total{job="api",instance=~".*"}[5m])) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_due_rows{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_expired_leases{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_oldest_due_seconds{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: '(gym_api_notification_queue_rows{job="api",instance=~".*",state=~"dead_letter|unknown"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'rate(gym_api_notification_outbox_results_total{job="api",instance=~".*"}[5m]) and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'rate(gym_api_notification_email_results_total{job="api",instance=~".*"}[5m]) and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'histogram_quantile(0.95, rate(gym_api_notification_email_attempt_duration_seconds_bucket{job="api",instance=~".*"}[5m])) and on(job, instance) (rate(gym_api_notification_email_attempt_duration_seconds_count{job="api",instance=~".*"}[5m]) > 0) and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 5m
+        exp_samples: []
+
+  - name: 'dashboard keeps queue replicas separate and omits zero-denominator mean wait'
+    interval: 1m
+    input_series:
+      - series: 'up{job="api",instance="a"}'
+        values: '1+0x6'
+      - series: 'up{job="api",instance="b"}'
+        values: '1+0x6'
+      - series: 'gym_api_notification_queue_snapshot_success{job="api",instance="a"}'
+        values: '1+0x6'
+      - series: 'gym_api_notification_queue_snapshot_success{job="api",instance="b"}'
+        values: '1+0x6'
+      - series: 'gym_api_notification_due_rows{job="api",instance="a",queue="outbox"}'
+        values: '7+0x6'
+      - series: 'gym_api_notification_due_rows{job="api",instance="b",queue="outbox"}'
+        values: '7+0x6'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="a"}'
+        values: '1+0x6'
+      - series: 'gym_api_notification_worker_admission_snapshot_success{job="api",instance="b"}'
+        values: '0+0x6'
+      - series: 'gym_api_notification_worker_admission_requests_total{job="api",instance="a",worker="email",outcome="waited"}'
+        values: '0+1x6'
+      - series: 'gym_api_notification_worker_admission_wait_seconds_total{job="api",instance="a",worker="email",outcome="waited"}'
+        values: '0+2x6'
+      - series: 'gym_api_notification_worker_admission_requests_total{job="api",instance="a",worker="outbox",outcome="waited"}'
+        values: '0+0x6'
+      - series: 'gym_api_notification_worker_admission_wait_seconds_total{job="api",instance="a",worker="outbox",outcome="waited"}'
+        values: '0+0x6'
+      - series: 'gym_api_notification_worker_admission_requests_total{job="api",instance="b",worker="email",outcome="waited"}'
+        values: '0+1x6'
+      - series: 'gym_api_notification_worker_admission_wait_seconds_total{job="api",instance="b",worker="email",outcome="waited"}'
+        values: '0+2x6'
+    promql_expr_test:
+      - expr: '(gym_api_notification_due_rows{job="api",instance=~".*"}) and on(job, instance) gym_api_notification_queue_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'gym_api_notification_due_rows{job="api",instance="a",queue="outbox"}'
+            value: 7
+          - labels: 'gym_api_notification_due_rows{job="api",instance="b",queue="outbox"}'
+            value: 7
+      - expr: '(rate(gym_api_notification_worker_admission_wait_seconds_total{job="api",instance=~".*",outcome="waited"}[5m]) / (rate(gym_api_notification_worker_admission_requests_total{job="api",instance=~".*",outcome="waited"}[5m]) > 0)) and on(job, instance) gym_api_notification_worker_admission_snapshot_success{job="api",instance=~".*"} == 1 and on(job, instance) up{job="api",instance=~".*"} == 1'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{job="api",instance="a",worker="email",outcome="waited"}'
+            value: 2
