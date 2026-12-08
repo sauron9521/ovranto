@@ -131,6 +131,7 @@ describe('Admin Inbox', () => {
       render(tree());
       await screen.findByRole('heading', { name: 'Trainer application requires review' });
       await screen.findByRole('link', { name: 'Unread notifications: 1' });
+      expect(screen.getByRole('link', { name: 'Open trainer application queue' })).toBeTruthy();
 
       let resolveCount!: (value: number) => void;
       let rejectCount!: (reason: unknown) => void;
@@ -150,7 +151,10 @@ describe('Admin Inbox', () => {
           screen.queryByRole('heading', { name: 'Trainer application requires review' }),
         ).toBeNull();
         expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
-        expect(screen.queryByRole('link', { name: 'Open review queue' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'Open trainer application queue' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Mark all read' }).hasAttribute('disabled')).toBe(
+          true,
+        );
       });
       expect(markRead).not.toHaveBeenCalled();
 
