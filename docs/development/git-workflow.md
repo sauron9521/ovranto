@@ -438,7 +438,8 @@ Do not remove the registry ref to disable the guard. Before initialization,
 the owner must review existing worktrees, branches and PRs, reconcile
 unregistered tasks, and arrange for all sessions to use the current
 tooling. An existing unregistered task cannot be adopted automatically.
-The live rollout and parallel scenario tests belong to AGT07.
+Follow the AGT07 acceptance and rollout checklist below. Passing fixture
+tests alone does not authorize activating a live clone.
 
 For a new independent task, register its scope through the reviewed
 agent:start protocol. Set the following task identity in that session
@@ -495,6 +496,94 @@ all file writes and cannot guarantee descendant processes retain fd 3.
 Owner coordination, exact Git/GitHub evidence and normal CI gates remain
 mandatory. No automatic merge, force push, cancellation, registry adoption
 or cleanup is introduced.
+
+## Parallel rollout and acceptance (AGT07)
+
+The end-to-end test suite is in `scripts/agent-parallel.test.mjs`. It
+runs the actual operator CLI entrypoints in separate processes against
+disposable Git repositories and linked worktrees, with a local bare
+remote and fixture GitHub responses. It exercises concurrent registration,
+replanning after contention, disjoint scopes, rejection of overlapping
+scope, isolated commits, maintenance denial, normal pre-push hooks,
+owner-simulated squash merges, stale-base rejection, non-rewriting
+updates, exact PR finish evidence, and retry after push succeeds but PR
+creation fails.
+
+```sh
+pnpm test:tooling scripts/agent-parallel.test.mjs
+```
+
+The tests do not contact production, create live PRs, prove live GitHub
+CI policy, or activate the operator's real task registry. They complement
+the individual registry, conflict, lock, CLI and Git lifecycle tests.
+
+### Owner-reviewed activation checklist
+
+Complete the following in order for each local clone:
+
+1. Merge the coordination implementation through normal owner review and
+   required CI. Verify current main and its push CI using the existing
+   merge-plan evidence. Do not activate using an older script revision.
+2. Ask the owner to confirm a maintenance window: all other sessions,
+   automation and Git operations that may write repository state are
+   stopped. Inventory local branches and worktrees, dirty/staged/untracked
+   files, open PRs and unfinished Issues. Inspect agent:status and
+   agent:doctor with the current tooling. An absent registry and an idle
+   process list do not establish exclusivity.
+3. Reconcile all unpublished or unregistered work with its owner.
+   Preserve dirty worktrees, mismatched heads and closed-but-unmerged
+   branches; do not infer abandonment from timestamps or PR names.
+   Existing unregistered tasks cannot be automatically adopted. Finish
+   them under reviewed legacy coordination before activation, or defer
+   activation until a separate adoption procedure exists. Old completed
+   worktrees may remain as explicitly reviewed, inactive recovery assets;
+   do not repurpose or delete them merely to obtain a clean doctor report.
+4. Synchronize a clean primary main with git:sync during the confirmed
+   maintenance window. Preserve local changes first, if any. Verify the
+   exact current tooling revision and ensure every new or resumed session
+   will use it. Retire use of old CLI entrypoints, without destroying
+   their checkouts. Review any scripts, timers or local workflows that
+   perform Git mutations; they must respect the same coordination rules.
+5. Choose a real, bounded first independent task and review its exact
+   registration plan against current main, active Issues/PRs and the
+   worktree inventory. Apply the reviewed registration only after the
+   owner approves activation. The first registration activates guarded
+   mode; do not register disposable live tasks simply to test it.
+6. Verify agent:status from the primary and new linked worktree, run the
+   planned start and heartbeat protocol, and retain the claim throughout
+   development and publication. Review agent:doctor findings rather than
+   assuming all pre-existing worktrees belong to the new registry.
+   Add further independent tasks only after their separate reviewed
+   plans. Recheck merge-plan before each owner merge and verify the exact
+   PR through agent:finish afterwards.
+
+Do not delete the registry ref or lock file to roll back activation.
+If an operation stops partway through, inspect the exact task, branch,
+worktree, remote head and PR before repeating it. In particular, a
+successful push followed by failed PR creation retains the original
+claim and permits retry with that exact remote head after fresh review.
+If main advanced between registration and start, or a task cannot reach
+a verified merged PR, retain its claim and escalate for reconciliation;
+the CLI does not yet implement cancellation, adoption or plan rebasing.
+Do not write the registry directly to make an operator report green.
+
+### New and resumed sessions
+
+The owner can open separate conversations for Trainer, Admin, API,
+Mobile or infrastructure. Each session reads the current main AGENTS.md,
+checks the shared registry and open PRs, and registers its actual narrow
+scope before editing. Use the exact task identity for Git CLI calls.
+Before broadening scope, heartbeat with an additive scope declaration
+and fresh reviewed revision. If a conflict is reported, stop the
+overlapping part and coordinate with the owner; do not claim unrelated
+paths merely to avoid the detector.
+
+The shared registry is the durable local coordination record, not chat
+memory. A handoff includes the task ID and owner, branch, worktree,
+base/head, scope, PR and checks. Resume by reading current evidence, not
+by creating a duplicate task. The owner retains merge authority and
+coordinates cross-clone sessions, raw Git, shared runtime resources and
+legacy work outside the registry.
 
 ## Read-only diagnostics
 
