@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -127,6 +128,7 @@ describe('NotificationEmailDispatchService', () => {
       repository as unknown as NotificationDeliveryRepository,
       sender as unknown as NotificationEmailSender,
       config(overrides),
+      new NotificationWorkerAdmissionService(config(overrides)),
       metrics,
     );
     return { repository, sender, service, metrics };

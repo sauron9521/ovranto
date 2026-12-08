@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { NotificationsModule } from '../notifications.module.js';
 import { NotificationWorkerModule } from '../notification-worker.module.js';
@@ -49,6 +50,7 @@ describe('NotificationsModule public boundary', () => {
       NotificationEmailSender,
       NotificationEmailDispatchService,
       NotificationWorkerHealthService,
+      NotificationWorkerAdmissionService,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, NotificationWorkerModule)).toEqual([]);
     expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, NotificationWorkerModule)).toEqual([]);

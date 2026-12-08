@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { ConfigService } from '@nestjs/config';
 import { NotificationWorkerMetricsRegistry } from '#common/http-metrics/notification-worker-metrics.registry';
 import type { AppEnv } from '#common/config/env.schema';
@@ -19,18 +20,22 @@ function fixture(options: Partial<AppEnv> = {}) {
     run: vi.fn().mockResolvedValue({ mode: 'preview', acquired: true, inbox: 0, email: 0 }),
   };
   const sender = { send: vi.fn() };
+  const admission = new NotificationWorkerAdmissionService(config);
   const outbox = new OutboxDispatchService(
     outboxRepository as unknown as OutboxDispatchRepository,
     config,
+    admission,
   );
   const email = new NotificationEmailDispatchService(
     emailRepository as unknown as NotificationDeliveryRepository,
     sender as unknown as NotificationEmailSender,
     config,
+    admission,
   );
   const retention = new NotificationRetentionService(
     retentionRepository as unknown as NotificationRetentionRepository,
     config,
+    admission,
   );
   const metrics = new NotificationWorkerMetricsRegistry();
   const health = new NotificationWorkerHealthService(outbox, email, retention, metrics);
@@ -41,6 +46,7 @@ function fixture(options: Partial<AppEnv> = {}) {
     email,
     retention,
     health,
+    admission,
     metrics,
     outboxRepository,
     emailRepository,
@@ -50,6 +56,54 @@ function fixture(options: Partial<AppEnv> = {}) {
 }
 
 describe('NotificationWorkerHealthService', () => {
+  it('shares one permit across all real service instances, coalesces ticks and admits before claiming', async () => {
+    const {
+      outbox,
+      email,
+      retention,
+      admission,
+      health,
+      outboxRepository,
+      emailRepository,
+      retentionRepository,
+    } = fixture({
+      NOTIFICATION_DISPATCH_ENABLED: true,
+      NOTIFICATION_EMAIL_ENABLED: true,
+      SMTP_URL: 'smtp://localhost:2525',
+      NOTIFICATION_RETENTION_MODE: 'preview',
+      NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 1,
+    });
+    let fail!: (error: Error) => void;
+    const held = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    outboxRepository.claim.mockReturnValueOnce(held);
+    const first = outbox.dispatch();
+    const second = email.dispatch();
+    const third = retention.cleanup();
+    expect(email.dispatch()).toBe(second);
+    await Promise.resolve();
+    expect(admission.snapshot()).toEqual({ limit: 1, active: 1, waiting: 2 });
+    expect(outboxRepository.claim).toHaveBeenCalledOnce();
+    expect(emailRepository.claimEmail).not.toHaveBeenCalled();
+    expect(retentionRepository.run).not.toHaveBeenCalled();
+    expect(health.snapshot().email).toMatchObject({
+      phase: 'awaiting-first-run',
+      heartbeatAgeMs: null,
+      completedBatches: 0,
+    });
+    expect(health.snapshot().retention.lastStartedAtMs).toBeNull();
+    fail(new Error('fixture batch failure'));
+    await Promise.all([first, second, third]);
+    expect(health.snapshot().outbox.failedBatches).toBe(1);
+    expect(emailRepository.claimEmail).toHaveBeenCalledOnce();
+    expect(retentionRepository.run).toHaveBeenCalledOnce();
+    expect(emailRepository.claimEmail.mock.invocationCallOrder[0]).toBeLessThan(
+      retentionRepository.run.mock.invocationCallOrder[0]!,
+    );
+    expect(admission.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+  });
+
   it('publishes a fresh lifecycle snapshot through the same process registry', async () => {
     const { outbox, metrics, outboxRepository } = fixture({ NOTIFICATION_DISPATCH_ENABLED: true });
     expect(metrics.render()).toContain(

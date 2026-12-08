@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppEnv } from '#common/config/env.schema';
@@ -12,6 +13,7 @@ describe('NotificationRetentionService', () => {
       service: new NotificationRetentionService(
         repo as unknown as NotificationRetentionRepository,
         new ConfigService<AppEnv, true>({ NOTIFICATION_RETENTION_MODE: mode }),
+        new NotificationWorkerAdmissionService(new ConfigService<AppEnv, true>({})),
       ),
     };
   }

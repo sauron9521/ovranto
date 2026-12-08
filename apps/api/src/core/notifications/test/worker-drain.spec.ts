@@ -1,3 +1,6 @@
+import { ConfigService } from '@nestjs/config';
+import type { AppEnv } from '#common/config/env.schema';
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { WorkerDrain, WORKER_DRAIN_BUDGET_MS } from '../services/worker-drain.js';
 
 function deferred() {
@@ -198,5 +201,76 @@ describe('WorkerDrain health observations', () => {
     await batch;
     expect(work).not.toHaveBeenCalled();
     expect(drain.snapshot(true)).toMatchObject({ phase: 'stopped', heartbeatAgeMs: null });
+  });
+});
+
+describe('WorkerDrain shared admission', () => {
+  it('rechecks shutdown after a queued permit has been granted but before work starts', async () => {
+    const budget = new NotificationWorkerAdmissionService(
+      new ConfigService<AppEnv, true>({ NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 1 }),
+    );
+    const held = await budget.acquire('email', new AbortController().signal);
+    const drain = new WorkerDrain(vi.fn());
+    const work = vi.fn(async () => {});
+    const batch = drain.run(
+      work,
+      () => true,
+      (signal) => budget.acquire('outbox', signal),
+    );
+    await Promise.resolve();
+    expect(budget.snapshot().waiting).toBe(1);
+    held!(); // The permit is transferred synchronously, work is still queued as a microtask.
+    drain.stop();
+    await batch;
+    expect(work).not.toHaveBeenCalled();
+    expect(drain.snapshot(true)).toMatchObject({
+      phase: 'stopped',
+      heartbeatAgeMs: null,
+      completedBatches: 0,
+    });
+    expect(budget.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+  });
+
+  it('rechecks enablement after waiting and releases the unused permit', async () => {
+    const budget = new NotificationWorkerAdmissionService(
+      new ConfigService<AppEnv, true>({ NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 1 }),
+    );
+    const held = await budget.acquire('email', new AbortController().signal);
+    const drain = new WorkerDrain(vi.fn());
+    const work = vi.fn(async () => {});
+    let enabled = true;
+    const batch = drain.run(
+      work,
+      () => enabled,
+      (signal) => budget.acquire('outbox', signal),
+    );
+    await Promise.resolve();
+    enabled = false;
+    held!();
+    await batch;
+    expect(work).not.toHaveBeenCalled();
+    expect(drain.snapshot(false)).toMatchObject({
+      phase: 'disabled',
+      heartbeatAgeMs: null,
+      completedBatches: 0,
+    });
+    expect(budget.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+  });
+
+  it('releases the permit on unexpected rejection without advancing another heartbeat before admission', async () => {
+    const budget = new NotificationWorkerAdmissionService(
+      new ConfigService<AppEnv, true>({ NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 1 }),
+    );
+    const drain = new WorkerDrain(vi.fn());
+    const failed = drain.run(
+      async () => {
+        throw new Error('fixture');
+      },
+      () => true,
+      (signal) => budget.acquire('outbox', signal),
+    );
+    await expect(failed).rejects.toThrow('fixture');
+    expect(drain.snapshot(true).failedBatches).toBe(1);
+    expect(budget.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
   });
 });

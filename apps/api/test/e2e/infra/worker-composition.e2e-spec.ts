@@ -16,6 +16,8 @@ import { enableUriVersioning } from '#common/http/uri-versioning';
 import { createOpenApiDocument } from '#infra/openapi/openapi';
 import { TokenCleanupService } from '../../../src/core/authentication/services/token-cleanup.service.js';
 import { AvatarOrphanCleanupService } from '../../../src/core/accounts/avatar/avatar-orphan-cleanup.service.js';
+import { NotificationWorkerAdmissionService } from '../../../src/core/notifications/services/notification-worker-admission.service.js';
+import { OutboxDispatchRepository } from '../../../src/core/notifications/repositories/outbox-dispatch.repository.js';
 import { NotificationWorkerHealthService } from '../../../src/core/notifications/services/notification-worker-health.service.js';
 import { NotificationWorkerModule } from '../../../src/core/notifications/notification-worker.module.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
@@ -42,6 +44,7 @@ describe('Worker composition check (BW-R04)', () => {
       NOTIFICATION_DISPATCH_ENABLED: false,
       NOTIFICATION_EMAIL_ENABLED: false,
       NOTIFICATION_RETENTION_MODE: 'off',
+      NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 3,
     });
   });
 
@@ -94,6 +97,7 @@ describe('Worker composition check (BW-R04)', () => {
         NotificationEmailDispatchService,
         NotificationRetentionService,
         NotificationWorkerHealthService,
+        NotificationWorkerAdmissionService,
       ]) {
         expect(worker.get(provider, { strict: true })).toBeInstanceOf(provider);
         expect(modules.filter((module) => module.providers.has(provider))).toHaveLength(1);
@@ -179,6 +183,7 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
         NotificationEmailDispatchService,
         NotificationRetentionService,
         NotificationWorkerHealthService,
+        NotificationWorkerAdmissionService,
       ]) {
         expect(worker.get(provider)).toBeInstanceOf(provider);
         expect(() => api?.get(provider)).toThrow();
@@ -247,10 +252,20 @@ function deferredShutdownGate() {
 describe('Notification worker shutdown (BW-R04)', () => {
   it('awaits active work and a real database query before disconnecting the pool', async () => {
     useTestDatabase();
-    const context = await NestFactory.createApplicationContext(
-      await WorkerModule.forCompositionCheck(),
-      { logger: false, abortOnError: false },
-    );
+    vi.stubEnv('NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES', '1');
+    let context: INestApplicationContext;
+    try {
+      context = await NestFactory.createApplicationContext(
+        await WorkerModule.forCompositionCheck(),
+        { logger: false, abortOnError: false },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const admission = context.get(NotificationWorkerAdmissionService);
+    expect(admission.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
+    const outbox = context.get(OutboxDispatchService);
+    const claim = vi.spyOn(context.get(OutboxDispatchRepository), 'claim').mockResolvedValue(null);
     const prisma = context.get(PrismaService);
     const disconnect = vi.spyOn(prisma, '$disconnect');
     const repository = context.get(NotificationRetentionRepository);
@@ -260,7 +275,11 @@ describe('Notification worker shutdown (BW-R04)', () => {
     const get = vi
       .spyOn(config, 'get')
       .mockImplementation((key) =>
-        key === 'NOTIFICATION_RETENTION_MODE' ? 'preview' : originalGet(key),
+        key === 'NOTIFICATION_RETENTION_MODE'
+          ? 'preview'
+          : key === 'NOTIFICATION_DISPATCH_ENABLED'
+            ? true
+            : originalGet(key),
       );
     const admitted = deferredShutdownGate();
     const release = deferredShutdownGate();
@@ -277,11 +296,21 @@ describe('Notification worker shutdown (BW-R04)', () => {
     const destroy = vi.spyOn(retention, 'onModuleDestroy');
     const batch = retention.cleanup();
     let closing: Promise<void> | undefined;
+    let queued: Promise<void> | undefined;
     try {
       await admitted.promise;
+      queued = outbox.dispatch();
+      await vi.waitFor(() =>
+        expect(admission.snapshot()).toEqual({ limit: 1, active: 1, waiting: 1 }),
+      );
+      expect(claim).not.toHaveBeenCalled();
+      expect(outbox.getHealth().heartbeatAgeMs).toBeNull();
       closing = context.close();
       await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
       expect(disconnect).not.toHaveBeenCalled();
+      await queued;
+      expect(admission.snapshot()).toEqual({ limit: 1, active: 1, waiting: 0 });
+      expect(claim).not.toHaveBeenCalled();
       await retention.cleanup();
       expect(run).toHaveBeenCalledOnce();
       expect(queried).not.toHaveBeenCalled();
@@ -289,14 +318,17 @@ describe('Notification worker shutdown (BW-R04)', () => {
       release.resolve();
       try {
         await batch;
+        await queued;
         await (closing ?? context.close());
       } finally {
         get.mockRestore();
         run.mockRestore();
         destroy.mockRestore();
+        claim.mockRestore();
       }
     }
     expect(queried).toHaveBeenCalledOnce();
+    expect(admission.snapshot()).toEqual({ limit: 1, active: 0, waiting: 0 });
     expect(disconnect).toHaveBeenCalledOnce();
     expect(queried.mock.invocationCallOrder[0]).toBeLessThan(
       disconnect.mock.invocationCallOrder[0]!,

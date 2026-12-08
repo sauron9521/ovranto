@@ -8,6 +8,7 @@ import { NotificationRetentionRepository } from './repositories/notification-ret
 import { NotificationRetentionService } from './services/notification-retention.service.js';
 import { NotificationDeliveryRepository } from './repositories/notification-delivery.repository.js';
 
+import { NotificationWorkerAdmissionService } from './services/notification-worker-admission.service.js';
 import { NotificationWorkerHealthService } from './services/notification-worker-health.service.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { NotificationWorkerHealthService } from './services/notification-worker-
     NotificationEmailSender,
     NotificationEmailDispatchService,
     NotificationWorkerHealthService,
+    NotificationWorkerAdmissionService,
   ],
   exports: [],
 })
