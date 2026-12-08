@@ -19,9 +19,22 @@ retention providers, while `NotificationsModule` owns the HTTP-facing Inbox
 and settings services. Both the root and the worker use the same metrics
 registry. The existing five scheduled jobs and their flag defaults are unchanged.
 
-This is a composition boundary only: no separate runtime entrypoint, queue engine,
-deployment change or worker activation. A future worker role requires separate
-configuration, shutdown, capacity and failure-recovery acceptance under BW03/BW09.
+The independent `WorkerModule` and compiled `dist/worker.js` now provide
+a **one-shot composition check**, not a runnable worker role. They use
+`NestFactory.createApplicationContext` without HTTP, Auth/avatar jobs or
+`ScheduleModule`. The check requires an explicit `NODE_ENV=test`, identical
+`DATABASE_URL` and `TEST_DATABASE_URL` ending in a database name with the
+`_test` suffix, and all notification jobs disabled. It uses the existing
+validated configuration, Prisma pool, mail options and private worker
+providers, then closes the application context. It does not load a local
+`.env` file, start a listener, register cron jobs or send notifications.
+
+Run only against a disposable test database using the usual explicit API
+test environment, after building: `node apps/api/dist/worker.js` from the
+repository root. The existing combined HTTP entrypoint is unchanged.
+Role-specific least-privilege configuration, scheduling handover, shutdown,
+capacity and failure-recovery acceptance remain under BW03/BW09. No queue
+engine, deployment change or worker activation is included.
 
 ## Local development
 
