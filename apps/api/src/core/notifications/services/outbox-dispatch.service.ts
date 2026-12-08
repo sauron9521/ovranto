@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { NotificationWorkerMetricsRegistry } from '#common/http-metrics/notification-worker-metrics.registry';
@@ -6,10 +13,14 @@ import type { AppConfigService } from '#common/config/app-config.types';
 import { OUTBOX_BATCH_LIMIT } from '../domain/outbox-dispatch.policy.js';
 import { OutboxDispatchRepository } from '../repositories/outbox-dispatch.repository.js';
 
+import { WorkerDrain } from './worker-drain.js';
+
 @Injectable()
-export class OutboxDispatchService implements OnModuleDestroy {
+export class OutboxDispatchService implements OnModuleDestroy, BeforeApplicationShutdown {
   private readonly logger = new Logger(OutboxDispatchService.name);
-  private draining = false;
+  private readonly drain = new WorkerDrain(() =>
+    this.logger.error('NOTIFICATION_WORKER_DRAIN_BUDGET_EXCEEDED'),
+  );
 
   constructor(
     private readonly repository: OutboxDispatchRepository,
@@ -17,16 +28,26 @@ export class OutboxDispatchService implements OnModuleDestroy {
     @Optional() private readonly metrics?: NotificationWorkerMetricsRegistry,
   ) {}
 
-  onModuleDestroy() {
-    this.draining = true;
+  onModuleDestroy(): void {
+    this.drain.stop();
+  }
+
+  beforeApplicationShutdown(): Promise<void> {
+    // Every module's destruction phase has finished; no new worker admissions.
+    // Prisma and MailModule close in the later onApplicationShutdown phase.
+    return this.drain.wait();
   }
 
   @Cron('*/15 * * * * *', { waitForCompletion: true })
-  async dispatch(): Promise<void> {
-    if (this.draining || this.config.get('NOTIFICATION_DISPATCH_ENABLED') !== true) return;
+  dispatch(): Promise<void> {
+    return this.drain.run(() => this.runBatch());
+  }
+
+  private async runBatch(): Promise<void> {
+    if (this.drain.isStopping || this.config.get('NOTIFICATION_DISPATCH_ENABLED') !== true) return;
     const counts = { processed: 0, skipped: 0, dead_letter: 0, lease_lost: 0, retry: 0 };
     try {
-      for (let i = 0; i < OUTBOX_BATCH_LIMIT && !this.draining; i++) {
+      for (let i = 0; i < OUTBOX_BATCH_LIMIT && !this.drain.isStopping; i++) {
         const claim = await this.repository.claim();
         if (!claim) break;
         if (claim.status === 'DEAD_LETTER') {
