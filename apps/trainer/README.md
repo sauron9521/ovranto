@@ -65,6 +65,10 @@ completed successfully (handles post-capability-check revocation). A malformed,
 failed or unavailable overview displays an explicit unavailable state in each
 KPI card; it never fabricates zeros. A true empty result shows numeric `0`.
 A client list outage is isolated from an otherwise valid KPI overview.
+The client list rejects inconsistent pagination metadata, excess rows, invalid
+relationship IDs, duplicate IDs (case-insensitive) and malformed contact emails.
+An inconsistent response is unavailable rather than a partial client list; an
+empty, consistent out-of-range page remains a valid navigation state.
 If the requested client page becomes empty after relationships change, the
 previous-page link returns directly to the last available page (or page one
 when no clients remain). The dashboard distinguishes an empty list from an

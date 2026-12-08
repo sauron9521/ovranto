@@ -2,6 +2,7 @@ import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './train
 
 const CLIENTS_PER_PAGE = 8;
 const MAX_CLIENT_PAGE = 10_000;
+const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TrainerClientsResult =
   | {
@@ -51,34 +52,39 @@ export async function loadTrainerClients(
     if (response.response.status !== 200 || !response.data) return { kind: 'unavailable' };
 
     const { data, meta } = response.data;
+    const skip = (page - 1) * CLIENTS_PER_PAGE;
     if (
       !Array.isArray(data) ||
       data.length > CLIENTS_PER_PAGE ||
       !meta ||
       !Number.isSafeInteger(meta.total) ||
       meta.total < 0 ||
-      !Number.isSafeInteger(meta.totalPages) ||
-      meta.totalPages < 0 ||
-      !Number.isSafeInteger(meta.take) ||
+      meta.totalPages !== Math.ceil(meta.total / CLIENTS_PER_PAGE) ||
       meta.take !== CLIENTS_PER_PAGE ||
-      !Number.isSafeInteger(meta.skip) ||
-      meta.skip !== (page - 1) * CLIENTS_PER_PAGE
+      meta.skip !== skip ||
+      data.length > Math.max(0, meta.total - skip)
     ) {
       return { kind: 'unavailable' };
     }
 
     const clients: { id: string; email: string }[] = [];
+    const ids = new Set<string>();
     for (const item of data) {
       if (
-        item.status !== 'ACTIVE' ||
+        item?.status !== 'ACTIVE' ||
         typeof item.id !== 'string' ||
+        !RELATION_ID_RE.test(item.id) ||
+        ids.has(item.id.toLowerCase()) ||
         typeof item.trainerId !== 'string' ||
         !item.athlete ||
         !('email' in item.athlete) ||
-        typeof item.athlete.email !== 'string'
+        typeof item.athlete.email !== 'string' ||
+        item.athlete.email.length > 320 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.athlete.email)
       ) {
         return { kind: 'unavailable' };
       }
+      ids.add(item.id.toLowerCase());
       clients.push({ id: item.id, email: item.athlete.email });
     }
 
