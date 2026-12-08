@@ -84,6 +84,47 @@ describe('Own template mobile UI', () => {
     });
     expect(view.getByText('Changes confirmed. Reload the library.')).toBeTruthy();
   });
+  it('reloads the root directly after archiving the selected folder', async () => {
+    vi.mocked(useOwnLibrary).mockImplementation(
+      ({ folderId: selected }) =>
+        ({
+          query: { ...query, data: { ...library, folder: selected ? folder : null } },
+          scope: { isCurrent: mocks.current },
+          mutation: { mutate: mocks.mutate, isPending: false },
+          available: true,
+        }) as unknown as ReturnType<typeof useOwnLibrary>,
+    );
+    const view = await render(tree());
+    await fireEvent.press(view.getByText(folder.name));
+    await fireEvent.press(view.getByText('Archive folder'));
+    await fireEvent.press(view.getByTestId('own-folder-archive-confirm'));
+    const [intent, callbacks] = mocks.mutate.mock.calls[0]!;
+    expect(intent).toEqual({ kind: 'archive', id: folderId });
+    await act(async () => {
+      callbacks.onSuccess({ kind: 'saved' });
+      callbacks.onSettled();
+    });
+
+    await fireEvent.press(view.getByText('Reload library'));
+
+    expect(mocks.refetch).not.toHaveBeenCalled();
+    expect(useOwnLibrary).toHaveBeenLastCalledWith({
+      folderId: null,
+      folderStatus: 'active',
+      folderPage: 1,
+      status: 'active',
+      page: 1,
+    });
+    expect(view.queryByText('Changes confirmed. Reload the library.')).toBeNull();
+  });
+
+  it('refetches the root when it is already selected', async () => {
+    mocks.refetch.mockResolvedValue({ isSuccess: true });
+    const view = await render(tree());
+    await fireEvent.press(view.getByText('Reload library'));
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+  });
+
   it('sends complete reorder and hides content after denial', async () => {
     const view = await render(tree());
     await fireEvent.press(view.getByText('Move up: Second folder'));
@@ -109,6 +150,46 @@ describe('Own template mobile UI', () => {
     await view.rerender(tree());
     expect(view.queryByText('Own plan')).toBeNull();
   });
+  it.each(['page', 'folderPage'] as const)('recovers an out-of-range %s', async (field) => {
+    const list = field === 'page' ? 'templates' : 'folders';
+    const folderList = field === 'folderPage';
+    let totalPages = 3;
+    vi.mocked(useOwnLibrary).mockImplementation(
+      (filters) =>
+        ({
+          query: {
+            ...query,
+            data: {
+              ...library,
+              [list]: {
+                ...library[list],
+                data: filters[field] > totalPages ? [] : library[list].data,
+                totalPages,
+              },
+            },
+          },
+          scope: { isCurrent: mocks.current },
+          mutation: { mutate: mocks.mutate, isPending: false },
+          available: true,
+        }) as unknown as ReturnType<typeof useOwnLibrary>,
+    );
+    const view = await render(tree());
+    if (folderList) {
+      await fireEvent.press(view.getAllByText('Archived')[0]!);
+    }
+    await fireEvent.press(view.getByText('Next'));
+    await fireEvent.press(view.getByText('Next'));
+    expect(useOwnLibrary).toHaveBeenLastCalledWith(expect.objectContaining({ [field]: 3 }));
+
+    totalPages = 2;
+    await view.rerender(tree());
+
+    expect(useOwnLibrary).toHaveBeenLastCalledWith(
+      expect.objectContaining({ [field]: 2, folderStatus: folderList ? 'archived' : 'active' }),
+    );
+    expect(view.getByText(folderList ? folder.name : row.title)).toBeTruthy();
+  });
+
   it('shows incomplete and archived templates without apply controls', async () => {
     vi.mocked(canApplyOwn).mockReturnValue(false);
     const resource = {

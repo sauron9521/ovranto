@@ -43,6 +43,13 @@ export function OwnTemplateLibraryScreen() {
       ? query.data
       : undefined;
   const blocked = mutation.isPending || (!!result && result.kind !== 'invalid');
+  if (data && !blocked) {
+    const folderPage = Math.min(filters.folderPage, Math.max(1, data.folders.totalPages));
+    const page = Math.min(filters.page, Math.max(1, data.templates.totalPages));
+    if (folderPage !== filters.folderPage || page !== filters.page) {
+      setFilters({ ...filters, folderPage, page });
+    }
+  }
   function change(next: Partial<LibraryQuery>) {
     if (blocked || lock.current) return;
     setArchive(null);
@@ -83,16 +90,22 @@ export function OwnTemplateLibraryScreen() {
     if (lock.current || mutation.isPending || !scope?.isCurrent()) return;
     lock.current = true;
     try {
-      // A fresh root read avoids an archived selected folder or stale pagination after writes.
-      const fresh = await query.refetch();
-      if (!scope.isCurrent()) return;
-      if (fresh.isSuccess) {
-        setResult(null);
-        setArchive(null);
-        setName('');
-        setRename('');
-        setFilters(initial);
+      const atInitialView =
+        filters.folderId === null &&
+        filters.folderStatus === 'active' &&
+        filters.folderPage === 1 &&
+        filters.status === 'active' &&
+        filters.page === 1;
+      // Switching the query key loads the root directly, even if the selected folder is gone.
+      if (atInitialView) {
+        const fresh = await query.refetch();
+        if (!scope.isCurrent() || !fresh.isSuccess) return;
       }
+      setResult(null);
+      setArchive(null);
+      setName('');
+      setRename('');
+      setFilters(initial);
     } finally {
       lock.current = false;
     }

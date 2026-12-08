@@ -111,6 +111,47 @@ describe('Received template native screens', () => {
     await view.rerender(tree());
     expect(view.queryByText('Bench')).toBeNull();
   });
+  it('returns to page one when all received templates disappear', async () => {
+    let hasShares = true;
+    const row = {
+      id: shareId,
+      trainerId: 'trainer',
+      templateId: 'template',
+      grantedAt: '2026-12-07T09:00:00.000Z',
+      revokedAt: null,
+    };
+    vi.mocked(useReceivedTemplates).mockImplementation(
+      () =>
+        ({
+          available: true,
+          scope: { isCurrent: mocks.current },
+          query: {
+            ...query,
+            data: hasShares ? { data: [row], totalPages: 2 } : { data: [], totalPages: 0 },
+          },
+        }) as unknown as ReturnType<typeof useReceivedTemplates>,
+    );
+    const list = (
+      <IntlProvider locale="en" messages={getFlatMessages('en')}>
+        <ReceivedTemplatesScreen />
+      </IntlProvider>
+    );
+    const view = await render(list);
+    await fireEvent.press(view.getByText('Next'));
+    expect(useReceivedTemplates).toHaveBeenLastCalledWith(2);
+
+    hasShares = false;
+    await view.rerender(
+      <IntlProvider locale="en" messages={getFlatMessages('en')}>
+        <ReceivedTemplatesScreen />
+      </IntlProvider>,
+    );
+
+    expect(useReceivedTemplates).toHaveBeenLastCalledWith(1);
+    expect(view.getByText('No received templates.')).toBeTruthy();
+    expect(view.queryByText('Previous')).toBeNull();
+  });
+
   it('shows only unrevoked receipt links', async () => {
     const row = {
       id: shareId,
