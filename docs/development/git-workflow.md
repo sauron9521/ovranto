@@ -87,9 +87,10 @@ authorize another agent to take over or clean it.
 
 AGT01 is a procedural policy, not an enforced cross-agent lock. AGT02 provides
 local registry storage and AGT03 provides snapshot conflict inspection;
-until the operator CLI, cooperative locking and lifecycle integration are
-implemented, confirm overlapping or unpublished task ownership with the owner. Do not invent or invoke unimplemented agent
-CLI commands. The owner confirms that all other
+AGT04 provides a cooperative Linux repository lock primitive. Until the
+operator CLI and lifecycle integration are implemented, confirm overlapping
+or unpublished task ownership with the owner. Do not invent or invoke
+unimplemented agent CLI commands. The owner confirms that all other
 Git operations are stopped before any `--exclusive` operation; normal Git
 does not enforce this assertion. Periodic health reporting remains read-only.
 Do not run global pruning, force removal, mirror pushes or delete recovery
@@ -159,8 +160,8 @@ authentication or a security boundary.
 
 This is not a reservation of the actual filesystem, PR, database or Git
 worktree. AGT03 inspects lexical scope overlaps, but real filesystem aliases,
-external evidence reconciliation, locking across Git operations, stale task
-recovery and operator commands remain separate concerns.
+external evidence reconciliation, lock integration across Git operations,
+stale task recovery and operator commands remain separate concerns.
 Do not rely on this module to permit cleanup or override AGT01.
 
 ## Registered task conflict inspection (AGT03)
@@ -222,8 +223,79 @@ does not contact GitHub. The subsequent integration must use the inspected
 revision for any compare-and-swap registry mutation, recheck on a changed
 revision, and reconcile live Git/GitHub evidence. AGT03 does not enforce
 the policy at register/update time and does not reserve resources. Until
-AGT04–AGT06, the owner remains responsible for coordinating unpublished
+AGT05–AGT06, the owner remains responsible for coordinating unpublished
 and overlapping work under AGT01.
+
+## Cooperative repository lock (AGT04)
+
+`scripts/agent-lock.mjs` exports `withRepositoryLock(options, operation)`
+and `RepositoryLockBusyError`. This is a synchronous programmatic
+primitive, not a package command or an automatically installed Git hook.
+The existing Git and registry commands have not yet been wrapped with it.
+
+The Linux implementation uses util-linux `/usr/bin/flock` on an open file
+descriptor for a persistent, owner-private file named
+`ovranto-agent-coordination-v1.lock` inside the real common Git directory.
+All linked worktrees in one clone resolve the same file. Separate clones
+or machines do not share the lock. Non-Linux platforms or unavailable
+flock fail closed; there is no unlocked fallback. Use a local filesystem
+with reliable flock semantics.
+
+### Acquisition and lifetime
+
+- Exclusive mode allows one holder; shared mode permits concurrent shared
+  holders but excludes an exclusive holder. Use exclusive mode for
+  coordinated read-check-mutate sequences. A shared lock does not grant
+  write permission.
+- Default acquisition is nonblocking; optional waitMs is an integer from
+  zero to 30,000 milliseconds. Contention raises RepositoryLockBusyError
+  (code AGENT_LOCK_BUSY); reread evidence before retrying.
+- The file persists after release. Never unlink, rename, truncate or
+  replace it as a way to unlock. Its presence does not imply a held lock.
+  Symbolic links, hard-linked or nonregular files, wrong ownership and
+  group/other permissions are rejected.
+- Nested acquisition of the same repository in one process is rejected,
+  including attempted shared-to-exclusive upgrades. Compose operations
+  under one outer critical section instead.
+- The callback must finish synchronously. Exceptions close the descriptor.
+  Process death releases it when the last inherited descriptor closes;
+  no timestamp-based expiry, PID takeover or manual stale-lock deletion.
+
+Example of the programmatic contract for future integration:
+
+```js
+import { withRepositoryLock } from './scripts/agent-lock.mjs';
+
+const head = withRepositoryLock({ mode: 'shared', waitMs: 1000 }, ({ run }) => {
+  const result = run('git', ['rev-parse', 'HEAD']);
+  if (result.error || result.status !== 0) throw new Error('Git failed');
+  return result.stdout.trim();
+});
+```
+
+The supplied synchronous runner executes an argument array without a
+shell, inherits the locked descriptor as fd 3, and returns the spawnSync
+result. Check errors, signals and exit codes explicitly. It is invalid
+after the callback returns. The child retaining that descriptor keeps
+the lock if the parent dies. A child or descendant that closes the
+descriptor is not independently protected. Do not launch detached or
+asynchronous mutations, use arbitrary callbacks that leave live children,
+or assume this primitive cancels a process tree. Integrations must retain
+the descriptor throughout the actual operation and reconcile incomplete
+operations after a crash. The bounded wait applies to acquisition, not
+to the entire operation.
+
+### Integration boundary
+
+AGT04 only provides cooperative mutual exclusion. It is not an operating
+system permission boundary; other processes using raw Git or older tooling
+may ignore it. It does not lock GitHub, reserve a task for the duration of
+a chat, or establish that a repository is clean. Never treat obtaining the
+lock as proof that no other agent owns a task. Keep the existing
+owner-confirmed exclusivity requirement for maintenance. AGT05–AGT06 will
+use this primitive around registry conflict checks, CAS updates and
+sensitive Git operations; registry validation and live evidence remain
+required. Do not initialize live coordination data just to test locking.
 
 ## Read-only diagnostics
 
