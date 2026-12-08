@@ -40,6 +40,7 @@ type Session = {
   blocked: 'unauthenticated' | 'access-changed' | null;
   unavailable: boolean;
   assertActive: () => void;
+  assertAccess: () => void;
   handleError: (error: unknown) => void;
   refresh: () => Promise<void>;
 };
@@ -80,6 +81,15 @@ function Boundary({ owner, children }: { owner: string; children: ReactNode }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  // A cached successful count is not permission evidence while revalidation
+  // is pending. Check the live cache again immediately before any write.
+  const canOpen = active && count.isSuccess && count.fetchStatus === 'idle';
+  const assertAccess = useCallback(() => {
+    assertActive();
+    const state = client.getQueryState(inboxKeys.count(owner));
+    if (state?.status !== 'success' || state.fetchStatus !== 'idle' || state.isInvalidated)
+      throw new InboxError();
+  }, [assertActive, client, owner]);
   const refresh = useCallback(async () => {
     if (blockedRef.current || !available()) return;
     await client.invalidateQueries({ queryKey: inboxKeys.owner(owner) }, { cancelRefetch: false });
@@ -121,10 +131,11 @@ function Boundary({ owner, children }: { owner: string; children: ReactNode }) {
         owner,
         active,
         blocked,
-        count: active && count.isSuccess && !count.isFetching ? count.data : undefined,
-        canOpen: active && count.isSuccess,
+        count: canOpen ? count.data : undefined,
+        canOpen,
         unavailable: !shown || count.isError,
         assertActive,
+        assertAccess,
         handleError,
         refresh,
       }}

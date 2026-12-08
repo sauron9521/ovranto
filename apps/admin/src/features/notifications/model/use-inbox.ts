@@ -26,7 +26,7 @@ export function useAdminInbox() {
   });
   const mutation = useMutation({
     mutationFn: (id?: string) => {
-      session.assertActive();
+      session.assertAccess();
       return markRead(session.owner, id);
     },
     onSettled: async (_data, error) => {
