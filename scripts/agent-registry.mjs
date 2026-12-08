@@ -312,3 +312,35 @@ export function updateTask({
     current.state.tasks.map((task) => (task.id === id ? next : task)),
   );
 }
+
+// Explicit reviewed ownership transfer; ordinary updates cannot change owner.
+// The CLI verifies the checkout and external evidence before calling this
+// storage primitive. Neither operation is an authentication boundary.
+export function transferTask({
+  cwd = process.cwd(),
+  expectedRevision,
+  id,
+  owner,
+  toOwner,
+  expectedHead,
+  now = new Date().toISOString(),
+}) {
+  const current = begin(cwd, expectedRevision);
+  const entry = current.state.tasks.find((task) => task.id === id);
+  if (!entry || entry.owner !== owner) fail('task ownership mismatch');
+  if (
+    !['active', 'blocked', 'pr-open'].includes(entry.status) ||
+    !oid(expectedHead, current.length) ||
+    entry.headSha !== expectedHead
+  )
+    fail('handoff requires a started task at its exact recorded head');
+  if (!identifier(toOwner) || toOwner === owner) fail('invalid new owner');
+  if (!stamp(now) || now < entry.updatedAt) fail('invalid or regressing timestamp');
+  const next = { ...entry, owner: toOwner, updatedAt: now };
+  validateTask(next, current.length);
+  return persist(
+    cwd,
+    current,
+    current.state.tasks.map((task) => (task.id === id ? next : task)),
+  );
+}

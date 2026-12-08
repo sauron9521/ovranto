@@ -5,7 +5,7 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectTaskConflicts } from './agent-conflicts.mjs';
 import { withRepositoryLock } from './agent-lock.mjs';
-import { readRegistry, registerTask, updateTask } from './agent-registry.mjs';
+import { readRegistry, registerTask, transferTask, updateTask } from './agent-registry.mjs';
 import { githubRepository, parseWorktrees } from './git-hygiene.mjs';
 import { finishTask, startTask } from './git-task.mjs';
 import { inspectSync, verifyBase } from './git-sync.mjs';
@@ -24,7 +24,7 @@ const registrationKeys = [
 ];
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const idPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const mutations = new Set(['start', 'heartbeat', 'finish', 'cancel']);
+const mutations = new Set(['start', 'heartbeat', 'finish', 'cancel', 'handoff']);
 
 function fail(message) {
   throw new Error('Agent CLI: ' + message);
@@ -174,6 +174,10 @@ function verifyUnstartedPlan(cwd, snapshot, task) {
       )
   )
     fail('local branch or remote-tracking evidence exists');
+  verifyNoRemotePublication(cwd, task);
+}
+
+function verifyNoRemotePublication(cwd, task) {
   const origins = git(cwd, ['remote', 'get-url', '--all', 'origin']).trim().split('\n');
   const pushes = git(cwd, ['remote', 'get-url', '--push', '--all', 'origin']).trim().split('\n');
   if (origins.length !== 1 || pushes.length !== 1) fail('ambiguous origin');
@@ -234,6 +238,31 @@ function verifyOpenPr(cwd, task, number, head) {
     head + '\trefs/heads/' + task.branch
   )
     fail('remote task head changed');
+}
+
+function verifyHandoff(cwd, snapshot, task, args) {
+  if (
+    !['active', 'blocked', 'pr-open'].includes(task.status) ||
+    !task.headSha ||
+    task.headSha !== args.expectedHead
+  )
+    fail('handoff requires a started task at its exact recorded head');
+  if (!idPattern.test(args.toOwner ?? '') || args.toOwner === task.owner)
+    fail('handoff requires a distinct valid new owner');
+  const checkout = checkWorktree(cwd, task);
+  if (checkout.dirty || checkout.head !== task.headSha)
+    fail('handoff requires a clean checkout at the recorded head');
+  const base = verifyBase(cwd).live;
+  const mergeBase = git(cwd, ['merge-base', base, checkout.head]).trim();
+  assertTaskDiffScope({ cwd, base: mergeBase, head: checkout.head, scopes: task.scopes });
+  if (task.prNumber === null) verifyNoRemotePublication(cwd, task);
+  else verifyOpenPr(cwd, task, task.prNumber, checkout.head);
+  const conflicts = inspectProposal(cwd, task, snapshot);
+  if (conflicts.status === 'blocked') return conflicts;
+  const fresh = checkWorktree(cwd, task);
+  if (fresh.dirty || fresh.head !== checkout.head || verifyBase(cwd).live !== base)
+    fail('handoff evidence changed; review again');
+  return conflicts;
 }
 
 function doctor(cwd, snapshot) {
@@ -313,6 +342,35 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
       });
     }
     const task = owned(snapshot, args.id, args.owner);
+    if (action === 'handoff') {
+      const conflicts = verifyHandoff(cwd, snapshot, task, args);
+      if (conflicts.status === 'blocked') return { action, ...conflicts };
+      const evidence = {
+        taskId: task.id,
+        fromOwner: task.owner,
+        toOwner: args.toOwner,
+        headSha: task.headSha,
+        branch: task.branch,
+        worktree: task.worktree,
+        baseSha: task.baseSha,
+        scopes: task.scopes,
+        prNumber: task.prNumber,
+        status: task.status,
+      };
+      if (!args.apply) return report(snapshot, 'handoff-plan', evidence);
+      const next = transferTask({
+        cwd,
+        expectedRevision: snapshot.revision,
+        id: task.id,
+        owner: task.owner,
+        toOwner: args.toOwner,
+        expectedHead: args.expectedHead,
+      });
+      return report(next, 'handed-off', {
+        fromOwner: task.owner,
+        task: next.state.tasks.find((entry) => entry.id === task.id),
+      });
+    }
     let changes;
     if (action === 'cancel') {
       verifyUnstartedPlan(cwd, snapshot, task);
@@ -392,9 +450,10 @@ export function parseAgentArgs(argv) {
     heartbeat: ['--id', '--owner', '--pr', '--scopes-file', '--blocked', ...common],
     finish: ['--id', '--owner', ...common],
     cancel: ['--id', '--owner', ...common],
+    handoff: ['--id', '--owner', '--to-owner', '--expected-head', ...common],
   }[action];
   if (!allowed || !Array.isArray(allowed))
-    fail('expected status, doctor, check, start, heartbeat, finish or cancel');
+    fail('expected status, doctor, check, start, heartbeat, finish, cancel or handoff');
   const values = new Map();
   for (let i = 0; i < flags.length; i++) {
     const flag = flags[i];
@@ -410,10 +469,20 @@ export function parseAgentArgs(argv) {
     id = values.get('--id'),
     owner = values.get('--owner');
   if (action === 'start' && !file) fail('--file required');
-  if (['heartbeat', 'finish', 'cancel'].includes(action) || (action === 'check' && !file)) {
+  if (
+    ['heartbeat', 'finish', 'cancel', 'handoff'].includes(action) ||
+    (action === 'check' && !file)
+  ) {
     if (!idPattern.test(id ?? '') || !idPattern.test(owner ?? ''))
       fail('valid --id and --owner required');
   }
+  const toOwner = values.get('--to-owner');
+  const expectedHead = values.get('--expected-head');
+  if (
+    action === 'handoff' &&
+    (!idPattern.test(toOwner ?? '') || toOwner === owner || !oid.test(expectedHead ?? ''))
+  )
+    fail('handoff requires a distinct --to-owner and full --expected-head SHA');
   if (file && (id || owner)) fail('use --file or task identity, not both');
   const apply = values.has('--apply');
   const reviewed = values.has('--reviewed');
@@ -429,6 +498,8 @@ export function parseAgentArgs(argv) {
     file,
     id,
     owner,
+    toOwner,
+    expectedHead,
     apply,
     reviewed,
     revision: raw === 'absent' ? null : raw,
