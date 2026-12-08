@@ -344,3 +344,67 @@ export function transferTask({
     current.state.tasks.map((task) => (task.id === id ? next : task)),
   );
 }
+
+// Dedicated atomic retirement of a superseded child. "cancelled" retains
+// the child and blocks dependencies on it; only the root represents delivery
+// to main. External PR/checkout evidence is checked by the consolidation CLI.
+export function consolidateStackTasks({
+  cwd = process.cwd(),
+  expectedRevision,
+  rootId,
+  childId,
+  owner,
+  rootHead,
+  childHead,
+  combinedHead,
+  now = new Date().toISOString(),
+}) {
+  const current = begin(cwd, expectedRevision);
+  const root = current.state.tasks.find((t) => t.id === rootId);
+  const child = current.state.tasks.find((t) => t.id === childId);
+  if (
+    !root ||
+    !child ||
+    root === child ||
+    root.owner !== owner ||
+    child.owner !== owner ||
+    root.status !== 'pr-open' ||
+    child.status !== 'pr-open' ||
+    !oid(rootHead, current.length) ||
+    !oid(childHead, current.length) ||
+    !oid(combinedHead, current.length) ||
+    root.headSha !== rootHead ||
+    child.headSha !== childHead ||
+    child.baseSha !== rootHead ||
+    childHead === rootHead ||
+    child.issueNumber !== null ||
+    child.dependencies.length !== 1 ||
+    child.dependencies[0] !== rootId ||
+    JSON.stringify(root.scopes) !== JSON.stringify(child.scopes)
+  )
+    fail('exact published stack pair required');
+  if (
+    root.dependencies.some(
+      (id) => current.state.tasks.find((t) => t.id === id)?.status !== 'finished',
+    ) ||
+    current.state.tasks.some(
+      (t) =>
+        t.id !== childId &&
+        t.id !== rootId &&
+        !terminal.has(t.status) &&
+        (t.dependencies.includes(rootId) || t.dependencies.includes(childId)),
+    )
+  )
+    fail('additional stack dependency requires review');
+  if (!stamp(now) || now < root.updatedAt || now < child.updatedAt)
+    fail('invalid or regressing timestamp');
+  git(cwd, ['merge-base', '--is-ancestor', rootHead, childHead]);
+  git(cwd, ['merge-base', '--is-ancestor', childHead, combinedHead]);
+  const nextRoot = { ...root, headSha: combinedHead, updatedAt: now };
+  const nextChild = { ...child, status: 'cancelled', updatedAt: now };
+  return persist(
+    cwd,
+    current,
+    current.state.tasks.map((t) => (t.id === rootId ? nextRoot : t.id === childId ? nextChild : t)),
+  );
+}

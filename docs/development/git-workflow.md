@@ -817,6 +817,102 @@ work. No automatic cleanup is introduced. Cooperative locks and
 registry IDs are not distributed locks or authentication boundaries;
 external writers and old sessions still require operator coordination.
 
+## Registered stack consolidation and reconciliation (AGT13)
+
+**Implementation and disposable acceptance fixtures only. Do not activate
+a live stack until AGT14 and an explicit owner-reviewed rollout.**
+AGT13 complements AGT12 for precisely one root and one published child.
+AGT11 remains an advisory external-chain inspector. No schema migration,
+global cleanup or ordinary guard relaxation is required.
+
+Both claims must be PR-open, owned by the same agent, with identical
+scope, a single child dependency on the root, and the child's immutable
+base equal to the root's recorded head. The owner freezes edits and
+ready/merge operations for both draft PRs and reviews unrelated open PR
+scopes. The CLI checks both canonical worktrees, exact PR identities,
+remote refs, all child-only commits, current registry revision and all
+unrelated claims. No other task may depend on either member.
+
+Use full reviewed object IDs, not the placeholders below. Each phase
+defaults to read-only inspection; to apply, repeat the same arguments
+with `--apply --reviewed --revision FULL_REGISTRY_SHA`. Recompute the
+plan after any revision or evidence change. Save each plan and result
+in the operator's handoff record.
+
+```sh
+node scripts/agent-stack-consolidation.mjs prepare --root root-task --child child-task --owner trainer-agent --root-head ROOT_HEAD --child-head CHILD_HEAD --main MAIN_HEAD
+node scripts/agent-stack-consolidation.mjs publish --root root-task --child child-task --owner trainer-agent --root-head ROOT_HEAD --child-head CHILD_HEAD --main MAIN_HEAD --combined-head COMBINED_HEAD
+node scripts/agent-stack-consolidation.mjs reconcile --root root-task --child child-task --owner trainer-agent --root-head ROOT_HEAD --child-head CHILD_HEAD --main MAIN_HEAD --combined-head COMBINED_HEAD
+```
+
+### Prepare, publish, reconcile
+
+1. Prepare fast-forwards the root worktree to the exact child head.
+   If the reviewed live main is not already included, merge main into
+   that worktree without rewriting history or overwriting ignored files.
+   Automatic integration is restricted to disjoint changed paths
+   relative to the single merge base (including directory-prefix
+   collisions). A combined merge must have the exact child and main
+   parents; comparisons to both parents prove that neither side's
+   changed tree entries were discarded or altered. Any overlap,
+   unexpected tree, conflict, dirty checkout or missing evidence
+   blocks the operation. Never reset the root to recover automatically.
+2. Run all applicable local gates in the combined root worktree.
+   Publish requires the exact reviewed combined head on current main
+   and an executable native pre-push hook. It uses a non-force push
+   of the immutable combined SHA to the original root branch.
+   The original root PR remains a draft targeting main. No PR number
+   is replaced. Both claims remain reserved.
+3. Reconcile requires explicit review of the published combined head,
+   the exact root draft and the unchanged child PR identity. If the
+   child is still open, close it as superseded with a comment linking
+   the root PR and combined SHA. Never request branch deletion.
+   GitHub may recognize the child as already merged into the root;
+   accept only verified exact terminal evidence whose merge commit is
+   reachable from the combined head. An already-closed exact child can
+   be reconciled because its commits are preserved in the root.
+   If the child remote branch is absent after closure, its exact local
+   checkout and recorded commits must still exist.
+
+Only after confirmed terminal child evidence and exact combined root
+publication does one registry CAS update the root head and retire the
+child. The existing root remains PR-open. The child record is retained
+as `cancelled` (superseded by consolidation), with original PR, head,
+scope and dependency intact. This dedicated transition is not AGT09
+cancellation of an unstarted task. It intentionally does not mark the
+child finished: delivery to main has not occurred, and future
+dependencies must target the root rather than a superseded child.
+The root retains the entire inherited scope. The child branch and
+worktree are retained. Independent registry entries are untouched.
+
+### Partial failure and review boundary
+
+Do not ready or merge either draft before reconciliation. Until the CAS
+succeeds the two original claims keep ordinary conflicting lifecycle
+operations blocked. An interrupted prepare at the exact child or valid
+combined head can be inspected and retried with the same reviewed main.
+After successful push with delayed GitHub evidence, or a pre-push
+generated-file change, preserve the work and reconcile exact remote and
+local evidence before retrying. Never force push. If closure succeeded
+but the CAS failed, keep both claims and repeat the exact reconciliation
+plan after verifying the closed/merged child; do not close it again.
+If the CAS already succeeded, the retained cancelled child and updated
+root are the completion evidence; do not re-run the mutation.
+
+If main advances before publication, a new review is necessary. A
+previously prepared merge on a different main, overlapping paths or
+divergent external edits require manual reconciliation; the CLI does
+not rewrite or discard them. If main advances **after** publication,
+reconcile may use the original reviewed integration main provided it
+is an ancestor of verified current main. This only retires a preserved
+child; the root stays draft and must then integrate current main through
+AGT08. No claim is released on missing or ambiguous evidence.
+No automatic ready, merge into main, cleanup, claim handoff or
+live-stack activation occurs. Owner review, current-main and exact-head
+CI, and the ordinary merge plan remain mandatory. GitHub observations
+are not atomic with Git or the registry; raw Git, external writers,
+other clones and stale tools remain outside the cooperative lock.
+
 ## Read-only diagnostics
 
 - `pnpm git:doctor` — local branch, worktree and main divergence summary.

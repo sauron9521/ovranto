@@ -32,3 +32,5 @@ For interrupted or transferred tasks, use the [AGT10 recovery and handoff protoc
 For an existing reviewed dependent PR chain, use the [AGT11 consolidation planner](docs/development/git-workflow.md#registry-aware-stack-consolidation-planning-agt11). It is advisory only and does not authorize creating unregistered child branches, consolidating, closing PRs or releasing claims.
 
 The [AGT12 stacked child lifecycle](docs/development/git-workflow.md#stacked-child-reservation-and-draft-publication-agt12) implements a single registered child and Draft PR. It is not approved for live rollout until consolidation and reconciliation are implemented. Do not bypass ordinary conflict guards or activate a live stack early.
+
+The [AGT13 registered stack consolidation and reconciliation protocol](docs/development/git-workflow.md#registered-stack-consolidation-and-reconciliation-agt13) preserves both claims until exact combined publication and reviewed child retirement. It is implementation/test-only until AGT14 and explicit owner rollout. Do not ready or merge an active stack, bypass guards or delete child evidence.
