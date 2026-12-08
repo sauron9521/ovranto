@@ -1,3 +1,5 @@
+import type { WorkerPermit } from './notification-worker-admission.service.js';
+
 import type {
   WorkerBatchOutcome,
   WorkerHealthSnapshot,
@@ -15,6 +17,7 @@ type Clock = { now: () => number; monotonicNow: () => number };
 /** One admitted batch per worker, with monotonic shutdown admission. */
 export class WorkerDrain {
   private stopping = false;
+  private readonly admissionCancellation = new AbortController();
   private active?: Promise<void>;
   private timer?: ReturnType<typeof setTimeout>;
   private activeSince?: Stamp;
@@ -75,34 +78,44 @@ export class WorkerDrain {
   run(
     work: () => Promise<WorkerBatchOutcome | void>,
     isEnabled: () => boolean = () => true,
+    acquire?: (signal: AbortSignal) => WorkerPermit | null | Promise<WorkerPermit | null>,
   ): Promise<void> {
     if (this.stopping) return Promise.resolve();
     if (this.active) return this.active;
     this.active = Promise.resolve()
       .then(async () => {
         if (this.stopping || !isEnabled()) return;
-        const started = this.stamp();
-        this.activeSince = this.lastStarted = started;
+        const admission = acquire?.(this.admissionCancellation.signal);
+        const permit = admission instanceof Promise ? await admission : admission;
+        if (acquire && !permit) return;
         try {
-          // Completed means the batch returned without a batch-level failure.
-          // It does not establish delivery, backlog clearance or dependency readiness.
-          this.lastOutcome = (await work()) ?? 'completed';
-        } catch (error) {
-          this.lastOutcome = 'failed';
-          throw error;
-        } finally {
-          this.lastFinished = this.stamp();
-          this.lastBatchDurationMs = Math.max(
-            0,
-            Math.floor(this.lastFinished.monotonic - started.monotonic),
-          );
-          if (this.lastOutcome === 'completed') {
-            this.lastCompleted = this.lastFinished;
-            this.completedBatches++;
-          } else {
-            this.failedBatches++;
+          // Recheck after waiting; no claim or heartbeat before admission.
+          if (this.stopping || !isEnabled()) return;
+          const started = this.stamp();
+          this.activeSince = this.lastStarted = started;
+          try {
+            // Completed means the batch returned without a batch-level failure.
+            // It does not establish delivery, backlog clearance or dependency readiness.
+            this.lastOutcome = (await work()) ?? 'completed';
+          } catch (error) {
+            this.lastOutcome = 'failed';
+            throw error;
+          } finally {
+            this.lastFinished = this.stamp();
+            this.lastBatchDurationMs = Math.max(
+              0,
+              Math.floor(this.lastFinished.monotonic - started.monotonic),
+            );
+            if (this.lastOutcome === 'completed') {
+              this.lastCompleted = this.lastFinished;
+              this.completedBatches++;
+            } else {
+              this.failedBatches++;
+            }
+            this.activeSince = undefined;
           }
-          this.activeSince = undefined;
+        } finally {
+          permit?.();
         }
       })
       .finally(() => {
@@ -115,7 +128,8 @@ export class WorkerDrain {
   stop(): void {
     if (this.stopping) return;
     this.stopping = true;
-    if (this.active) {
+    this.admissionCancellation.abort();
+    if (this.activeSince) {
       this.timer = setTimeout(this.onBudgetExceeded, WORKER_DRAIN_BUDGET_MS);
     }
   }

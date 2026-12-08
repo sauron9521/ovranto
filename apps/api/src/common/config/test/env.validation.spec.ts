@@ -33,6 +33,7 @@ describe('validateEnv', () => {
     expect(env.NOTIFICATION_DISPATCH_ENABLED).toBe(false);
     expect(env.NOTIFICATION_EMAIL_ENABLED).toBe(false);
     expect(env.NOTIFICATION_RETENTION_MODE).toBe('off');
+    expect(env.NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES).toBe(3);
     expect(env.LOG_LEVEL).toBe('log');
     expect(env.REDIS_URL).toBeUndefined();
     expect(env.TRUSTED_PROXY_CIDRS).toBeUndefined();
@@ -64,6 +65,24 @@ describe('validateEnv', () => {
       expect(() => validateEnv({ ...validDev, ...extra })).toThrow(
         'Invalid environment configuration',
       );
+  });
+
+  it('validates a static notification worker admission limit without enabling jobs', () => {
+    for (const limit of ['1', '2', '3']) {
+      expect(
+        validateEnv({ ...validDev, NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: limit }),
+      ).toMatchObject({
+        NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: Number(limit),
+        NOTIFICATION_DISPATCH_ENABLED: false,
+        NOTIFICATION_EMAIL_ENABLED: false,
+        NOTIFICATION_RETENTION_MODE: 'off',
+      });
+    }
+    for (const limit of ['0', '4', '1.5', 'true', '', ' 2 ']) {
+      expect(() =>
+        validateEnv({ ...validDev, NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: limit }),
+      ).toThrow('Invalid environment configuration');
+    }
   });
 
   it('requires explicit valid notification retention mode', () => {

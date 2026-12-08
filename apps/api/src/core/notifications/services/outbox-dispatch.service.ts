@@ -13,6 +13,7 @@ import type { AppConfigService } from '#common/config/app-config.types';
 import { OUTBOX_BATCH_LIMIT } from '../domain/outbox-dispatch.policy.js';
 import { OutboxDispatchRepository } from '../repositories/outbox-dispatch.repository.js';
 
+import { NotificationWorkerAdmissionService } from './notification-worker-admission.service.js';
 import { WorkerDrain, type WorkerBatchOutcome } from './worker-drain.js';
 
 @Injectable()
@@ -25,6 +26,7 @@ export class OutboxDispatchService implements OnModuleDestroy, BeforeApplication
   constructor(
     private readonly repository: OutboxDispatchRepository,
     @Inject(ConfigService) private readonly config: AppConfigService,
+    private readonly admission: NotificationWorkerAdmissionService,
     @Optional() private readonly metrics?: NotificationWorkerMetricsRegistry,
   ) {}
 
@@ -43,6 +45,7 @@ export class OutboxDispatchService implements OnModuleDestroy, BeforeApplication
     return this.drain.run(
       () => this.runBatch(),
       () => this.enabled(),
+      (signal) => this.admission.acquire('outbox', signal),
     );
   }
 

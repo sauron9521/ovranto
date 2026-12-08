@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../../../src/core/notifications/services/notification-worker-admission.service.js';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
@@ -125,6 +126,7 @@ describe('Optional notification email from committed review (PostgreSQL + SMTP)'
       SMTP_URL: url,
       NOTIFICATION_DISPATCH_ENABLED: true,
       NOTIFICATION_EMAIL_ENABLED: true,
+      NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 3,
     });
     prisma = new PrismaService(config);
     await prisma.onModuleInit();
@@ -153,6 +155,7 @@ describe('Optional notification email from committed review (PostgreSQL + SMTP)'
       repo,
       new NotificationEmailSender(module.get(Mailer), config),
       config,
+      new NotificationWorkerAdmissionService(config),
     );
     await prisma.user.createMany({
       data: [

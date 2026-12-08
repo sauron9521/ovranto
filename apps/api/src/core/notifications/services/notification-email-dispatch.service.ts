@@ -14,6 +14,7 @@ import { EMAIL_BATCH_LIMIT, EMAIL_SEND_BUDGET_MS } from '../domain/notification-
 import { NotificationDeliveryRepository } from '../repositories/notification-delivery.repository.js';
 import { NotificationEmailSender } from '../delivery/notification-email.sender.js';
 
+import { NotificationWorkerAdmissionService } from './notification-worker-admission.service.js';
 import { WorkerDrain, type WorkerBatchOutcome } from './worker-drain.js';
 
 @Injectable()
@@ -28,6 +29,7 @@ export class NotificationEmailDispatchService
     private readonly repository: NotificationDeliveryRepository,
     private readonly sender: NotificationEmailSender,
     @Inject(ConfigService) private readonly config: AppConfigService,
+    private readonly admission: NotificationWorkerAdmissionService,
     @Optional() private readonly metrics?: NotificationWorkerMetricsRegistry,
   ) {}
 
@@ -46,6 +48,7 @@ export class NotificationEmailDispatchService
     return this.drain.run(
       () => this.runBatch(),
       () => this.enabled(),
+      (signal) => this.admission.acquire('email', signal),
     );
   }
 

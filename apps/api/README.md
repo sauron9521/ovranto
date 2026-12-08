@@ -66,6 +66,28 @@ authority. The budget is a candidate, not an approved deployment grace
 period; validate actual SIGTERM/SIGKILL, transport and database deadlines,
 all runtime shutdown hooks and orchestrator grace before rollout.
 
+### Process-local batch admission (BW-R08)
+
+`NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES` accepts 1, 2 or 3 (default 3,
+preserving the prior independent batch concurrency). All three notification
+workers share one FIFO permit budget per worker module and process. Each
+worker may own one permit or wait for one; repeated ticks coalesce. A
+waiting invocation holds no claimed row, lease, transaction or database
+connection. It does not advance the heartbeat or count as a completed batch.
+Permits cover the whole batch including final persistence; they are released
+on success, failure or cancelled admission. Shutdown aborts pending
+admissions before drain and prevents new work; active batches still follow
+the existing drain and fencing rules. A long batch can delay other workers
+with a smaller limit; FIFO prevents repeated admissions jumping the line,
+not time-bounded fairness or priority scheduling.
+
+This controls local notification batch concurrency only, not database pool
+size, API priority, provider rate, distributed concurrency or a durable
+queue. It does not change any job enable flags. Keep the default until an
+isolated contention/load test justifies a smaller value. Dedicated deployment
+configuration, queue wait telemetry and actual HTTP protection/latency
+evidence remain separate acceptance work.
+
 ### Private worker lifecycle snapshots (BW-R06)
 
 `NotificationWorkerHealthService.snapshot()` reads the three worker-local

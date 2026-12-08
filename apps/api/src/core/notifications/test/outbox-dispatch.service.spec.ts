@@ -1,3 +1,4 @@
+import { NotificationWorkerAdmissionService } from '../services/notification-worker-admission.service.js';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NotificationWorkerMetricsRegistry } from '#common/http-metrics/notification-worker-metrics.registry';
@@ -22,6 +23,7 @@ function setup(enabled = true) {
   const service = new OutboxDispatchService(
     repository as unknown as OutboxDispatchRepository,
     new ConfigService<AppEnv, true>({ NOTIFICATION_DISPATCH_ENABLED: enabled }),
+    new NotificationWorkerAdmissionService(new ConfigService<AppEnv, true>({})),
     metrics,
   );
   return { service, repository, metrics };
