@@ -751,6 +751,72 @@ heads and reconcile partial publication and consolidation before
 releasing any claim. Owner review, exact-head CI and current-main CI
 remain mandatory.
 
+## Stacked child reservation and draft publication (AGT12)
+
+This is the implementation stage for a single child of a registered
+root PR. **Do not activate it for live tasks until the consolidation and
+reconciliation lifecycle is implemented and explicitly rolled out.**
+Continue using AGT08 for related work in one PR in the meantime.
+The following commands describe the protocol and can be exercised in
+disposable test repositories. They are not permission to create a live stack.
+
+The root must be an owned, recorded open Draft PR targeting main,
+with a clean canonical checkout, exact local/remote/recorded head,
+finished dependencies and no unrelated conflicting claims. At reservation,
+the root must descend from verified current main. The owner must approve
+the stack and stop editing, updating or readying the root while a child
+exists. Review all open PR scopes and worktree evidence first.
+
+Use current tooling, not scripts from stale worktrees. Supply exact
+full object IDs in place of the placeholders. Every mutation requires
+its own dry-run and reviewed registry revision. For example:
+
+```sh
+node scripts/agent-stack-child.mjs reserve --parent root-task --owner trainer-agent --id child-task --parent-head ROOT_HEAD --branch feat/example-child --path /absolute/worktrees/example-child --title "Dependent improvement"
+node scripts/agent-stack-child.mjs start --parent root-task --owner trainer-agent --id child-task --parent-head ROOT_HEAD
+node scripts/agent-stack-child.mjs publish --parent root-task --owner trainer-agent --id child-task --parent-head ROOT_HEAD --head CHILD_HEAD --title "Dependent improvement" --body-file /absolute/pr-body.md
+```
+
+For each reviewed plan, repeat that command with
+`--apply --reviewed --revision FULL_REGISTRY_SHA`. Reserve first, then
+start. Install isolated dependencies and run applicable local quality
+gates in the child checkout; commit with normal hooks before publish.
+The publication command verifies each child-only commit and the net
+diff against the inherited scope, requires a linear history from the
+exact root head and runs the native pre-push hook. The resulting PR is
+a draft targeting the root branch, never main.
+
+The child is an ordinary v1 registry record with the same owner and
+scope, a single dependency on the root, no separate issue claim and
+an immutable base equal to the root head. Only the exact reviewed pair
+may share scope and resources in this CLI. Existing ordinary lifecycle
+commands continue to report the overlapping claim/pending dependency
+as conflicts: this is deliberate fail-closed compatibility, not an
+error to bypass. Unrelated tasks still use the normal lifecycle.
+No live schema migration is required.
+
+Reserve persists the claim before creating a worktree. Start can
+reconcile an already-created exact clean planned checkout after
+interruption, but never adopts a divergent or dirty checkout. Publish
+records the child PR only after the exact remote head and open draft
+evidence have been confirmed. If push succeeds and PR creation fails,
+preserve the claim and retry only the same reviewed head; do not force
+push, remove refs or release the reservation. If evidence changes,
+reconcile manually. Main may advance after reservation: the child
+remains a draft and must not merge. Final main integration belongs to
+the consolidation stage.
+
+AGT12 supports one child per root and one initial draft publication.
+It does not update a published child, create deeper stacks, ready/merge
+PRs, close superseded PRs, finish a child or release claims after
+consolidation. AGT11's existing advisory external-chain planner remains
+unchanged and does not accept a separately registered child. The next
+stage must reconcile registered membership and exact heads, combine
+changes into a reviewed root PR and retire the child without losing
+work. No automatic cleanup is introduced. Cooperative locks and
+registry IDs are not distributed locks or authentication boundaries;
+external writers and old sessions still require operator coordination.
+
 ## Read-only diagnostics
 
 - `pnpm git:doctor` — local branch, worktree and main divergence summary.
