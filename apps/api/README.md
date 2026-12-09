@@ -246,6 +246,8 @@ The opt-in `BW_HTTP_PROFILE=1` profile measures identical authenticated
 HTTP read waves with and without a 100-event Outbox backlog drain.
 See [the guarded workload and report methodology](../../docs/api/performance-baseline.md#local-http-and-outbox-contention-diagnostic-bw-r08)
 for the required dedicated database, fixed settings and limitations.
+Use `BW_HTTP_PROFILE=split` for the independent IPC-only Outbox process
+variant with separate resource observations and the same workload.
 Only report helper tests run in routine CI; the local benchmark does not
 authorize a production worker or capacity claim.
 
