@@ -92,6 +92,11 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
       ),
     ).toBe(false);
     expect((await owner.request.get('/backend/admin/users?page=1&limit=20')).status()).toBe(200);
+    const filteredDirectory = '/users?search=admin-browser-fixture&role=ADMIN';
+    await owner.goto(filteredDirectory + '&page=4');
+    await expect(owner).toHaveURL(origin + filteredDirectory);
+    await expect(owner.getByRole('row').filter({ hasText: email })).toBeVisible();
+
     expect((await owner.request.get('/backend/users/me')).status()).toBe(401);
 
     const foreign = 'https://untrusted-admin.example.test';

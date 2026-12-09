@@ -1,12 +1,14 @@
 import { BrandLogo, Card } from '@ovranto/ui-web';
 import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { UsersTable, type DirectoryCopy } from '@/features/users';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import {
+  directoryPageHref,
   parseDirectoryFilters,
   readAdminDirectory,
   type DirectoryFilters,
@@ -58,6 +60,11 @@ export default async function AdminUsersPage({
   const filters = parsed.kind === 'valid' ? parsed.filters : DEFAULT_FILTERS;
   const result: DirectoryResult =
     parsed.kind === 'valid' ? await readAdminDirectory(cookie, filters) : { kind: 'invalid' };
+
+  if (result.kind === 'ready') {
+    const lastPage = Math.max(1, result.meta.totalPages);
+    if (filters.page > lastPage) redirect(directoryPageHref(filters, lastPage));
+  }
 
   const cookieStore = await cookies();
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);

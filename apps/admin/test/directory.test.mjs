@@ -80,6 +80,14 @@ test('accepts persisted SUSPENDED as a public operator-only account status', asy
   );
 });
 
+test('fails closed when a directory row cannot link to a valid account detail', async () => {
+  const malformed = { ...payload, data: [{ ...row, id: '-'.repeat(36) }] };
+  assert.deepEqual(
+    await readAdminDirectory('sid=foo', filters, endpoint, respond(200, malformed)),
+    { kind: 'unavailable' },
+  );
+});
+
 test('401, 403, missing cookies, invalid upstream and upstream failures all fail closed', async () => {
   assert.deepEqual(await readAdminDirectory('', filters, endpoint, respond(200)), {
     kind: 'unauthenticated',

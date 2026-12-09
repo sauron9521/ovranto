@@ -1,5 +1,6 @@
 import { readCompatibleFetchRoute } from '@ovranto/api-client';
 
+import { accountIdPattern } from './admin-account-id';
 import { getAdminApiOrigin, readConfiguredApiOrigin } from './upstream.mjs';
 import type { DirectoryRow } from './admin-directory';
 
@@ -12,8 +13,7 @@ export type AdminUserDetailResult =
   | { kind: 'ready'; user: AdminUserDetail }
   | { kind: 'unauthenticated' | 'forbidden' | 'not-found' | 'unavailable' | 'invalid' };
 
-export const accountIdPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export { accountIdPattern } from './admin-account-id';
 
 const expectedKeys = ['id', 'email', 'role', 'status', 'createdAt', 'emailVerified', 'updatedAt'];
 

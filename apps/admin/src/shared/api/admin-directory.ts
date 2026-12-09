@@ -1,5 +1,6 @@
 import { readCompatibleFetchRoute } from '@ovranto/api-client';
 
+import { accountIdPattern } from './admin-account-id';
 import { getAdminApiOrigin, readConfiguredApiOrigin } from './upstream.mjs';
 
 const PAGE_LIMIT = 20;
@@ -107,7 +108,7 @@ function parseDirectoryResponse(payload: unknown, filters: DirectoryFilters): Di
       !isPlainRecord(user) ||
       !hasExactKeys(user, ['id', 'email', 'role', 'status', 'createdAt']) ||
       typeof user.id !== 'string' ||
-      !/^[0-9a-fA-F-]{36}$/.test(user.id) ||
+      !accountIdPattern.test(user.id) ||
       typeof user.email !== 'string' ||
       !user.email.includes('@') ||
       user.email.length > 320 ||

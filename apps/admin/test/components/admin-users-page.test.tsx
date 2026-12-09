@@ -15,6 +15,11 @@ const { headersMock, cookiesMock, sessionMock, directoryMock, localeState } = vi
 vi.mock('@/features/notifications/bell', () => ({
   AdminNotificationBell: () => null,
 }));
+vi.mock('next/navigation', () => ({
+  redirect: (href: string) => {
+    throw new Error(href);
+  },
+}));
 vi.mock('next/headers', () => ({ headers: headersMock, cookies: cookiesMock }));
 vi.mock('@/shared/api/admin-session', () => ({ readAdminSession: sessionMock }));
 vi.mock('@/shared/api/admin-directory', async (importOriginal) => {
@@ -114,6 +119,28 @@ describe('Admin Users route — server-only data boundary', () => {
     expect(container.textContent).not.toContain('internal-id');
     expect(container.textContent).not.toContain('sid=private-admin-session');
   });
+
+  test.each([
+    [0, 0, '/users?search=trainer&role=TRAINER'],
+    [25, 2, '/users?search=trainer&role=TRAINER&page=2'],
+  ])(
+    'redirects an out-of-range page with %i results and preserves filters',
+    async (total, totalPages, href) => {
+      sessionMock.mockResolvedValue({ kind: 'admin', id: 'operator' });
+      directoryMock.mockResolvedValue({
+        kind: 'ready',
+        data: [],
+        meta: { total, skip: 60, take: 20, totalPages },
+      });
+
+      await expect(
+        AdminUsersPage({
+          searchParams: Promise.resolve({ search: 'trainer', role: 'TRAINER', page: '4' }),
+        }),
+      ).rejects.toThrow(href);
+      expect(cookiesMock).not.toHaveBeenCalled();
+    },
+  );
 
   test('a regular ADMIN receives 403 from backend and no user rows', async () => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'plain-admin' });
