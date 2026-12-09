@@ -109,7 +109,7 @@ test('notification preferences are composed into the existing protected profile 
 test('native permission foundation does not enable scheduling, token registration or remote iOS entitlement', () => {
   const config = JSON.parse(read('../app.json'));
   const pkg = JSON.parse(read('../package.json'));
-  assert.equal(pkg.dependencies['expo-notifications'], '58.1.10');
+  assert.equal(pkg.dependencies['expo-notifications'], '58.1.11');
   assert.deepEqual(
     config.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-notifications'),
     [

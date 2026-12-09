@@ -750,7 +750,15 @@ test('dependency-security job is an enforced prerequisite of the protected Quali
   );
   assert.match(admin, /OVRANTO_ADMIN_MFA_CHROMIUM: '1'/);
   assert.match(admin, /pnpm --filter @ovranto\/admin test:e2e/);
-  assert.match(admin, /mcr\.microsoft\.com\/playwright:v1\.65\.1/);
+  const adminPackage = JSON.parse(
+    readFileSync(new URL('../apps/admin/package.json', import.meta.url), 'utf8'),
+  );
+  const playwrightVersion = adminPackage.devDependencies['@playwright/test'];
+  assert.match(playwrightVersion, /^\d+\.\d+\.\d+$/);
+  const image = admin.match(/mcr\.microsoft\.com\/playwright:[^\s]+/)?.[0];
+  assert.ok(image);
+  assert.ok(image.startsWith(`mcr.microsoft.com/playwright:v${playwrightVersion}-noble@sha256:`));
+  assert.match(image, /@sha256:[a-f0-9]{64}$/);
   assert.match(quality, /test "\$ADMIN_E2E_RESULT" = success/);
   assert.match(quality, /test "\$ADMIN_E2E_RESULT" = skipped/);
   assert.match(quality, /if: always\(\)/);

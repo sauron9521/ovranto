@@ -11,7 +11,10 @@ import { AdminSessionAuth } from '../providers/admin-session-auth.provider.js';
 function setup() {
   const users = { findUserById: vi.fn() };
   const sessions = { tokenFrom: vi.fn(), validate: vi.fn(), discard: vi.fn() };
-  const cookies = { sessions, validateAdminSession: sessions.validate };
+  const cookies = {
+    validateAdminSession: sessions.validate,
+    discardAdminSession: sessions.discard,
+  };
   const reflector = { getAllAndOverride: vi.fn() };
   const registry = { registerProvider: vi.fn() };
   const membershipShadow = { observe: vi.fn() };
@@ -61,6 +64,20 @@ describe('AdminSessionAuth', () => {
     membershipShadow.observe.mockClear();
     await expect(provider.authenticate(context)).resolves.toBeNull();
     expect(users.findUserById).not.toHaveBeenCalled();
+    expect(membershipShadow.observe).not.toHaveBeenCalled();
+  });
+
+  it('discards only the resolved Admin session when its owner is missing', async () => {
+    const { provider, sessions, reflector, users, context, membershipShadow } = setup();
+    reflector.getAllAndOverride.mockReturnValue(true);
+    sessions.validate.mockResolvedValue({
+      id: 'id',
+      userId: 'user',
+      metadata: { purpose: 'admin' },
+    });
+    users.findUserById.mockResolvedValue(null);
+    await expect(provider.authenticate(context)).resolves.toBeNull();
+    expect(sessions.discard).toHaveBeenCalledExactlyOnceWith('id', 'user');
     expect(membershipShadow.observe).not.toHaveBeenCalled();
   });
 

@@ -12,6 +12,7 @@ import { AdminMfaChallengeService } from './services/admin-mfa-challenge.service
 import { AdminMfaReplacementService } from './services/admin-mfa-replacement.service.js';
 import { AdminMfaRecoveryService } from './services/admin-mfa-recovery.service.js';
 import { AdminMfaEnrollmentService } from './services/admin-mfa-enrollment.service.js';
+import { AdminAuthenticationEvents } from './services/admin-authentication-events.service.js';
 import { AdminCookieAuthService } from './services/admin-cookie-auth.service.js';
 import { AdminSessionFacade } from './services/admin-session.facade.js';
 import { PersistedAdminSessionAuthorityService } from './services/persisted-admin-session-authority.service.js';
@@ -33,6 +34,7 @@ import { PrismaTokenStore } from './stores/prisma-token.store.js';
     AuthAccountThrottleService,
     SessionAuth,
     AdminCookieAuthService,
+    AdminAuthenticationEvents,
     AdminSessionFacade,
     AdminSignInService,
     AdminMembershipShadowService,

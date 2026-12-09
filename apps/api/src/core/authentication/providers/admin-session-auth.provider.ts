@@ -54,7 +54,7 @@ export class AdminSessionAuth extends AdminSessionCookieProvider {
 
     const user = await this.users.findUserById(record.userId);
     if (!user) {
-      await this.cookies.sessions.discard(record.id);
+      await this.cookies.discardAdminSession(record.id, record.userId);
       return null;
     }
     await this.membershipShadow.observe('session', user.id);

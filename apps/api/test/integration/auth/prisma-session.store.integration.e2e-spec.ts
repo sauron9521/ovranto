@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -142,6 +142,29 @@ describe('PrismaSessionStore integration (e2e)', () => {
 
     await expect(store.deleteSession(record.id)).resolves.toBe(true);
     await expect(store.deleteSession(record.id)).resolves.toBe(false);
+  });
+
+  it('discards only an exact Admin-purpose session owned by the resolved user, once', async () => {
+    const admin = await createSession({
+      id: randomBytes(32).toString('base64url'),
+      metadata: { purpose: 'admin' },
+    });
+    const ordinary = await createSession({ id: randomBytes(32).toString('base64url') });
+    const anotherAdmin = await createSession({
+      id: randomBytes(32).toString('base64url'),
+      metadata: { purpose: 'admin' },
+    });
+    await expect(store.discardAdminSession(admin.id, randomUUID())).resolves.toBe(false);
+    await expect(store.discardAdminSession(ordinary.id, userId)).resolves.toBe(false);
+    const results = await Promise.all([
+      store.discardAdminSession(admin.id, userId),
+      store.discardAdminSession(admin.id, userId),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(results.filter((result) => !result)).toHaveLength(1);
+    expect(await store.getSession(admin.id)).toBeUndefined();
+    expect(await store.getSession(ordinary.id)).toEqual(ordinary);
+    expect(await store.getSession(anotherAdmin.id)).toEqual(anotherAdmin);
   });
 
   it('deletes only sessions belonging to the requested user', async () => {
