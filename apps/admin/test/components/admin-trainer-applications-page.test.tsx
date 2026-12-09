@@ -18,11 +18,11 @@ vi.mock('next-intl/server', async () => {
   const { getMessages } = await import('@ovranto/i18n');
   return {
     getLocale: async () => locale.value,
-    getTranslations: async () =>
+    getTranslations: async (namespace: 'admin.trainerReview' | 'common') =>
       createTranslator({
         locale: locale.value,
         messages: getMessages(locale.value),
-        namespace: 'admin.trainerReview',
+        namespace,
       }),
   };
 });
@@ -69,6 +69,12 @@ describe('Admin trainer applications read-only page', () => {
       expect(sessionMock).toHaveBeenCalledExactlyOnceWith(cookie);
       expect(queueMock).not.toHaveBeenCalled();
       expect(screen.getByRole('alert')).toBeTruthy();
+      expect(
+        screen
+          .queryByRole('button', { name: 'Try again' })
+          ?.closest('form')
+          ?.getAttribute('action'),
+      ).toBe(kind === 'unavailable' ? '/trainer-applications#queue-title' : undefined);
       expect(screen.queryByRole('list')).toBeNull();
       expect(screen.queryByText(/Pending applications:/)).toBeNull();
       expect(screen.queryByRole('link', { name: 'Sign in' })?.getAttribute('href')).toBe(
@@ -86,6 +92,12 @@ describe('Admin trainer applications read-only page', () => {
       await renderPage();
       expect(queueMock).toHaveBeenCalledExactlyOnceWith(cookie);
       expect(screen.getByRole('alert')).toBeTruthy();
+      expect(
+        screen
+          .queryByRole('button', { name: 'Try again' })
+          ?.closest('form')
+          ?.getAttribute('action'),
+      ).toBe(kind === 'unavailable' ? '/trainer-applications#queue-title' : undefined);
       expect(screen.queryByRole('list')).toBeNull();
       expect(screen.queryByText(/Pending applications:/)).toBeNull();
       expect(screen.queryByRole('link', { name: 'Sign in' })?.getAttribute('href')).toBe(

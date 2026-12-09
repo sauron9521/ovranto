@@ -136,6 +136,12 @@ const server = createServer(async (request, response) => {
     return send(response, 204);
   }
 
+  if (request.method === 'POST' && path === '/__fixture/fail-trainer-queue-once') {
+    if (!session || session.pending) return send(response, 401);
+    session.failTrainerQueueOnce = true;
+    return send(response, 204);
+  }
+
   const adminPath = path.replace(/^\/v1(?=\/admin\/)/, '');
   if (request.method === 'GET' && adminPath === '/admin/users') {
     if (!session || session.pending) return send(response, 401);
@@ -164,6 +170,10 @@ const server = createServer(async (request, response) => {
     const owner = request.headers['x-inbox-owner'];
     if (owner !== undefined && owner !== session.id) return send(response, 409);
     if (request.method === 'GET' && adminPath === '/admin/trainer-applications') {
+      if (session.failTrainerQueueOnce) {
+        session.failTrainerQueueOnce = false;
+        return send(response, 503);
+      }
       return send(response, 200, [application]);
     }
     if (request.method === 'GET' && adminPath === '/admin/notifications/unread-count') {

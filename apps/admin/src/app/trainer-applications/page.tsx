@@ -1,4 +1,4 @@
-import { Card } from '@ovranto/ui-web';
+import { Button, Card } from '@ovranto/ui-web';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -12,8 +12,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export default async function AdminTrainerApplicationsPage() {
-  const [t, locale, requestHeaders] = await Promise.all([
+  const [t, common, locale, requestHeaders] = await Promise.all([
     getTranslations('admin.trainerReview'),
+    getTranslations('common'),
     getLocale(),
     headers(),
   ]);
@@ -39,11 +40,20 @@ export default async function AdminTrainerApplicationsPage() {
         </Link>
         {session.kind === 'admin' && <AdminSignOutButton />}
       </div>
-      <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+      <h1 id="queue-title" tabIndex={-1} className="text-3xl font-bold tracking-tight">
+        {t('title')}
+      </h1>
       {queue.kind !== 'ready' ? (
         <Card className="space-y-2 p-5">
           <p role="alert">{t(queue.kind)}</p>
           {queue.kind === 'unauthenticated' && <AdminSignInLink />}
+          {queue.kind === 'unavailable' && (
+            <form action="/trainer-applications#queue-title" method="get">
+              <Button type="submit" variant="outline">
+                {common('retry')}
+              </Button>
+            </form>
+          )}
         </Card>
       ) : (
         <>
