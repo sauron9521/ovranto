@@ -195,6 +195,30 @@ WorkerModule composition, container stop deadline, simultaneous live
 replica load, slow dependency, external SMTP drain or rollout approval.
 The fixture timeout is a test safety bound, not a production SLO.
 
+### Competing Outbox processes (BW-R07.4)
+
+```sh
+pnpm --filter @ovranto/api test:e2e outbox-multiprocess.integration
+```
+
+The guarded local PostgreSQL test starts two independent IPC-only Node
+processes with real repositories and independent Prisma pools. Both wait
+at a start barrier, attempt one claim and hold the result until the parent
+observes both responses. It covers one eligible event, two eligible
+events and a locked queue head. The losing process gets no claim; a
+locked head is skipped rather than blocking another event. The parent
+temporarily locks unrelated pending/processing test rows without modifying
+them, so the competing claims cannot consume another fixture's event.
+All locks are released before processing. The formerly locked synthetic
+head is processed separately. Assertions verify unique claims, one attempt
+and one Inbox effect per event, with no email delivery. No lease expiry or
+clock modification is needed.
+
+This is bounded repository-level concurrency evidence, not an enabled
+scheduler, throughput benchmark, multi-replica deployment or global
+concurrency limit. Email multi-process contention and simultaneous API
+load remain separate acceptance cases.
+
 ## Local development
 
 From the monorepo root:
