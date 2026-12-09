@@ -216,8 +216,29 @@ clock modification is needed.
 
 This is bounded repository-level concurrency evidence, not an enabled
 scheduler, throughput benchmark, multi-replica deployment or global
-concurrency limit. Email multi-process contention and simultaneous API
-load remain separate acceptance cases.
+concurrency limit. Simultaneous API load remains a separate acceptance case.
+
+### Competing email processes (BW-R07.5)
+
+```sh
+pnpm --filter @ovranto/api test:e2e notification-email.integration
+```
+
+Two IPC-only Node processes execute the real email dispatcher with
+independent Prisma pools and the existing loopback SMTP peer. Each makes
+one real claim at the start barrier; both hold their results before
+admission. The parent locks unrelated test delivery rows temporarily
+without modifying them. Exactly one process obtains the synthetic claim,
+and the other receives null. After release, accepted SMTP becomes SENT,
+a lost DATA reply becomes UNKNOWN, and consent revoked while the claim
+is held becomes CANCELLED before SMTP. Assert one logical delivery,
+one or zero attempts and actual sink connection/message counts. An
+additional dispatcher invocation leaves the terminal row unchanged.
+No lease expiry changes, external email or enabled scheduler.
+
+This proves bounded contention for one eligible delivery, not general
+exactly-once SMTP delivery, a multi-delivery throughput benchmark or
+deployed multi-replica operation.
 
 ## Local development
 
