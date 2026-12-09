@@ -485,3 +485,57 @@ sizes and memory/cache warmup affect comparisons. Use longer representative
 authenticated read/write arrivals and isolated role/process resource and
 pool acquisition telemetry before sizing, changing concurrency or selecting
 a queue engine. A post-drain RSS sample is not leak evidence.
+
+### Paced local soak pilot (BW-R08.6)
+
+Use the same dedicated loopback database and safety settings:
+
+```sh
+BW_HTTP_PROFILE=soak pnpm --filter @ovranto/api test:e2e worker-http-performance
+```
+
+This bounded pilot runs the separate IPC-only worker process with the
+same API/worker/observer pool limits (4/2/2) and authenticated read routes.
+It retains 100 initial events and performs five ten-cycle steady phases.
+Each steady cycle publishes ten synthetic events before dispatching one
+ten-event batch alongside eight HTTP reads. The remaining ten cycles
+stop publishing and drain the initial backlog. Each of the 60 worker
+cycles is paced to approximately one second, with no overlapping cycles
+or unbounded catch-up. A slow cycle is recorded as an overrun instead of
+starting another one early. The baseline and post-drain each have ten
+unpaced four-request waves; two baseline warmup waves and login are
+excluded from the 560 measured HTTP reads. Total work is 600 events,
+60 batches and 60 paced cycles (about one minute).
+
+The fixture validates its initial and final exclusive synthetic backlog,
+per-cycle progress, natural publisher availability timestamps, response
+parity, one durable Inbox effect per event, zero email deliveries and
+clean child exit. Each paced cycle records parent and worker RSS and
+V8 heap-used samples, worker cumulative CPU milliseconds since its
+ready checkpoint, sampled PostgreSQL client sessions/lock waiters, and
+the due pending depth and oldest age. Worker memory is sampled at batch
+completion; parent memory and database state are sampled after the wave
+and before the pacing wait. Empty queue age is null. Each phase also
+reports active batch throughput and elapsed-wall throughput separately;
+the latter includes pacing, IPC, enqueue and observer overhead within
+the phase. CPU time is not CPU utilization; parent CPU includes the
+test harness and observer. Cumulative worker CPU includes time between
+batches, excluding process startup and final shutdown.
+
+Compare early and late samples, distributions, queue age, and the
+post-drain HTTP response; do not impose an unvalidated RSS or latency
+threshold. Routine CI runs the bounded plan helpers without launching
+the expensive profile. The longer timeout is specific to this opt-in
+test and the owned child has a finite watchdog. No production changes,
+external email, Redis, or live scheduler activation.
+
+One minute of paced closed-loop reads with sequential synthetic arrivals
+is a repeatability and resource-trend pilot, not a multi-hour soak,
+open-loop arrival-rate workload, memory-leak proof or capacity/SLO
+acceptance. GC timing, JIT, caches, accumulated durable fixture rows,
+sampling bias and test-process overhead can all change memory readings.
+Follow with sustained representative k6 read/write traffic and worker
+arrivals on an explicitly approved isolated staging environment, with
+pool acquisition/wait, process and container resources, queue lag,
+retry and recovery telemetry. Preserve exact source/image and raw
+aggregate evidence.

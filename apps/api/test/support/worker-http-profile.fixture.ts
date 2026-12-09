@@ -43,7 +43,7 @@ async function run() {
     !url ||
     process.env.DATABASE_URL !== url ||
     !ownerId ||
-    (mode !== 'split' && mode !== 'stress')
+    (mode !== 'split' && mode !== 'stress' && mode !== 'soak')
   )
     throw new Error('Invalid profile invocation');
   const db = new URL(url);
@@ -70,9 +70,9 @@ async function run() {
     new NotificationWorkerAdmissionService(config),
     metrics,
   );
-  const batches = mode === 'stress' ? 40 : 10;
+  const batches = mode === 'soak' ? 60 : mode === 'stress' ? 40 : 10;
   const initial = 100;
-  const total = mode === 'stress' ? 400 : 100;
+  const total = mode === 'soak' ? 600 : mode === 'stress' ? 400 : 100;
   try {
     await prisma.onModuleInit();
     const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
@@ -90,6 +90,7 @@ async function run() {
     )
       throw new Error('Expected exclusive synthetic backlog');
     let next = command('dispatch');
+    const initialCpu = process.cpuUsage();
     await report('ready');
     for (let i = 0; i < batches; i++) {
       await next;
@@ -105,7 +106,9 @@ async function run() {
       }
       const endMs = performance.now();
       const used = process.cpuUsage(cpu);
-      const rssAfter = process.memoryUsage().rss;
+      const memory = process.memoryUsage();
+      const rssAfter = memory.rss;
+      const cumulativeCpu = process.cpuUsage(initialCpu);
       const health = worker.getHealth();
       if (
         health.completedBatches !== i + 1 ||
@@ -128,6 +131,9 @@ async function run() {
         elapsedMs: endMs - startMs,
         cpuMs: (used.user + used.system) / 1000,
         sampledMaxRssBytes: Math.max(rssBefore, rssAfter),
+        rssBytes: rssAfter,
+        heapUsedBytes: memory.heapUsed,
+        cumulativeCpuMs: (cumulativeCpu.user + cumulativeCpu.system) / 1000,
         eventLoopP99Ms: delay.count ? delay.percentile(99) / 1e6 : null,
       });
     }
@@ -154,7 +160,7 @@ async function run() {
 const parentDisconnected = () => process.exit(1);
 try {
   process.once('disconnect', parentDisconnected);
-  setTimeout(() => process.exit(1), 80_000).unref();
+  setTimeout(() => process.exit(1), process.argv[3] === 'soak' ? 120_000 : 80_000).unref();
   await run();
   process.off('disconnect', parentDisconnected);
   process.disconnect?.();
