@@ -355,7 +355,7 @@ export SMTP_URL= REDIS_URL= TEST_REDIS_URL=
 BW_HTTP_PROFILE=1 pnpm --filter @ovranto/api test:e2e worker-http-performance
 ```
 
-The routine CI suite runs only the report/guard helper tests. The explicit
+The routine CI suite runs only the report/guard/overlap helper tests. The explicit
 profile creates two synthetic accounts, 128 planned workouts and 100 due
 security-event Outbox rows; only its own rows are removed. Both phases
 use the same authenticated read account and response parity checks.
@@ -393,3 +393,39 @@ with isolated-process k6 read/write workloads, representative sustained
 arrivals, queue age, pool acquisition, CPU/RAM and dependency pressure,
 slow-provider/retry cases and exact signed staging evidence. Do not
 choose BullMQ or raise concurrency from this profile alone.
+
+### Independent Outbox process variant (BW-R08.4)
+
+Using the same dedicated database, guard and workload above, select:
+
+```sh
+BW_HTTP_PROFILE=split pnpm --filter @ovranto/api test:e2e worker-http-performance
+```
+
+The parent retains the HTTP application and benchmark observer pool.
+An IPC-only child runs the real Outbox service, with its own two-connection
+Prisma pool, after validating the exclusive 100-event synthetic backlog.
+Both phases start with the child initialized but idle; the second phase
+requests one batch per measured wave. No production role, external email,
+scheduler or ambient environment is enabled in the child. The parent
+checks the independent PID, sequential batch reports, persisted effects,
+and clean shutdown; failure cleanup is limited to its own child.
+The original `BW_HTTP_PROFILE=1` workload is preserved.
+
+The split report uses fixture `outbox-http-split-v1`. Cross-process overlap
+uses the intersection of same-host epoch-aligned monotonic timing windows
+for the HTTP wave and actual child dispatch, excluding IPC transit before
+dispatch and after completion. It requires at least one overlap and records
+the observed count. The split worker active throughput excludes IPC and
+idle gaps; measured phase wall time includes IPC and the observer.
+The parent CPU/RSS/event-loop samples include the test runner, HTTP
+application and observer; the child reports per-batch CPU time, maximum
+of RSS samples at batch boundaries, and maximum observed per-batch
+event-loop p99 (not a combined percentile). No observation is null-filled
+with zero. The idle child's resource usage is not measured in the baseline.
+The control/observer pool remains capped at 2, API pool at 4, and child
+worker pool at 2; the extra observer pool is a test artifact. Sampled
+session and lock-waiter counts remain between waves, not peak or pool-wait
+measurements. Startup, test transpilation and monitoring overhead affect
+the results; RSS is not production image sizing or exclusive memory.
+No sustained-arrival or production-capacity claim follows from this profile.

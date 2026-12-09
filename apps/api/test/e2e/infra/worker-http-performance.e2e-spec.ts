@@ -1,3 +1,5 @@
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { cpus, totalmem } from 'node:os';
@@ -8,7 +10,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AppEnv } from '../../../src/common/config/env.schema.js';
 import { ApiOnlyModule } from '../../../src/api-only.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -65,6 +67,104 @@ function distribution(values: number[]) {
   };
 }
 
+type Batch = {
+  startEpochMs: number;
+  endEpochMs: number;
+  elapsedMs: number;
+  cpuMs: number;
+  sampledMaxRssBytes: number;
+  eventLoopP99Ms: number | null;
+};
+
+function positiveOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number) {
+  return Math.min(aEnd, bEnd) > Math.max(aStart, bStart);
+}
+
+function splitWorker(url: string, writer: string) {
+  const child = fork(
+    fileURLToPath(new URL('../../support/worker-http-profile.fixture.ts', import.meta.url)),
+    [writer],
+    {
+      cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+      execArgv: ['--import', 'tsx'],
+      env: { NODE_ENV: 'test', DATABASE_URL: url, TEST_DATABASE_URL: url },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    },
+  );
+  const messages: Array<Record<string, unknown>> = [];
+  let spawnFailed = false;
+  let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+  child.on('message', (message) => messages.push(message as Record<string, unknown>));
+  child.once('error', () => {
+    spawnFailed = true;
+  });
+  const closed = new Promise<void>((resolve) =>
+    child.once('close', (code, signal) => {
+      exit = { code, signal };
+      resolve();
+    }),
+  );
+  async function wait(index: number, stage: string) {
+    await vi.waitFor(
+      () => {
+        expect(spawnFailed).toBe(false);
+        expect(messages[index]).toMatchObject({ stage, pid: child.pid });
+      },
+      { timeout: 8_000, interval: 5 },
+    );
+    return messages[index]!;
+  }
+  function send(message: string) {
+    return new Promise<void>((resolve, reject) =>
+      child.send(message, (error) => (error ? reject(error) : resolve())),
+    );
+  }
+  return {
+    async ready() {
+      expect(typeof child.pid).toBe('number');
+      expect(child.pid).not.toBe(process.pid);
+      await wait(0, 'ready');
+    },
+    async dispatch(batch: number): Promise<Batch> {
+      await send('dispatch');
+      const m = await wait(batch, 'batch');
+      expect(m).toMatchObject({ batch, processed: batch * OUTBOX_BATCH_LIMIT });
+      for (const k of [
+        'startEpochMs',
+        'endEpochMs',
+        'elapsedMs',
+        'cpuMs',
+        'sampledMaxRssBytes',
+      ] as const)
+        if (typeof m[k] !== 'number' || !Number.isFinite(m[k]) || m[k] <= 0)
+          throw new Error('Invalid worker batch observation');
+      if (
+        m.eventLoopP99Ms !== null &&
+        (typeof m.eventLoopP99Ms !== 'number' ||
+          !Number.isFinite(m.eventLoopP99Ms) ||
+          m.eventLoopP99Ms < 0)
+      )
+        throw new Error('Invalid worker event loop observation');
+      const report = m as unknown as Batch;
+      expect(report.endEpochMs).toBeGreaterThan(report.startEpochMs);
+      expect(Math.abs(report.endEpochMs - report.startEpochMs - report.elapsedMs)).toBeLessThan(
+        0.01,
+      );
+      return report;
+    },
+    async close() {
+      await send('close');
+      await wait(waves + 1, 'closed');
+      await vi.waitFor(() => expect(exit).toEqual({ code: 0, signal: null }), { timeout: 8_000 });
+      expect(messages).toHaveLength(waves + 2);
+    },
+    async stop() {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await closed;
+    },
+  };
+}
+
 describe('Worker HTTP diagnostic report helpers', () => {
   it('rejects unsafe or active benchmark configurations before opening a pool', () => {
     const url = 'postgresql://fixture:fixture@127.0.0.1/bw_http_profile_test';
@@ -100,6 +200,12 @@ describe('Worker HTTP diagnostic report helpers', () => {
       expect(() => databaseUrl({ ...env, ...override })).toThrow();
   });
 
+  it('counts only positive overlap of observed execution intervals', () => {
+    expect(positiveOverlap(1, 5, 3, 7)).toBe(true);
+    expect(positiveOverlap(1, 5, 5, 7)).toBe(false);
+    expect(positiveOverlap(5, 7, 1, 4)).toBe(false);
+  });
+
   it('uses nearest rank, preserves input and rejects missing/nonfinite observations', () => {
     const input = [4, 2, 1, 3];
     expect(distribution(input)).toEqual({ samples: 4, p50: 2, p95: 4, p99: 4, max: 4 });
@@ -109,11 +215,13 @@ describe('Worker HTTP diagnostic report helpers', () => {
   });
 });
 
-describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
+describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
   'Local HTTP and Outbox contention diagnostic (BW-R08)',
   () => {
     it('measures identical authenticated read waves with and without a draining synthetic backlog', async () => {
       const url = databaseUrl();
+      const split = process.env.BW_HTTP_PROFILE === 'split';
+      let child: ReturnType<typeof splitWorker> | undefined;
       const control = new PrismaService(
         new ConfigService<AppEnv, true>({ DATABASE_URL: url, DATABASE_POOL_MAX: workerPoolMax }),
       );
@@ -199,6 +307,10 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
           .find((v) => v?.startsWith('__Host-sid='))
           ?.split(';')[0];
         if (!cookie) throw new Error('Missing synthetic session');
+        if (split) {
+          child = splitWorker(url, writer);
+          await child.ready();
+        }
         const bodies = new Map<string, unknown>();
         const read = async (path: string) => {
           const start = performance.now();
@@ -226,6 +338,7 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
           for (let i = 0; i < warmups; i++) await wave();
           const samples: { path: string; elapsed: number }[] = [];
           const batchMs: number[] = [];
+          const childBatches: Batch[] = [];
           const rss = [process.memoryUsage().rss];
           const sessions: number[] = [];
           const lockWaiters: number[] = [];
@@ -240,11 +353,16 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
               const started = performance.now();
               let ended = started;
               const work = concurrent
-                ? worker.dispatch().then(() => {
-                    ended = performance.now();
-                    batchMs.push(ended - started);
-                    expect(worker.getHealth().lastOutcome).toBe('completed');
-                  })
+                ? child
+                  ? child.dispatch(i + 1).then((batch) => {
+                      childBatches.push(batch);
+                      batchMs.push(batch.elapsedMs);
+                    })
+                  : worker.dispatch().then(() => {
+                      ended = performance.now();
+                      batchMs.push(ended - started);
+                      expect(worker.getHealth().lastOutcome).toBe('completed');
+                    })
                 : Promise.resolve();
               const httpStart = performance.now();
               const http = wave().then((values) => {
@@ -256,8 +374,22 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
               if (results[0].status === 'rejected' || results[1].status === 'rejected')
                 throw new Error('Diagnostic wave failed');
               if (concurrent) {
-                workerElapsedMs += ended - started;
-                if (Math.min(ended, results[1].value) > httpStart) overlaps++;
+                if (child) {
+                  const batch = childBatches.at(-1)!;
+                  workerElapsedMs += batch.elapsedMs;
+                  if (
+                    positiveOverlap(
+                      batch.startEpochMs,
+                      batch.endEpochMs,
+                      performance.timeOrigin + httpStart,
+                      performance.timeOrigin + results[1].value,
+                    )
+                  )
+                    overlaps++;
+                } else {
+                  workerElapsedMs += ended - started;
+                  if (Math.min(ended, results[1].value) > httpStart) overlaps++;
+                }
               }
               const [activity] = await control.$queryRaw<
                 { sessions: number; lockWaiters: number }[]
@@ -277,7 +409,10 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
           const elapsedMs = performance.now() - start;
           const cpuUsed = process.cpuUsage(cpu);
           const processed = await count();
-          if (concurrent) expect(overlaps).toBe(waves);
+          if (concurrent) {
+            if (child) expect(overlaps).toBeGreaterThan(0);
+            else expect(overlaps).toBe(waves);
+          }
           phases.push({
             name: concurrent ? 'with-outbox' : 'baseline',
             http: routes.map((path) => ({
@@ -297,6 +432,27 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
               sampledMaxRssBytes: Math.max(...rss),
               eventLoopP99Ms: delay.count ? delay.percentile(99) / 1e6 : null,
             },
+            ...(split
+              ? {
+                  workerProcess: childBatches.length
+                    ? {
+                        batchCpuMs: childBatches.reduce((sum, b) => sum + b.cpuMs, 0),
+                        sampledMaxRssBytes: Math.max(
+                          ...childBatches.map((b) => b.sampledMaxRssBytes),
+                        ),
+                        maxObservedBatchEventLoopP99Ms: childBatches.some(
+                          (b) => b.eventLoopP99Ms !== null,
+                        )
+                          ? Math.max(
+                              ...childBatches.flatMap((b) =>
+                                b.eventLoopP99Ms === null ? [] : [b.eventLoopP99Ms],
+                              ),
+                            )
+                          : null,
+                      }
+                    : null,
+                }
+              : {}),
             database: {
               sampledMaxSessions: Math.max(...sessions),
               sampledMaxLockWaiters: Math.max(...lockWaiters),
@@ -319,10 +475,13 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
             where: { notification: { recipientId: writer } },
           }),
         ).toBe(0);
-        expect(worker.getHealth()).toMatchObject({ completedBatches: waves, failedBatches: 0 });
-        expect(workerMetrics.render()).toContain(
-          'gym_api_notification_outbox_results_total{outcome="processed"} 100\n',
-        );
+        if (child) await child.close();
+        else {
+          expect(worker.getHealth()).toMatchObject({ completedBatches: waves, failedBatches: 0 });
+          expect(workerMetrics.render()).toContain(
+            'gym_api_notification_outbox_results_total{outcome="processed"} 100\n',
+          );
+        }
         const [server] = await control.$queryRaw<
           { version: string }[]
         >`SELECT current_setting('server_version') AS version`;
@@ -330,7 +489,7 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
           'OVRANTO_WORKER_HTTP_PROFILE ' +
             JSON.stringify({
               schemaVersion: 1,
-              fixture: 'outbox-http-local-v1',
+              fixture: split ? 'outbox-http-split-v1' : 'outbox-http-local-v1',
               node: process.version,
               postgres: server!.version,
               hardware: { logicalCpuCount: cpus().length, memoryBytes: totalmem() },
@@ -341,6 +500,7 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
                 backlog,
                 apiPoolMax: poolMax,
                 workerPoolMax,
+                ...(split ? { observerPoolMax: workerPoolMax } : {}),
                 batchLimit: OUTBOX_BATCH_LIMIT,
               },
               phases,
@@ -348,6 +508,7 @@ describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
         );
       } finally {
         try {
+          await child?.stop();
           worker.onModuleDestroy();
           await worker.beforeApplicationShutdown();
           await app?.close();
