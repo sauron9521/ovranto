@@ -50,6 +50,7 @@ import {
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { AdminMfaChallengeService } from '../../../src/core/authentication/services/admin-mfa-challenge.service.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
+import { AdminAuthenticationEvents } from '../../../src/core/authentication/services/admin-authentication-events.service.js';
 import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
@@ -571,6 +572,42 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
         where: { userId: operatorId, metadata: { path: ['purpose'], equals: 'admin' } },
       }),
     ).toBe(existing);
+  });
+
+  it('publishes Admin login and successful sign-out once through the owned event stream', async () => {
+    const publisher = app
+      .select(AuthenticationModule)
+      .get(AdminAuthenticationEvents, { strict: true });
+    const received = vi.fn();
+    const subscription = publisher.events$.subscribe(received);
+    try {
+      const { cookie, id } = await loginOperator('/auth/admin-login');
+      expect(received.mock.calls).toEqual([
+        [
+          {
+            type: 'sign-in',
+            userId: operatorId,
+            sessionId: id,
+            method: 'password',
+            metadata: { purpose: 'admin' },
+          },
+        ],
+      ]);
+      await request(app.getHttpServer())
+        .post('/auth/admin-sign-out')
+        .set('Cookie', cookie)
+        .expect(204);
+      expect(received.mock.calls[1]).toEqual([
+        { type: 'sign-out', userId: operatorId, sessionId: id },
+      ]);
+      await request(app.getHttpServer())
+        .post('/auth/admin-sign-out')
+        .set('Cookie', cookie)
+        .expect(401);
+      expect(received).toHaveBeenCalledTimes(2);
+    } finally {
+      subscription.unsubscribe();
+    }
   });
 
   it('persists an 8h absolute Admin expiry and issues the same bounded cookie lifetime', async () => {
