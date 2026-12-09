@@ -35,6 +35,21 @@ test('Chromium stores a secure host-only Admin cookie through the real Next rewr
   expect((await page.request.get('/backend/auth/admin-session')).status()).toBe(200);
 });
 
+test('Admin directory recovers an out-of-range page and preserves its filters', async ({
+  page,
+}) => {
+  await signIn(page);
+  await expect(page).toHaveURL(adminUrl + '/');
+
+  const directory = '/users?search=fixture-trainer&role=TRAINER';
+  await page.goto(directory + '&page=4');
+
+  await expect(page).toHaveURL(adminUrl + directory);
+  await expect(
+    page.getByRole('row').filter({ hasText: 'fixture-trainer@example.test' }),
+  ).toBeVisible();
+});
+
 async function signInOrdinary(page: Page) {
   await page.goto('/sign-in');
   const status = await page.evaluate(async () => {
