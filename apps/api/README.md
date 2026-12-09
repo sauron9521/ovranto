@@ -250,6 +250,7 @@ Use `BW_HTTP_PROFILE=split` for the independent IPC-only Outbox process
 variant with separate resource observations and the same workload.
 Use `BW_HTTP_PROFILE=stress` for the bounded ramp, 300-event spike and
 post-drain recovery workload.
+Use `BW_HTTP_PROFILE=soak` for the paced one-minute resource-trend pilot.
 Only report helper tests run in routine CI; the local benchmark does not
 authorize a production worker or capacity claim.
 
