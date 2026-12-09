@@ -1,6 +1,6 @@
 import { getAdminApiOrigin, readConfiguredApiOrigin } from './upstream.mjs';
 
-export type AdminHealth = 'healthy' | 'degraded';
+export type AdminHealth = 'healthy' | 'degraded' | 'unknown';
 
 /**
  * Readiness is public and deliberately unauthenticated, but the dashboard
@@ -13,7 +13,7 @@ export async function readAdminHealth(
 ): Promise<AdminHealth> {
   try {
     const resolved = configured ?? readConfiguredApiOrigin();
-    if (!resolved?.trim()) return 'degraded';
+    if (!resolved?.trim()) return 'unknown';
     const origin = getAdminApiOrigin(resolved);
     const response = await send(origin + '/health/ready', {
       headers: { accept: 'application/json' },
@@ -22,13 +22,14 @@ export async function readAdminHealth(
       signal: AbortSignal.timeout(5000),
     });
 
-    if (response.status !== 200) return 'degraded';
+    if (response.status === 503) return 'degraded';
+    if (response.status !== 200) return 'unknown';
 
     const body: unknown = await response.json();
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return 'degraded';
-    return (body as Record<string, unknown>).status === 'ok' ? 'healthy' : 'degraded';
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return 'unknown';
+    return (body as Record<string, unknown>).status === 'ok' ? 'healthy' : 'unknown';
   } catch {
     // Never reveal the private API origin, error response, or network details.
-    return 'degraded';
+    return 'unknown';
   }
 }

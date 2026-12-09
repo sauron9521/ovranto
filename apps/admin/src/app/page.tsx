@@ -1,7 +1,7 @@
-import { BrandLogo, Card } from '@ovranto/ui-web';
+import { BrandLogo, Button, Card } from '@ovranto/ui-web';
 import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminHealth } from '@/shared/api/admin-health';
@@ -36,7 +36,21 @@ export default async function AdminHomePage() {
   }
 
   // Both reads are intentionally *after* the server-side authorization check.
-  const [readiness, cookieStore] = await Promise.all([readAdminHealth(), cookies()]);
+  const [readiness, cookieStore, locale] = await Promise.all([
+    readAdminHealth().then((status) => ({ status, checkedAt: new Date() })),
+    cookies(),
+    getLocale(),
+  ]);
+  const readinessCopy = {
+    healthy: t('readinessHealthy'),
+    degraded: t('readinessDegraded'),
+    unknown: t('readinessUnknown'),
+  };
+  const checkedAt = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(readiness.checkedAt);
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
   const planned = [t('navRoles'), t('navExercises'), t('navAudit'), t('navSettings')];
 
@@ -132,15 +146,24 @@ export default async function AdminHomePage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card className="space-y-3 p-6">
-              <h2 id="admin-readiness-heading" className="text-lg font-semibold">
+              <h2 id="admin-readiness-heading" tabIndex={-1} className="text-lg font-semibold">
                 {t('readinessTitle')}
               </h2>
               <p
                 role="status"
-                className={`inline-flex rounded-lg px-3 py-2 text-sm font-medium ${readiness === 'healthy' ? 'bg-[var(--set-complete-background)] text-[var(--set-complete-foreground)]' : 'bg-[var(--set-error-background)] text-[var(--set-error-foreground)]'}`}
+                className={`inline-flex rounded-lg px-3 py-2 text-sm font-medium ${readiness.status === 'healthy' ? 'bg-[var(--set-complete-background)] text-[var(--set-complete-foreground)]' : 'bg-[var(--set-error-background)] text-[var(--set-error-foreground)]'}`}
               >
-                {readiness === 'healthy' ? t('readinessHealthy') : t('readinessDegraded')}
+                {readinessCopy[readiness.status]}
               </p>
+              <p className="text-sm text-muted-foreground">
+                {t('readinessCheckedAt')}{' '}
+                <time dateTime={readiness.checkedAt.toISOString()}>{checkedAt} UTC</time>
+              </p>
+              <form action="/#admin-readiness-heading" method="get">
+                <Button type="submit" variant="outline">
+                  {t('readinessRefresh')}
+                </Button>
+              </form>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t('readinessDisclaimer')}
               </p>
