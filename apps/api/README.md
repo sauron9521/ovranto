@@ -240,6 +240,15 @@ This proves bounded contention for one eligible delivery, not general
 exactly-once SMTP delivery, a multi-delivery throughput benchmark or
 deployed multi-replica operation.
 
+### Local HTTP and Outbox contention profile (BW-R08)
+
+The opt-in `BW_HTTP_PROFILE=1` profile measures identical authenticated
+HTTP read waves with and without a 100-event Outbox backlog drain.
+See [the guarded workload and report methodology](../../docs/api/performance-baseline.md#local-http-and-outbox-contention-diagnostic-bw-r08)
+for the required dedicated database, fixed settings and limitations.
+Only report helper tests run in routine CI; the local benchmark does not
+authorize a production worker or capacity claim.
+
 ## Local development
 
 From the monorepo root:

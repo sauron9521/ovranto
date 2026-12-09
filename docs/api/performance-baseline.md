@@ -332,3 +332,64 @@ reports. Do not add speculative indexes or caching based on exploratory numbers.
 The API's existing `/internal/metrics` histograms are service-wide and
 unlabeled (intentional privacy/cardinality design); they must not be
 misrepresented as these per-route timings.
+
+## Local HTTP and Outbox contention diagnostic (BW-R08)
+
+This opt-in E2E profile is a bounded same-process diagnostic using the
+test-only API composition, a real Outbox service with its own Prisma pool,
+and a dedicated migrated/seeded PostgreSQL database. It does not start a
+deployed worker or compare queue engines. Use an isolated local database
+named `bw_http_profile_test`, with an empty Outbox, no other clients and
+explicit matching `DATABASE_URL` and `TEST_DATABASE_URL`. Supply the
+normal synthetic test authentication configuration. The guard requires
+loopback PostgreSQL, the fixed API pool size and disabled scheduled jobs,
+SMTP and Redis. Never point this at an operational database.
+
+```sh
+export NODE_ENV=test
+export DATABASE_POOL_MAX=4
+export NOTIFICATION_DISPATCH_ENABLED=false
+export NOTIFICATION_EMAIL_ENABLED=false
+export NOTIFICATION_RETENTION_MODE=off
+export SMTP_URL= REDIS_URL= TEST_REDIS_URL=
+BW_HTTP_PROFILE=1 pnpm --filter @ovranto/api test:e2e worker-http-performance
+```
+
+The routine CI suite runs only the report/guard helper tests. The explicit
+profile creates two synthetic accounts, 128 planned workouts and 100 due
+security-event Outbox rows; only its own rows are removed. Both phases
+use the same authenticated read account and response parity checks.
+The test bypasses HTTP throttling in its own test application and stops
+its scheduled jobs. This is not rate-limit acceptance. Two warmup waves
+precede each phase. Ten measured waves each issue four HTTP reads
+(two requests per route); the second phase also runs one real Outbox
+batch of ten events per wave. Both finish before the next wave.
+The baseline retains the pending backlog. Worker and HTTP Prisma pool
+maxima are 2 and 4 respectively; the worker is enabled only through
+its explicit test provider values. No SMTP or Redis is contacted.
+
+The `OVRANTO_WORKER_HTTP_PROFILE` JSON line contains fixed workload and
+runtime metadata, per-route nearest-rank p50/p95/p99/max wall-clock
+latencies, batch durations, overlap count, processed count, elapsed
+and active-worker throughput. CPU time, sampled RSS and event-loop
+delay describe the combined test/API/worker process, not isolated
+worker usage. PostgreSQL session and lock-waiter counts are sampled
+between waves and include the observer connection; they are not actual
+peaks, acquisition latency or proof of no contention. The fixture's
+fixed historical due time is not meaningful queue-lag evidence.
+Missing observations are null, never fabricated zeros. Errors or response
+parity failures fail the run rather than outputting a success report.
+No credentials, IDs, raw SQL or response bodies are retained.
+
+Keep raw reports outside the repository and associate each with the exact
+Git SHA, PostgreSQL configuration, host, date, and fixture revision.
+Repeat on fresh disposable databases. Report the range across repetitions
+and preserve phase order; baseline-first and shared process/cache effects
+can bias results. With only 20 recorded requests per route, p99 equals
+the maximum and is not a reliable tail SLO. Batch active-time throughput
+excludes scheduler pacing and idle time. This is not steady arrival-rate
+load, a capacity target or production acceptance. For BW08/BW09, follow
+with isolated-process k6 read/write workloads, representative sustained
+arrivals, queue age, pool acquisition, CPU/RAM and dependency pressure,
+slow-provider/retry cases and exact signed staging evidence. Do not
+choose BullMQ or raise concurrency from this profile alone.
