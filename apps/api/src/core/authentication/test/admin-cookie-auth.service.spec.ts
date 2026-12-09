@@ -6,9 +6,14 @@ import {
   type SessionRecord,
 } from '@nestjs/authentication';
 import { ForbiddenException } from '@nestjs/common';
+import type { Request } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AdminCookieAuthService } from '../services/admin-cookie-auth.service.js';
+
+const adminToken = 'a'.repeat(43);
+const ordinaryToken = 'b'.repeat(43);
+const clearedCookie = '__Host-admin-sid=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax';
 
 const now = new Date('2026-11-22T12:00:00Z');
 const record: SessionRecord = {
@@ -38,7 +43,10 @@ function setup() {
     challengeService as never,
     mfaSessions as never,
   );
-  const request = { headers: {}, method: 'POST' } as never;
+  const request: Pick<Request, 'headers' | 'method'> = {
+    headers: { cookie: `__Host-sid=${ordinaryToken}; __Host-admin-sid=${adminToken}` },
+    method: 'POST',
+  };
   const response = { append: vi.fn() };
   return { service, mfa, events, request, response, challengeService, mfaSessions };
 }
@@ -46,10 +54,11 @@ function setup() {
 describe('separate Admin cookie realm', () => {
   it('issues only __Host-admin-sid with strict 8h/15m session policy and separate origin', async () => {
     const { service, mfa, events, request, response } = setup();
-    const normalToken = 'ordinary-session';
-    vi.spyOn(service.sessions, 'isCrossOriginWrite').mockReturnValue(false);
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue(normalToken);
-    vi.spyOn(service.sessions, 'validate').mockResolvedValue(null);
+    request.headers.cookie = `__Host-admin-sid=${ordinaryToken}`;
+    const validate = vi.spyOn(service.sessions, 'validate').mockResolvedValue({
+      ...record,
+      metadata: undefined,
+    });
     mfa.isEnrolled.mockResolvedValue(true);
     const create = vi.spyOn(service.sessions, 'create').mockResolvedValue({
       session: record,
@@ -58,6 +67,7 @@ describe('separate Admin cookie realm', () => {
     });
 
     const issued = await service.signIn('admin-id', request, response as never);
+    expect(validate).toHaveBeenCalledExactlyOnceWith(ordinaryToken);
     expect(create).toHaveBeenCalledExactlyOnceWith('admin-id', {
       mfa: 'pending',
       metadata: { purpose: 'admin' },
@@ -73,7 +83,7 @@ describe('separate Admin cookie realm', () => {
 
   it('refuses cross-origin sign-in before touching or issuing a session', async () => {
     const { service, mfa, request, response } = setup();
-    vi.spyOn(service.sessions, 'isCrossOriginWrite').mockReturnValue(true);
+    request.headers.origin = 'https://foreign.example.test';
     const create = vi.spyOn(service.sessions, 'create');
     await expect(service.signIn('admin-id', request, response as never)).rejects.toThrow(
       ForbiddenException,
@@ -84,7 +94,6 @@ describe('separate Admin cookie realm', () => {
 
   it('delegates exact Admin cookie proof and appends only a committed rotation', async () => {
     const { service, challengeService, request, response } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue('valid-admin-token');
     const rotated = {
       session: { ...record, id: 'rotated', mfa: 'verified' },
       token: 'rotated-token',
@@ -93,7 +102,7 @@ describe('separate Admin cookie realm', () => {
     challengeService.complete.mockResolvedValueOnce(rotated).mockResolvedValueOnce(null);
     const proof = { code: '123456' };
     expect(await service.completeMfa(request, response as never, proof)).toBe(rotated);
-    expect(challengeService.complete).toHaveBeenCalledWith('valid-admin-token', proof);
+    expect(challengeService.complete).toHaveBeenCalledWith(adminToken, proof);
     expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', rotated.cookie);
     response.append.mockClear();
     expect(await service.completeMfa(request, response as never, proof)).toBeNull();
@@ -102,15 +111,14 @@ describe('separate Admin cookie realm', () => {
 
   it('does not attempt a challenge without an Admin cookie', async () => {
     const { service, challengeService, request, response } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue(undefined);
+    request.headers.cookie = `__Host-sid=${ordinaryToken}`;
     expect(await service.completeMfa(request, response as never, { code: '123456' })).toBeNull();
     expect(challengeService.complete).not.toHaveBeenCalled();
   });
 
   it('accepts only legacy password sessions or the dedicated MFA reader', async () => {
     const { service, mfaSessions, request } = setup();
-    const token = 'admin-token';
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue(token);
+    const token = adminToken;
     const validate = vi.spyOn(service.sessions, 'validate');
     const legacy = { ...record, mfa: undefined };
     validate.mockResolvedValueOnce(legacy);
@@ -130,7 +138,6 @@ describe('separate Admin cookie realm', () => {
 
   it('discards a scoped MFA cookie without consulting ordinary sessions', async () => {
     const { service, mfaSessions, request, response } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue('admin-token');
     mfaSessions.discard.mockResolvedValueOnce(true);
     const validate = vi.spyOn(service.sessions, 'validate');
     expect(await service.signOut(request, response as never)).toBe(true);
@@ -173,12 +180,11 @@ describe('separate Admin cookie realm', () => {
 
   it('ends only the Admin cookie with hashed token revocation, retaining normal cookies', async () => {
     const { service, request, response, events } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue('raw-admin-token');
     vi.spyOn(service.sessions, 'validate').mockResolvedValue(record);
     const discard = vi.spyOn(service.sessions, 'discard').mockResolvedValue(true);
     await expect(service.signOut(request, response as never)).resolves.toBe(true);
     expect(discard).toHaveBeenCalledWith(
-      createHash('sha256').update('raw-admin-token').digest('base64url'),
+      createHash('sha256').update(adminToken).digest('base64url'),
     );
     expect(response.append).toHaveBeenCalledExactlyOnceWith(
       'Set-Cookie',
@@ -190,34 +196,24 @@ describe('separate Admin cookie realm', () => {
   });
   it('clears only the Admin cookie but reports no sign-out when deletion loses a race', async () => {
     const { service, request, response, events, mfaSessions } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue('raw-admin-token');
     vi.spyOn(service.sessions, 'validate').mockResolvedValue({ ...record, mfa: undefined });
     const discard = vi.spyOn(service.sessions, 'discard').mockResolvedValue(false);
-    const id = createHash('sha256').update('raw-admin-token').digest('base64url');
+    const id = createHash('sha256').update(adminToken).digest('base64url');
     await expect(service.signOut(request, response as never)).resolves.toBe(false);
     expect(mfaSessions.discard).toHaveBeenCalledExactlyOnceWith(id);
     expect(discard).toHaveBeenCalledExactlyOnceWith(id);
-    expect(response.append).toHaveBeenCalledExactlyOnceWith(
-      'Set-Cookie',
-      service.sessions.clearCookie(),
-    );
-    expect(service.sessions.clearCookie()).toContain('__Host-admin-sid=');
-    expect(service.sessions.clearCookie()).toContain('Max-Age=0');
-    expect(service.sessions.clearCookie()).not.toContain('__Host-sid=');
+    expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', clearedCookie);
     expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('never discards a non-Admin record even when presented in the Admin cookie', async () => {
     const { service, request, response, events } = setup();
-    vi.spyOn(service.sessions, 'tokenFrom').mockReturnValue('ordinary-token');
+    request.headers.cookie = `__Host-admin-sid=${ordinaryToken}`;
     vi.spyOn(service.sessions, 'validate').mockResolvedValue({ ...record, metadata: undefined });
     const discard = vi.spyOn(service.sessions, 'discard');
     await expect(service.signOut(request, response as never)).resolves.toBe(false);
     expect(discard).not.toHaveBeenCalled();
-    expect(response.append).toHaveBeenCalledExactlyOnceWith(
-      'Set-Cookie',
-      service.sessions.clearCookie(),
-    );
+    expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', clearedCookie);
     expect(events.emit).not.toHaveBeenCalled();
   });
 });
