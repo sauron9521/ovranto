@@ -84,6 +84,25 @@ export class PrismaSessionStore implements SessionStore {
     return result.count > 0;
   }
 
+  /** Exact Admin-purpose deletion, including stale owners; one conditional write wins. */
+  async discardAdminSession(id: string, userId: string): Promise<boolean> {
+    if (
+      typeof id !== 'string' ||
+      !/^[A-Za-z0-9_-]{43}$/.test(id) ||
+      typeof userId !== 'string' ||
+      !userId
+    )
+      return false;
+    const deleted = await this.prisma.session.deleteMany({
+      where: {
+        id,
+        userId,
+        metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE },
+      },
+    });
+    return deleted.count === 1;
+  }
+
   /** Discard the exact session ID derived from the dedicated Admin cookie. */
   async discardPersistedAdminSession(id: string): Promise<void> {
     if (typeof id !== 'string' || id.length !== 43 || /[^A-Za-z0-9_-]/.test(id)) return;

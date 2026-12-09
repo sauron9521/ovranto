@@ -17,6 +17,7 @@ import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard'
 
 import { AdminMfaChallengeService } from './admin-mfa-challenge.service.js';
 import { AdminMfaSessionReader } from '../stores/admin-mfa-session-reader.js';
+import { PrismaSessionStore } from '../stores/prisma-session.store.js';
 
 import {
   ADMIN_SESSION_COOKIE_NAME,
@@ -44,6 +45,7 @@ export class AdminCookieAuthService {
     @Inject(ConfigService) config: AppConfigService,
     private readonly challengeService: AdminMfaChallengeService,
     private readonly mfaSessions: AdminMfaSessionReader,
+    private readonly store: PrismaSessionStore,
   ) {
     this.origin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
     this.sessions = new SessionService(
@@ -137,6 +139,11 @@ export class AdminCookieAuthService {
     return rotated;
   }
 
+  /** Remove an exact Admin session after the caller has resolved its owner. */
+  discardAdminSession(id: string, userId: string): Promise<boolean> {
+    return this.store.discardAdminSession(id, userId);
+  }
+
   /** Clear and revoke only the Admin cookie, including pending MFA. */
   async signOut(request: BrowserRequest, response: Response): Promise<boolean> {
     const token = readAdminBrowserCookie(request, this.origin);
@@ -149,7 +156,7 @@ export class AdminCookieAuthService {
     if (record?.metadata?.purpose !== ADMIN_SESSION_PURPOSE) return false;
     // A concurrent rotation or revocation may have removed this exact token.
     // The cookie is already cleared; do not report a sign-out we did not win.
-    if (!(await this.sessions.discard(id))) return false;
+    if (!(await this.discardAdminSession(id, record.userId))) return false;
     this.events.emit({ type: 'sign-out', userId: record.userId, sessionId: record.id });
     return true;
   }
