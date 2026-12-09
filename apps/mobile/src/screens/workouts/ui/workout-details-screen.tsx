@@ -32,7 +32,6 @@ type TitleEditorProps = {
 };
 
 /** Keyed by the server title, so successful PATCH resets the local input. */
-// prettier-ignore
 function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: TitleEditorProps) {
   const styles = useStyles();
   const [editedTitle, setEditedTitle] = useState(title);
@@ -52,7 +51,9 @@ function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: Title
         style={styles.titleInput}
       />
       {error && normalized !== title ? (
-        <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
       ) : null}
       <Pressable
         accessibilityRole="button"
@@ -65,7 +66,9 @@ function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: Title
         <Text style={styles.buttonText}>{pending ? 'Зберігаємо…' : 'Зберегти назву'}</Text>
       </Pressable>
       {failure ? (
-        <Text accessibilityRole="alert" style={styles.error}>{failure}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {failure}
+        </Text>
       ) : null}
     </View>
   );
@@ -74,19 +77,42 @@ function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: Title
 const subscribeOnline = (listener: () => void) => onlineManager.subscribe(listener);
 const getOnline = () => onlineManager.isOnline();
 
-// prettier-ignore
 export function WorkoutDetailsScreen({ id }: { id: string }) {
   const styles = useStyles();
   const intl = useIntl();
   const t = (key: string) => intl.formatMessage({ id: `mobile.workout.${key}` });
   const online = useSyncExternalStore(subscribeOnline, getOnline, getOnline);
   const {
-    details, transition, titleUpdate, cancellation, workout,
-    progress, total, processed, percent, completionAllowed, reconciling,
-    busy, pendingSet, uncertain, nextAction, actionDisabled,
-    editBlocked, openEdits, reviewCurrent, confirmCompletion, cancelCompletion, beginSetEdit, endSetEdit,
-    saveTitle, confirmCancellation, runTransition, isSetActionBlocked,
-    beginSetWrite, settleSetWrite, startRest,
+    details,
+    transition,
+    titleUpdate,
+    cancellation,
+    workout,
+    progress,
+    total,
+    processed,
+    percent,
+    completionAllowed,
+    reconciling,
+    busy,
+    pendingSet,
+    uncertain,
+    nextAction,
+    actionDisabled,
+    editBlocked,
+    openEdits,
+    reviewCurrent,
+    confirmCompletion,
+    cancelCompletion,
+    beginSetEdit,
+    endSetEdit,
+    saveTitle,
+    confirmCancellation,
+    runTransition,
+    isSetActionBlocked,
+    beginSetWrite,
+    settleSetWrite,
+    startRest,
   } = useWorkoutDetails(id);
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
@@ -133,7 +159,8 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           {workout.status === 'IN_PROGRESS' ? (
             <>
               <Text accessibilityRole="summary" style={styles.muted}>
-                Підходи: {progress.completed} виконано, {progress.skipped} пропущено, {progress.pending} очікують
+                Підходи: {progress.completed} виконано, {progress.skipped} пропущено,{' '}
+                {progress.pending} очікують
               </Text>
               <View
                 accessibilityRole="progressbar"
@@ -144,10 +171,18 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               >
                 <View style={[styles.progressFill, { width: `${percent}%` }]} />
               </View>
-              <Text style={styles.muted}>Опрацьовано: {processed} / {total} · {percent}%</Text>
+              <Text style={styles.muted}>
+                Опрацьовано: {processed} / {total} · {percent}%
+              </Text>
               {pendingSet !== null || uncertain ? (
-                <Text accessibilityLiveRegion="polite" testID="workout-write-blocked" style={styles.muted}>
-                  {uncertain ? 'Потрібна перевірка стану підходу із сервера.' : 'Дочекайтеся збереження підходу.'}
+                <Text
+                  accessibilityLiveRegion="polite"
+                  testID="workout-write-blocked"
+                  style={styles.muted}
+                >
+                  {uncertain
+                    ? 'Потрібна перевірка стану підходу із сервера.'
+                    : 'Дочекайтеся збереження підходу.'}
                 </Text>
               ) : null}
               {uncertain ? (
@@ -167,7 +202,15 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
                   Для завершення потрібен хоча б один виконаний підхід і жодного незавершеного.
                 </Text>
               ) : null}
-              {editBlocked ? <Text testID="workout-edit-blocked" accessibilityLiveRegion="polite" style={styles.muted}>{t('finishEditBlocked')}</Text> : null}
+              {editBlocked ? (
+                <Text
+                  testID="workout-edit-blocked"
+                  accessibilityLiveRegion="polite"
+                  style={styles.muted}
+                >
+                  {t('finishEditBlocked')}
+                </Text>
+              ) : null}
               <RestTimer key={id} workoutId={id} />
             </>
           ) : null}
@@ -175,16 +218,26 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
             <WorkoutExerciseCard
               key={`${accountId}:${id}:${exercise.id}`}
               exercise={exercise}
-              active={Boolean(accountId && workout.athleteId === accountId && workout.status === 'IN_PROGRESS')}
+              active={Boolean(
+                accountId && workout.athleteId === accountId && workout.status === 'IN_PROGRESS',
+              )}
               autoCollapse={autoCollapse}
-              confirmed={!reconciling && !uncertain && !exercise.sets.some((set) => set.id === pendingSet || openEdits.has(set.id))}
+              confirmed={
+                !reconciling &&
+                !uncertain &&
+                !exercise.sets.some((set) => set.id === pendingSet || openEdits.has(set.id))
+              }
             >
               {exercise.sets.map((set) => (
                 <WorkoutSetRow
                   key={set.id}
                   workoutId={id}
                   set={set}
-                  previousHint={exercise.exerciseTypeSnapshot === 'STRENGTH' ? previousSetHint(histories.get(exercise.exerciseId), set) : undefined}
+                  previousHint={
+                    exercise.exerciseTypeSnapshot === 'STRENGTH'
+                      ? previousSetHint(histories.get(exercise.exerciseId), set)
+                      : undefined
+                  }
                   editable={workout.status === 'IN_PROGRESS'}
                   reconciling={reconciling}
                   actionBlocked={isSetActionBlocked(set.id)}
@@ -219,8 +272,15 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           ) : null}
           {reviewCurrent ? (
             <View testID="workout-completion-review" style={styles.review}>
-              <Text accessibilityRole="header" style={styles.reviewTitle}>{t('finishReviewTitle')}</Text>
-              <Text style={styles.muted}>{intl.formatMessage({ id: 'mobile.workout.finishReviewSummary' }, { completed: progress.completed, skipped: progress.skipped })}</Text>
+              <Text accessibilityRole="header" style={styles.reviewTitle}>
+                {t('finishReviewTitle')}
+              </Text>
+              <Text style={styles.muted}>
+                {intl.formatMessage(
+                  { id: 'mobile.workout.finishReviewSummary' },
+                  { completed: progress.completed, skipped: progress.skipped },
+                )}
+              </Text>
               <Pressable
                 accessibilityRole="button"
                 testID="workout-confirm-completion"
@@ -231,7 +291,12 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               >
                 <Text style={styles.buttonText}>{t('finishReviewConfirm')}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" testID="workout-cancel-completion" onPress={cancelCompletion} style={styles.cancelButton}>
+              <Pressable
+                accessibilityRole="button"
+                testID="workout-cancel-completion"
+                onPress={cancelCompletion}
+                style={styles.cancelButton}
+              >
                 <Text style={styles.muted}>{t('finishReviewCancel')}</Text>
               </Pressable>
             </View>
@@ -241,7 +306,9 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               testID="workout-status-action"
               style={styles.button}
               disabled={actionDisabled || (nextAction === 'complete' && !online)}
-              accessibilityState={{ disabled: actionDisabled || (nextAction === 'complete' && !online) }}
+              accessibilityState={{
+                disabled: actionDisabled || (nextAction === 'complete' && !online),
+              }}
               onPress={runTransition}
             >
               <Text style={styles.buttonText}>
