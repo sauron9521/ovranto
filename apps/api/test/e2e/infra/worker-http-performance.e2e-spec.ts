@@ -1,0 +1,365 @@
+import { randomUUID } from 'node:crypto';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
+import { cpus, totalmem } from 'node:os';
+import { PasswordHasher } from '@nestjs/authentication';
+import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { SchedulerRegistry } from '@nestjs/schedule';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import type { AppEnv } from '../../../src/common/config/env.schema.js';
+import { ApiOnlyModule } from '../../../src/api-only.module.js';
+import { PrismaService } from '../../../src/infra/database/index.js';
+import { OutboxDispatchRepository } from '../../../src/core/notifications/repositories/outbox-dispatch.repository.js';
+import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
+import { NotificationWorkerAdmissionService } from '../../../src/core/notifications/services/notification-worker-admission.service.js';
+import { NotificationWorkerMetricsRegistry } from '../../../src/common/http-metrics/notification-worker-metrics.registry.js';
+import { recordMfaSecurityEvent } from '../../../src/core/authentication/services/record-mfa-security-event.js';
+import { OUTBOX_BATCH_LIMIT } from '../../../src/core/notifications/domain/outbox-dispatch.policy.js';
+
+const routes = ['/users/me', '/workouts?view=summary&limit=20'] as const;
+const waves = 10;
+const warmups = 2;
+const backlog = 100;
+const poolMax = 4;
+const workerPoolMax = 2;
+const due = new Date('2026-01-01T00:00:00Z');
+const password = 'StrongPassword123!';
+
+function databaseUrl(env = process.env) {
+  const url = env.TEST_DATABASE_URL;
+  if (env.NODE_ENV !== 'test' || !url || env.DATABASE_URL !== url)
+    throw new Error('Worker HTTP profile requires identical explicit test URLs');
+  const parsed = new URL(url);
+  if (
+    !['postgresql:', 'postgres:'].includes(parsed.protocol) ||
+    !['127.0.0.1', 'localhost'].includes(parsed.hostname) ||
+    decodeURIComponent(parsed.pathname.slice(1)) !== 'bw_http_profile_test' ||
+    env.NOTIFICATION_DISPATCH_ENABLED !== 'false' ||
+    env.NOTIFICATION_EMAIL_ENABLED !== 'false' ||
+    env.NOTIFICATION_RETENTION_MODE !== 'off' ||
+    env.SMTP_URL ||
+    env.REDIS_URL ||
+    env.TEST_REDIS_URL ||
+    env.DATABASE_POOL_MAX !== String(poolMax)
+  )
+    throw new Error(
+      'Requires dedicated loopback fixture, fixed API pool, disabled jobs, Redis and SMTP',
+    );
+  return url;
+}
+
+function distribution(values: number[]) {
+  if (values.length === 0 || values.some((n) => !Number.isFinite(n) || n < 0))
+    throw new Error('Invalid timing samples');
+  const ordered = [...values].sort((a, b) => a - b);
+  const rank = (p: number) => ordered[Math.ceil(p * ordered.length) - 1]!;
+  return {
+    samples: ordered.length,
+    p50: rank(0.5),
+    p95: rank(0.95),
+    p99: rank(0.99),
+    max: ordered.at(-1)!,
+  };
+}
+
+describe('Worker HTTP diagnostic report helpers', () => {
+  it('rejects unsafe or active benchmark configurations before opening a pool', () => {
+    const url = 'postgresql://fixture:fixture@127.0.0.1/bw_http_profile_test';
+    const env = {
+      NODE_ENV: 'test',
+      DATABASE_URL: url,
+      TEST_DATABASE_URL: url,
+      NOTIFICATION_DISPATCH_ENABLED: 'false',
+      NOTIFICATION_EMAIL_ENABLED: 'false',
+      NOTIFICATION_RETENTION_MODE: 'off',
+      DATABASE_POOL_MAX: '4',
+    };
+    expect(databaseUrl(env)).toBe(url);
+    for (const override of [
+      { NODE_ENV: 'production' },
+      { DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1/other_test' },
+      { NOTIFICATION_DISPATCH_ENABLED: 'true' },
+      { NOTIFICATION_EMAIL_ENABLED: 'true' },
+      { NOTIFICATION_RETENTION_MODE: 'preview' },
+      { SMTP_URL: 'smtp://127.0.0.1:25' },
+      { REDIS_URL: 'redis://127.0.0.1:6379' },
+      { TEST_REDIS_URL: 'redis://127.0.0.1:6379' },
+      { DATABASE_POOL_MAX: '10' },
+      {
+        DATABASE_URL: url.replace('127.0.0.1', 'example.test'),
+        TEST_DATABASE_URL: url.replace('127.0.0.1', 'example.test'),
+      },
+      {
+        DATABASE_URL: url.replace('bw_http_profile_test', 'other_test'),
+        TEST_DATABASE_URL: url.replace('bw_http_profile_test', 'other_test'),
+      },
+    ])
+      expect(() => databaseUrl({ ...env, ...override })).toThrow();
+  });
+
+  it('uses nearest rank, preserves input and rejects missing/nonfinite observations', () => {
+    const input = [4, 2, 1, 3];
+    expect(distribution(input)).toEqual({ samples: 4, p50: 2, p95: 4, p99: 4, max: 4 });
+    expect(input).toEqual([4, 2, 1, 3]);
+    expect(() => distribution([])).toThrow();
+    expect(() => distribution([Infinity])).toThrow();
+  });
+});
+
+describe.runIf(process.env.BW_HTTP_PROFILE === '1')(
+  'Local HTTP and Outbox contention diagnostic (BW-R08)',
+  () => {
+    it('measures identical authenticated read waves with and without a draining synthetic backlog', async () => {
+      const url = databaseUrl();
+      const control = new PrismaService(
+        new ConfigService<AppEnv, true>({ DATABASE_URL: url, DATABASE_POOL_MAX: workerPoolMax }),
+      );
+      const reader = randomUUID();
+      const writer = randomUUID();
+      const owners = [reader, writer];
+      let app: INestApplication | undefined;
+      const workerMetrics = new NotificationWorkerMetricsRegistry();
+      const config = new ConfigService<AppEnv, true>({
+        DATABASE_URL: url,
+        DATABASE_POOL_MAX: workerPoolMax,
+        NODE_ENV: 'test',
+        NOTIFICATION_DISPATCH_ENABLED: true,
+        NOTIFICATION_EMAIL_ENABLED: false,
+        NOTIFICATION_WORKER_MAX_ACTIVE_BATCHES: 1,
+      });
+      const worker = new OutboxDispatchService(
+        new OutboxDispatchRepository(control),
+        config,
+        new NotificationWorkerAdmissionService(config),
+        workerMetrics,
+      );
+      await control.onModuleInit();
+      try {
+        // Reject a reused database before any fixture writes or worker dispatch.
+        expect(await control.outboxEvent.count()).toBe(0);
+        const module = await Test.createTestingModule({
+          imports: [await ApiOnlyModule.forCompositionCheck()],
+        })
+          .overrideProvider(ThrottlerGuard)
+          .useValue({ canActivate: () => true })
+          .compile();
+        app = module.createNestApplication({ logger: false });
+        app.useGlobalPipes(new StandardSchemaValidationPipe());
+        await app.listen(0, '127.0.0.1');
+        for (const job of app.get(SchedulerRegistry).getCronJobs().values()) await job.stop();
+        expect(app.get(ConfigService).get('DATABASE_POOL_MAX')).toBe(poolMax);
+        expect(OUTBOX_BATCH_LIMIT * waves).toBe(backlog);
+        const hash = await app.get(PasswordHasher).hash(password);
+        const email = 'bw-reader-' + reader + '@example.test';
+        await control.user.createMany({
+          data: [
+            { id: reader, email, passwordHash: hash, emailVerified: true, role: 'ATHLETE' },
+            {
+              id: writer,
+              email: 'bw-writer-' + writer + '@example.test',
+              passwordHash: hash,
+              emailVerified: true,
+              role: 'ATHLETE',
+            },
+          ],
+        });
+        await control.workout.createMany({
+          data: Array.from({ length: 128 }, (_, i) => ({
+            title: 'Synthetic workout ' + i,
+            athleteId: reader,
+            createdById: reader,
+            status: 'PLANNED' as const,
+            createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+          })),
+        });
+        for (let i = 0; i < waves; i++) {
+          await control.$transaction(async (tx) => {
+            for (let j = 0; j < OUTBOX_BATCH_LIMIT; j++)
+              await recordMfaSecurityEvent(tx, writer, 'FIRST_TOTP_CONFIRMED');
+          });
+        }
+        await control.outboxEvent.updateMany({
+          where: { actorUserId: writer },
+          data: { availableAt: due },
+        });
+        expect(
+          await control.outboxEvent.count({ where: { actorUserId: writer, status: 'PENDING' } }),
+        ).toBe(backlog);
+        const client = request(app.getHttpServer());
+        const login = await client
+          .post('/auth/login')
+          .send({ email, password })
+          .timeout({ deadline: 10_000 });
+        expect(login.status).toBe(200);
+        const header = login.headers['set-cookie'] as string[] | string | undefined;
+        const cookie = (Array.isArray(header) ? header : [header])
+          .find((v) => v?.startsWith('__Host-sid='))
+          ?.split(';')[0];
+        if (!cookie) throw new Error('Missing synthetic session');
+        const bodies = new Map<string, unknown>();
+        const read = async (path: string) => {
+          const start = performance.now();
+          const response = await client
+            .get(path)
+            .set('Cookie', cookie)
+            .timeout({ deadline: 10_000 });
+          const elapsed = performance.now() - start;
+          // Do not print response contents or cookie in assertion diagnostics.
+          if (response.status !== 200)
+            throw new Error('Unexpected profile HTTP status ' + response.status);
+          if (
+            bodies.has(path) &&
+            JSON.stringify(bodies.get(path)) !== JSON.stringify(response.body)
+          )
+            throw new Error('Profile response parity mismatch');
+          bodies.set(path, response.body);
+          return { path, elapsed };
+        };
+        const wave = () => Promise.all([...routes, ...routes].map(read));
+        const count = () =>
+          control.outboxEvent.count({ where: { actorUserId: writer, status: 'PROCESSED' } });
+        const phases = [];
+        for (const concurrent of [false, true]) {
+          for (let i = 0; i < warmups; i++) await wave();
+          const samples: { path: string; elapsed: number }[] = [];
+          const batchMs: number[] = [];
+          const rss = [process.memoryUsage().rss];
+          const sessions: number[] = [];
+          const lockWaiters: number[] = [];
+          const delay = monitorEventLoopDelay({ resolution: 10 });
+          let overlaps = 0;
+          let workerElapsedMs = 0;
+          const start = performance.now();
+          const cpu = process.cpuUsage();
+          delay.enable();
+          try {
+            for (let i = 0; i < waves; i++) {
+              const started = performance.now();
+              let ended = started;
+              const work = concurrent
+                ? worker.dispatch().then(() => {
+                    ended = performance.now();
+                    batchMs.push(ended - started);
+                    expect(worker.getHealth().lastOutcome).toBe('completed');
+                  })
+                : Promise.resolve();
+              const httpStart = performance.now();
+              const http = wave().then((values) => {
+                samples.push(...values);
+                const httpEnd = performance.now();
+                return httpEnd;
+              });
+              const results = await Promise.allSettled([work, http]);
+              if (results[0].status === 'rejected' || results[1].status === 'rejected')
+                throw new Error('Diagnostic wave failed');
+              if (concurrent) {
+                workerElapsedMs += ended - started;
+                if (Math.min(ended, results[1].value) > httpStart) overlaps++;
+              }
+              const [activity] = await control.$queryRaw<
+                { sessions: number; lockWaiters: number }[]
+              >`
+              SELECT count(*)::int AS sessions,
+                count(*) FILTER (WHERE wait_event_type = 'Lock')::int AS "lockWaiters"
+              FROM pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend'
+            `;
+              sessions.push(activity!.sessions);
+              lockWaiters.push(activity!.lockWaiters);
+              rss.push(process.memoryUsage().rss);
+              expect(await count()).toBe(concurrent ? (i + 1) * OUTBOX_BATCH_LIMIT : 0);
+            }
+          } finally {
+            delay.disable();
+          }
+          const elapsedMs = performance.now() - start;
+          const cpuUsed = process.cpuUsage(cpu);
+          const processed = await count();
+          if (concurrent) expect(overlaps).toBe(waves);
+          phases.push({
+            name: concurrent ? 'with-outbox' : 'baseline',
+            http: routes.map((path) => ({
+              path,
+              latencyMs: distribution(samples.filter((s) => s.path === path).map((s) => s.elapsed)),
+            })),
+            elapsedMs,
+            errors: 0,
+            processed,
+            overlappingWaves: overlaps,
+            batchLatencyMs: batchMs.length ? distribution(batchMs) : null,
+            workerActiveMs: workerElapsedMs,
+            processedPerActiveSecond:
+              workerElapsedMs > 0 ? (processed * 1000) / workerElapsedMs : null,
+            process: {
+              cpuMs: (cpuUsed.user + cpuUsed.system) / 1000,
+              sampledMaxRssBytes: Math.max(...rss),
+              eventLoopP99Ms: delay.count ? delay.percentile(99) / 1e6 : null,
+            },
+            database: {
+              sampledMaxSessions: Math.max(...sessions),
+              sampledMaxLockWaiters: Math.max(...lockWaiters),
+            },
+          });
+        }
+        const events = await control.outboxEvent.findMany({
+          where: { actorUserId: writer },
+          select: { id: true, status: true, attemptCount: true, leaseUntil: true },
+        });
+        expect(events).toHaveLength(backlog);
+        for (const event of events) {
+          expect(event).toMatchObject({ status: 'PROCESSED', attemptCount: 1, leaseUntil: null });
+          expect(
+            await control.notification.count({ where: { eventId: event.id, recipientId: writer } }),
+          ).toBe(1);
+        }
+        expect(
+          await control.notificationDelivery.count({
+            where: { notification: { recipientId: writer } },
+          }),
+        ).toBe(0);
+        expect(worker.getHealth()).toMatchObject({ completedBatches: waves, failedBatches: 0 });
+        expect(workerMetrics.render()).toContain(
+          'gym_api_notification_outbox_results_total{outcome="processed"} 100\n',
+        );
+        const [server] = await control.$queryRaw<
+          { version: string }[]
+        >`SELECT current_setting('server_version') AS version`;
+        console.log(
+          'OVRANTO_WORKER_HTTP_PROFILE ' +
+            JSON.stringify({
+              schemaVersion: 1,
+              fixture: 'outbox-http-local-v1',
+              node: process.version,
+              postgres: server!.version,
+              hardware: { logicalCpuCount: cpus().length, memoryBytes: totalmem() },
+              settings: {
+                waves,
+                warmups,
+                httpConcurrency: 4,
+                backlog,
+                apiPoolMax: poolMax,
+                workerPoolMax,
+                batchLimit: OUTBOX_BATCH_LIMIT,
+              },
+              phases,
+            }),
+        );
+      } finally {
+        try {
+          worker.onModuleDestroy();
+          await worker.beforeApplicationShutdown();
+          await app?.close();
+          await control.notification.deleteMany({ where: { recipientId: writer } });
+          await control.outboxEvent.deleteMany({ where: { actorUserId: writer } });
+          await control.mfaLifecycleAudit.deleteMany({ where: { userId: writer } });
+          await control.workout.deleteMany({ where: { athleteId: reader } });
+          await control.user.deleteMany({ where: { id: { in: owners } } });
+        } finally {
+          await control.onApplicationShutdown();
+        }
+      }
+    }, 90_000);
+  },
+);
