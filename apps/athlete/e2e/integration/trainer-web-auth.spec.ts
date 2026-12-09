@@ -288,7 +288,10 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
     await expect(
       page.getByRole('main').getByText('Selected version:', { exact: false }),
     ).toContainText(ownProgramTitle);
-    await expect(page.getByRole('status')).toContainText('No assignment has been created.');
+    const assignmentStatus = page
+      .getByRole('region', { name: 'Published versions', exact: true })
+      .getByRole('status');
+    await expect(assignmentStatus).toContainText('No assignment has been created.');
     await expect(page.getByRole('button', { name: 'Assign version to client' })).toBeEnabled();
     await expect(page.getByText(foreignProgramTitle)).toHaveCount(0);
     const selectedVersionUrl = page.url();
@@ -335,7 +338,7 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
       (element as HTMLButtonElement).click();
       (element as HTMLButtonElement).click();
     });
-    await expect(page.getByRole('status')).toContainText('Program assigned.');
+    await expect(assignmentStatus).toContainText('Program assigned.');
     await expect(assignButton).toBeDisabled();
     expect(posted).toHaveLength(1);
     expect(new URL(posted[0]!).pathname).toBe(
@@ -355,7 +358,7 @@ test('Trainer browser requires live approval, protects Origin/cookies, and revok
     // partial unique index resolve that attempt to a 409, never a second row.
     await page.goto(selectedVersionUrl);
     await page.getByRole('button', { name: 'Assign version to client' }).click();
-    await expect(page.getByRole('status')).toContainText('Conflict:');
+    await expect(assignmentStatus).toContainText('Conflict:');
     await expect(page.getByRole('button', { name: 'Assign version to client' })).toBeDisabled();
     await withDisposableDatabase(async (db) => {
       const result = await db.query(
