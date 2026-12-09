@@ -1,7 +1,12 @@
 import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { AuthenticationEvents, PasswordHasher, SessionService } from '@nestjs/authentication';
+import {
+  AuthenticationEvents,
+  PasswordHasher,
+  SessionService,
+  type AuthenticationEvent,
+} from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
@@ -444,7 +449,10 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
       const record = await sessions.validate(oldCookie.slice('__Host-sid='.length));
       if (!record) throw new Error('Expected a live session');
       let rotated: Awaited<ReturnType<SessionService['rotate']>> = null;
-      const emit = vi.spyOn(app.get(AuthenticationEvents), 'emit');
+      const events: AuthenticationEvent[] = [];
+      const subscription = app
+        .get(AuthenticationEvents)
+        .events$.subscribe((event) => events.push(event));
       const originalDelete = store.deleteSession.bind(store);
       // Deterministic interleaving at the actual store deletion: a real rotation
       // writes its replacement and deletes the old row before this request does.
@@ -466,7 +474,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
                 .set('Cookie', otherCookie)
                 .expect(404);
         expect(deletion).toHaveBeenCalled();
-        expect(emit).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'sign-out' }));
+        expect(events).not.toContainEqual(expect.objectContaining({ type: 'sign-out' }));
         if (operation === 'sign-out') {
           expect(response.headers['set-cookie']).toEqual(
             expect.arrayContaining([expect.stringContaining('__Host-sid=;')]),
@@ -482,11 +490,14 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
           .post('/auth/sign-out-everywhere')
           .set('Cookie', otherCookie)
           .expect(204);
+        expect(events).toContainEqual(
+          expect.objectContaining({ type: 'sign-out', userId: firstUserId, everywhere: true }),
+        );
         await request(app.getHttpServer()).get('/users/me').set('Cookie', newCookie).expect(401);
         expect(await prisma.session.count({ where: { userId: firstUserId } })).toBe(0);
       } finally {
         deletion.mockRestore();
-        emit.mockRestore();
+        subscription.unsubscribe();
       }
     },
   );
