@@ -30,6 +30,39 @@ const workerPoolMax = 2;
 const due = new Date('2026-01-01T00:00:00Z');
 const password = 'StrongPassword123!';
 
+const stressPlan = [
+  { name: 'baseline', waves: 10, concurrency: 4, concurrent: false, arrivals: 0, warmups: 2 },
+  { name: 'ramp-low', waves: 5, concurrency: 4, concurrent: true, arrivals: 0, warmups: 0 },
+  { name: 'ramp-medium', waves: 5, concurrency: 8, concurrent: true, arrivals: 0, warmups: 0 },
+  { name: 'spike', waves: 10, concurrency: 32, concurrent: true, arrivals: 300, warmups: 0 },
+  { name: 'recovery', waves: 10, concurrency: 16, concurrent: true, arrivals: 0, warmups: 0 },
+  { name: 'catch-up', waves: 10, concurrency: 4, concurrent: true, arrivals: 0, warmups: 0 },
+  { name: 'post-drain', waves: 10, concurrency: 4, concurrent: false, arrivals: 0, warmups: 0 },
+] as const;
+
+function stressTotals() {
+  let pending = backlog;
+  let batches = 0;
+  let requests = 0;
+  for (const phase of stressPlan) {
+    pending += phase.arrivals;
+    if (phase.concurrent) {
+      batches += phase.waves;
+      pending -= phase.waves * OUTBOX_BATCH_LIMIT;
+    }
+    if (
+      pending < 0 ||
+      phase.concurrency < 2 ||
+      phase.concurrency > 32 ||
+      phase.concurrency % routes.length !== 0
+    )
+      throw new Error('Invalid bounded stress plan');
+    requests += phase.waves * phase.concurrency;
+  }
+  if (pending !== 0 || batches !== 40) throw new Error('Stress plan must drain the fixture');
+  return { batches, events: batches * OUTBOX_BATCH_LIMIT, requests };
+}
+
 function databaseUrl(env = process.env) {
   const url = env.TEST_DATABASE_URL;
   if (env.NODE_ENV !== 'test' || !url || env.DATABASE_URL !== url)
@@ -80,10 +113,11 @@ function positiveOverlap(aStart: number, aEnd: number, bStart: number, bEnd: num
   return Math.min(aEnd, bEnd) > Math.max(aStart, bStart);
 }
 
-function splitWorker(url: string, writer: string) {
+function splitWorker(url: string, writer: string, stress: boolean) {
+  const batches = stress ? stressTotals().batches : waves;
   const child = fork(
     fileURLToPath(new URL('../../support/worker-http-profile.fixture.ts', import.meta.url)),
-    [writer],
+    [writer, stress ? 'stress' : 'split'],
     {
       cwd: fileURLToPath(new URL('../../../', import.meta.url)),
       execArgv: ['--import', 'tsx'],
@@ -154,9 +188,9 @@ function splitWorker(url: string, writer: string) {
     },
     async close() {
       await send('close');
-      await wait(waves + 1, 'closed');
+      await wait(batches + 1, 'closed');
       await vi.waitFor(() => expect(exit).toEqual({ code: 0, signal: null }), { timeout: 8_000 });
-      expect(messages).toHaveLength(waves + 2);
+      expect(messages).toHaveLength(batches + 2);
     },
     async stop() {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -200,6 +234,16 @@ describe('Worker HTTP diagnostic report helpers', () => {
       expect(() => databaseUrl({ ...env, ...override })).toThrow();
   });
 
+  it('bounds the fixed stress plan, injects the backlog only at spike and drains it', () => {
+    expect(stressTotals()).toEqual({ batches: 40, events: 400, requests: 660 });
+    expect(stressPlan.filter((p) => p.arrivals > 0).map((p) => p.name)).toEqual(['spike']);
+    expect(stressPlan.at(-1)).toMatchObject({
+      name: 'post-drain',
+      concurrency: 4,
+      concurrent: false,
+    });
+  });
+
   it('counts only positive overlap of observed execution intervals', () => {
     expect(positiveOverlap(1, 5, 3, 7)).toBe(true);
     expect(positiveOverlap(1, 5, 5, 7)).toBe(false);
@@ -215,12 +259,24 @@ describe('Worker HTTP diagnostic report helpers', () => {
   });
 });
 
-describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
+describe.runIf(['1', 'split', 'stress'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
   'Local HTTP and Outbox contention diagnostic (BW-R08)',
   () => {
     it('measures identical authenticated read waves with and without a draining synthetic backlog', async () => {
       const url = databaseUrl();
-      const split = process.env.BW_HTTP_PROFILE === 'split';
+      const stress = process.env.BW_HTTP_PROFILE === 'stress';
+      const split = stress || process.env.BW_HTTP_PROFILE === 'split';
+      const totalEvents = stress ? stressTotals().events : backlog;
+      const plan = stress
+        ? stressPlan
+        : [false, true].map((concurrent) => ({
+            name: concurrent ? 'with-outbox' : 'baseline',
+            waves,
+            concurrency: 4,
+            concurrent,
+            arrivals: 0,
+            warmups,
+          }));
       let child: ReturnType<typeof splitWorker> | undefined;
       const control = new PrismaService(
         new ConfigService<AppEnv, true>({ DATABASE_URL: url, DATABASE_POOL_MAX: workerPoolMax }),
@@ -283,16 +339,24 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
             createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
           })),
         });
-        for (let i = 0; i < waves; i++) {
-          await control.$transaction(async (tx) => {
-            for (let j = 0; j < OUTBOX_BATCH_LIMIT; j++)
-              await recordMfaSecurityEvent(tx, writer, 'FIRST_TOTP_CONFIRMED');
-          });
-        }
-        await control.outboxEvent.updateMany({
-          where: { actorUserId: writer },
-          data: { availableAt: due },
-        });
+        const enqueue = async (amount: number) => {
+          if (amount % OUTBOX_BATCH_LIMIT !== 0 || amount > 300 || amount <= 0)
+            throw new Error('Unexpected synthetic arrival count');
+          for (let i = 0; i < amount / OUTBOX_BATCH_LIMIT; i++) {
+            await control.$transaction(async (tx) => {
+              for (let j = 0; j < OUTBOX_BATCH_LIMIT; j++)
+                await recordMfaSecurityEvent(tx, writer, 'FIRST_TOTP_CONFIRMED');
+            });
+          }
+          // Stress uses each arrival's natural publisher availability timestamp;
+          // keep the original fixed-date fixture only for the short profiles.
+          if (!stress)
+            await control.outboxEvent.updateMany({
+              where: { actorUserId: writer, status: 'PENDING' },
+              data: { availableAt: due },
+            });
+        };
+        await enqueue(backlog);
         expect(
           await control.outboxEvent.count({ where: { actorUserId: writer, status: 'PENDING' } }),
         ).toBe(backlog);
@@ -308,7 +372,7 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
           ?.split(';')[0];
         if (!cookie) throw new Error('Missing synthetic session');
         if (split) {
-          child = splitWorker(url, writer);
+          child = splitWorker(url, writer, stress);
           await child.ready();
         }
         const bodies = new Map<string, unknown>();
@@ -330,12 +394,52 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
           bodies.set(path, response.body);
           return { path, elapsed };
         };
-        const wave = () => Promise.all([...routes, ...routes].map(read));
+        const wave = async (concurrency: number) => {
+          const results = await Promise.allSettled(
+            Array.from({ length: concurrency }, (_, i) => read(routes[i % routes.length]!)),
+          );
+          return results.map((r) => {
+            if (r.status === 'rejected') throw r.reason;
+            return r.value;
+          });
+        };
         const count = () =>
           control.outboxEvent.count({ where: { actorUserId: writer, status: 'PROCESSED' } });
+        const queueSnapshot = async () => {
+          const [snapshot] = await control.$queryRaw<
+            { pending: number; oldestDueMs: number | null }[]
+          >`
+            SELECT count(*)::int AS pending,
+              (EXTRACT(EPOCH FROM (statement_timestamp() - min(available_at))) * 1000)::double precision AS "oldestDueMs"
+            FROM outbox_events
+            WHERE actor_user_id = ${writer} AND status = 'PENDING' AND available_at <= statement_timestamp()
+          `;
+          if (
+            !snapshot ||
+            snapshot.pending < 0 ||
+            (snapshot.pending === 0
+              ? snapshot.oldestDueMs !== null
+              : snapshot.oldestDueMs === null ||
+                !Number.isFinite(snapshot.oldestDueMs) ||
+                snapshot.oldestDueMs < 0)
+          )
+            throw new Error('Invalid queue observation');
+          return snapshot;
+        };
+        let expectedProcessed = 0;
+        let expectedArrivals = backlog;
         const phases = [];
-        for (const concurrent of [false, true]) {
-          for (let i = 0; i < warmups; i++) await wave();
+        for (const phase of plan) {
+          const { concurrent } = phase;
+          const pendingBeforeArrival = stress ? await queueSnapshot() : null;
+          const arrivalStart = performance.now();
+          if (phase.arrivals) await enqueue(phase.arrivals);
+          const arrivalMs = phase.arrivals ? performance.now() - arrivalStart : 0;
+          expectedArrivals += phase.arrivals;
+          const queueBefore = stress ? await queueSnapshot() : null;
+          if (queueBefore) expect(queueBefore.pending).toBe(expectedArrivals - expectedProcessed);
+          const processedBefore = expectedProcessed;
+          for (let i = 0; i < phase.warmups; i++) await wave(phase.concurrency);
           const samples: { path: string; elapsed: number }[] = [];
           const batchMs: number[] = [];
           const childBatches: Batch[] = [];
@@ -349,12 +453,12 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
           const cpu = process.cpuUsage();
           delay.enable();
           try {
-            for (let i = 0; i < waves; i++) {
+            for (let i = 0; i < phase.waves; i++) {
               const started = performance.now();
               let ended = started;
               const work = concurrent
                 ? child
-                  ? child.dispatch(i + 1).then((batch) => {
+                  ? child.dispatch(expectedProcessed / OUTBOX_BATCH_LIMIT + 1).then((batch) => {
                       childBatches.push(batch);
                       batchMs.push(batch.elapsedMs);
                     })
@@ -365,7 +469,7 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
                     })
                 : Promise.resolve();
               const httpStart = performance.now();
-              const http = wave().then((values) => {
+              const http = wave(phase.concurrency).then((values) => {
                 samples.push(...values);
                 const httpEnd = performance.now();
                 return httpEnd;
@@ -401,20 +505,36 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
               sessions.push(activity!.sessions);
               lockWaiters.push(activity!.lockWaiters);
               rss.push(process.memoryUsage().rss);
-              expect(await count()).toBe(concurrent ? (i + 1) * OUTBOX_BATCH_LIMIT : 0);
+              if (concurrent) expectedProcessed += OUTBOX_BATCH_LIMIT;
+              expect(await count()).toBe(expectedProcessed);
             }
           } finally {
             delay.disable();
           }
           const elapsedMs = performance.now() - start;
           const cpuUsed = process.cpuUsage(cpu);
-          const processed = await count();
+          const processed = (await count()) - processedBefore;
+          const queueAfter = stress ? await queueSnapshot() : null;
+          if (queueAfter) expect(queueAfter.pending).toBe(expectedArrivals - expectedProcessed);
+          expect(samples).toHaveLength(phase.waves * phase.concurrency);
           if (concurrent) {
             if (child) expect(overlaps).toBeGreaterThan(0);
-            else expect(overlaps).toBe(waves);
+            else expect(overlaps).toBe(phase.waves);
           }
           phases.push({
-            name: concurrent ? 'with-outbox' : 'baseline',
+            name: phase.name,
+            ...(stress
+              ? {
+                  concurrency: phase.concurrency,
+                  waves: phase.waves,
+                  arrivals: phase.arrivals,
+                  arrivalMs,
+                  pendingBeforeArrival,
+                  queueBefore,
+                  queueAfter,
+                  cumulativeProcessed: expectedProcessed,
+                }
+              : {}),
             http: routes.map((path) => ({
               path,
               latencyMs: distribution(samples.filter((s) => s.path === path).map((s) => s.elapsed)),
@@ -463,7 +583,8 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
           where: { actorUserId: writer },
           select: { id: true, status: true, attemptCount: true, leaseUntil: true },
         });
-        expect(events).toHaveLength(backlog);
+        expect(events).toHaveLength(totalEvents);
+        expect(expectedProcessed).toBe(totalEvents);
         for (const event of events) {
           expect(event).toMatchObject({ status: 'PROCESSED', attemptCount: 1, leaseUntil: null });
           expect(
@@ -489,15 +610,23 @@ describe.runIf(['1', 'split'].includes(process.env.BW_HTTP_PROFILE ?? ''))(
           'OVRANTO_WORKER_HTTP_PROFILE ' +
             JSON.stringify({
               schemaVersion: 1,
-              fixture: split ? 'outbox-http-split-v1' : 'outbox-http-local-v1',
+              fixture: stress
+                ? 'outbox-http-stress-v1'
+                : split
+                  ? 'outbox-http-split-v1'
+                  : 'outbox-http-local-v1',
               node: process.version,
               postgres: server!.version,
               hardware: { logicalCpuCount: cpus().length, memoryBytes: totalmem() },
               settings: {
-                waves,
-                warmups,
-                httpConcurrency: 4,
-                backlog,
+                ...(stress
+                  ? {
+                      plan: stressPlan,
+                      initialBacklog: backlog,
+                      totalEvents,
+                      measuredRequests: stressTotals().requests,
+                    }
+                  : { waves, warmups, httpConcurrency: 4, backlog }),
                 apiPoolMax: poolMax,
                 workerPoolMax,
                 ...(split ? { observerPoolMax: workerPoolMax } : {}),

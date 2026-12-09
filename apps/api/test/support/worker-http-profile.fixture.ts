@@ -35,14 +35,15 @@ function command(expected: string) {
 // Explicit IPC-only synthetic worker. No HTTP, scheduler, SMTP or .env loading.
 async function run() {
   const url = process.env.TEST_DATABASE_URL;
-  const [ownerId] = process.argv.slice(2);
+  const [ownerId, mode] = process.argv.slice(2);
   if (
     !process.send ||
     !process.connected ||
     process.env.NODE_ENV !== 'test' ||
     !url ||
     process.env.DATABASE_URL !== url ||
-    !ownerId
+    !ownerId ||
+    (mode !== 'split' && mode !== 'stress')
   )
     throw new Error('Invalid profile invocation');
   const db = new URL(url);
@@ -69,22 +70,23 @@ async function run() {
     new NotificationWorkerAdmissionService(config),
     metrics,
   );
-  const batches = 10;
-  const total = 100;
+  const batches = mode === 'stress' ? 40 : 10;
+  const initial = 100;
+  const total = mode === 'stress' ? 400 : 100;
   try {
     await prisma.onModuleInit();
     const owner = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } });
     if (
       owner.email !== 'bw-writer-' + ownerId + '@example.test' ||
       OUTBOX_BATCH_LIMIT * batches !== total ||
-      (await prisma.outboxEvent.count()) !== total ||
+      (await prisma.outboxEvent.count()) !== initial ||
       (await prisma.outboxEvent.count({
         where: {
           actorUserId: ownerId,
           type: 'account.security.changed',
           status: 'PENDING',
         },
-      })) !== total
+      })) !== initial
     )
       throw new Error('Expected exclusive synthetic backlog');
     let next = command('dispatch');
@@ -130,6 +132,17 @@ async function run() {
       });
     }
     await next;
+    if (
+      (await prisma.outboxEvent.count()) !== total ||
+      (await prisma.outboxEvent.count({
+        where: {
+          actorUserId: ownerId,
+          type: 'account.security.changed',
+          status: 'PROCESSED',
+        },
+      })) !== total
+    )
+      throw new Error('Unexpected final fixture state');
   } finally {
     worker.onModuleDestroy();
     await worker.beforeApplicationShutdown();

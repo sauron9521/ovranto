@@ -355,7 +355,7 @@ export SMTP_URL= REDIS_URL= TEST_REDIS_URL=
 BW_HTTP_PROFILE=1 pnpm --filter @ovranto/api test:e2e worker-http-performance
 ```
 
-The routine CI suite runs only the report/guard/overlap helper tests. The explicit
+The routine CI suite runs only the report/guard/overlap/workload-plan helper tests. The explicit
 profile creates two synthetic accounts, 128 planned workouts and 100 due
 security-event Outbox rows; only its own rows are removed. Both phases
 use the same authenticated read account and response parity checks.
@@ -429,3 +429,59 @@ session and lock-waiter counts remain between waves, not peak or pool-wait
 measurements. Startup, test transpilation and monitoring overhead affect
 the results; RSS is not production image sizing or exclusive memory.
 No sustained-arrival or production-capacity claim follows from this profile.
+
+### Bounded stress and spike variant (BW-R08.5)
+
+Use the same isolated local database and safety settings above:
+
+```sh
+BW_HTTP_PROFILE=stress pnpm --filter @ovranto/api test:e2e worker-http-performance
+```
+
+The stress profile uses the independent IPC-only Outbox process, fixed
+API/worker/observer pool maxima of 4/2/2, and the same two authenticated
+read routes. Each wave waits for all HTTP requests and, where enabled,
+one real ten-event batch before the next wave. The fixed bounded plan is:
+
+| Phase       | Waves | HTTP concurrency |    Arrivals | Worker batches | Pending at end |
+| ----------- | ----: | ---------------: | ----------: | -------------: | -------------: |
+| Baseline    |    10 |                4 | 100 initial |              0 |            100 |
+| Ramp low    |     5 |                4 |           0 |              5 |             50 |
+| Ramp medium |     5 |                8 |           0 |              5 |              0 |
+| Spike       |    10 |               32 |         300 |             10 |            200 |
+| Recovery    |    10 |               16 |           0 |             10 |            100 |
+| Catch-up    |    10 |                4 |           0 |             10 |              0 |
+| Post-drain  |    10 |                4 |           0 |              0 |              0 |
+
+Two warmup waves (four HTTP reads each) precede the baseline only.
+The 660 measured HTTP reads exclude warmups and login. Initial events
+are seeded before the child starts; the spike adds 300 synthetic events
+through the existing publisher while the child is idle. Enqueue duration
+is reported separately and excluded from measured phase wall time. The
+spike is a finite burst, not a sustained or concurrent producer workload.
+No dynamic configuration can increase the 32-request/400-event bounds.
+Unlike the short profiles, stress uses natural publisher availability
+timestamps. Queue depth and oldest currently due pending age are sampled
+before arrivals, before each measured phase and after it, not continuously;
+an empty queue reports null age. Age is database time minus availability,
+not per-event end-to-end latency or a peak measurement.
+
+The report fixture is `outbox-http-stress-v1`. Each phase reports its
+own HTTP distributions, processed delta, cumulative processed count,
+arrivals, queue observations, actual overlapping dispatch windows and
+separate child/parent resource observations. The test asserts the exact
+per-wave progress, response parity, all 400 persisted unique effects
+with one attempt, zero email deliveries and clean child exit. Existing
+short profiles remain available as control workloads. Failures fail the
+test, rather than publishing a successful partial report. Routine CI
+tests the bounded workload plan, not the expensive opt-in profile.
+
+No external traffic, real email, Redis or enabled production worker.
+This short closed-loop, read-only burst is not a maximum capacity test,
+an open-loop k6 workload or sustained soak. It bypasses rate limiting
+only in the synthetic test application; database samples occur between
+waves and may miss transient contention. Phase order, unequal sample
+sizes and memory/cache warmup affect comparisons. Use longer representative
+authenticated read/write arrivals and isolated role/process resource and
+pool acquisition telemetry before sizing, changing concurrency or selecting
+a queue engine. A post-drain RSS sample is not leak evidence.
