@@ -9,6 +9,7 @@ import { ForbiddenException } from '@nestjs/common';
 import type { Request } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AdminAuthenticationEvents } from '../services/admin-authentication-events.service.js';
 import { AdminCookieAuthService } from '../services/admin-cookie-auth.service.js';
 
 const adminToken = 'a'.repeat(43);
@@ -28,7 +29,8 @@ const record: SessionRecord = {
 
 function setup() {
   const mfa = { isEnrolled: vi.fn(), verifyTotp: vi.fn(), verifyRecoveryCode: vi.fn() };
-  const events = { emit: vi.fn() };
+  const events = new AdminAuthenticationEvents();
+  const published = vi.spyOn(events, 'publish');
   const store = { discardAdminSession: vi.fn() };
   const challengeService = { complete: vi.fn() };
   const mfaSessions = { read: vi.fn(), discard: vi.fn().mockResolvedValue(false) };
@@ -39,18 +41,28 @@ function setup() {
   const service = new AdminCookieAuthService(
     {} as AuthenticationStorage,
     mfa as unknown as MfaService,
-    events as unknown as AuthenticationEvents,
+    new AuthenticationEvents(),
     config as never,
     challengeService as never,
     mfaSessions as never,
     store as never,
+    events,
   );
   const request: Pick<Request, 'headers' | 'method'> = {
     headers: { cookie: `__Host-sid=${ordinaryToken}; __Host-admin-sid=${adminToken}` },
     method: 'POST',
   };
   const response = { append: vi.fn() };
-  return { service, mfa, events, request, response, challengeService, mfaSessions, store };
+  return {
+    service,
+    mfa,
+    events: published,
+    request,
+    response,
+    challengeService,
+    mfaSessions,
+    store,
+  };
 }
 
 describe('separate Admin cookie realm', () => {
@@ -78,7 +90,7 @@ describe('separate Admin cookie realm', () => {
     expect(issued.session.mfa).toBe('pending');
     expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', issued.cookie);
     expect(issued.cookie).not.toContain('__Host-sid=');
-    expect(events.emit).toHaveBeenCalledWith(
+    expect(events).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'sign-in', userId: 'admin-id' }),
     );
   });
@@ -193,7 +205,7 @@ describe('separate Admin cookie realm', () => {
       'Set-Cookie',
       expect.stringContaining('__Host-admin-sid='),
     );
-    expect(events.emit).toHaveBeenCalledWith(
+    expect(events).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'sign-out', sessionId: record.id }),
     );
   });
@@ -206,7 +218,7 @@ describe('separate Admin cookie realm', () => {
     expect(mfaSessions.discard).toHaveBeenCalledExactlyOnceWith(id);
     expect(discard).toHaveBeenCalledExactlyOnceWith(id, record.userId);
     expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', clearedCookie);
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(events).not.toHaveBeenCalled();
   });
 
   it('never discards a non-Admin record even when presented in the Admin cookie', async () => {
@@ -217,6 +229,6 @@ describe('separate Admin cookie realm', () => {
     await expect(service.signOut(request, response as never)).resolves.toBe(false);
     expect(discard).not.toHaveBeenCalled();
     expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', clearedCookie);
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(events).not.toHaveBeenCalled();
   });
 });

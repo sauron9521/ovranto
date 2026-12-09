@@ -15,6 +15,7 @@ import type { AppConfigService } from '#common/config/app-config.types';
 import { isAllowedAdminOrigin } from '#common/auth/admin-origin.guard';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
 
+import { AdminAuthenticationEvents } from './admin-authentication-events.service.js';
 import { AdminMfaChallengeService } from './admin-mfa-challenge.service.js';
 import { AdminMfaSessionReader } from '../stores/admin-mfa-session-reader.js';
 import { PrismaSessionStore } from '../stores/prisma-session.store.js';
@@ -41,11 +42,12 @@ export class AdminCookieAuthService {
   constructor(
     storage: AuthenticationStorage,
     private readonly mfa: MfaService,
-    private readonly events: AuthenticationEvents,
+    events: AuthenticationEvents,
     @Inject(ConfigService) config: AppConfigService,
     private readonly challengeService: AdminMfaChallengeService,
     private readonly mfaSessions: AdminMfaSessionReader,
     private readonly store: PrismaSessionStore,
+    private readonly adminEvents: AdminAuthenticationEvents,
   ) {
     this.origin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
     this.sessions = new SessionService(
@@ -80,13 +82,13 @@ export class AdminCookieAuthService {
       replacing,
     });
     response.append('Set-Cookie', issued.cookie);
-    this.events.emit({
+    this.adminEvents.publish({
       type: 'sign-in',
       userId,
       sessionId: issued.session.id,
       method: 'password',
       ...(mfa ? { mfa } : {}),
-      metadata: issued.session.metadata,
+      metadata: { purpose: ADMIN_SESSION_PURPOSE },
     });
     return issued;
   }
@@ -157,7 +159,7 @@ export class AdminCookieAuthService {
     // A concurrent rotation or revocation may have removed this exact token.
     // The cookie is already cleared; do not report a sign-out we did not win.
     if (!(await this.discardAdminSession(id, record.userId))) return false;
-    this.events.emit({ type: 'sign-out', userId: record.userId, sessionId: record.id });
+    this.adminEvents.publish({ type: 'sign-out', userId: record.userId, sessionId: record.id });
     return true;
   }
 }

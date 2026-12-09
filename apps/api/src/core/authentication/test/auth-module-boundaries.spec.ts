@@ -11,6 +11,7 @@ import {
 import { AuthAccountThrottleService } from '../services/auth-account-throttle.service.js';
 import { PersistedAdminSessionAuthorityService } from '../services/persisted-admin-session-authority.service.js';
 import { AdminMembershipShadowService } from '../services/admin-membership-shadow.service.js';
+import { AdminAuthenticationEvents } from '../services/admin-authentication-events.service.js';
 import { AdminCookieAuthService } from '../services/admin-cookie-auth.service.js';
 import { PrismaSessionStore } from '../stores/prisma-session.store.js';
 import { PrismaTokenStore } from '../stores/prisma-token.store.js';
@@ -38,6 +39,7 @@ describe('AuthenticationModule public dependency boundary', () => {
       PrismaTokenStore,
       PrismaMfaStore,
       AdminCookieAuthService,
+      AdminAuthenticationEvents,
       AdminMembershipShadowService,
       PersistedAdminSessionAuthorityService,
       AuthAccountThrottleService,
