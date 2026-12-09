@@ -50,6 +50,25 @@ test('Admin directory recovers an out-of-range page and preserves its filters', 
   ).toBeVisible();
 });
 
+test('retry reloads the trainer review queue and restores keyboard focus', async ({ page }) => {
+  await signIn(page);
+  await expect(page).toHaveURL(adminUrl + '/');
+  expect((await page.request.post('/backend/__fixture/fail-trainer-queue-once')).status()).toBe(
+    204,
+  );
+  await page.goto('/trainer-applications');
+
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Черга заявок тренерів недоступна',
+  );
+  const retry = page.getByRole('button', { name: 'Повторити' });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('list', { name: 'Заявки тренерів' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Заявки тренерів' })).toBeFocused();
+});
+
 async function signInOrdinary(page: Page) {
   await page.goto('/sign-in');
   const status = await page.evaluate(async () => {
