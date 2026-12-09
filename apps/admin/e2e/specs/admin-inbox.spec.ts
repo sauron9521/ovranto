@@ -211,3 +211,53 @@ test('focus-driven permission revalidation hides protected content and recovers 
   await expect(notice(page)).toHaveCount(0);
   expect(writes).toBe(0);
 });
+
+test('refresh recovers a rejected cursor and keeps the unread filter', async ({ page }) => {
+  let rejected = 0;
+  await page.route('**/backend/v1/admin/notifications?*', async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    if (searchParams.get('unread') !== 'true') return route.continue();
+    if (searchParams.has('cursor')) {
+      rejected++;
+      return route.fulfill({ status: 400, json: { message: 'Invalid notification cursor' } });
+    }
+    const response = await route.fetch();
+    return route.fulfill({
+      response,
+      json: { ...(await response.json()), nextCursor: 'expired-cursor' },
+    });
+  });
+  await openInbox(page);
+  await page.getByRole('button', { name: 'Непрочитані', exact: true }).click();
+  await page.getByRole('button', { name: 'Далі', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Сповіщення недоступні');
+  await expect(notice(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Оновити', exact: true }).click();
+  await expect(notice(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Непрочитані', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(bell(page, 1)).toBeVisible();
+  expect(rejected).toBe(1);
+});
+
+test('reconnect rechecks permissions before showing Inbox content', async ({ page, context }) => {
+  await openInbox(page);
+  await context.setOffline(true);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(bell(page, 1)).toHaveCount(0);
+
+  expect((await page.request.post('/backend/__fixture/revoke-inbox')).status()).toBe(204);
+  const pending = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith('/notifications/unread-count'),
+  );
+  await context.setOffline(false);
+
+  expect((await pending).status()).toBe(403);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Доступ до сповіщень змінився',
+  );
+  await expect(notice(page)).toHaveCount(0);
+  await expect(bell(page, 1)).toHaveCount(0);
+});

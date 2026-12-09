@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { markRead, readInbox } from '../api/inbox';
+import { InboxError, markRead, readInbox } from '../api/inbox';
 import { available, inboxKeys, useInboxSession } from './inbox-session';
 
 export function useAdminInbox() {
@@ -67,6 +67,13 @@ export function useAdminInbox() {
     data,
     unread,
     read,
+    refresh: () => {
+      if (cursor && query.error instanceof InboxError && query.error.status === 400) {
+        setCursors([null]);
+        return;
+      }
+      void session.refresh();
+    },
     filter: (value: boolean) => {
       setUnread(value);
       setCursors([null]);
