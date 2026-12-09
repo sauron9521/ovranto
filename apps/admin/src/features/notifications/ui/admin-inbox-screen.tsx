@@ -12,8 +12,19 @@ export function AdminInboxScreen() {
   const t = useTranslations('admin.notifications');
   const admin = useTranslations('admin');
   const locale = useLocale();
-  const { session, query, mutation, data, unread, read, filter, next, previous, hasPrevious } =
-    useAdminInbox();
+  const {
+    session,
+    query,
+    mutation,
+    data,
+    unread,
+    read,
+    refresh,
+    filter,
+    next,
+    previous,
+    hasPrevious,
+  } = useAdminInbox();
   const busy = query.isFetching || mutation.isPending;
   const needsSignIn = session.blocked === 'unauthenticated';
   const heading = useRef<HTMLHeadingElement>(null);
@@ -106,7 +117,7 @@ export function AdminInboxScreen() {
               className={button}
               type="button"
               disabled={!session.active || busy}
-              onClick={() => void session.refresh()}
+              onClick={refresh}
             >
               {t('refresh')}
             </button>
