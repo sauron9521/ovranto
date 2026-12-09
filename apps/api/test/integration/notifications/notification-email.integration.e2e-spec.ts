@@ -390,6 +390,154 @@ describe('Optional notification email from committed review (PostgreSQL + SMTP)'
     expect(peer.connections).toBe(1);
   });
 
+  function competingEmailProcess(url: string, deliveryId: string) {
+    const child = fork(
+      fileURLToPath(new URL('../../support/email-multiprocess.fixture.ts', import.meta.url)),
+      [deliveryId, owner, config.getOrThrow('SMTP_URL')],
+      {
+        cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+        execArgv: ['--import', 'tsx'],
+        env: { NODE_ENV: 'test', DATABASE_URL: url, TEST_DATABASE_URL: url },
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      },
+    );
+    const messages: { stage: string; pid: number; id?: string | null }[] = [];
+    let spawnFailed = false;
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+    child.on('message', (message) => messages.push(message as (typeof messages)[number]));
+    child.once('error', () => {
+      spawnFailed = true;
+    });
+    const closed = new Promise<void>((resolve) =>
+      child.once('close', (code, signal) => {
+        exit = { code, signal };
+        resolve();
+      }),
+    );
+    return {
+      pid: child.pid,
+      async wait(index: number, stage: string) {
+        await vi.waitFor(
+          () => {
+            expect(spawnFailed).toBe(false);
+            expect(messages[index]).toMatchObject({ stage, pid: child.pid });
+          },
+          { timeout: 8_000 },
+        );
+        return messages[index]!;
+      },
+      send(message: string) {
+        return new Promise<void>((resolve, reject) =>
+          child.send(message, (error) => (error ? reject(error) : resolve())),
+        );
+      },
+      async verifyExit() {
+        await vi.waitFor(() => expect(exit).toEqual({ code: 0, signal: null }), { timeout: 8_000 });
+        expect(messages).toHaveLength(3);
+      },
+      async stop() {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+        await closed;
+      },
+    };
+  }
+
+  it.each([
+    { mode: 'accept', revoke: false, status: 'SENT', code: null, sends: 1 },
+    {
+      mode: 'lost-data-reply',
+      revoke: false,
+      status: 'UNKNOWN',
+      code: 'SEND_OUTCOME_UNKNOWN',
+      sends: 1,
+    },
+    { mode: 'accept', revoke: true, status: 'CANCELLED', code: 'INELIGIBLE', sends: 0 },
+  ] as const)(
+    'competing email processes: $status with at most one SMTP submission',
+    async ({ mode, revoke, status, code, sends }) => {
+      const url = process.env.TEST_DATABASE_URL;
+      if (process.env.NODE_ENV !== 'test' || !url || process.env.DATABASE_URL !== url)
+        throw new Error('Email contention requires identical explicit test URLs');
+      const db = new URL(url);
+      if (
+        !['postgresql:', 'postgres:'].includes(db.protocol) ||
+        !['127.0.0.1', 'localhost'].includes(db.hostname) ||
+        !decodeURIComponent(db.pathname.slice(1)).toLowerCase().endsWith('_test')
+      )
+        throw new Error('Email contention requires a local disposable database');
+      const { notification } = await publish();
+      const row = await delivery(notification.id);
+      await prisma.notificationDelivery.update({
+        where: { id: row.id },
+        data: { availableAt: old },
+      });
+      peer.reset(mode);
+      const children: ReturnType<typeof competingEmailProcess>[] = [];
+      try {
+        children.push(competingEmailProcess(url, row.id));
+        children.push(competingEmailProcess(url, row.id));
+        expect(children.every((child) => typeof child.pid === 'number')).toBe(true);
+        expect(new Set([process.pid, ...children.map((child) => child.pid)]).size).toBe(3);
+        await Promise.all(children.map((child) => child.wait(0, 'ready')));
+        const claims = await prisma.$transaction(
+          async (tx) => {
+            // Exclude unrelated test rows by holding their locks, not changing state.
+            await tx.$queryRaw`
+          SELECT id FROM notification_deliveries WHERE channel = 'EMAIL'
+          AND status IN ('PENDING', 'CLAIMED', 'SENDING') AND id <> ${row.id}
+          FOR UPDATE
+        `;
+            await Promise.all(children.map((child) => child.send('start')));
+            const responses = await Promise.all(children.map((child) => child.wait(1, 'claimed')));
+            expect(responses.filter((m) => m.id === row.id)).toHaveLength(1);
+            expect(responses.filter((m) => m.id === null)).toHaveLength(1);
+            const held = await tx.notificationDelivery.findUniqueOrThrow({ where: { id: row.id } });
+            expect(held).toMatchObject({ status: 'CLAIMED', attemptCount: 0 });
+            expect(held.claimToken).not.toBeNull();
+            expect(held.leaseUntil).not.toBeNull();
+            expect(peer.connections).toBe(0);
+            return responses;
+          },
+          { timeout: 20_000 },
+        );
+        if (revoke) {
+          await prisma.notificationPreference.updateMany({
+            where: { userId: owner, category: 'ACCOUNT', channel: 'EMAIL' },
+            data: { enabled: false, consentedAt: null },
+          });
+        }
+        await Promise.all(children.map((child) => child.send('release')));
+        const settled = await Promise.all(children.map((child) => child.wait(2, 'settled')));
+        expect(settled.map((m) => m.id)).toEqual(claims.map((m) => m.id));
+        await Promise.all(children.map((child) => child.verifyExit()));
+        const terminal = await delivery(notification.id);
+        expect(terminal).toMatchObject({
+          status,
+          lastErrorCode: code,
+          attemptCount: sends,
+          claimToken: null,
+          leaseUntil: null,
+        });
+        expect(terminal.finishedAt).not.toBeNull();
+        expect(peer.connections).toBe(sends);
+        expect(peer.messages).toHaveLength(sends);
+        if (sends) expect(peer.messages[0]!.to).toContain(owner + '@example.test');
+        expect(
+          await prisma.notificationDelivery.count({ where: { notificationId: notification.id } }),
+        ).toBe(1);
+        // Recheck the same real workers' persisted terminal outcome with an
+        // additional parent dispatcher invocation, without any expiry changes.
+        await worker.dispatch();
+        expect(await delivery(notification.id)).toEqual(terminal);
+        expect(peer.connections).toBe(sends);
+        expect(peer.messages).toHaveLength(sends);
+      } finally {
+        await Promise.all(children.map((child) => child.stop()));
+      }
+    },
+    45_000,
+  );
+
   async function crashEmail(
     checkpoint: 'claimed' | 'data' | 'accepted',
     deliveryId: string,
