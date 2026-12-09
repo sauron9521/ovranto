@@ -43,7 +43,7 @@ const clearAdmin = () =>
   [adminCookie + '=', 'Path=/', 'Max-Age=0', 'Secure', 'HttpOnly', 'SameSite=Lax'].join('; ');
 
 const server = createServer(async (request, response) => {
-  const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
+  const { pathname: path, searchParams } = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (path === '/__health') return send(response, 200, { status: 'ok' });
   if (path === '/health/ready') return send(response, 200, { status: 'ok' });
 
@@ -137,6 +137,27 @@ const server = createServer(async (request, response) => {
   }
 
   const adminPath = path.replace(/^\/v1(?=\/admin\/)/, '');
+  if (request.method === 'GET' && adminPath === '/admin/users') {
+    if (!session || session.pending) return send(response, 401);
+    if (session.id !== operatorId) return send(response, 403);
+
+    const page = Number(searchParams.get('page'));
+    const take = Number(searchParams.get('limit'));
+    const skip = (page - 1) * take;
+    const matches =
+      searchParams.get('search') === 'fixture-trainer' && searchParams.get('role') === 'TRAINER';
+    const user = {
+      id: '00000000-0000-4000-8000-000000000019',
+      email: 'fixture-trainer@example.test',
+      role: 'TRAINER',
+      status: 'ACTIVE',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+    return send(response, 200, {
+      data: matches && page === 1 ? [user] : [],
+      meta: { total: Number(matches), skip, take, totalPages: Number(matches) },
+    });
+  }
   if (adminPath === '/admin/trainer-applications' || adminPath.startsWith('/admin/notifications')) {
     if (!session || session.pending) return send(response, 401);
     if (!session.inboxAllowed) return send(response, 403);
