@@ -44,7 +44,7 @@
     "postcss": "^8.5.34",
     "tailwindcss": "4.3.5",
     "typescript": "^6.0.3",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "vite": "8.4.0",
     "vitest": "5.1.2",
     "@testing-library/dom": "10.4.2",
