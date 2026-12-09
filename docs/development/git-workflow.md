@@ -474,6 +474,34 @@ verifies the merge. A failed push, PR creation, heartbeat or process crash
 may leave a partial state. Inspect actual branch, worktree, remote and PR
 evidence before retrying; do not blindly repeat or discard the claim.
 
+### Reconcile a merged standalone PR with a stale registered head
+
+Use this recovery path when a standalone PR was squash-merged after GitHub's
+head advanced without a heartbeat. Run from the original clean task worktree.
+Use normal `agent:finish` when GitHub and the Registry already agree.
+
+```sh
+pnpm agent:reconcile-merged --id task-id --owner task-owner \
+  --expected-head FULL_MERGED_PR_HEAD --merge-commit FULL_SQUASH_SHA
+pnpm agent:reconcile-merged --id task-id --owner task-owner \
+  --expected-head FULL_MERGED_PR_HEAD --merge-commit FULL_SQUASH_SHA \
+  --apply --reviewed --revision REVIEWED_REGISTRY_REVISION
+```
+
+Fetch and verify current main and obtain the exact GitHub PR head object
+before the dry run if it is missing locally. A fetch of
+`refs/pull/PR_NUMBER/head` can obtain the object without moving the task branch.
+Review the reported PR number, recorded and merged heads, squash commit,
+main SHA and exact-head workflow results. The squash must be reachable from
+main with one parent, an identical tree to the merged head and changes within
+the existing registered scope. The merged head must descend from the recorded
+head and the squash parent. Active dependents require separate review.
+
+Apply repeats the checks under the repository lock and atomically records the
+verified merged head and finished status using the inspected Registry
+revision. The worktree and branch remain at their existing revisions. Their
+retirement remains a separately reviewed operation.
+
 ### Updating a registered open PR (AGT08)
 
 After recording an open PR with heartbeat, review its current exact head
