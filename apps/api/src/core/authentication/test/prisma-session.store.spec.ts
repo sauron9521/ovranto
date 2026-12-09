@@ -226,6 +226,22 @@ describe('PrismaSessionStore', () => {
     await expect(store.deleteSession(session.id)).resolves.toBe(false);
   });
 
+  it('discards one Admin session using exact ID, owner and purpose in a single write', async () => {
+    const id = 'a'.repeat(43);
+    await expect(store.discardAdminSession(id, session.userId)).resolves.toBe(true);
+    expect(prisma.session.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id, userId: session.userId, metadata: { path: ['purpose'], equals: 'admin' } },
+    });
+    prisma.session.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await expect(store.discardAdminSession(id, session.userId)).resolves.toBe(false);
+  });
+
+  it('does not issue a scoped deletion with invalid ID or missing owner', async () => {
+    await expect(store.discardAdminSession('bad', session.userId)).resolves.toBe(false);
+    await expect(store.discardAdminSession('a'.repeat(43), '')).resolves.toBe(false);
+    expect(prisma.session.deleteMany).not.toHaveBeenCalled();
+  });
+
   it('lists sessions for the requested user without filtering expired sessions', async () => {
     prisma.session.findMany.mockResolvedValue([session]);
 
