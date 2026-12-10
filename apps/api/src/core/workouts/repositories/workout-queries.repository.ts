@@ -78,6 +78,45 @@ export class WorkoutQueriesRepository {
     };
   }
 
+  /**
+   * Private aggregate for a caller-owned, authorized snapshot transaction.
+   * No athlete IDs, titles, notes or set results leave persistence.
+   */
+  async readAdminWorkoutMetrics(tx: Prisma.TransactionClient, asOf: Date) {
+    const end = new Date(asOf.getTime());
+    const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+      throw new RangeError('Invalid workout metrics time');
+    }
+    const window = { gte: start, lt: end };
+    const athlete = { deletedAt: null };
+    const groups = await tx.workout.groupBy({
+      by: ['status'],
+      where: { athlete, createdAt: window },
+      _count: { _all: true },
+    });
+    const count = (status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED') =>
+      groups.find((group) => group.status === status)?._count._all ?? 0;
+    const planned = count('PLANNED');
+    const inProgress = count('IN_PROGRESS');
+    const completed = count('COMPLETED');
+    const cancelled = count('CANCELLED');
+    const completedDuringWindow = await tx.workout.count({
+      where: { athlete, status: 'COMPLETED', completedAt: window },
+    });
+    return {
+      window: { from: start.toISOString(), toExclusive: end.toISOString() },
+      created: {
+        total: planned + inProgress + completed + cancelled,
+        planned,
+        inProgress,
+        completed,
+        cancelled,
+      },
+      completedDuringWindow,
+    };
+  }
+
   // FIND BY ID
   async findById(id: string, where: Prisma.WorkoutWhereInput = {}) {
     return this.prisma.workout.findFirst({
