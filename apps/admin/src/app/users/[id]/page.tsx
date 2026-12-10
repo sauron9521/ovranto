@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { AdminSignOutButton } from '@/features/admin-sign-out';
+import { directoryPageHref, parseDirectoryFilters } from '@/shared/api/admin-directory';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminUserDetail } from '@/shared/api/admin-user-detail';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
@@ -15,7 +16,13 @@ import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export default async function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminUserDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const [admin, t, users, locale] = await Promise.all([
     getTranslations('admin'),
     getTranslations('admin.users.detail'),
@@ -43,6 +50,11 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   // endpoint separately checks the persisted allowlisted operator permission.
   const { id } = await params;
   const result = await readAdminUserDetail(cookieHeader, id);
+  const directory = parseDirectoryFilters((await searchParams) ?? {});
+  const backHref =
+    directory.kind === 'valid'
+      ? directoryPageHref(directory.filters, directory.filters.page)
+      : '/users';
 
   const theme = parseThemePreference((await cookies()).get(THEME_COOKIE_NAME)?.value);
   const explanations = {
@@ -85,7 +97,7 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
       <main id="main-content" className="mx-auto max-w-4xl space-y-7 px-5 py-9 sm:px-8">
         <div className="space-y-3">
           <Link
-            href="/users"
+            href={backHref}
             className="inline-flex rounded-md text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {t('back')}

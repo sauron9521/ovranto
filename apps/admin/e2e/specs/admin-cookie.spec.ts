@@ -172,6 +172,8 @@ for (const copy of [
   {
     locale: 'uk',
     directory: 'Користувачі',
+    detail: 'Деталі користувача',
+    backToDirectory: 'Назад до користувачів',
     search: 'Пошук за електронною поштою',
     role: 'Роль',
     status: 'Статус',
@@ -193,6 +195,8 @@ for (const copy of [
   {
     locale: 'en',
     directory: 'Users',
+    detail: 'User details',
+    backToDirectory: 'Back to users',
     search: 'Search by email',
     role: 'Role',
     status: 'Status',
@@ -254,6 +258,18 @@ for (const copy of [
     await expect(main.getByRole('row')).toHaveCount(2);
     await expect(main.getByRole('row').filter({ hasText: /fixture-paged-2[23]@/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+    const lastRow = main.getByRole('row').filter({ hasText: 'fixture-paged-21@example.test' });
+    await lastRow.getByRole('link').press('Enter');
+    await expect(main.getByRole('heading', { name: copy.detail, exact: true })).toBeVisible();
+    await expect(
+      main.getByRole('heading', { name: 'fixture-paged-21@example.test' }),
+    ).toBeVisible();
+    const back = main.getByRole('link', { name: copy.backToDirectory, exact: true });
+    await expect(back).toHaveAttribute('href', directory + '&page=2');
+    await back.press('Enter');
+    await expect(page).toHaveURL(adminUrl + directory + '&page=2');
+    await expect(lastRow).toBeVisible();
 
     expect((await page.request.post('/backend/__fixture/fail-trainer-queue-once')).status()).toBe(
       204,

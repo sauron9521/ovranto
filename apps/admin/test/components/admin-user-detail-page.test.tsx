@@ -110,6 +110,44 @@ describe('Admin account details read-only page', () => {
     expect(revalidate).toBe(0);
   });
 
+  test('returns to the validated directory filters even when the account is missing', async () => {
+    sessionMock.mockResolvedValue({ kind: 'admin', id: 'operator' });
+    detailMock.mockResolvedValue({ kind: 'not-found' });
+    render(
+      await AdminUserDetailPage({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({
+          search: 'team+coach',
+          role: 'TRAINER',
+          status: 'SUSPENDED',
+          page: '2',
+          createdFrom: '2026-11-01',
+          createdTo: '2026-11-30',
+        }),
+      }),
+    );
+
+    expect(detailMock).toHaveBeenCalledExactlyOnceWith('sid=private', id);
+    expect(screen.getByRole('link', { name: 'Назад до користувачів' }).getAttribute('href')).toBe(
+      '/users?search=team%2Bcoach&role=TRAINER&status=SUSPENDED&createdFrom=2026-11-01&createdTo=2026-11-30&page=2',
+    );
+  });
+
+  test('falls back to the directory root for unrecognized navigation parameters', async () => {
+    sessionMock.mockResolvedValue({ kind: 'admin', id: 'operator' });
+    detailMock.mockResolvedValue({ kind: 'ready', user: record });
+    render(
+      await AdminUserDetailPage({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({ page: '2', returnTo: 'https://outside.example.test' }),
+      }),
+    );
+
+    expect(screen.getByRole('link', { name: 'Назад до користувачів' }).getAttribute('href')).toBe(
+      '/users',
+    );
+  });
+
   test.each([
     ['forbidden', 'Недостатньо прав'],
     ['not-found', 'Акаунт не знайдено'],

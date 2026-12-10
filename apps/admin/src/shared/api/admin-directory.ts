@@ -110,11 +110,19 @@ export function directoryFilterParams({
   return params;
 }
 
-export function directoryPageHref(filters: DirectoryFilters, page: number): string {
+function directoryNavigationHref(path: string, filters: DirectoryFilters, page: number) {
   const params = directoryFilterParams(filters);
   if (page !== 1) params.set('page', String(page));
   const query = params.toString();
-  return query ? `/users?${query}` : '/users';
+  return query ? `${path}?${query}` : path;
+}
+
+export function directoryPageHref(filters: DirectoryFilters, page: number): string {
+  return directoryNavigationHref('/users', filters, page);
+}
+
+export function directoryDetailHref(id: string, filters: DirectoryFilters): string {
+  return directoryNavigationHref('/users/' + encodeURIComponent(id), filters, filters.page);
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

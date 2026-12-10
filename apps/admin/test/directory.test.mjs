@@ -3,6 +3,7 @@ import { test } from 'vitest';
 
 import {
   parseDirectoryFilters,
+  directoryDetailHref,
   directoryPageHref,
   readAdminDirectory,
 } from '../src/shared/api/admin-directory.ts';
@@ -90,6 +91,15 @@ test('validates inclusive date filters and forwards UTC day boundaries to the ex
     createdFrom: '2024-02-29T00:00:00.000Z',
     createdTo: '2024-02-29T23:59:59.999Z',
   });
+});
+
+test('account detail links carry only directory filters and page', () => {
+  const selected = { ...filters, status: 'SUSPENDED', createdFrom: '2026-11-01' };
+  assert.equal(
+    directoryDetailHref(uuid, selected),
+    '/users/' + uuid + '?search=exa&role=TRAINER&status=SUSPENDED&createdFrom=2026-11-01&page=2',
+  );
+  assert.equal(directoryDetailHref(uuid, { page: 1, search: '', role: '' }), '/users/' + uuid);
 });
 
 test('operator directory sends credentials to fixed trusted internal API only, never caches', async () => {
