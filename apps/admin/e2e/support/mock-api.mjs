@@ -168,6 +168,12 @@ const server = createServer(async (request, response) => {
     return send(response, 204);
   }
 
+  if (request.method === 'POST' && path === '/__fixture/fail-user-detail-once') {
+    if (!session || session.pending) return send(response, 401);
+    session.failUserDetailOnce = true;
+    return send(response, 204);
+  }
+
   const adminPath = path.replace(/^\/v1(?=\/admin\/)/, '');
   if (request.method === 'GET' && adminPath === '/admin/users') {
     if (!session || session.pending) return send(response, 401);
@@ -202,6 +208,10 @@ const server = createServer(async (request, response) => {
   if (request.method === 'GET' && adminPath.startsWith('/admin/users/')) {
     if (!session || session.pending) return send(response, 401);
     if (session.id !== operatorId) return send(response, 403);
+    if (session.failUserDetailOnce) {
+      session.failUserDetailOnce = false;
+      return send(response, 503);
+    }
     const id = adminPath.slice('/admin/users/'.length);
     const user = directoryUsers.find((row) => row.id === id);
     return user

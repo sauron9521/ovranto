@@ -1,14 +1,20 @@
-import { BrandLogo, Card } from '@ovranto/ui-web';
+import { AsyncFeedback, BrandLogo, Card } from '@ovranto/ui-web';
 import Link from 'next/link';
 import { cookies, headers } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { AdminSignOutButton } from '@/features/admin-sign-out';
-import { directoryPageHref, parseDirectoryFilters } from '@/shared/api/admin-directory';
+import { accountIdPattern } from '@/shared/api/admin-account-id';
+import {
+  directoryFilterParams,
+  directoryPageHref,
+  parseDirectoryFilters,
+} from '@/shared/api/admin-directory';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminUserDetail } from '@/shared/api/admin-user-detail';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminRetryForm } from '@/shared/ui/admin-retry-form';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
@@ -23,14 +29,36 @@ export default async function AdminUserDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [admin, t, users, locale] = await Promise.all([
+  const [admin, t, users, common, locale] = await Promise.all([
     getTranslations('admin'),
     getTranslations('admin.users.detail'),
     getTranslations('admin.users'),
+    getTranslations('common'),
     getLocale(),
   ]);
   const cookieHeader = (await headers()).get('cookie') ?? '';
   const session = await readAdminSession(cookieHeader);
+  const { id } = await params;
+  const { retry: retryAttempt, ...directoryParams } = (await searchParams) ?? {};
+  const directory = parseDirectoryFilters(directoryParams);
+  const backHref =
+    directory.kind === 'valid'
+      ? directoryPageHref(directory.filters, directory.filters.page)
+      : '/users';
+  const retryFields =
+    directory.kind === 'valid' ? directoryFilterParams(directory.filters) : new URLSearchParams();
+  if (directory.kind === 'valid' && directory.filters.page !== 1)
+    retryFields.set('page', String(directory.filters.page));
+  const retry = accountIdPattern.test(id) && (
+    <AdminRetryForm action={`/users/${id}#user-detail-title`} label={common('retry')}>
+      {Array.from(retryFields, ([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {/* Change the query to force a server read before focusing the heading. */}
+      <input type="hidden" name="retry" value={retryAttempt === '1' ? '0' : '1'} />
+    </AdminRetryForm>
+  );
+
   if (session.kind !== 'admin') {
     const copy = {
       unauthenticated: admin('unauthenticated'),
@@ -39,22 +67,19 @@ export default async function AdminUserDetailPage({
     };
     return (
       <main id="main-content" role="alert" className="mx-auto max-w-3xl space-y-3 px-6 py-16">
-        <h1 className="text-2xl font-semibold">{admin('unavailableTitle')}</h1>
+        <h1 id="user-detail-title" tabIndex={-1} className="text-2xl font-semibold">
+          {admin('unavailableTitle')}
+        </h1>
         <p className="text-muted-foreground">{copy[session.kind]}</p>
         {session.kind === 'unauthenticated' && <AdminSignInLink />}
+        {session.kind === 'unavailable' && retry}
       </main>
     );
   }
 
   // This fetch is never made for unauthenticated/non-ADMIN sessions. The Nest
   // endpoint separately checks the persisted allowlisted operator permission.
-  const { id } = await params;
   const result = await readAdminUserDetail(cookieHeader, id);
-  const directory = parseDirectoryFilters((await searchParams) ?? {});
-  const backHref =
-    directory.kind === 'valid'
-      ? directoryPageHref(directory.filters, directory.filters.page)
-      : '/users';
 
   const theme = parseThemePreference((await cookies()).get(THEME_COOKIE_NAME)?.value);
   const explanations = {
@@ -102,16 +127,18 @@ export default async function AdminUserDetailPage({
           >
             {t('back')}
           </Link>
-          <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+          <h1 id="user-detail-title" tabIndex={-1} className="text-3xl font-bold tracking-tight">
+            {t('title')}
+          </h1>
           <p className="text-muted-foreground">{t('description')}</p>
         </div>
         <Card className="space-y-5 p-5 sm:p-6">
           {!user ? (
-            <div role="alert" className="space-y-2">
-              <h2 className="text-lg font-semibold">{failure?.[0]}</h2>
-              <p className="text-sm text-muted-foreground">{failure?.[1]}</p>
+            <AsyncFeedback state="error" message={failure?.[0] ?? ''} className="border-0 p-0">
+              <p className="mt-1 text-muted-foreground">{failure?.[1]}</p>
               {result.kind === 'unauthenticated' && <AdminSignInLink />}
-            </div>
+              {result.kind === 'unavailable' && retry}
+            </AsyncFeedback>
           ) : (
             <section aria-label={t('accountDetails')}>
               <h2 className="mb-6 text-xl font-semibold">{user.email}</h2>

@@ -24,7 +24,9 @@ vi.mock('next-intl/server', async () => {
   return {
     getLocale: async () => locale.value,
     getTranslations: async (namespace: string) => (key: string) => {
-      const admin = getMessages(locale.value).admin;
+      const messages = getMessages(locale.value);
+      if (namespace === 'common') return messages.common.retry;
+      const admin = messages.admin;
       const catalog =
         namespace === 'admin.users.detail'
           ? admin.users.detail
@@ -77,6 +79,9 @@ describe('Admin account details read-only page', () => {
       expect(screen.getByRole('alert')).toBeTruthy();
       expect(detailMock).not.toHaveBeenCalled();
       expect(cookiesMock).not.toHaveBeenCalled();
+      expect(Boolean(screen.queryByRole('button', { name: 'Повторити' }))).toBe(
+        kind === 'unavailable',
+      );
       expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
       const signIn = screen.queryByRole('link', { name: 'Увійти' });
       expect(signIn?.getAttribute('href')).toBe(
@@ -159,10 +164,41 @@ describe('Admin account details read-only page', () => {
     detailMock.mockResolvedValue({ kind });
     const { container } = render(await makePage());
     expect(screen.getByRole('alert').textContent).toContain(message);
+    expect(Boolean(screen.queryByRole('button', { name: 'Повторити' }))).toBe(
+      kind === 'unavailable',
+    );
     const signIn = screen.queryByRole('link', { name: 'Увійти' });
     expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(container.textContent).not.toContain('coach@example.test');
     expect(container.textContent).not.toContain('sid=private');
+  });
+
+  test('preserves valid return filters and changes the retry marker after a read failure', async () => {
+    sessionMock.mockResolvedValue({ kind: 'admin', id: 'operator' });
+    detailMock.mockResolvedValue({ kind: 'unavailable' });
+    render(
+      await AdminUserDetailPage({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({
+          search: 'trainer',
+          page: '2',
+          status: 'ACTIVE',
+          retry: '1',
+        }),
+      }),
+    );
+
+    const form = screen.getByRole('button', { name: 'Повторити' }).closest('form');
+    expect(form?.getAttribute('action')).toBe('/users/' + id + '#user-detail-title');
+    expect(Object.fromEntries(new FormData(form!))).toEqual({
+      search: 'trainer',
+      status: 'ACTIVE',
+      page: '2',
+      retry: '0',
+    });
+    expect(screen.getByRole('link', { name: 'Назад до користувачів' }).getAttribute('href')).toBe(
+      '/users?search=trainer&status=ACTIVE&page=2',
+    );
   });
 
   test('shows persisted suspended status for authorized read-only operator', async () => {
