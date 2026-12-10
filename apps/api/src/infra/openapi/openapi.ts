@@ -248,6 +248,7 @@ export function createOpenApiDocument(app: INestApplication) {
     ['/users/me/notification-settings', 'NotificationSettingsController_get'],
     ['/users/me/notification-settings', 'NotificationSettingsController_patch', 'patch'],
     ['/admin/users', 'AdminUsersController_list'],
+    ['/admin/dashboard/metrics', 'AdminDashboardMetricsController_read'],
     ['/admin/users/{userId}', 'AdminUsersController_detail'],
     ['/admin/trainer-applications', 'TrainerReviewController_findPending'],
     ['/admin/trainer-applications/{id}/approve', 'TrainerReviewController_approve', 'post'],

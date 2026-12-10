@@ -7,7 +7,7 @@ import { AccountsModule } from '#core/accounts/accounts.module';
 import { AdminUsersReadService } from '#core/accounts/public-api';
 import { WorkoutsModule } from '#core/workouts/workouts.module';
 import { AdminWorkoutMetricsService } from '#core/workouts/public-api';
-import { AdminApiModule } from '../../admin-api.module.js';
+import { AdminAccountsApiModule } from '../../accounts/admin-accounts-api.module.js';
 import { AdminDashboardApiModule } from '../admin-dashboard-api.module.js';
 import { AdminDashboardMetricsService } from '../admin-dashboard-metrics.service.js';
 import { adminDashboardMetricsResponseSchema } from '../admin-dashboard-metrics.response.js';
@@ -111,7 +111,7 @@ describe('internal Admin dashboard composition', () => {
     await expect(service.read(actor)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
-  it('registers the adapter through feature module exports without exposing any route', async () => {
+  it('registers the adapter through feature module exports without owning a controller', async () => {
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminDashboardApiModule)).toEqual([
       AccountsModule,
       WorkoutsModule,
@@ -123,7 +123,7 @@ describe('internal Admin dashboard composition', () => {
       AdminWorkoutMetricsService,
     );
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AdminDashboardApiModule)).toEqual([]);
-    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminApiModule)).not.toContain(
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminAccountsApiModule)).toContain(
       AdminDashboardApiModule,
     );
     const { accounts, workouts } = setup();

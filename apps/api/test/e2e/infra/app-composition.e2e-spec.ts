@@ -67,6 +67,7 @@ import { AvatarPublicController } from '../../../src/interfaces/public/accounts/
 import { SharedAccountsApiModule } from '../../../src/interfaces/shared/accounts/shared-accounts-api.module.js';
 import { UsersController } from '../../../src/interfaces/shared/accounts/controllers/users.controller.js';
 import { AdminAccountsApiModule } from '../../../src/interfaces/admin/accounts/admin-accounts-api.module.js';
+import { AdminDashboardMetricsController } from '../../../src/interfaces/admin/accounts/controllers/admin-dashboard-metrics.controller.js';
 import { AdminUsersController } from '../../../src/interfaces/admin/accounts/controllers/admin-users.controller.js';
 import { RolesGuard } from '../../../src/common/guards/roles.guard.js';
 import { PermissionsGuard } from '../../../src/common/rbac/permissions.guard.js';
@@ -417,7 +418,7 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       AdminApiModule,
       AdminAccountsApiModule,
       AdminUsersReadService,
-      [AdminUsersController],
+      [AdminUsersController, AdminDashboardMetricsController],
     ],
   ] as const)(
     'composes %s through %s / %s without a direct root import',

@@ -209,3 +209,22 @@ Larger mixed read/write workloads and route-level security acceptance
 remain outstanding. Before adding a controller, choose its explicit
 feature owner under ADR-010 and keep the controller ownership guard
 intact. No HTTP route is enabled by this change.
+
+## Dashboard HTTP read boundary (#296)
+
+Admin Accounts owns the controller under the existing ADR-010 audience
+declaration. The same-audience Dashboard composition module exports only
+its aggregate adapter; it owns no controller and never imports Prisma.
+The read-only GET /admin/dashboard/metrics and its v1 URI form use the
+existing dedicated Admin cookie authentication, origin and session-purpose
+guards, explicit admin.metrics.read gate, analytics rate limit (20/minute),
+private API no-store middleware and success audit. Both feature readers
+retain their current-account checks. No permission or MFA policy changes.
+
+The response uses the strict aggregate schema as its OpenAPI source and
+rejects malformed projections. The interval remains server-owned and
+fixed; no filter, identity or arbitrary SQL input is exposed. Audit is
+logging-only under the existing Admin audit policy. This route is not a
+billing or independent uptime metric. Staging acceptance and UI remain
+separate; the earlier small synthetic latency sample is not a production
+performance guarantee.

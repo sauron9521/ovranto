@@ -586,6 +586,7 @@ describe('OpenAPI / HTTP contract regression (PostgreSQL)', () => {
     ['/auth/sessions', 'SessionsController_list'],
     ['/users/me/notification-settings', 'NotificationSettingsController_get'],
     ['/admin/users', 'AdminUsersController_list'],
+    ['/admin/dashboard/metrics', 'AdminDashboardMetricsController_read'],
     ['/admin/users/{userId}', 'AdminUsersController_detail'],
     ['/admin/trainer-applications', 'TrainerReviewController_findPending'],
     ['/trainer-applications/me', 'TrainerApplicationsController_findMine'],
