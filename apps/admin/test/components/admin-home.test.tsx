@@ -24,6 +24,7 @@ vi.mock('@/shared/api/admin-health', () => ({ readAdminHealth: healthMock }));
 vi.mock('next-intl/server', async () => {
   const { getMessages } = await import('@ovranto/i18n');
   return {
+    getLocale: async () => localeState.current,
     getTranslations: async () => (key: keyof ReturnType<typeof getMessages>['admin']) =>
       getMessages(localeState.current).admin[key],
   };
@@ -98,12 +99,22 @@ describe('AdminHomePage server-side access control', () => {
     expect(container.querySelectorAll('[aria-disabled="true"]').length).toBeGreaterThan(0);
   });
 
-  test('shows a safe degraded signal when API readiness is unavailable', async () => {
+  test.each([
+    ['degraded', 'API повідомив, що він не готовий'],
+    ['unknown', 'Готовність API невідома'],
+  ])('shows readiness %s with a fresh check time and a retry action', async (status, message) => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
-    healthMock.mockResolvedValue('degraded');
-    await renderAdminPage();
+    healthMock.mockResolvedValue(status);
+    const { container } = await renderAdminPage();
 
-    expect(screen.getByRole('status').textContent).toContain('не підтверджено');
+    expect(screen.getByRole('status').textContent).toContain(message);
+    expect(container.querySelector('time')?.dateTime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(
+      screen
+        .getByRole('button', { name: 'Перевірити готовність API повторно' })
+        .closest('form')
+        ?.getAttribute('action'),
+    ).toBe('/#admin-readiness-heading');
     expect(screen.getByText(/не гарантує безперервну доступність/)).toBeTruthy();
     expect(healthMock).toHaveBeenCalledOnce();
   });

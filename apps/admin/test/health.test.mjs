@@ -36,13 +36,13 @@ test('fails safely for malformed or missing private upstream configuration', asy
     const result = await readAdminHealth(config, async () => {
       throw new Error('An invalid origin must not be fetched');
     });
-    assert.equal(result, 'degraded');
+    assert.equal(result, 'unknown');
   }
 });
 
-test('degrades on upstream failure, redirects, invalid JSON and unexpected status', async () => {
+test('reports unknown for network errors, invalid JSON and unexpected responses', async () => {
   for (const response of [
-    new Response(JSON.stringify({ status: 'ok' }), { status: 503 }),
+    new Response(null, { status: 500 }),
     new Response(JSON.stringify({ status: 'ok' }), { status: 302 }),
     new Response(JSON.stringify({ status: 'error' }), { status: 200 }),
     new Response(JSON.stringify({ state: 'ok' }), { status: 200 }),
@@ -50,12 +50,19 @@ test('degrades on upstream failure, redirects, invalid JSON and unexpected statu
     new Response('not-json', { status: 200 }),
     new Response(JSON.stringify(['ok']), { status: 200 }),
   ]) {
-    assert.equal(await readAdminHealth(origin, async () => response), 'degraded');
+    assert.equal(await readAdminHealth(origin, async () => response), 'unknown');
   }
   assert.equal(
     await readAdminHealth(origin, async () => {
       throw new Error('Secret infrastructure failure');
     }),
+    'unknown',
+  );
+});
+
+test('reports degraded when readiness responds with service unavailable', async () => {
+  assert.equal(
+    await readAdminHealth(origin, async () => new Response(null, { status: 503 })),
     'degraded',
   );
 });
