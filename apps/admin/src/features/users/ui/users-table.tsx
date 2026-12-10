@@ -13,6 +13,9 @@ export type DirectoryCopy = {
   title: string;
   search: string;
   allRoles: string;
+  allStatuses: string;
+  createdFrom: string;
+  createdTo: string;
   email: string;
   role: string;
   status: string;
@@ -70,7 +73,7 @@ export function UsersTable({
   return (
     <div className="space-y-5">
       <form action="/users" method="get" className="space-y-3">
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_11rem]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
           <label className="space-y-1.5 text-sm font-medium">
             <span>{copy.search}</span>
             <input
@@ -97,6 +100,39 @@ export function UsersTable({
               <option value="TRAINER">{copy.trainer}</option>
               <option value="ADMIN">{copy.admin}</option>
             </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>{copy.status}</span>
+            <select
+              name="status"
+              defaultValue={filters.status ?? ''}
+              disabled={!available}
+              className={controlStyle}
+            >
+              <option value="">{copy.allStatuses}</option>
+              <option value="ACTIVE">{copy.active}</option>
+              <option value="SUSPENDED">{copy.suspended}</option>
+            </select>
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>{copy.createdFrom}</span>
+            <input
+              name="createdFrom"
+              type="date"
+              defaultValue={filters.createdFrom}
+              disabled={!available}
+              className={controlStyle}
+            />
+          </label>
+          <label className="space-y-1.5 text-sm font-medium">
+            <span>{copy.createdTo}</span>
+            <input
+              name="createdTo"
+              type="date"
+              defaultValue={filters.createdTo}
+              disabled={!available}
+              className={controlStyle}
+            />
           </label>
         </div>
         {available && (

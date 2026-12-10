@@ -8,12 +8,21 @@ const MAX_PAGE = 10_000;
 const roles = ['ATHLETE', 'TRAINER', 'ADMIN'] as const;
 type Role = (typeof roles)[number];
 
-export type DirectoryFilters = { page: number; search: string; role: Role | '' };
+type AccountStatus = 'ACTIVE' | 'SUSPENDED';
+
+export type DirectoryFilters = {
+  page: number;
+  search: string;
+  role: Role | '';
+  status?: AccountStatus;
+  createdFrom?: string;
+  createdTo?: string;
+};
 export type DirectoryRow = {
   id: string;
   email: string;
   role: Role;
-  status: 'ACTIVE' | 'SUSPENDED';
+  status: AccountStatus;
   createdAt: string;
 };
 type DirectoryMeta = {
@@ -27,21 +36,34 @@ export type DirectoryResult =
   | { kind: 'forbidden' | 'unavailable' | 'unauthenticated' | 'invalid' };
 
 type SearchParams = Record<string, string | string[] | undefined>;
+const directoryFilterKeys = ['page', 'search', 'role', 'status', 'createdFrom', 'createdTo'];
+
+function isCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 /** Only filters supported by the privileged API are accepted. */
 export function parseDirectoryFilters(
   params: SearchParams,
 ): { kind: 'valid'; filters: DirectoryFilters } | { kind: 'invalid' } {
-  if (Object.keys(params).some((key) => !['page', 'search', 'role'].includes(key))) {
+  if (Object.keys(params).some((key) => !directoryFilterKeys.includes(key))) {
     return { kind: 'invalid' };
   }
   const rawPage = params.page ?? '1';
   const rawSearch = params.search ?? '';
   const rawRole = params.role ?? '';
+  const status = params.status ?? '';
+  const createdFrom = params.createdFrom ?? '';
+  const createdTo = params.createdTo ?? '';
   if (
     typeof rawPage !== 'string' ||
     typeof rawSearch !== 'string' ||
     typeof rawRole !== 'string' ||
+    (status !== '' && status !== 'ACTIVE' && status !== 'SUSPENDED') ||
+    typeof createdFrom !== 'string' ||
+    typeof createdTo !== 'string' ||
     !/^[1-9][0-9]{0,4}$/.test(rawPage)
   ) {
     return { kind: 'invalid' };
@@ -52,17 +74,44 @@ export function parseDirectoryFilters(
   if (
     page > MAX_PAGE ||
     (search.length > 0 && (search.length < 2 || search.length > 100)) ||
-    (rawRole !== '' && !roles.some((role) => role === rawRole))
+    (rawRole !== '' && !roles.some((role) => role === rawRole)) ||
+    (createdFrom !== '' && !isCalendarDate(createdFrom)) ||
+    (createdTo !== '' && !isCalendarDate(createdTo)) ||
+    (createdFrom !== '' && createdTo !== '' && createdFrom > createdTo)
   ) {
     return { kind: 'invalid' };
   }
-  return { kind: 'valid', filters: { page, search, role: rawRole as Role | '' } };
+  return {
+    kind: 'valid',
+    filters: {
+      page,
+      search,
+      role: rawRole as Role | '',
+      ...(status && { status }),
+      ...(createdFrom && { createdFrom }),
+      ...(createdTo && { createdTo }),
+    },
+  };
+}
+
+export function directoryFilterParams({
+  search,
+  role,
+  status,
+  createdFrom,
+  createdTo,
+}: DirectoryFilters) {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (role) params.set('role', role);
+  if (status) params.set('status', status);
+  if (createdFrom) params.set('createdFrom', createdFrom);
+  if (createdTo) params.set('createdTo', createdTo);
+  return params;
 }
 
 export function directoryPageHref(filters: DirectoryFilters, page: number): string {
-  const params = new URLSearchParams();
-  if (filters.search) params.set('search', filters.search);
-  if (filters.role) params.set('role', filters.role);
+  const params = directoryFilterParams(filters);
   if (page !== 1) params.set('page', String(page));
   const query = params.toString();
   return query ? `/users?${query}` : '/users';
@@ -123,7 +172,7 @@ function parseDirectoryResponse(payload: unknown, filters: DirectoryFilters): Di
       id: user.id,
       email: user.email,
       role: user.role as Role,
-      status: user.status as 'ACTIVE' | 'SUSPENDED',
+      status: user.status,
       createdAt: user.createdAt,
     });
   }
@@ -152,8 +201,9 @@ export async function readAdminDirectory(
     if (!resolved?.trim()) return { kind: 'unavailable' };
     const origin = getAdminApiOrigin(resolved);
     const query = new URLSearchParams({ page: String(filters.page), limit: String(PAGE_LIMIT) });
-    if (filters.search) query.set('search', filters.search);
-    if (filters.role) query.set('role', filters.role);
+    for (const [name, value] of directoryFilterParams(filters)) query.set(name, value);
+    if (filters.createdFrom) query.set('createdFrom', filters.createdFrom + 'T00:00:00.000Z');
+    if (filters.createdTo) query.set('createdTo', filters.createdTo + 'T23:59:59.999Z');
     const legacyPath = '/admin/users';
     const versionedPath = '/v1' + legacyPath;
     const signal = AbortSignal.timeout(5000);

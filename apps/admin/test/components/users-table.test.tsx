@@ -9,6 +9,9 @@ const copy: DirectoryCopy = {
   title: 'Users',
   search: 'Search by email',
   allRoles: 'All roles',
+  allStatuses: 'All statuses',
+  createdFrom: 'Registered from (UTC)',
+  createdTo: 'Registered through (UTC)',
   email: 'Email',
   role: 'Role',
   status: 'Status',
@@ -87,7 +90,7 @@ describe('Admin UsersTable with server-driven data', () => {
         retry={null}
       />,
     );
-    expect(screen.getByText('Suspended')).toBeTruthy();
+    expect(within(screen.getByRole('table')).getByText('Suspended')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /suspend|reactivate|restore/i })).toBeNull();
   });
 
@@ -102,6 +105,11 @@ describe('Admin UsersTable with server-driven data', () => {
     expect(screen.getByRole('searchbox').getAttribute('name')).toBe('search');
     expect(screen.getByRole('searchbox').getAttribute('minlength')).toBe('2');
     expect(screen.getByRole('combobox', { name: 'Role' })).toHaveProperty('value', 'TRAINER');
+    expect(screen.getByRole('combobox', { name: 'Status' }).getAttribute('name')).toBe('status');
+    expect(screen.getByLabelText('Registered from (UTC)').getAttribute('name')).toBe('createdFrom');
+    expect(screen.getByLabelText('Registered through (UTC)').getAttribute('name')).toBe(
+      'createdTo',
+    );
     expect(screen.getByRole('button', { name: 'Apply filters' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Clear filters' }).getAttribute('href')).toBe('/users');
   });
@@ -121,7 +129,11 @@ describe('Admin UsersTable with server-driven data', () => {
     const signIn = screen.queryByRole('link', { name: 'Sign in' });
     expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
     expect(screen.getByRole('searchbox')).toHaveProperty('disabled', true);
-    expect(screen.getByRole('combobox')).toHaveProperty('disabled', true);
+    expect(
+      screen.getAllByRole('combobox').every((control) => control.hasAttribute('disabled')),
+    ).toBe(true);
+    expect(screen.getByLabelText('Registered from (UTC)')).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('Registered through (UTC)')).toHaveProperty('disabled', true);
     expect(screen.queryByText('coach@email.test')).toBeNull();
     expect(screen.queryByText('21 records')).toBeNull();
     expect(container.querySelectorAll('tbody tr')).toHaveLength(0);

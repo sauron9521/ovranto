@@ -172,17 +172,33 @@ const server = createServer(async (request, response) => {
     const paged =
       searchParams.get('search') === 'fixture-paged' && searchParams.get('role') === 'TRAINER';
     const users = paged
-      ? Array.from({ length: 21 }, (_, index) => ({
+      ? Array.from({ length: 23 }, (_, index) => ({
           ...user,
           id: '00000000-0000-4000-8000-' + String(100 + index).padStart(12, '0'),
           email: 'fixture-paged-' + (index + 1) + '@example.test',
+          status: index === 21 ? 'ACTIVE' : 'SUSPENDED',
+          createdAt:
+            index === 20
+              ? '2026-11-01T23:59:59.999Z'
+              : index === 22
+                ? '2026-11-02T00:00:00.000Z'
+                : user.createdAt,
         }))
       : matches
         ? [user]
         : [];
+    const status = searchParams.get('status');
+    const from = searchParams.get('createdFrom');
+    const to = searchParams.get('createdTo');
+    const filtered = users.filter(
+      (row) =>
+        (!status || row.status === status) &&
+        (!from || Date.parse(row.createdAt) >= Date.parse(from)) &&
+        (!to || Date.parse(row.createdAt) <= Date.parse(to)),
+    );
     return send(response, 200, {
-      data: users.slice(skip, skip + take),
-      meta: { total: users.length, skip, take, totalPages: Math.ceil(users.length / take) },
+      data: filtered.slice(skip, skip + take),
+      meta: { total: filtered.length, skip, take, totalPages: Math.ceil(filtered.length / take) },
     });
   }
   if (adminPath === '/admin/trainer-applications' || adminPath.startsWith('/admin/notifications')) {
