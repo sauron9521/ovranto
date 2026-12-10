@@ -1174,6 +1174,18 @@
     "signingIn": "Signing in…",
     "signInFailed": "Sign-in failed. Check your credentials.",
     "mfaRequired": "MFA verification is required. Admin sign-in is not available yet.",
+    "accountStatusConfirmation": {
+      "suspend": "Suspend account",
+      "reactivate": "Reactivate account",
+      "consequence": "Changing the account status revokes its existing sessions. The server must verify your permissions and the current account state.",
+      "reason": "Audit reason",
+      "selectReason": "Select a reason",
+      "continue": "Continue to confirmation",
+      "SECURITY": "Security",
+      "POLICY": "Policy violation",
+      "USER_REQUEST": "User request",
+      "ERROR_CORRECTION": "Error correction"
+    },
     "stepUp": {
       "title": "Confirm sensitive account operation",
       "operation": "Operation",
