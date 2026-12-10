@@ -106,7 +106,16 @@ export function withGitGuard(
   },
   operation,
 ) {
-  if (!['start', 'publish', 'update-pr', 'maintenance', 'stack-promote'].includes(action))
+  if (
+    ![
+      'start',
+      'publish',
+      'resume-publication',
+      'update-pr',
+      'maintenance',
+      'stack-promote',
+    ].includes(action)
+  )
     fail('unknown guarded action');
   return withRepositoryLock({ cwd, mode: 'exclusive' }, ({ run }) => {
     const snapshot = readRegistry({ cwd });
@@ -135,16 +144,25 @@ export function withGitGuard(
         if (
           root !== task.worktree ||
           branch !== 'refs/heads/' + task.branch ||
-          (action !== 'update-pr' && head !== task.headSha)
+          (!['update-pr', 'resume-publication'].includes(action) && head !== task.headSha)
         )
           fail('checkout or HEAD differs from recorded task; run agent:heartbeat');
+        if (action === 'resume-publication') {
+          if (task.status !== 'active' || task.prNumber !== null || task.headSha !== expectedHead)
+            fail('resume requires an active claim without a PR and exact recorded previous head');
+          git(cwd, ['merge-base', '--is-ancestor', expectedHead, head]);
+        }
         if (action === 'update-pr') {
           if (task.status !== 'pr-open' || !task.prNumber || task.headSha !== expectedHead)
             fail('update requires the recorded open PR and exact previous head');
           git(cwd, ['merge-base', '--is-ancestor', expectedHead, head]);
         }
       }
-    } else if (action === 'update-pr' || identity.id || identity.owner) {
+    } else if (
+      ['update-pr', 'resume-publication'].includes(action) ||
+      identity.id ||
+      identity.owner
+    ) {
       fail('task identity supplied but registry is absent');
     }
     if (readRegistry({ cwd }).revision !== snapshot.revision)
