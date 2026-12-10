@@ -119,6 +119,35 @@ describe('PrismaMfaStore (PostgreSQL)', () => {
     expect(await store.consumeRecoveryCode(userId, 'rc1.original')).toBe(true);
   });
 
+  it('holds both account rows, including a suspended target, and rolls back owner factor writes together', async () => {
+    const [targetId, userId] = [randomUUID(), randomUUID()].sort() as [string, string];
+    await seed(userId);
+    await seed(targetId);
+    await prisma.user.update({ where: { id: targetId }, data: { status: 'SUSPENDED' } });
+    const store = app.get(PrismaMfaStore);
+    const rollback = new Error('fixture rollback');
+    await expect(
+      store.withLockedOwnerAndTarget(userId, targetId, async (tx, bound) => {
+        // A different connection must not be able to acquire either lock.
+        const unlocked = await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "users"
+          WHERE "id" IN (${userId}, ${targetId})
+          FOR UPDATE SKIP LOCKED
+        `;
+        expect(unlocked).toEqual([]);
+        await bound.saveRecoveryCodes(userId, ['rc1.fixture']);
+        expect(await bound.countRecoveryCodes(userId)).toBe(1);
+        await expect(bound.countRecoveryCodes(targetId)).rejects.toThrow('MFA owner mismatch');
+        await tx.user.update({ where: { id: targetId }, data: { status: 'ACTIVE' } });
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(await store.countRecoveryCodes(userId)).toBe(0);
+    expect(
+      await prisma.user.findUniqueOrThrow({ where: { id: targetId }, select: { status: true } }),
+    ).toEqual({ status: 'SUSPENDED' });
+  });
+
   it('denies suspended accounts and cascades factor material on physical deletion', async () => {
     const userId = randomUUID();
     await seed(userId);
