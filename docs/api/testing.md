@@ -30,6 +30,8 @@ All HTTP test hosts that manually call `createNestApplication()` must register `
 
 Vitest discovers `test/**/*.e2e-spec.ts` recursively. **Moving files changes relative imports and migration inventory expectations**: record each legacy test relocation in `apps/api/test/relocations.json` without rewriting the frozen `apps/api/migration-source-inventory.json` (new, non-legacy tests have no historical entry). The migration-readiness gate also enforces the per-module test layout. For historical controllers and their co-located unit tests moved to audience adapters, record same-feature, same-filename moves in `apps/api/migration-source-relocations.json`. The frozen historical inventory remains unchanged. NM06.2 records five exact Authentication re-export-only retirements in the existing readiness validator; the original inventory and relocation map remain intact. All replacement files must exist and unreviewed missing files still fail.
 
+See [bilingual catalog seed verification](catalog-localization-seed.md) for the isolated reference data checks.
+
 ## Contract, architecture and migration gates
 
 ```sh
