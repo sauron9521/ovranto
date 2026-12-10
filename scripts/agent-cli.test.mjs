@@ -118,7 +118,21 @@ beforeEach(() => {
   const gh = join(bin, 'gh');
   writeFileSync(
     gh,
-    '#!/bin/sh\ncase "$2" in view) cat "$TEST_PR_FILE";; list) if [ -n "$TEST_PR_LIST_FILE" ]; then cat "$TEST_PR_LIST_FILE"; else echo "[]"; fi;; *) exit 1;; esac\n',
+    `#!/bin/sh
+case "$1:$2" in
+  pr:view) cat "$TEST_PR_FILE";;
+  pr:checks) cat "$TEST_PR_FILE.checks";;
+  pr:list) if [ -n "$TEST_PR_LIST_FILE" ]; then cat "$TEST_PR_LIST_FILE"; else echo "[]"; fi;;
+  run:list)
+    case "$*" in
+      *416593012*) echo '[{"databaseId":1}]';;
+      *418574699*) echo '[{"databaseId":2}]';;
+      *) exit 1;;
+    esac;;
+  run:view) cat "$TEST_PR_FILE.run-$3";;
+  *) exit 1;;
+esac
+`,
   );
   chmodSync(gh, 0o700);
   vi.stubEnv('PATH', bin + ':' + process.env.PATH);
@@ -416,6 +430,136 @@ describe.skipIf(process.platform !== 'linux')('AGT05 coordination CLI', () => {
     expect(() => call(['heartbeat', ...owner], path)).toThrow(/terminal/);
     expect(git(['rev-parse', 'HEAD'], path)).toBe(head);
   });
+  function staleMergedFixture(scopePath = 'docs/a.md') {
+    const recordedHead = publishFixture();
+    mkdirSync(join(path, 'docs'), { recursive: true });
+    writeFileSync(join(path, scopePath), 'reviewed result');
+    git(['add', scopePath], path);
+    const commit = (at, title) =>
+      git(
+        ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', title],
+        at,
+      );
+    commit(path, 'updated head');
+    const head = git(['rev-parse', 'HEAD'], path);
+    git(['push', 'origin', 'HEAD:refs/heads/feat/task-a'], path);
+    git(['merge', '--squash', head]);
+    commit(cwd, 'squash');
+    const merge = git(['rev-parse', 'HEAD']);
+    git(['push', 'origin', 'main']);
+    git(['reset', '--hard', recordedHead], path);
+    setPr('MERGED', head, merge);
+    const writeRun = (number, names, extra = {}) =>
+      writeFileSync(
+        prFile + '.run-' + number,
+        JSON.stringify({
+          headSha: head,
+          headBranch: 'feat/task-a',
+          event: 'pull_request',
+          status: 'completed',
+          conclusion: 'success',
+          jobs: names.map((name) => ({ name, status: 'completed', conclusion: 'success' })),
+          ...extra,
+        }),
+      );
+    writeRun(1, ['Quality / Node 24', 'API e2e / PostgreSQL 17']);
+    writeRun(2, ['Web / Real API and PostgreSQL']);
+    writeFileSync(
+      prFile + '.checks',
+      JSON.stringify([
+        {
+          name: 'Quality / Node 24',
+          state: 'SUCCESS',
+          link: 'https://github.com/example/repo/actions/runs/1/job/1',
+        },
+        {
+          name: 'API e2e / PostgreSQL 17',
+          state: 'SUCCESS',
+          link: 'https://github.com/example/repo/actions/runs/1/job/2',
+        },
+        {
+          name: 'Web / Real API and PostgreSQL',
+          state: 'SUCCESS',
+          link: 'https://github.com/example/repo/actions/runs/2/job/3',
+        },
+      ]),
+    );
+    return {
+      args: ['reconcile-merged', ...owner, '--expected-head', head, '--merge-commit', merge],
+      recordedHead,
+      head,
+      merge,
+      writeRun,
+    };
+  }
+
+  it('reconciles a reviewed stale head without modifying the worktree or branch', () => {
+    const { args, recordedHead, head, merge } = staleMergedFixture();
+    const before = readRegistry({ cwd });
+    expect(call(args, path)).toMatchObject({
+      action: 'reconcile-merged-plan',
+      changes: { headSha: head, status: 'finished' },
+      evidence: { recordedHead, checkoutHead: recordedHead, mergedHead: head, mergeCommit: merge },
+    });
+    expect(readRegistry({ cwd }).revision).toBe(before.revision);
+    expect(() => apply(args, path, base)).toThrow(/revision changed/);
+    expect(apply(args, path, before.revision)).toMatchObject({
+      action: 'reconciled',
+      task: { headSha: head, status: 'finished', prNumber: 123, scopes: ['docs/a.md'] },
+    });
+    expect(git(['rev-parse', 'HEAD'], path)).toBe(recordedHead);
+    expect(git(['status', '--porcelain'], path)).toBe('');
+  });
+
+  it('preserves the claim when CI evidence belongs to another head or lacks a required job', () => {
+    const { args, recordedHead, writeRun } = staleMergedFixture();
+    const before = readRegistry({ cwd });
+    writeRun(2, ['Web / Real API and PostgreSQL'], { headSha: recordedHead });
+    expect(() => apply(args, path)).toThrow(/exact-head checks/);
+    writeRun(2, []);
+    expect(() => apply(args, path)).toThrow(/exact-head checks/);
+    expect(readRegistry({ cwd }).revision).toBe(before.revision);
+  });
+
+  it('preserves the claim if the merged change exceeds its registered scope', () => {
+    const { args } = staleMergedFixture('docs/foreign.md');
+    const before = readRegistry({ cwd });
+    expect(() => apply(args, path)).toThrow(/scope/i);
+    expect(readRegistry({ cwd }).revision).toBe(before.revision);
+  });
+
+  it('rejects a dirty worktree and a squash tree different from the claimed head', () => {
+    const { args, head } = staleMergedFixture();
+    writeFileSync(join(path, 'dirty.txt'), 'preserve');
+    expect(() => apply(args, path)).toThrow(/clean owned checkout/);
+    rmSync(join(path, 'dirty.txt'));
+    const wrongMerge = git([
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit-tree',
+      base + '^{tree}',
+      '-p',
+      base,
+      '-m',
+      'wrong squash',
+    ]);
+    git([
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'merge',
+      '--no-ff',
+      '--no-edit',
+      wrongMerge,
+    ]);
+    git(['push', 'origin', 'main']);
+    setPr('MERGED', head, wrongMerge);
+    expect(() => apply([...args.slice(0, -1), wrongMerge], path)).toThrow(/trees differ/);
+  });
+
   it('allows only one concurrent CLI registration from the same reviewed revision', async () => {
     const other = writeTask('task-b', { scopes: ['docs/b.md'] });
     const run = (input) =>

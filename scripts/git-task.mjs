@@ -359,6 +359,9 @@ export function finishTask({
   if (registered.length) blockers.push('registered-worktrees');
   return {
     action: 'finish-plan',
+    repository: repo,
+    main: base,
+    mergeCommit: pr.mergeCommit.oid,
     number: pr.number,
     name,
     mergedHead: pr.headRefOid,

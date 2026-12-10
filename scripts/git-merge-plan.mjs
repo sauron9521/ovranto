@@ -201,6 +201,78 @@ export function assessPr({ pr, repo, sha, policy, mainRuns, getRun }) {
   };
 }
 
+export function verifyMergedHeadChecks({ cwd, repo, number, sha, branch, github = gh }) {
+  const checks = github(cwd, [
+    'pr',
+    'checks',
+    String(number),
+    '--repo',
+    repo,
+    '--required',
+    '--json',
+    'name,state,link',
+  ]);
+  if (!Array.isArray(checks) || checks.length !== required.size)
+    throw new Error('Missing or unexpected required checks on the merged PR');
+  return workflows.map((workflow) => {
+    const runs = github(cwd, [
+      'run',
+      'list',
+      '--repo',
+      repo,
+      '--workflow',
+      String(workflow.id),
+      '--event',
+      'pull_request',
+      '--commit',
+      sha,
+      '--limit',
+      '1',
+      '--json',
+      'databaseId',
+    ]);
+    const runId = runs[0]?.databaseId;
+    if (!Number.isSafeInteger(runId) || runId < 1)
+      throw new Error('Missing exact-head workflow: ' + workflow.name);
+    const run = github(cwd, [
+      'run',
+      'view',
+      String(runId),
+      '--repo',
+      repo,
+      '--json',
+      'headSha,headBranch,event,status,conclusion,jobs',
+    ]);
+    const names = [...required].filter(([, source]) => source === workflow).map(([name]) => name);
+    if (
+      run.headSha !== sha ||
+      run.headBranch !== branch ||
+      run.event !== 'pull_request' ||
+      run.status !== 'completed' ||
+      run.conclusion !== 'success' ||
+      !Array.isArray(run.jobs) ||
+      names.some((name) => {
+        const jobs = run.jobs.filter((job) => job.name === name);
+        const attached = checks.filter((check) => check.name === name);
+        const prefix = 'https://github.com/' + repo + '/actions/runs/' + runId + '/job/';
+        const link = attached[0]?.link;
+        return (
+          jobs.length !== 1 ||
+          jobs[0].status !== 'completed' ||
+          jobs[0].conclusion !== 'success' ||
+          attached.length !== 1 ||
+          attached[0].state !== 'SUCCESS' ||
+          typeof link !== 'string' ||
+          !link.startsWith(prefix) ||
+          !/^[1-9][0-9]*$/.test(link.slice(prefix.length))
+        );
+      })
+    )
+      throw new Error('Required exact-head checks are not green: ' + workflow.name);
+    return { workflow: workflow.name, runId, requiredChecks: names };
+  });
+}
+
 export function inspectMergePlan({
   cwd = process.cwd(),
   number,

@@ -7,6 +7,7 @@ import { inspectTaskConflicts } from './agent-conflicts.mjs';
 import { withRepositoryLock } from './agent-lock.mjs';
 import { readRegistry, registerTask, transferTask, updateTask } from './agent-registry.mjs';
 import { githubRepository, parseWorktrees } from './git-hygiene.mjs';
+import { verifyMergedHeadChecks } from './git-merge-plan.mjs';
 import { finishTask, startTask } from './git-task.mjs';
 import { inspectSync, verifyBase } from './git-sync.mjs';
 
@@ -24,7 +25,14 @@ const registrationKeys = [
 ];
 const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const idPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const mutations = new Set(['start', 'heartbeat', 'finish', 'cancel', 'handoff']);
+const mutations = new Set([
+  'start',
+  'heartbeat',
+  'finish',
+  'cancel',
+  'handoff',
+  'reconcile-merged',
+]);
 
 function fail(message) {
   throw new Error('Agent CLI: ' + message);
@@ -298,6 +306,76 @@ function doctor(cwd, snapshot) {
   });
 }
 
+function verifyMergedReconciliation(cwd, snapshot, task, { expectedHead, mergeCommit }) {
+  if (!oid.test(expectedHead ?? '') || !oid.test(mergeCommit ?? ''))
+    fail('reconciliation requires full expected HEAD and merge commit SHAs');
+  if (task.status !== 'pr-open' || !task.headSha || !task.prNumber || task.headSha === expectedHead)
+    fail('reconciliation requires a stale recorded head on a PR-open task');
+  if (
+    snapshot.state.tasks.some(
+      (entry) => !terminal.has(entry.status) && entry.dependencies.includes(task.id),
+    )
+  )
+    fail('active dependent task requires separate review');
+
+  const checkout = checkWorktree(cwd, task);
+  if (checkout.dirty || ![task.headSha, expectedHead].includes(checkout.head))
+    fail('reconciliation requires a clean owned checkout at the recorded or merged head');
+  const plan = finishTask({ cwd, number: task.prNumber });
+  if (
+    plan.name !== task.branch ||
+    plan.local !== checkout.head ||
+    plan.mergedHead !== expectedHead ||
+    plan.mergeCommit !== mergeCommit ||
+    plan.blockers.includes('open-pr-present') ||
+    (plan.remote && plan.remote !== expectedHead)
+  )
+    fail('merged PR does not match reviewed reconciliation evidence');
+
+  git(cwd, ['merge-base', '--is-ancestor', task.headSha, expectedHead]);
+  const parents = git(cwd, ['show', '-s', '--format=%P', mergeCommit]).trim().split(' ');
+  if (parents.length !== 1 || !oid.test(parents[0]))
+    fail('reconciliation requires a single-parent squash commit');
+  const [parent] = parents;
+  git(cwd, ['merge-base', '--is-ancestor', parent, expectedHead]);
+  const tree = (commit) => git(cwd, ['rev-parse', commit + '^{tree}']).trim();
+  if (tree(expectedHead) !== tree(mergeCommit)) fail('merged head and squash commit trees differ');
+  assertTaskDiffScope({ cwd, base: parent, head: expectedHead, scopes: task.scopes });
+  assertTaskDiffScope({ cwd, base: parent, head: mergeCommit, scopes: task.scopes });
+
+  const checks = verifyMergedHeadChecks({
+    cwd,
+    repo: plan.repository,
+    number: task.prNumber,
+    sha: expectedHead,
+    branch: task.branch,
+  });
+  const fresh = checkWorktree(cwd, task);
+  const confirmed = finishTask({ cwd, number: task.prNumber });
+  if (
+    fresh.dirty ||
+    fresh.head !== checkout.head ||
+    confirmed.local !== plan.local ||
+    confirmed.repository !== plan.repository ||
+    confirmed.main !== plan.main ||
+    confirmed.name !== plan.name ||
+    confirmed.mergedHead !== expectedHead ||
+    confirmed.mergeCommit !== mergeCommit ||
+    confirmed.remote !== plan.remote ||
+    confirmed.blockers.includes('open-pr-present')
+  )
+    fail('task or merge evidence changed during reconciliation');
+  return {
+    prNumber: task.prNumber,
+    main: plan.main,
+    recordedHead: task.headSha,
+    checkoutHead: checkout.head,
+    mergedHead: expectedHead,
+    mergeCommit,
+    checks,
+  };
+}
+
 export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
   const { action } = args;
   if (!['status', 'doctor', 'check', ...mutations].includes(action)) fail('unknown action');
@@ -372,7 +450,11 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
       });
     }
     let changes;
-    if (action === 'cancel') {
+    let evidence;
+    if (action === 'reconcile-merged') {
+      evidence = verifyMergedReconciliation(cwd, snapshot, task, args);
+      changes = { headSha: evidence.mergedHead, status: 'finished' };
+    } else if (action === 'cancel') {
       verifyUnstartedPlan(cwd, snapshot, task);
       changes = { status: 'cancelled' };
     } else if (action === 'heartbeat') {
@@ -421,7 +503,8 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
       verifyBase(cwd);
       changes = { status: 'finished' };
     }
-    if (!args.apply) return report(snapshot, action + '-plan', { taskId: task.id, changes });
+    if (!args.apply)
+      return report(snapshot, action + '-plan', { taskId: task.id, changes, evidence });
     const next = updateTask({
       cwd,
       expectedRevision: snapshot.revision,
@@ -431,9 +514,16 @@ export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
     });
     return report(
       next,
-      action === 'finish' ? 'finished' : action === 'cancel' ? 'cancelled' : 'updated',
+      action === 'reconcile-merged'
+        ? 'reconciled'
+        : action === 'finish'
+          ? 'finished'
+          : action === 'cancel'
+            ? 'cancelled'
+            : 'updated',
       {
         task: next.state.tasks.find((entry) => entry.id === task.id),
+        evidence,
       },
     );
   });
@@ -449,11 +539,14 @@ export function parseAgentArgs(argv) {
     start: ['--file', ...common],
     heartbeat: ['--id', '--owner', '--pr', '--scopes-file', '--blocked', ...common],
     finish: ['--id', '--owner', ...common],
+    'reconcile-merged': ['--id', '--owner', '--expected-head', '--merge-commit', ...common],
     cancel: ['--id', '--owner', ...common],
     handoff: ['--id', '--owner', '--to-owner', '--expected-head', ...common],
   }[action];
   if (!allowed || !Array.isArray(allowed))
-    fail('expected status, doctor, check, start, heartbeat, finish, cancel or handoff');
+    fail(
+      'expected status, doctor, check, start, heartbeat, finish, cancel, handoff or reconcile-merged',
+    );
   const values = new Map();
   for (let i = 0; i < flags.length; i++) {
     const flag = flags[i];
@@ -470,7 +563,7 @@ export function parseAgentArgs(argv) {
     owner = values.get('--owner');
   if (action === 'start' && !file) fail('--file required');
   if (
-    ['heartbeat', 'finish', 'cancel', 'handoff'].includes(action) ||
+    ['heartbeat', 'finish', 'cancel', 'handoff', 'reconcile-merged'].includes(action) ||
     (action === 'check' && !file)
   ) {
     if (!idPattern.test(id ?? '') || !idPattern.test(owner ?? ''))
@@ -478,6 +571,12 @@ export function parseAgentArgs(argv) {
   }
   const toOwner = values.get('--to-owner');
   const expectedHead = values.get('--expected-head');
+  const mergeCommit = values.get('--merge-commit');
+  if (
+    action === 'reconcile-merged' &&
+    (!oid.test(expectedHead ?? '') || !oid.test(mergeCommit ?? ''))
+  )
+    fail('reconciliation requires full --expected-head and --merge-commit SHAs');
   if (
     action === 'handoff' &&
     (!idPattern.test(toOwner ?? '') || toOwner === owner || !oid.test(expectedHead ?? ''))
@@ -500,6 +599,7 @@ export function parseAgentArgs(argv) {
     owner,
     toOwner,
     expectedHead,
+    mergeCommit,
     apply,
     reviewed,
     revision: raw === 'absent' ? null : raw,
