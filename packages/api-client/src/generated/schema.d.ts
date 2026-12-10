@@ -100,6 +100,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/admin/dashboard/metrics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read bounded aggregate dashboard metrics */
+    get: operations['AdminDashboardMetricsController_read'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/dashboard/metrics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read bounded aggregate dashboard metrics */
+    get: operations['AdminDashboardMetricsController_read_v1'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/admin-login': {
     parameters: {
       query?: never;
@@ -3751,6 +3785,98 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  AdminDashboardMetricsController_read: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            window: {
+              /** Format: date-time */
+              from: string;
+              /** Format: date-time */
+              toExclusive: string;
+            };
+            registrations: {
+              total: number;
+              active: number;
+              suspended: number;
+            };
+            workouts: {
+              created: {
+                total: number;
+                planned: number;
+                inProgress: number;
+                completed: number;
+                cancelled: number;
+              };
+              completedDuringWindow: number;
+            };
+            workoutParticipants: {
+              last24Hours: number;
+              last7Days: number;
+              last30Days: number;
+            };
+          };
+        };
+      };
+    };
+  };
+  AdminDashboardMetricsController_read_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            window: {
+              /** Format: date-time */
+              from: string;
+              /** Format: date-time */
+              toExclusive: string;
+            };
+            registrations: {
+              total: number;
+              active: number;
+              suspended: number;
+            };
+            workouts: {
+              created: {
+                total: number;
+                planned: number;
+                inProgress: number;
+                completed: number;
+                cancelled: number;
+              };
+              completedDuringWindow: number;
+            };
+            workoutParticipants: {
+              last24Hours: number;
+              last7Days: number;
+              last30Days: number;
+            };
+          };
+        };
       };
     };
   };

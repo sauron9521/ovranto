@@ -191,6 +191,36 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
     }
   }, 20_000);
 
+  it('serves aggregate dashboard metrics only to the authorized Admin cookie realm', async () => {
+    const schema = (
+      await import('../../../src/interfaces/admin/dashboard/admin-dashboard-metrics.response.js')
+    ).adminDashboardMetricsResponseSchema;
+    for (const path of ['/admin/dashboard/metrics', '/v1/admin/dashboard/metrics']) {
+      const denied = await request(app.getHttpServer()).get(path).expect(401);
+      expect(denied.headers['cache-control']).toBe('no-store');
+      await request(app.getHttpServer()).get(path).set('Cookie', cookies.athlete!).expect(401);
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Cookie', cookies['plain-admin']!)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Cookie', cookies.operator!)
+        .set('Origin', 'https://untrusted.example.test')
+        .expect(403);
+      const result = await request(app.getHttpServer())
+        .get(path)
+        .set('Cookie', cookies.operator!)
+        .expect(200);
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(schema.safeParse(result.body).success).toBe(true);
+      expect(result.body.registrations.total).toBeGreaterThanOrEqual(1);
+      expect(Date.parse(result.body.window.toExclusive) - Date.parse(result.body.window.from)).toBe(
+        30 * 86_400_000,
+      );
+    }
+  });
+
   it('observes real membership drift without switching Admin session authority', async () => {
     const config = app.get(ConfigService);
     const previous = config.get('ADMIN_MEMBERSHIP_SHADOW_MODE');

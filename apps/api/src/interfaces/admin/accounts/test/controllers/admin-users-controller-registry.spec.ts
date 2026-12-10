@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AccountsModule } from '#core/accounts/accounts.module';
 import { AdminAccountsApiModule } from '../../admin-accounts-api.module.js';
+import { AdminDashboardMetricsController } from '../../controllers/admin-dashboard-metrics.controller.js';
 import { AdminUsersController } from '../../controllers/admin-users.controller.js';
 import { AdminUsersReadGuard } from '../../controllers/admin-users-read.guard.js';
 
@@ -11,6 +12,7 @@ describe('AdminAccountsApiModule controller registry', () => {
   it('owns the directory controller exactly once and imports its feature provider', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AdminAccountsApiModule)).toEqual([
       AdminUsersController,
+      AdminDashboardMetricsController,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AccountsModule)).not.toContain(
       AdminUsersController,
