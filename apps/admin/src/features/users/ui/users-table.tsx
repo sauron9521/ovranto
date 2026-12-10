@@ -1,3 +1,5 @@
+import { AsyncFeedback } from '@ovranto/ui-web';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 
 import {
@@ -8,6 +10,7 @@ import {
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 
 export type DirectoryCopy = {
+  title: string;
   search: string;
   allRoles: string;
   email: string;
@@ -48,11 +51,13 @@ export function UsersTable({
   filters,
   locale,
   copy,
+  retry,
 }: {
   result: DirectoryResult;
   filters: DirectoryFilters;
   locale: 'uk' | 'en';
   copy: DirectoryCopy;
+  retry: ReactNode;
 }) {
   const available = result.kind === 'ready';
   const notices = {
@@ -113,7 +118,12 @@ export function UsersTable({
         )}
       </form>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div
+        role="region"
+        aria-label={copy.title}
+        tabIndex={available && result.data.length > 0 ? 0 : undefined}
+        className="overflow-x-auto rounded-xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
         <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
           <thead className="border-b border-border bg-muted/50 text-xs tracking-wide text-muted-foreground">
             <tr>
@@ -163,31 +173,34 @@ export function UsersTable({
               ))}
           </tbody>
         </table>
-        {!available && (
-          <div className="space-y-2 px-5 py-12 text-center" role="alert">
-            <p className="font-semibold">{notices[result.kind][0]}</p>
-            <p className="mx-auto max-w-lg text-sm text-muted-foreground">
-              {notices[result.kind][1]}
-            </p>
-            {result.kind === 'unauthenticated' && <AdminSignInLink />}
-          </div>
-        )}
-        {available && result.data.length === 0 && (
-          <div className="space-y-2 px-5 py-12 text-center" role="status">
-            <p className="font-semibold">{copy.emptyTitle}</p>
-            <p className="mx-auto max-w-lg text-sm text-muted-foreground">
-              {copy.emptyDescription}
-            </p>
-          </div>
-        )}
       </div>
+      {!available && (
+        <AsyncFeedback state="error" message={notices[result.kind][0]}>
+          <p className="mt-1 text-muted-foreground">{notices[result.kind][1]}</p>
+          {result.kind === 'unauthenticated' && <AdminSignInLink />}
+          {result.kind === 'unavailable' && retry}
+          {result.kind === 'invalid' && (
+            <Link
+              href="/users"
+              className="mt-2 inline-flex min-h-10 items-center text-primary underline"
+            >
+              {copy.clear}
+            </Link>
+          )}
+        </AsyncFeedback>
+      )}
+      {available && result.data.length === 0 && (
+        <AsyncFeedback state="empty" message={copy.emptyTitle}>
+          <p className="mt-1 text-muted-foreground">{copy.emptyDescription}</p>
+        </AsyncFeedback>
+      )}
 
       {available && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <p role="status" className="text-muted-foreground">
             {result.meta.total} {copy.rows}
           </p>
-          <nav aria-label={copy.page} className="flex items-center gap-3">
+          <nav aria-label={copy.page} className="flex flex-wrap items-center gap-3">
             {filters.page > 1 ? (
               <Link
                 href={directoryPageHref(filters, filters.page - 1)}

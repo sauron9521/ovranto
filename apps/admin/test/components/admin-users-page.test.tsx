@@ -33,7 +33,9 @@ vi.mock('next-intl/server', async () => {
   return {
     getLocale: async () => localeState.current,
     getTranslations: async (namespace: string) => (key: string) => {
-      const admin = getMessages(localeState.current).admin;
+      const messages = getMessages(localeState.current);
+      if (namespace === 'common') return messages.common.retry;
+      const admin = messages.admin;
       const catalog = (namespace === 'admin.users' ? admin.users : admin) as unknown as Record<
         string,
         string
@@ -141,6 +143,26 @@ describe('Admin Users route — server-only data boundary', () => {
       expect(cookiesMock).not.toHaveBeenCalled();
     },
   );
+
+  test('offers a retry with validated filters when the directory is temporarily unavailable', async () => {
+    sessionMock.mockResolvedValue({ kind: 'admin', id: 'operator' });
+    directoryMock.mockResolvedValue({ kind: 'unavailable' });
+    render(
+      await AdminUsersPage({
+        searchParams: Promise.resolve({ search: 'trainer', role: 'TRAINER', page: '2' }),
+      }),
+    );
+
+    const retry = screen.getByRole('button', { name: 'Повторити' }).closest('form');
+    expect(retry?.getAttribute('action')).toBe('/users#directory-title');
+    expect(Object.fromEntries(new FormData(retry!))).toEqual({
+      search: 'trainer',
+      role: 'TRAINER',
+      page: '2',
+      retry: '1',
+    });
+    expect(screen.getByRole('heading', { name: 'Користувачі' }).tabIndex).toBe(-1);
+  });
 
   test('a regular ADMIN receives 403 from backend and no user rows', async () => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'plain-admin' });

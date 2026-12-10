@@ -1,4 +1,4 @@
-import { Button, Card } from '@ovranto/ui-web';
+import { AsyncFeedback, Card } from '@ovranto/ui-web';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -6,6 +6,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminTrainerReviewQueue } from '@/shared/api/admin-trainer-review';
+import { AdminRetryForm } from '@/shared/ui/admin-retry-form';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 
 export const dynamic = 'force-dynamic';
@@ -44,24 +45,19 @@ export default async function AdminTrainerApplicationsPage() {
         {t('title')}
       </h1>
       {queue.kind !== 'ready' ? (
-        <Card className="space-y-2 p-5">
-          <p role="alert">{t(queue.kind)}</p>
+        <AsyncFeedback state="error" message={t(queue.kind)} className="p-5">
           {queue.kind === 'unauthenticated' && <AdminSignInLink />}
           {queue.kind === 'unavailable' && (
-            <form action="/trainer-applications#queue-title" method="get">
-              <Button type="submit" variant="outline">
-                {common('retry')}
-              </Button>
-            </form>
+            <AdminRetryForm action="/trainer-applications#queue-title" label={common('retry')} />
           )}
-        </Card>
+        </AsyncFeedback>
       ) : (
         <>
           <p className="font-semibold">
             {t(queue.atLimit ? 'atLeastPending' : 'pending', { count: queue.applications.length })}
           </p>
           {queue.applications.length === 0 ? (
-            <Card className="p-5">{t('empty')}</Card>
+            <AsyncFeedback state="empty" message={t('empty')} className="p-5" />
           ) : (
             <Card className="px-5 sm:px-6">
               <ul className="divide-y divide-border" aria-label={t('title')}>

@@ -142,10 +142,20 @@ const server = createServer(async (request, response) => {
     return send(response, 204);
   }
 
+  if (request.method === 'POST' && path === '/__fixture/fail-directory-once') {
+    if (!session || session.pending) return send(response, 401);
+    session.failDirectoryOnce = true;
+    return send(response, 204);
+  }
+
   const adminPath = path.replace(/^\/v1(?=\/admin\/)/, '');
   if (request.method === 'GET' && adminPath === '/admin/users') {
     if (!session || session.pending) return send(response, 401);
     if (session.id !== operatorId) return send(response, 403);
+    if (session.failDirectoryOnce) {
+      session.failDirectoryOnce = false;
+      return send(response, 503);
+    }
 
     const page = Number(searchParams.get('page'));
     const take = Number(searchParams.get('limit'));
@@ -159,9 +169,20 @@ const server = createServer(async (request, response) => {
       status: 'ACTIVE',
       createdAt: '2026-11-01T00:00:00.000Z',
     };
+    const paged =
+      searchParams.get('search') === 'fixture-paged' && searchParams.get('role') === 'TRAINER';
+    const users = paged
+      ? Array.from({ length: 21 }, (_, index) => ({
+          ...user,
+          id: '00000000-0000-4000-8000-' + String(100 + index).padStart(12, '0'),
+          email: 'fixture-paged-' + (index + 1) + '@example.test',
+        }))
+      : matches
+        ? [user]
+        : [];
     return send(response, 200, {
-      data: matches && page === 1 ? [user] : [],
-      meta: { total: Number(matches), skip, take, totalPages: Number(matches) },
+      data: users.slice(skip, skip + take),
+      meta: { total: users.length, skip, take, totalPages: Math.ceil(users.length / take) },
     });
   }
   if (adminPath === '/admin/trainer-applications' || adminPath.startsWith('/admin/notifications')) {

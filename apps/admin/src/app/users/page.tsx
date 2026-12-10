@@ -16,6 +16,7 @@ import {
 } from '@/shared/api/admin-directory';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminRetryForm } from '@/shared/ui/admin-retry-form';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
@@ -31,13 +32,30 @@ export default async function AdminUsersPage({
 }: {
   searchParams?: Promise<SearchParams>;
 } = {}) {
-  const [admin, t, locale] = await Promise.all([
+  const [admin, t, common, locale] = await Promise.all([
     getTranslations('admin'),
     getTranslations('admin.users'),
+    getTranslations('common'),
     getLocale(),
   ]);
   const cookie = (await headers()).get('cookie') ?? '';
   const session = await readAdminSession(cookie);
+
+  const { retry: retryAttempt, ...directoryParams } = (await searchParams) ?? {};
+  const parsed =
+    retryAttempt === undefined || retryAttempt === '0' || retryAttempt === '1'
+      ? parseDirectoryFilters(directoryParams)
+      : { kind: 'invalid' as const };
+  const filters = parsed.kind === 'valid' ? parsed.filters : DEFAULT_FILTERS;
+  const retry = (
+    <AdminRetryForm action="/users#directory-title" label={common('retry')}>
+      <input type="hidden" name="search" value={filters.search} />
+      <input type="hidden" name="role" value={filters.role} />
+      <input type="hidden" name="page" value={filters.page} />
+      {/* Change the query so the fragment focuses a freshly fetched document. */}
+      <input type="hidden" name="retry" value={retryAttempt === '1' ? '0' : '1'} />
+    </AdminRetryForm>
+  );
 
   if (session.kind !== 'admin') {
     const messages = {
@@ -47,17 +65,18 @@ export default async function AdminUsersPage({
     };
     return (
       <main id="main-content" className="mx-auto max-w-3xl space-y-3 px-6 py-16" role="alert">
-        <h1 className="text-2xl font-semibold">{admin('unavailableTitle')}</h1>
+        <h1 id="directory-title" tabIndex={-1} className="text-2xl font-semibold">
+          {admin('unavailableTitle')}
+        </h1>
         <p className="text-muted-foreground">{messages[session.kind]}</p>
         {session.kind === 'unauthenticated' && <AdminSignInLink />}
+        {session.kind === 'unavailable' && retry}
       </main>
     );
   }
 
   // Read the authenticated API only after verifying the Admin session, never
   // trust the presence of a cookie or user-controlled query parameters alone.
-  const parsed = parseDirectoryFilters((await searchParams) ?? {});
-  const filters = parsed.kind === 'valid' ? parsed.filters : DEFAULT_FILTERS;
   const result: DirectoryResult =
     parsed.kind === 'valid' ? await readAdminDirectory(cookie, filters) : { kind: 'invalid' };
 
@@ -70,6 +89,7 @@ export default async function AdminUsersPage({
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
 
   const copy: DirectoryCopy = {
+    title: t('title'),
     search: t('search'),
     allRoles: t('allRoles'),
     email: t('email'),
@@ -135,7 +155,9 @@ export default async function AdminUsersPage({
           >
             {t('back')}
           </Link>
-          <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+          <h1 id="directory-title" tabIndex={-1} className="text-3xl font-bold tracking-tight">
+            {t('title')}
+          </h1>
           <p className="max-w-2xl text-muted-foreground">{t('intro')}</p>
         </div>
         <Card className="space-y-5 p-5 sm:p-6">
@@ -144,6 +166,7 @@ export default async function AdminUsersPage({
             filters={filters}
             locale={locale === 'en' ? 'en' : 'uk'}
             copy={copy}
+            retry={retry}
           />
         </Card>
       </main>
