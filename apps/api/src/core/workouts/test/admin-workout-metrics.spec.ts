@@ -132,6 +132,13 @@ describe('Admin workout metrics aggregate', () => {
     );
   });
 
+  it('uses the supplied internal dashboard reference time', async () => {
+    const { service } = setup();
+    expect(await service.read(operator, end)).toMatchObject({
+      window: { from: start.toISOString(), toExclusive: end.toISOString() },
+    });
+  });
+
   it('denies unallowlisted or non-admin actors before any database access', async () => {
     const { service, prisma } = setup();
     for (const actor of [

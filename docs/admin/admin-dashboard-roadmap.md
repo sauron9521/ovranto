@@ -146,3 +146,26 @@ Before exposing the endpoint, review actual generated statements and
 permission/transaction boundaries. A larger, distribution-aware test,
 concurrent reads/writes and comparison of candidate index costs remain
 required before setting production performance budgets or changing schema.
+
+## Internal dashboard metrics composition (#296)
+
+The dormant Admin dashboard interface adapter combines the two existing
+privileged readers with a single server-generated reference time. It
+performs them sequentially, preserving both current-operator checks and
+bounded transactions. No direct persistence or cross-feature repository
+imports are introduced. Workouts exposes only its existing authorized
+aggregate service via its feature module and public-api contract.
+
+The result contains a common interval, registration totals, created
+workout status totals, completion count and distinct workout participants.
+The adapter allowlists fields and rejects malformed counts, inconsistent
+windows or arithmetic, and partial failures. A common time boundary is
+not an atomic MVCC snapshot across the two reads. A failure in either
+read prevents the result from being returned.
+
+The module remains unregistered in the live Admin API and contains no
+controller. Before exposing a route, review the trusted cookie principal,
+permission, origin, session purpose, rate limit, audit and no-store
+response behavior. Review actual generated queries and contention,
+including the existing exclusive Workouts operator lock. API schema,
+generated client, UI, and staging acceptance remain separate steps.

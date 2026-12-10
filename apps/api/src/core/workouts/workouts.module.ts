@@ -22,6 +22,6 @@ import { WorkoutsService } from './services/workouts.service.js';
     AdminWorkoutMetricsService,
   ],
   controllers: [],
-  exports: [WorkoutsService],
+  exports: [WorkoutsService, AdminWorkoutMetricsService],
 })
 export class WorkoutsModule {}
