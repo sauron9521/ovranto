@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
+import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma-token.store.js';
 import { AdminAccountStatusService } from '../../../src/core/accounts/services/admin-account-status.service.js';
@@ -214,6 +215,89 @@ describe('internal atomic account status + revocation (real PostgreSQL)', () => 
     expect(newJwt.status).toBe(200);
     expect(newJwt.body.id).toBe(target.id);
   }, 25_000);
+
+  it('rolls back the factor claim, account status, revocations and audit in one caller transaction', async () => {
+    // Use the existing allowlisted operator for the status command.
+    // The synthetic factor belongs to that operator, not to the target.
+    const target = await seed('ATHLETE');
+    const mfa = app.get(PrismaMfaStore);
+    await mfa.saveTotp(operatorId, { secret: 'v1.synthetic', confirmed: true });
+    const now = new Date();
+    await sessionStore.createSession({
+      id: randomBytes(32).toString('hex'),
+      userId: target.id,
+      createdAt: now,
+      lastActiveAt: now,
+      expiresAt: new Date(now.getTime() + 3600_000),
+    });
+    await tokenStore.saveRefreshToken({
+      id: randomBytes(32).toString('hex'),
+      familyId: randomBytes(32).toString('hex'),
+      userId: target.id,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 3600_000),
+      familyExpiresAt: new Date(now.getTime() + 7 * 86400_000),
+      claims: { amr: ['pwd'] },
+    });
+    const command = {
+      targetId: target.id,
+      action: 'SUSPEND',
+      expectedStatus: 'ACTIVE',
+      reasonCode: 'SECURITY',
+    };
+    const rollback = new Error('fixture rollback');
+    try {
+      await expect(
+        mfa.withLockedOwnerAndTarget(operatorId, target.id, async (tx, bound) => {
+          expect(await bound.claimTotpStep(operatorId, 42)).toBe(true);
+          expect(await statusService.transitionWithinTransaction(tx, operatorId, command)).toEqual({
+            kind: 'changed',
+            status: 'SUSPENDED',
+          });
+          expect(await tx.session.count({ where: { userId: target.id } })).toBe(0);
+          expect(await tx.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(
+            1,
+          );
+          throw rollback;
+        }),
+      ).rejects.toBe(rollback);
+      expect(
+        await prisma.user.findUniqueOrThrow({
+          where: { id: target.id },
+          select: { status: true, authInvalidatedAt: true },
+        }),
+      ).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+      expect(await prisma.session.count({ where: { userId: target.id } })).toBe(1);
+      expect(
+        await prisma.refreshToken.count({ where: { userId: target.id, revoked: false } }),
+      ).toBe(1);
+      expect(
+        await prisma.refreshTokenFamily.count({ where: { userId: target.id, revokedAt: null } }),
+      ).toBe(1);
+      expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(
+        0,
+      );
+      await expect(
+        mfa.withLockedOwnerAndTarget(operatorId, target.id, async (tx, bound) => {
+          expect(await bound.claimTotpStep(operatorId, 42)).toBe(true);
+          return statusService.transitionWithinTransaction(tx, operatorId, command);
+        }),
+      ).resolves.toEqual({ kind: 'changed', status: 'SUSPENDED' });
+      expect(await prisma.session.count({ where: { userId: target.id } })).toBe(0);
+      expect(
+        await prisma.refreshToken.count({ where: { userId: target.id, revoked: false } }),
+      ).toBe(0);
+      expect(
+        await prisma.refreshTokenFamily.count({ where: { userId: target.id, revokedAt: null } }),
+      ).toBe(0);
+      expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(
+        1,
+      );
+      expect(await mfa.claimTotpStep(operatorId, 42)).toBe(false);
+    } finally {
+      await mfa.saveTotp(operatorId, null);
+    }
+  }, 20_000);
 
   it('rejects non-operators, self/backup lockout and stale commands without mutations', async () => {
     const target = await seed('TRAINER');
