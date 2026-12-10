@@ -188,6 +188,63 @@ describe('Admin sign-in with the persisted TOTP flow selected', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it.each([200, 204, 502])(
+    'discards an ambiguous persisted login response (%i) without keeping the password',
+    async (status) => {
+      post.mockResolvedValueOnce({ response: { status }, data: undefined });
+      render(<AdminSignInForm mode="persisted-totp" />);
+      submit();
+
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe('admin.signInUnavailable'),
+      );
+      expect(screen.getByLabelText<HTMLInputElement>('auth.password').value).toBe('');
+      expect(post.mock.calls).toEqual([
+        [
+          '/v1/auth/admin-login',
+          { body: { email: 'admin@example.test', password: 'password-example' } },
+        ],
+        ['/v1/auth/admin-sign-out'],
+      ]);
+      expect(screen.queryByLabelText('admin.totpCode')).toBeNull();
+      expect(fetchProof).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([401, 403, 429])(
+    'clears credentials after a rejected persisted login (%i)',
+    async (status) => {
+      post.mockResolvedValueOnce({ response: { status }, data: undefined });
+      render(<AdminSignInForm mode="persisted-totp" />);
+      submit();
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.signInFailed'));
+      expect(screen.getByLabelText<HTMLInputElement>('auth.password').value).toBe('');
+      expect(post).toHaveBeenCalledOnce();
+      expect(fetchProof).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps access closed and clears the password even if login and cleanup both fail', async () => {
+    post.mockRejectedValueOnce(new Error('login interrupted'));
+    post.mockRejectedValueOnce(new Error('cleanup interrupted'));
+    render(<AdminSignInForm mode="persisted-totp" />);
+    submit();
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.signInUnavailable'),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('auth.password').value).toBe('');
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it('rejects a password-only response in persisted mode', async () => {
     post.mockResolvedValueOnce({ response: { status: 200 }, data: { mfaRequired: false } });
     render(<AdminSignInForm mode="persisted-totp" />);

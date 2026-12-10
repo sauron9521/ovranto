@@ -84,22 +84,29 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
     await runAction(
       async () => {
         const body = { email: email.trim(), password };
+        if (mode === 'persisted-totp') setPassword('');
         const signedIn =
           mode === 'persisted-totp'
             ? await api.POST('/v1/auth/admin-login', { body })
             : await postCompatibleApiRoute('/auth/admin-login', (path) => api.POST(path, { body }));
 
-        if (signedIn.response.status !== 200 || !signedIn.data) {
-          setError(admin('signInFailed'));
-          return;
-        }
         if (mode === 'persisted-totp') {
-          setPassword('');
-          if (signedIn.data.mfaRequired !== true) {
+          const status = signedIn.response.status;
+          if (status === 401 || status === 403 || status === 429) {
+            setError(admin('signInFailed'));
+            return;
+          }
+          // An ambiguous response may have created a pending cookie. Never
+          // continue or retry the login automatically; attempt explicit cleanup.
+          if (status !== 200 || signedIn.data?.mfaRequired !== true) {
             await discardSession(admin('signInUnavailable'));
             return;
           }
           setAwaitingTotp(true);
+          return;
+        }
+        if (signedIn.response.status !== 200 || !signedIn.data) {
+          setError(admin('signInFailed'));
           return;
         }
         if (signedIn.data.mfaRequired) {
