@@ -439,6 +439,67 @@ describe('WorkoutsRepository.createFromProgram integration (e2e)', () => {
         completed: before.created.completed + 1,
       },
       completedDuringWindow: before.completedDuringWindow + 2,
+      workoutParticipants: {
+        last24Hours: before.workoutParticipants.last24Hours + 1,
+        last7Days: before.workoutParticipants.last7Days + 1,
+        last30Days: before.workoutParticipants.last30Days + 1,
+      },
+    });
+  });
+
+  it('counts distinct workout participants across nested rolling windows', async () => {
+    const end = new Date('2004-03-31T12:00:00.000Z');
+    const day = new Date('2004-03-30T12:00:00.000Z');
+    const week = new Date('2004-03-24T12:00:00.000Z');
+    const month = new Date('2004-03-01T12:00:00.000Z');
+    const seed = async (deletedAt: Date | null = null) => {
+      const user = await prisma.user.create({
+        data: {
+          email: randomUUID() + '@activity.example.test',
+          passwordHash: 'fixture',
+          deletedAt,
+        },
+      });
+      cleanup.userIds.push(user.id);
+      return user.id;
+    };
+    const [daily, weekly, monthly, older, future, unfinished, deleted] = await Promise.all([
+      seed(),
+      seed(),
+      seed(),
+      seed(),
+      seed(),
+      seed(),
+      seed(end),
+    ]);
+    const read = () => prisma.$transaction((tx) => repository.readAdminWorkoutMetrics(tx, end));
+    const before = await read();
+    const workout = (id: string, completedAt: Date) => ({
+      athleteId: id,
+      createdById: id,
+      title: 'Activity fixture',
+      status: 'COMPLETED' as const,
+      completedAt,
+      createdAt: new Date('2004-02-01T00:00:00.000Z'),
+    });
+    await prisma.workout.createMany({
+      data: [
+        workout(daily, day),
+        workout(daily, new Date(end.getTime() - 1)),
+        workout(weekly, week),
+        workout(monthly, month),
+        workout(older, new Date(month.getTime() - 1)),
+        workout(future, end),
+        { ...workout(unfinished, day), status: 'CANCELLED' },
+        workout(deleted, day),
+      ],
+    });
+    const result = await read();
+    expect(result.completedDuringWindow).toBe(before.completedDuringWindow + 4);
+    expect(result.workoutParticipants).toEqual({
+      last24Hours: before.workoutParticipants.last24Hours + 1,
+      last7Days: before.workoutParticipants.last7Days + 2,
+      last30Days: before.workoutParticipants.last30Days + 3,
     });
   });
 

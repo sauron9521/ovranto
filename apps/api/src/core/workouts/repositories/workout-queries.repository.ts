@@ -101,9 +101,33 @@ export class WorkoutQueriesRepository {
     const inProgress = count('IN_PROGRESS');
     const completed = count('COMPLETED');
     const cancelled = count('CANCELLED');
-    const completedDuringWindow = await tx.workout.count({
-      where: { athlete, status: 'COMPLETED', completedAt: window },
-    });
+    const day = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+    const week = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+    // Aggregate in PostgreSQL; never materialize a list of athlete IDs.
+    // The existing caller owns the repeatable-read snapshot and permission check.
+    const [activity] = await tx.$queryRaw<
+      Array<{ completed: bigint; last24Hours: bigint; last7Days: bigint; last30Days: bigint }>
+    >`
+      SELECT COUNT(*) AS "completed",
+        COUNT(DISTINCT w."athlete_id") FILTER (WHERE w."completed_at" >= ${day}) AS "last24Hours",
+        COUNT(DISTINCT w."athlete_id") FILTER (WHERE w."completed_at" >= ${week}) AS "last7Days",
+        COUNT(DISTINCT w."athlete_id") AS "last30Days"
+      FROM "workouts" w
+      INNER JOIN "users" u ON u."id" = w."athlete_id"
+      WHERE u."deleted_at" IS NULL
+        AND w."status" = 'COMPLETED'
+        AND w."completed_at" >= ${start}
+        AND w."completed_at" < ${end}
+    `;
+    if (!activity) throw new Error('Missing workout activity aggregate');
+    const toCount = (value: bigint) => {
+      const count = Number(value);
+      if (typeof value !== 'bigint' || !Number.isSafeInteger(count) || count < 0) {
+        throw new RangeError('Invalid workout activity count');
+      }
+      return count;
+    };
+    const completedDuringWindow = toCount(activity.completed);
     return {
       window: { from: start.toISOString(), toExclusive: end.toISOString() },
       created: {
@@ -114,6 +138,11 @@ export class WorkoutQueriesRepository {
         cancelled,
       },
       completedDuringWindow,
+      workoutParticipants: {
+        last24Hours: toCount(activity.last24Hours),
+        last7Days: toCount(activity.last7Days),
+        last30Days: toCount(activity.last30Days),
+      },
     };
   }
 
