@@ -94,3 +94,55 @@ This is workout participation, not general product DAU/WAU/MAU, login
 activity or retention. Do not infer usage of other product features from
 these measures. No new tracking, route, index or UI is enabled. Query
 plans, privacy and load evidence remain required before exposure.
+
+## Synthetic dashboard query-plan baseline (#296)
+
+The test `test/e2e/infra/performance-admin-dashboard.e2e-spec.ts` uses the
+existing test-database guard and sanitized EXPLAIN reporter. It inserts
+1,000 synthetic accounts and 20,000 workouts over 90 days, executes
+three samples of each of the three SELECT aggregates, rolls back the
+fixtures, and verifies their absence. SQL statements and bind values
+are never printed. Only allowlisted plan information is reported.
+No wall-clock timing threshold is asserted in CI.
+
+Run against an isolated, disposable PostgreSQL database whose name ends
+in `_test`, with the current migrations applied:
+
+```sh
+API_PERF_EXPLAIN_REPORT=1 pnpm --filter @ovranto/api test:e2e \
+  test/e2e/infra/performance-admin-dashboard.e2e-spec.ts
+```
+
+Set `API_PERF_ADMIN_DASHBOARD_ANALYZE=1` only in a dedicated disposable
+database to refresh planner statistics. Do not use it on a shared
+test worker, staging or production.
+
+### Initial measured baseline (2026-12-10)
+
+Source: main `1d62980e` plus the test in this PR; Ryzen 7 5700X local
+host, PostgreSQL 17.12 (isolated Docker container, tmpfs data directory,
+current migrations, ANALYZE enabled). Three samples per query, warm
+shared buffers. Times are PostgreSQL EXPLAIN ANALYZE execution time,
+not end-to-end API latency.
+
+| Aggregate             | Samples (ms)          | Median (ms) | Root buffer hits / reads |
+| --------------------- | --------------------- | ----------: | -----------------------: |
+| Registration cohort   | 0.145 / 0.141 / 0.111 |       0.141 |                   27 / 0 |
+| Workout cohort        | 3.006 / 3.081 / 3.230 |       3.081 |                  515 / 0 |
+| Workout participation | 2.889 / 2.912 / 2.432 |       2.889 |                  515 / 0 |
+
+All plans used sequential scans; the workout aggregates used hash joins.
+The final participation sample estimated 416 qualifying workout rows,
+but returned 1,665 at the scan (4.00x estimation error). The cohort
+scan estimate matched its 6,657 qualifying rows. No new index or
+statistics object is justified by this small, warm-cache baseline alone.
+
+The registration and created-workout probes are fixed SQL equivalents
+of the Prisma groupBy queries, not captured generated statements. The
+participation probe reproduces the existing aggregate predicates and
+expressions. These measurements do not establish actual service latency,
+concurrent operator-lock cost, cold-cache I/O or production capacity.
+Before exposing the endpoint, review actual generated statements and
+permission/transaction boundaries. A larger, distribution-aware test,
+concurrent reads/writes and comparison of candidate index costs remain
+required before setting production performance budgets or changing schema.
