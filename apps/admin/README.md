@@ -15,14 +15,14 @@ Admin uses a dedicated admin-purpose cookie and session verification, independen
 
 ## Current routes
 
-| Route                   | Scope                                    |
-| ----------------------- | ---------------------------------------- |
-| `/sign-in`              | Dedicated Admin authentication           |
-| `/`                     | Protected overview with live readiness   |
-| `/users`                | Allowlisted operator account directory   |
-| `/users/[id]`           | Allowlisted read-only account detail     |
-| `/notifications`        | Permission-scoped Admin notifications    |
-| `/trainer-applications` | Allowlisted pending trainer applications |
+| Route                   | Scope                                                   |
+| ----------------------- | ------------------------------------------------------- |
+| `/sign-in`              | Dedicated Admin authentication                          |
+| `/`                     | Protected overview with readiness and dashboard metrics |
+| `/users`                | Allowlisted operator account directory                  |
+| `/users/[id]`           | Allowlisted read-only account detail                    |
+| `/notifications`        | Permission-scoped Admin notifications                   |
+| `/trainer-applications` | Allowlisted pending trainer applications                |
 
 Backend moderation APIs and internal account-status primitives do not imply corresponding Admin UI functionality. See [Admin permissions](../../docs/api/admin-permissions.md) for server-side authorization and the manual staging checks below before release.
 
@@ -45,7 +45,12 @@ Permission and service errors retain their own messages.
 read-only account directory restricted to explicitly allowlisted Super Admin
 operators. Ordinary ADMIN sessions see no records. Roles, Exercise catalog,
 Audit and Settings stay non-interactive placeholders until server-side
-permissions and corresponding APIs are implemented. Overview shows live API readiness, while the Users route renders only
+permissions and corresponding APIs are implemented. After server-side session verification, Overview
+reads `GET /v1/admin/dashboard/metrics` with the dedicated API permission `admin.metrics.read`.
+The localized report shows registrations, workouts and distinct workout participants. Refresh
+requests a new uncached snapshot. A metrics 401 returns the sign-in prompt, a 403 shows the
+permission message and an unavailable or invalid response offers a retry. Overview also shows
+live API readiness. The Users route renders only
 PII-minimized account rows for explicitly authorized operators. No synthetic
 KPIs, privileged mutations or unrelated account fields are rendered. Unauthorized
 requests never fetch readiness or privileged data. A successful build does not

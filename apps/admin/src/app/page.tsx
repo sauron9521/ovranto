@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 
 import { readAdminSession } from '@/shared/api/admin-session';
 import { readAdminHealth } from '@/shared/api/admin-health';
+import { readAdminDashboardMetrics } from '@/shared/api/admin-dashboard-metrics';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { AdminNotificationBell } from '@/features/notifications/bell';
@@ -24,8 +25,10 @@ export default async function AdminHomePage({
   const retryAttempt = (await searchParams)?.retry;
   const cookie = (await headers()).get('cookie') ?? '';
   const session = await readAdminSession(cookie);
+  const metrics = session.kind === 'admin' ? await readAdminDashboardMetrics(cookie) : session;
 
-  if (session.kind !== 'admin') {
+  if (session.kind !== 'admin' || metrics.kind === 'unauthenticated') {
+    const reason = session.kind === 'admin' ? 'unauthenticated' : session.kind;
     const messages = {
       unauthenticated: t('unauthenticated'),
       forbidden: t('forbidden'),
@@ -37,9 +40,9 @@ export default async function AdminHomePage({
         <h1 id="admin-overview-title" tabIndex={-1} className="text-2xl font-semibold">
           {t('unavailableTitle')}
         </h1>
-        <p className="text-muted-foreground">{messages[session.kind]}</p>
-        {session.kind === 'unauthenticated' && <AdminSignInLink />}
-        {session.kind === 'unavailable' && (
+        <p className="text-muted-foreground">{messages[reason]}</p>
+        {reason === 'unauthenticated' && <AdminSignInLink />}
+        {reason === 'unavailable' && (
           <AdminRetryForm action="/#admin-overview-title" label={common('retry')}>
             {/* Change the query to force a fresh server verification before focusing the heading. */}
             <input type="hidden" name="retry" value={retryAttempt === '1' ? '0' : '1'} />
@@ -49,7 +52,6 @@ export default async function AdminHomePage({
     );
   }
 
-  // Both reads are intentionally *after* the server-side authorization check.
   const [readiness, cookieStore, locale] = await Promise.all([
     readAdminHealth().then((status) => ({ status, checkedAt: new Date() })),
     cookies(),
@@ -60,11 +62,13 @@ export default async function AdminHomePage({
     degraded: t('readinessDegraded'),
     unknown: t('readinessUnknown'),
   };
-  const checkedAt = new Intl.DateTimeFormat(locale, {
+  const utc = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'medium',
     timeZone: 'UTC',
-  }).format(readiness.checkedAt);
+  });
+  const checkedAt = utc.format(readiness.checkedAt);
+  const counts = new Intl.NumberFormat(locale);
   const theme = parseThemePreference(cookieStore.get(THEME_COOKIE_NAME)?.value);
   const planned = [t('navRoles'), t('navExercises'), t('navAudit'), t('navSettings')];
 
@@ -198,13 +202,69 @@ export default async function AdminHomePage({
             </Card>
           </div>
 
+          <section aria-labelledby="admin-metrics-heading">
+            <Card className="space-y-4 p-6">
+              <h2 id="admin-metrics-heading" tabIndex={-1} className="text-xl font-semibold">
+                {t('metricsTitle')}
+              </h2>
+              {metrics.kind === 'ready' ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t('metricsWindow')}{' '}
+                    <time dateTime={metrics.data.window.from}>
+                      {utc.format(new Date(metrics.data.window.from))}
+                    </time>
+                    {' – '}
+                    <time dateTime={metrics.data.window.toExclusive}>
+                      {utc.format(new Date(metrics.data.window.toExclusive))}
+                    </time>{' '}
+                    UTC
+                  </p>
+                  <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {(
+                      [
+                        ['metricsRegistrations', metrics.data.registrations.total],
+                        ['metricsActive', metrics.data.registrations.active],
+                        ['metricsSuspended', metrics.data.registrations.suspended],
+                        ['metricsCreated', metrics.data.workouts.created.total],
+                        ['metricsPlanned', metrics.data.workouts.created.planned],
+                        ['metricsInProgress', metrics.data.workouts.created.inProgress],
+                        ['metricsCreatedCompleted', metrics.data.workouts.created.completed],
+                        ['metricsCancelled', metrics.data.workouts.created.cancelled],
+                        ['metricsCompleted', metrics.data.workouts.completedDuringWindow],
+                        ['metricsParticipants24h', metrics.data.workoutParticipants.last24Hours],
+                        ['metricsParticipants7d', metrics.data.workoutParticipants.last7Days],
+                        ['metricsParticipants30d', metrics.data.workoutParticipants.last30Days],
+                      ] as const
+                    ).map(([label, count]) => (
+                      <div key={label}>
+                        <dt className="text-sm text-muted-foreground">{t(label)}</dt>
+                        <dd className="text-lg font-semibold tabular-nums">
+                          {counts.format(count)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </>
+              ) : (
+                <p>
+                  {metrics.kind === 'forbidden' ? t('metricsForbidden') : t('metricsUnavailable')}
+                </p>
+              )}
+              {metrics.kind !== 'forbidden' && (
+                <AdminRetryForm action="/#admin-metrics-heading" label={t('metricsRefresh')}>
+                  <input type="hidden" name="retry" value={retryAttempt === '1' ? '0' : '1'} />
+                </AdminRetryForm>
+              )}
+            </Card>
+          </section>
+
           <section aria-labelledby="admin-modules-heading">
             <Card className="space-y-5 p-6">
               <div className="space-y-2">
                 <h2 id="admin-modules-heading" className="text-xl font-semibold">
                   {t('plannedModulesTitle')}
                 </h2>
-                <p className="text-sm text-muted-foreground">{t('comingSoon')}</p>
               </div>
               <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 <li>
