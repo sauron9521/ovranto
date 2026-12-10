@@ -8,6 +8,7 @@ export async function verifyAdminTotp(
     mode: 'same-origin',
     cache: 'no-store',
     redirect: 'error',
+    signal: AbortSignal.timeout(5000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   });
@@ -18,6 +19,9 @@ export async function verifyAdminTotp(
   const body: unknown = await response.json();
   return body !== null &&
     typeof body === 'object' &&
+    !Array.isArray(body) &&
+    Object.keys(body).length === 1 &&
+    Object.hasOwn(body, 'mfaRequired') &&
     'mfaRequired' in body &&
     body.mfaRequired === false
     ? 'verified'
