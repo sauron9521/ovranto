@@ -47,6 +47,27 @@ after membership/session/factor locks. Self-target commands and commands
 that modify the operator session require separate review. PostgreSQL
 concurrency and rollback evidence is required before any route is enabled.
 
+### Transaction-bound status execution
+
+The private Accounts provider now offers an internal
+`transitionWithinTransaction(tx, actorId, command)` method. It validates the
+strict command, refuses self-targeting and preserves the legacy allowlist,
+locked operator role and transition policy. It shares the same status,
+revocation and audit implementation as the standalone transaction. It
+re-reads both users in stable order using `FOR UPDATE NOWAIT` so an unexpected
+conflicting lock cannot cause a reverse-order wait. NOWAIT is not proof
+of previously held locks: callers must already have acquired both user
+locks before membership/session/factor locks. The caller must propagate
+failures out of the enclosing transaction to roll back all writes.
+
+No HTTP route or step-up caller uses this method yet. It does not verify
+MFA or persisted membership authority itself. Before composition, require
+the trusted principal, current session and membership checks, and the
+last-superadmin policy review. The existing legacy authorization is not
+a substitute for those checks. The PostgreSQL regression exercises
+rollback and commit with a synthetic factor-step claim; it is not proof of
+real password/TOTP or browser authorization.
+
 ## Stateless JWT fence
 
 The nullable authInvalidatedAt column defaults to NULL, preserving current
