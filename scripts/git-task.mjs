@@ -102,7 +102,7 @@ export function startTask({ cwd = process.cwd(), name, path, apply = false, expe
   return { action: apply ? 'started' : 'start-plan', name, path: target, base };
 }
 
-function openPrs(cwd, repo, name, github) {
+function branchPrs(cwd, repo, name, github, state = 'open') {
   const rows = JSON.parse(
     github(cwd, [
       'pr',
@@ -110,7 +110,7 @@ function openPrs(cwd, repo, name, github) {
       '--repo',
       repo,
       '--state',
-      'open',
+      state,
       '--head',
       name,
       '--limit',
@@ -171,6 +171,7 @@ export function publishTask({
   github = gh,
   getRepository = repository,
   registeredTask,
+  resumeExpectedHead,
 }) {
   if (!title?.trim() || !bodyFile) throw new Error('A PR title and body file are required');
   const body = resolve(cwd, bodyFile);
@@ -181,16 +182,32 @@ export function publishTask({
   const base = verifyBase(cwd).live;
   if (sha === base || !ancestor(cwd, base, sha))
     throw new Error('Task must contain commits on the verified current main');
+  const resume = resumeExpectedHead !== undefined;
+  if (resume) {
+    if (
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(resumeExpectedHead) ||
+      registeredTask?.status !== 'active' ||
+      registeredTask.prNumber !== null ||
+      registeredTask.headSha !== resumeExpectedHead ||
+      registeredTask.branch !== name
+    )
+      throw new Error(
+        'Resume requires an active claim without a PR and exact recorded previous head',
+      );
+    if (!ancestor(cwd, resumeExpectedHead, sha) || ancestor(cwd, resumeExpectedHead, base))
+      throw new Error('Resume must preserve the previous unmerged head on verified current main');
+  }
   if (registeredTask) {
-    if (name !== registeredTask.branch || sha !== registeredTask.headSha)
+    if (name !== registeredTask.branch || (!resume && sha !== registeredTask.headSha))
       throw new Error('Recorded task head changed');
     assertTaskDiffScope({ cwd, base, head: sha, scopes: registeredTask.scopes });
   }
   const remote = remoteTip(cwd, name);
-  const existing = openPrs(cwd, repo, name, github);
+  const existing = branchPrs(cwd, repo, name, github, resume ? 'all' : 'open');
   if (existing.length) {
     if (
       existing.length === 1 &&
+      existing[0].state === 'OPEN' &&
       sameRepository(existing[0], repo) &&
       existing[0].baseRefName === 'main' &&
       existing[0].headRefOid === sha &&
@@ -198,14 +215,35 @@ export function publishTask({
       remote === sha
     )
       return { action: 'already-open', pr: existing[0] };
-    throw new Error('An open PR already uses this branch; review manually');
+    throw new Error(
+      'An open PR already uses this branch or prior PR history requires manual review',
+    );
   }
   if (registeredTask?.prNumber)
     throw new Error('Recorded PR is not open; reconcile task before publication');
-  if (remote && remote !== sha)
-    throw new Error('Remote branch has a different tip; review manually');
-  if (!apply) return { action: 'publish-plan', name, sha, base, repo, remote };
-  if (!remote) {
+  if (resume ? !remote || ![resumeExpectedHead, sha].includes(remote) : remote && remote !== sha)
+    throw new Error(
+      'Remote branch has a different tip or is absent during resume; review manually',
+    );
+  if (!apply)
+    return {
+      action: resume ? 'resume-publication-plan' : 'publish-plan',
+      name,
+      sha,
+      base,
+      repo,
+      remote,
+      ...(resume ? { previousHead: resumeExpectedHead } : {}),
+    };
+  if (!remote || (resume && remote !== sha)) {
+    if (
+      resume &&
+      (remoteTip(cwd, name) !== resumeExpectedHead ||
+        branchPrs(cwd, repo, name, github, 'all').length ||
+        verifyBase(cwd).live !== base ||
+        cleanTask(cwd).sha !== sha)
+    )
+      throw new Error('Task, base or PR history changed before resume');
     requireHook(cwd);
     git(cwd, [
       '-c',
@@ -214,7 +252,7 @@ export function publishTask({
       '--no-follow-tags',
       '--recurse-submodules=no',
       'origin',
-      'refs/heads/' + name + ':refs/heads/' + name,
+      (resume ? sha : 'refs/heads/' + name) + ':refs/heads/' + name,
     ]);
   }
   const fresh = cleanTask(cwd);
@@ -225,6 +263,8 @@ export function publishTask({
     verifyBase(cwd).live !== base
   )
     throw new Error('Task or base changed during publication; review remote branch before retry');
+  if (resume && branchPrs(cwd, repo, name, github, 'all').length)
+    throw new Error('PR history changed during resume; inspect before retry');
   const url = github(cwd, [
     'pr',
     'create',
@@ -270,7 +310,7 @@ export function updatePublishedTask({
 
   function inspect() {
     const remote = remoteTip(cwd, name);
-    const rows = openPrs(cwd, repo, name, github);
+    const rows = branchPrs(cwd, repo, name, github);
     const pr = rows[0];
     if (
       rows.length !== 1 ||
@@ -351,7 +391,7 @@ export function finishTask({
     : null;
   const registered = trees(cwd).filter((tree) => tree.branch === name);
   const remote = remoteTip(cwd, name);
-  const open = openPrs(cwd, repo, name, github);
+  const open = branchPrs(cwd, repo, name, github);
   const blockers = [];
   if (local && local !== pr.headRefOid) blockers.push('local-tip-differs');
   if (remote) blockers.push('remote-branch-present');
@@ -381,7 +421,7 @@ export function parseTaskArgs(args) {
   const [action, ...flags] = args;
   const allowed = {
     start: ['--branch', '--path', '--apply'],
-    pr: ['--title', '--body-file', '--apply', '--update', '--expected-head'],
+    pr: ['--title', '--body-file', '--apply', '--update', '--resume-published', '--expected-head'],
     finish: ['--number'],
   }[action];
   if (!allowed) throw new Error('Expected start, pr or finish');
@@ -390,7 +430,8 @@ export function parseTaskArgs(args) {
     const flag = flags[i];
     if (!allowed.includes(flag) || values.has(flag))
       throw new Error('Unknown or duplicate flag: ' + flag);
-    if (flag === '--apply' || flag === '--update') values.set(flag, true);
+    if (flag === '--apply' || flag === '--update' || flag === '--resume-published')
+      values.set(flag, true);
     else {
       if (!flags[i + 1] || flags[i + 1].startsWith('--'))
         throw new Error('Missing value for ' + flag);
@@ -403,6 +444,7 @@ export function parseTaskArgs(args) {
   if (action === 'pr') {
     if (values.has('--update')) {
       if (
+        values.has('--resume-published') ||
         values.has('--title') ||
         values.has('--body-file') ||
         !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(values.get('--expected-head') ?? '')
@@ -410,7 +452,24 @@ export function parseTaskArgs(args) {
         throw new Error('Update requires --expected-head and no creation arguments');
       return { action: 'update-pr', expectedHead: values.get('--expected-head'), apply };
     }
-    if (values.has('--expected-head')) throw new Error('--expected-head requires --update');
+    if (values.has('--resume-published')) {
+      const resumeExpectedHead = values.get('--expected-head');
+      if (
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(resumeExpectedHead ?? '') ||
+        !values.get('--title')?.trim() ||
+        !values.get('--body-file')
+      )
+        throw new Error('Resume requires --expected-head, --title and --body-file');
+      return {
+        action: 'resume-publication',
+        resumeExpectedHead,
+        title: values.get('--title'),
+        bodyFile: values.get('--body-file'),
+        apply,
+      };
+    }
+    if (values.has('--expected-head'))
+      throw new Error('--expected-head requires --update or --resume-published');
     return { action, title: values.get('--title'), bodyFile: values.get('--body-file'), apply };
   }
   return { action, number: values.get('--number') };
@@ -429,11 +488,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
             ? withGitGuard({ action: 'publish' }, ({ task }) =>
                 publishTask({ ...args, registeredTask: task }),
               )
-            : args.action === 'update-pr'
-              ? withGitGuard({ action: 'update-pr', expectedHead: args.expectedHead }, ({ task }) =>
-                  updatePublishedTask({ ...args, registeredTask: task }),
+            : args.action === 'resume-publication'
+              ? withGitGuard(
+                  { action: 'resume-publication', expectedHead: args.resumeExpectedHead },
+                  ({ task }) => publishTask({ ...args, registeredTask: task }),
                 )
-              : finishTask(args),
+              : args.action === 'update-pr'
+                ? withGitGuard(
+                    { action: 'update-pr', expectedHead: args.expectedHead },
+                    ({ task }) => updatePublishedTask({ ...args, registeredTask: task }),
+                  )
+                : finishTask(args),
         null,
         2,
       ),
