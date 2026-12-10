@@ -71,7 +71,15 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
         : await readCompatibleApiRoute('/v1/auth/admin-session', undefined, (versioned) =>
             api.GET(versioned ? '/v1/auth/admin-session' : '/auth/admin-session'),
           );
-    if (verified.response.status !== 200 || verified.data?.role !== 'ADMIN') {
+    const identity = verified.data;
+    const hasPersistedIdentity =
+      typeof identity?.id === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity.id);
+    if (
+      verified.response.status !== 200 ||
+      identity?.role !== 'ADMIN' ||
+      (mode === 'persisted-totp' && !hasPersistedIdentity)
+    ) {
       await discardSession(admin('forbidden'));
       return;
     }

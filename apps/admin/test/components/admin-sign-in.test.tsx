@@ -137,7 +137,10 @@ describe('Admin sign-in with the persisted TOTP flow selected', () => {
 
   it('accepts a leading-zero code and verifies the resulting session before navigating', async () => {
     fetchProof.mockResolvedValueOnce(Response.json({ mfaRequired: false }));
-    get.mockResolvedValueOnce({ response: { status: 200 }, data: { role: 'ADMIN' } });
+    get.mockResolvedValueOnce({
+      response: { status: 200 },
+      data: { id: 'f09d7567-626e-45d8-99f1-829ce4204fbd', role: 'ADMIN' },
+    });
     const input = await begin();
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(input.autocomplete).toBe('one-time-code');
@@ -343,6 +346,26 @@ describe('Admin sign-in with the persisted TOTP flow selected', () => {
     expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
     expect(get).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { role: 'ADMIN' },
+    { id: '', role: 'ADMIN' },
+    { id: 'not-a-uuid', role: 'ADMIN' },
+    { id: 123, role: 'ADMIN' },
+    { id: 'f09d7567-626e-45d8-99f1-829ce4204fbd', role: 'ATHLETE' },
+  ])('rejects an invalid persisted session identity after TOTP: %j', async (data) => {
+    fetchProof.mockResolvedValueOnce(Response.json({ mfaRequired: false }));
+    get.mockResolvedValueOnce({ response: { status: 200 }, data });
+    verify(await begin());
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.forbidden'));
+    expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
+    expect(fetchProof).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(screen.queryByLabelText('admin.totpCode')).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 
   it('rejects an unavailable v1 session after proof without falling back to legacy authority', async () => {
