@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { AdminUsersReadService, type AdminUsersReadActor } from '#core/accounts/public-api';
 import { AdminWorkoutMetricsService } from '#core/workouts/public-api';
+import type { AdminDashboardMetricsResponse } from './admin-dashboard-metrics.response.js';
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const windowSchema = z.object({ from: z.iso.datetime(), toExclusive: z.iso.datetime() });
@@ -41,7 +42,7 @@ export class AdminDashboardMetricsService {
     private readonly workouts: AdminWorkoutMetricsService,
   ) {}
 
-  async read(actor: AdminUsersReadActor) {
+  async read(actor: AdminUsersReadActor): Promise<AdminDashboardMetricsResponse> {
     const asOf = new Date();
     // Sequential transactions: do not contend for the same operator locks
     // in parallel. Same reference time, not a cross-feature MVCC snapshot.

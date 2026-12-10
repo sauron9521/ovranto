@@ -10,6 +10,7 @@ import { AdminWorkoutMetricsService } from '#core/workouts/public-api';
 import { AdminApiModule } from '../../admin-api.module.js';
 import { AdminDashboardApiModule } from '../admin-dashboard-api.module.js';
 import { AdminDashboardMetricsService } from '../admin-dashboard-metrics.service.js';
+import { adminDashboardMetricsResponseSchema } from '../admin-dashboard-metrics.response.js';
 
 const actor = { id: 'operator', role: 'ADMIN' as const };
 const windowFor = (time: Date) => ({
@@ -140,5 +141,45 @@ describe('internal Admin dashboard composition', () => {
     } finally {
       await module.close();
     }
+  });
+});
+
+describe('candidate dashboard response contract', () => {
+  it('accepts the actual aggregate projection and rejects unknown nested fields or invalid counts', async () => {
+    const result = await setup().service.read(actor);
+    expect(adminDashboardMetricsResponseSchema.parse(result)).toEqual(result);
+    expect(
+      adminDashboardMetricsResponseSchema.safeParse({ ...result, email: 'unexpected' }).success,
+    ).toBe(false);
+    expect(
+      adminDashboardMetricsResponseSchema.safeParse({
+        ...result,
+        registrations: { ...result.registrations, active: -1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      adminDashboardMetricsResponseSchema.safeParse({
+        ...result,
+        workouts: {
+          ...result.workouts,
+          created: { ...result.workouts.created, athleteId: 'unexpected' },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      adminDashboardMetricsResponseSchema.safeParse({
+        ...result,
+        workoutParticipants: {
+          ...result.workoutParticipants,
+          last30Days: Number.MAX_SAFE_INTEGER + 1,
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      adminDashboardMetricsResponseSchema.safeParse({
+        ...result,
+        window: { from: 'invalid', toExclusive: result.window.toExclusive },
+      }).success,
+    ).toBe(false);
   });
 });

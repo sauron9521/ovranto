@@ -169,3 +169,43 @@ permission, origin, session purpose, rate limit, audit and no-store
 response behavior. Review actual generated queries and contention,
 including the existing exclusive Workouts operator lock. API schema,
 generated client, UI, and staging acceptance remain separate steps.
+
+## Composed service integration baseline (#296)
+
+The candidate response contract is a strict, local Zod schema for the
+existing aggregate-only projection. It rejects unknown fields, invalid
+timestamps and counts outside the nonnegative safe-integer range. It is
+not yet a registered OpenAPI operation or generated client contract.
+
+The integration test
+`test/integration/infra/admin-dashboard-metrics.integration.e2e-spec.ts`
+uses the actual Nest feature modules, PostgreSQL and existing permission
+checks, not mocked aggregate readers. It validates fixture deltas,
+deduplication, deletion exclusion, response shape, four concurrent reads
+and rejection of unauthorized or suspended operators.
+
+Measured on 2026-12-10 against isolated PostgreSQL 17.12 in Docker
+(tmpfs, current migrations, 100 synthetic athletes and 2,000 workouts):
+
+| Sample       | Service elapsed (ms) | Driver calls | Driver total (ms) |
+| ------------ | -------------------: | -----------: | ----------------: |
+| Sequential   |                34.30 |            8 |             19.17 |
+| Concurrent 1 |                45.81 |            8 |             25.69 |
+| Concurrent 2 |                67.43 |            8 |             27.92 |
+| Concurrent 3 |                82.23 |            8 |             40.49 |
+| Concurrent 4 |                96.44 |            8 |             43.54 |
+
+All calls completed without driver errors. Optional reporting uses
+the existing request-local timing collector and excludes identities,
+SQL, bind values and result payloads. Timing is observational, not a CI
+latency threshold. Run with `API_PERF_EXPLAIN_REPORT=1` against a
+disposable migrated test database to reproduce the service profile.
+
+This sample uses the same operator for all four concurrent reads and
+includes service validation and transaction overhead, but excludes HTTP
+transport, cookie authentication, origin checks and rate limiting.
+It does not isolate lock-wait time or establish production capacity.
+Larger mixed read/write workloads and route-level security acceptance
+remain outstanding. Before adding a controller, choose its explicit
+feature owner under ADR-010 and keep the controller ownership guard
+intact. No HTTP route is enabled by this change.
