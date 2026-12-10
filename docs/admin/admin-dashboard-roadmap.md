@@ -73,3 +73,24 @@ client contract or Dashboard UI is added. Before exposure, coordinate a
 reviewed read boundary, consistent dashboard reference time, permission
 and privacy review and representative query plans. No index is added
 without measurement. These counts do not establish DAU/MAU.
+
+## Internal workout participation metrics (#296)
+
+The same authorized workout snapshot reports distinct athletes with at
+least one currently COMPLETED workout in rolling 24-hour, 7-day and
+30-day windows. Each window includes its start and excludes the common
+reference time. Athletes with multiple completions count once per window.
+The intervals are nested; do not sum them. Workouts of currently deleted
+athletes are excluded; suspended but non-deleted athletes retain their
+historical completions. A missing completion timestamp cannot qualify.
+
+The existing completion count and all three participation counts now
+share one parameterized PostgreSQL aggregate. No athlete identities are
+materialized outside the database. Counts are converted to safe JSON
+integers and malformed or unavailable results fail closed. The service
+retains the same permission checks, snapshot and transaction timeout.
+
+This is workout participation, not general product DAU/WAU/MAU, login
+activity or retention. Do not infer usage of other product features from
+these measures. No new tracking, route, index or UI is enabled. Query
+plans, privacy and load evidence remain required before exposure.

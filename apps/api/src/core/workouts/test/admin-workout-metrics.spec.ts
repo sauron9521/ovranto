@@ -15,7 +15,10 @@ const start = new Date('2026-11-10T12:30:00.000Z');
 
 function setup() {
   const tx = {
-    workout: { groupBy: vi.fn().mockResolvedValue([]), count: vi.fn().mockResolvedValue(0) },
+    workout: { groupBy: vi.fn().mockResolvedValue([]), count: vi.fn() },
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue([{ completed: 0n, last24Hours: 0n, last7Days: 0n, last30Days: 0n }]),
   };
   const client = tx as unknown as Prisma.TransactionClient;
   const prisma = {
@@ -46,21 +49,33 @@ describe('Admin workout metrics aggregate', () => {
       { status: 'PLANNED', _count: { _all: 4 } },
       { status: 'CANCELLED', _count: { _all: 1 } },
     ]);
-    tx.workout.count.mockResolvedValue(5);
+    tx.$queryRaw.mockResolvedValue([
+      { completed: 5n, last24Hours: 1n, last7Days: 2n, last30Days: 3n },
+    ]);
     const range = { gte: start, lt: end };
     expect(await repository.readAdminWorkoutMetrics(client, end)).toEqual({
       window: { from: start.toISOString(), toExclusive: end.toISOString() },
       created: { total: 7, planned: 4, inProgress: 0, completed: 2, cancelled: 1 },
       completedDuringWindow: 5,
+      workoutParticipants: { last24Hours: 1, last7Days: 2, last30Days: 3 },
     });
     expect(tx.workout.groupBy).toHaveBeenCalledExactlyOnceWith({
       by: ['status'],
       where: { athlete: { deletedAt: null }, createdAt: range },
       _count: { _all: true },
     });
-    expect(tx.workout.count).toHaveBeenCalledExactlyOnceWith({
-      where: { athlete: { deletedAt: null }, status: 'COMPLETED', completedAt: range },
-    });
+    expect(tx.workout.count).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    const [sql, day, week, lower, upper] = tx.$queryRaw.mock.calls[0]!;
+    expect(sql.join('?')).toContain('COUNT(DISTINCT w."athlete_id")');
+    expect(sql.join('?')).toContain('u."deleted_at" IS NULL');
+    expect(sql.join('?')).toContain(`w."status" = 'COMPLETED'`);
+    expect([day, week, lower, upper]).toEqual([
+      new Date('2026-12-09T12:30:00.000Z'),
+      new Date('2026-12-03T12:30:00.000Z'),
+      start,
+      end,
+    ]);
   });
 
   it('returns zeros only for successful empty aggregates', async () => {
@@ -68,10 +83,25 @@ describe('Admin workout metrics aggregate', () => {
     expect(await repository.readAdminWorkoutMetrics(client, end)).toMatchObject({
       created: { total: 0, planned: 0, inProgress: 0, completed: 0, cancelled: 0 },
       completedDuringWindow: 0,
+      workoutParticipants: { last24Hours: 0, last7Days: 0, last30Days: 0 },
     });
-    tx.workout.count.mockRejectedValueOnce(new Error('database unavailable'));
+    tx.$queryRaw.mockRejectedValueOnce(new Error('database unavailable'));
     await expect(repository.readAdminWorkoutMetrics(client, end)).rejects.toThrow(
       'database unavailable',
+    );
+  });
+
+  it('fails closed for a missing row or a count beyond the safe JSON integer range', async () => {
+    const { repository, tx, client } = setup();
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(repository.readAdminWorkoutMetrics(client, end)).rejects.toThrow(
+      'Missing workout activity aggregate',
+    );
+    tx.$queryRaw.mockResolvedValueOnce([
+      { completed: 9007199254740992n, last24Hours: 0n, last7Days: 0n, last30Days: 0n },
+    ]);
+    await expect(repository.readAdminWorkoutMetrics(client, end)).rejects.toThrow(
+      'Invalid workout activity count',
     );
   });
 
@@ -82,6 +112,7 @@ describe('Admin workout metrics aggregate', () => {
     );
     expect(tx.workout.groupBy).not.toHaveBeenCalled();
     expect(tx.workout.count).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('uses the current Accounts authority and one bounded snapshot transaction', async () => {
@@ -121,5 +152,6 @@ describe('Admin workout metrics aggregate', () => {
     await expect(service.read(operator)).rejects.toBeInstanceOf(ForbiddenException);
     expect(tx.workout.groupBy).not.toHaveBeenCalled();
     expect(tx.workout.count).not.toHaveBeenCalled();
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 });
