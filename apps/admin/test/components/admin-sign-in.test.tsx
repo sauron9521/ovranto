@@ -153,6 +153,7 @@ describe('Admin sign-in with the persisted TOTP flow selected', () => {
       mode: 'same-origin',
       cache: 'no-store',
       redirect: 'error',
+      signal: expect.any(AbortSignal),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: '012345' }),
     });
@@ -268,6 +269,67 @@ describe('Admin sign-in with the persisted TOTP flow selected', () => {
     expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
     expect(get).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mfaRequired: false, unexpected: true },
+    { mfaRequired: 'false' },
+    [{ mfaRequired: false }],
+    {},
+  ])('rejects a non-contract TOTP proof response: %j', async (body) => {
+    fetchProof.mockResolvedValueOnce(Response.json(body));
+    verify(await begin());
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.totpUnavailable'),
+    );
+    expect(fetchProof).toHaveBeenCalledOnce();
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('discards the session when proof returns malformed JSON', async () => {
+    fetchProof.mockResolvedValueOnce(new Response('{', { status: 200 }));
+    verify(await begin());
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('admin.totpUnavailable'),
+    );
+    expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+    expect(get).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('bounds TOTP verification and fails closed without replay when its signal aborts', async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    try {
+      fetchProof.mockImplementationOnce(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error('proof timed out')), {
+              once: true,
+            });
+          }),
+      );
+      verify(await begin());
+      await waitFor(() => expect(fetchProof).toHaveBeenCalledOnce());
+      expect(timeout).toHaveBeenCalledWith(5000);
+      expect(fetchProof.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+      controller.abort();
+
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe('admin.totpUnavailable'),
+      );
+      expect(screen.queryByLabelText('admin.totpCode')).toBeNull();
+      expect(fetchProof).toHaveBeenCalledOnce();
+      expect(post).toHaveBeenLastCalledWith('/v1/auth/admin-sign-out');
+      expect(get).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it('discards the session after an ambiguous TOTP transport failure', async () => {
