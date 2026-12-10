@@ -24,3 +24,27 @@ Before launching privileged admin operations, design persisted RBAC
 delegation, tamper-resistant audit storage, authorization tests and
 reversible admin workflows. Existing operator allowlist and structured
 logging are foundations, not those completed requirements.
+
+## Internal registration metrics foundation (#296)
+
+The Accounts feature now prepares one internal, unrouted aggregate read.
+It counts currently non-deleted accounts created during a fixed rolling
+30-day interval, including its start and excluding its end. The service
+owns the reference time; the caller cannot specify arbitrary intervals.
+The counts include every existing account role and split the cohort into
+currently ACTIVE and SUSPENDED accounts. They are not historical signup
+events, DAU/MAU, or lifetime totals. A deleted registration is excluded
+even if it was originally created in the window.
+
+The service requires the existing `admin.metrics.read` permission under
+the current legacy operator policy. The repository rechecks the current
+operator row under the existing shared read lock and runs a single
+bounded grouped aggregate with a transaction timeout. No individual
+account data, identifier or credential is returned. Empty results are
+zero; failures must remain unavailable, not synthetic zeros.
+
+No endpoint, generated client or Dashboard UI is enabled in this slice.
+Before exposure, review metric semantics, privacy, permission/route
+composition, query plans and statement cost on representative data.
+Do not add speculative indexes. Workout metrics, moderation, billing
+and independent service uptime remain separate.

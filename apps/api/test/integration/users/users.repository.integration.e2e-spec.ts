@@ -61,6 +61,40 @@ describe('UsersRepository integration (e2e)', () => {
     }
   }, 20_000);
 
+  it('counts only non-deleted registrations inside a fixed 30-day cohort', async () => {
+    // Historical isolated fixture interval, independent of the real clock.
+    const from = new Date('2002-01-01T12:00:00.000Z');
+    const end = new Date('2002-01-31T12:00:00.000Z');
+    const operator = await prisma.user.create({
+      data: { email: createEmail('metrics-operator'), passwordHash, role: 'ADMIN' },
+    });
+    const before = await repository.readRegistrationMetricsForAdmin(operator.id, end);
+    await prisma.user.createMany({
+      data: [
+        { email: createEmail('metrics-start'), passwordHash, createdAt: from },
+        {
+          email: createEmail('metrics-inside'),
+          passwordHash,
+          createdAt: new Date(end.getTime() - 1),
+          status: 'SUSPENDED',
+        },
+        {
+          email: createEmail('metrics-before'),
+          passwordHash,
+          createdAt: new Date(from.getTime() - 1),
+        },
+        { email: createEmail('metrics-end'), passwordHash, createdAt: end },
+        { email: createEmail('metrics-deleted'), passwordHash, createdAt: from, deletedAt: end },
+      ],
+    });
+    await expect(repository.readRegistrationMetricsForAdmin(operator.id, end)).resolves.toEqual({
+      window: { from: from.toISOString(), toExclusive: end.toISOString() },
+      registrations: before.registrations + 2,
+      activeRegistrations: before.activeRegistrations + 1,
+      suspendedRegistrations: before.suspendedRegistrations + 1,
+    });
+  });
+
   it('creates a user without exposing the password hash', async () => {
     const email = createEmail('create');
 

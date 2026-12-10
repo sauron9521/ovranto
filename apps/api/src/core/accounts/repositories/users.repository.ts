@@ -27,11 +27,11 @@ export class UsersRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   /** The service checks the authenticated actor's operator allowlist first.
-   * Hold the current account's shared row lock through the directory read;
+   * Hold the current account's shared row lock through the administrative read;
    * suspension, deletion and role updates must serialize before or after it.
    * This read-only path never locks a target account.
    */
-  private async assertCurrentDirectoryOperator(tx: Prisma.TransactionClient, operatorId: string) {
+  private async assertCurrentAdminReadOperator(tx: Prisma.TransactionClient, operatorId: string) {
     const operators = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id"
       FROM "users"
@@ -64,7 +64,7 @@ export class UsersRepository {
     };
     const skip = (query.page - 1) * query.limit;
     return this.prisma.$transaction(async (tx) => {
-      await this.assertCurrentDirectoryOperator(tx, operatorId);
+      await this.assertCurrentAdminReadOperator(tx, operatorId);
       const data = await tx.user.findMany({
         where,
         skip,
@@ -89,12 +89,44 @@ export class UsersRepository {
   /** Explicitly allowlisted operator details; never select credentials or profile data. */
   async findForAdminDetails(id: string, operatorId: string) {
     return this.prisma.$transaction(async (tx) => {
-      await this.assertCurrentDirectoryOperator(tx, operatorId);
+      await this.assertCurrentAdminReadOperator(tx, operatorId);
       return tx.user.findUnique({
         where: { id, deletedAt: null },
         select: adminUserDetailSelect,
       });
     });
+  }
+
+  /**
+   * A fixed rolling 30-day cohort, excluding deleted accounts. Return only
+   * aggregate counts, never identity or profile rows. The caller must first
+   * authorize the metrics permission using a trusted Admin principal.
+   */
+  async readRegistrationMetricsForAdmin(operatorId: string, asOf: Date) {
+    const end = new Date(asOf.getTime());
+    const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+      throw new RangeError('Invalid registration metrics time');
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.assertCurrentAdminReadOperator(tx, operatorId);
+        const groups = await tx.user.groupBy({
+          by: ['status'],
+          where: { deletedAt: null, createdAt: { gte: start, lt: end } },
+          _count: { _all: true },
+        });
+        const active = groups.find((group) => group.status === 'ACTIVE')?._count._all ?? 0;
+        const suspended = groups.find((group) => group.status === 'SUSPENDED')?._count._all ?? 0;
+        return {
+          window: { from: start.toISOString(), toExclusive: end.toISOString() },
+          registrations: active + suspended,
+          activeRegistrations: active,
+          suspendedRegistrations: suspended,
+        };
+      },
+      { maxWait: 5_000, timeout: 5_000 },
+    );
   }
 
   async create(email: string, passwordHash: string) {
