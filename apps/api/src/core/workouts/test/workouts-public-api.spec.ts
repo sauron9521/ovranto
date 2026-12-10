@@ -2,10 +2,16 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { ForbiddenException } from '@nestjs/common';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { assertWorkoutAthlete, WorkoutsService, type WorkoutActor } from '../public-api.js';
+import {
+  AdminWorkoutMetricsService,
+  assertWorkoutAthlete,
+  WorkoutsService,
+  type WorkoutActor,
+} from '../public-api.js';
 import type { WorkoutActor as InternalWorkoutActor } from '../types/workout.types.js';
 import { assertWorkoutAthlete as internalAssertWorkoutAthlete } from '../policies/workout-access.policy.js';
 
+import { AdminWorkoutMetricsService as InternalAdminWorkoutMetricsService } from '../services/admin-workout-metrics.service.js';
 import { WorkoutsService as InternalWorkoutsService } from '../services/workouts.service.js';
 import { WorkoutsModule } from '../workouts.module.js';
 
@@ -19,9 +25,13 @@ describe('Workouts public contract', () => {
     expectTypeOf<WorkoutActor['id']>().toEqualTypeOf<string>();
   });
 
-  it('re-exports the existing service and preserves its sole Nest export', () => {
+  it('re-exports only the approved workout service and privileged metrics provider', () => {
     expect(WorkoutsService).toBe(InternalWorkoutsService);
-    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, WorkoutsModule)).toEqual([WorkoutsService]);
+    expect(AdminWorkoutMetricsService).toBe(InternalAdminWorkoutMetricsService);
+    expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, WorkoutsModule)).toEqual([
+      WorkoutsService,
+      AdminWorkoutMetricsService,
+    ]);
   });
 
   it('accepts only persisted athlete capability and denies admins', () => {
