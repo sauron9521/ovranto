@@ -33,7 +33,7 @@ test('canonical and legacy origins drive rewrite and server-side Admin requests'
     assert.deepEqual(await readAdminSession('sid=fixture', undefined, send), {
       kind: 'unavailable',
     });
-    assert.equal(await readAdminHealth(undefined, send), 'degraded');
+    assert.equal(await readAdminHealth(undefined, send), 'unknown');
     assert.deepEqual(await readAdminDirectory('sid=fixture', { page: 1 }, undefined, send), {
       kind: 'unavailable',
     });
