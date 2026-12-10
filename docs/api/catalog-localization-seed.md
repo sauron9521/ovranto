@@ -36,3 +36,5 @@ The first run on a fresh database should insert 246 translations and the second
 should insert zero. API locale selection, localized search, permissions and
 Admin editing/preview require separate HTTP and UI acceptance under #308,
 #296 and #332. No new API contract, dependency or Prisma migration is required.
+
+See [NestJS internationalization evaluation](internationalization-evaluation.md) for the conditional API locale adapter decision and acceptance gates.
