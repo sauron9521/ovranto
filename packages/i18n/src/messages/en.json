@@ -1186,6 +1186,7 @@
     "metricsRefresh": "Refresh metrics",
     "metricsForbidden": "You do not have permission to view these metrics.",
     "metricsUnavailable": "Metrics are temporarily unavailable.",
+    "metricsSessionRejected": "The metrics service did not accept this session. No metrics are displayed.",
     "signInTitle": "Administrator sign in",
     "signingIn": "Signing in…",
     "signInFailed": "Sign-in failed. Check your credentials.",

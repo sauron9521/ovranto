@@ -24,11 +24,19 @@ export default async function AdminHomePage({
   const [t, common] = await Promise.all([getTranslations('admin'), getTranslations('common')]);
   const retryAttempt = (await searchParams)?.retry;
   const cookie = (await headers()).get('cookie') ?? '';
-  const session = await readAdminSession(cookie);
+  let session = await readAdminSession(cookie);
   const metrics = session.kind === 'admin' ? await readAdminDashboardMetrics(cookie) : session;
 
-  if (session.kind !== 'admin' || metrics.kind === 'unauthenticated') {
-    const reason = session.kind === 'admin' ? 'unauthenticated' : session.kind;
+  // A feature endpoint can reject a valid console session during an authority
+  // transition. Recheck the canonical session; never render rejected metrics.
+  if (session.kind === 'admin' && metrics.kind === 'unauthenticated') {
+    const verified = await readAdminSession(cookie);
+    session =
+      verified.kind === 'admin' && verified.id !== session.id ? { kind: 'forbidden' } : verified;
+  }
+
+  if (session.kind !== 'admin') {
+    const reason = session.kind;
     const messages = {
       unauthenticated: t('unauthenticated'),
       forbidden: t('forbidden'),
@@ -248,7 +256,11 @@ export default async function AdminHomePage({
                 </>
               ) : (
                 <p>
-                  {metrics.kind === 'forbidden' ? t('metricsForbidden') : t('metricsUnavailable')}
+                  {metrics.kind === 'forbidden'
+                    ? t('metricsForbidden')
+                    : metrics.kind === 'unauthenticated'
+                      ? t('metricsSessionRejected')
+                      : t('metricsUnavailable')}
                 </p>
               )}
               {metrics.kind !== 'forbidden' && (

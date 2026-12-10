@@ -238,7 +238,7 @@ describe('AdminHomePage server-side access control', () => {
     },
   );
 
-  test.each(['forbidden', 'unavailable', 'unauthenticated'] as const)(
+  test.each(['forbidden', 'unavailable'] as const)(
     'handles a metrics %s response after session verification',
     async (kind) => {
       sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
@@ -246,19 +246,51 @@ describe('AdminHomePage server-side access control', () => {
       const copy = getMessages('uk').admin;
       await renderAdminPage();
       expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
-      if (kind === 'unauthenticated') {
-        expect(screen.getByRole('link', { name: 'Увійти' }).getAttribute('href')).toBe('/sign-in');
-        expect(screen.queryByRole('navigation')).toBeNull();
-      } else {
-        expect(
-          screen.getByText(kind === 'forbidden' ? copy.metricsForbidden : copy.metricsUnavailable),
-        ).toBeTruthy();
-        expect(Boolean(screen.queryByRole('button', { name: copy.metricsRefresh }))).toBe(
-          kind === 'unavailable',
-        );
-      }
+      expect(
+        screen.getByText(kind === 'forbidden' ? copy.metricsForbidden : copy.metricsUnavailable),
+      ).toBeTruthy();
+      expect(Boolean(screen.queryByRole('button', { name: copy.metricsRefresh }))).toBe(
+        kind === 'unavailable',
+      );
+      expect(sessionMock).toHaveBeenCalledOnce();
     },
   );
+
+  test.each(['uk', 'en'] as const)(
+    'shows no metrics when their endpoint rejects a still-valid console session (%s)',
+    async (locale) => {
+      localeState.current = locale;
+      sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
+      metricsMock.mockResolvedValue({ kind: 'unauthenticated' });
+      const copy = getMessages(locale).admin;
+      await renderAdminPage();
+      expect(sessionMock).toHaveBeenCalledTimes(2);
+      expect(metricsMock).toHaveBeenCalledOnce();
+      expect(screen.getByRole('heading', { name: copy.title })).toBeTruthy();
+      expect(screen.getByText(copy.metricsSessionRejected)).toBeTruthy();
+      expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
+    },
+  );
+
+  test.each([
+    { kind: 'unauthenticated' },
+    { kind: 'forbidden' },
+    { kind: 'unavailable' },
+    { kind: 'admin', id: 'different-admin' },
+  ])('denies the console if session revalidation is unsuccessful (%j)', async (result) => {
+    sessionMock.mockResolvedValueOnce({ kind: 'admin', id: 'admin-123' });
+    sessionMock.mockResolvedValueOnce(result);
+    metricsMock.mockResolvedValue({ kind: 'unauthenticated' });
+    const copy = getMessages('uk').admin;
+    await renderAdminPage();
+    expect(sessionMock).toHaveBeenCalledTimes(2);
+    expect(metricsMock).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: copy.unavailableTitle })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: copy.title })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
+    expect(healthMock).not.toHaveBeenCalled();
+  });
 
   test('uses English messages without changing an authenticated admin session', async () => {
     localeState.current = 'en';

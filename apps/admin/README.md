@@ -48,7 +48,9 @@ Audit and Settings stay non-interactive placeholders until server-side
 permissions and corresponding APIs are implemented. After server-side session verification, Overview
 reads `GET /v1/admin/dashboard/metrics` with the dedicated API permission `admin.metrics.read`.
 The localized report shows registrations, workouts and distinct workout participants. Refresh
-requests a new uncached snapshot. A metrics 401 returns the sign-in prompt, a 403 shows the
+requests a new uncached snapshot. A metrics 401 triggers an independent session recheck.
+If the same Admin session remains valid, only the console shell is rendered with an explicit
+metrics-session rejection and no counts. Otherwise the console is denied. A 403 shows the
 permission message and an unavailable or invalid response offers a retry. Overview also shows
 live API readiness. The Users route renders only
 PII-minimized account rows for explicitly authorized operators. No synthetic

@@ -237,4 +237,8 @@ and EN views distinguish workouts created in the window from completions during 
 window, and show unique workout participants for each rolling interval. Manual refresh
 rechecks the session and requests fresh data. Contract and component tests cover
 real zeros, malformed data and access changes. The real-API browser suite compares
-the rendered counts against PostgreSQL-backed API results.
+the rendered counts against PostgreSQL-backed API results. A metrics 401 is distinct
+from a console session failure: the canonical session is rechecked, and only the same
+currently verified principal may retain the console shell without any metrics. Failed
+or mismatched revalidation denies the console. The membership-v2 authority and metrics
+route authorization remain unchanged; this does not approve their rollout.
