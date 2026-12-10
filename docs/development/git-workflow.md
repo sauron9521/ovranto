@@ -542,6 +542,33 @@ review and preserve or restore only those known generated changes in the
 owned worktree before heartbeat. A closed or replaced PR, divergent
 remote, or changed base requires reconciliation rather than blind retries.
 
+### Recovering a pushed task without a PR
+
+If an active task's push succeeded but PR creation failed and main advanced,
+ordinary first publication and AGT08 cannot recover it. Keep the original
+claim and recorded head. Review live remote branch, all PR history, current
+main, registered scope and clean canonical worktree. If the remote equals
+the recorded head and no PR exists, merge verified origin/main into the
+owned task branch without rewriting history. Run local checks. Do not
+heartbeat the new head before this recovery operation.
+
+```sh
+pnpm git:pr --resume-published --expected-head PREVIOUS_FULL_SHA --title "fix: example" --body-file /absolute/pr.md
+pnpm git:pr --resume-published --expected-head PREVIOUS_FULL_SHA --title "fix: example" --body-file /absolute/pr.md --apply
+```
+
+This mode requires an active registered task without a PR, its exact
+previous head, current main ancestry, preserved unmerged previous commit,
+clean checkout, and in-scope net diff. It runs under the existing repository
+lock, rejects missing or unexpected remote tips and prior PR history, and
+uses normal hooks and a non-forced fast-forward push of the exact commit.
+If the push succeeded but creation failed, retry after checking the exact
+remote and local state; an already-open matching PR is returned without a
+second creation. A closed, merged, foreign or divergent PR is a blocker.
+External writers are outside the cooperative lock; coordinate them.
+Record the exact new PR head through heartbeat before owner merge.
+Never activate unreviewed tooling to recover a live task.
+
 ### Maintenance and limitations
 
 The guarded maintenance commands reject all nonterminal registered claims,

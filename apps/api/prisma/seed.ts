@@ -1,15 +1,8 @@
-import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
+
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../src/infra/database/generated/prisma/client.js';
-
-const databaseUrl = process.env['DATABASE_URL'];
-
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is required to run seed.');
-}
-
-const adapter = new PrismaPg({ connectionString: databaseUrl });
-const prisma = new PrismaClient({ adapter });
+import { PrismaClient, type Prisma } from '../src/infra/database/generated/prisma/client.js';
+import { equipmentUkNames, exerciseCopy, muscleGroupUkNames } from './seed-catalog-translations.js';
 
 const muscleGroups = [
   { name: 'Chest', slug: 'chest' },
@@ -707,60 +700,126 @@ function getRequiredId(map: Map<string, string>, slug: string, entity: string): 
   return id;
 }
 
-async function main() {
+function assertCoverage(
+  slugs: readonly string[],
+  names: Readonly<Record<string, unknown>>,
+  entity: string,
+) {
+  const expected = new Set(slugs);
+  const supplied = Object.keys(names);
+  if (
+    expected.size !== slugs.length ||
+    supplied.length !== expected.size ||
+    supplied.some((slug) => !expected.has(slug))
+  ) {
+    throw new Error(`Invalid ${entity} translation slug coverage`);
+  }
+}
+
+function assertText(value: string, maxLength?: number): void {
+  if (!value.trim() || (maxLength !== undefined && value.length > maxLength)) {
+    throw new Error('Invalid reference catalog translation text');
+  }
+}
+
+export async function seedCatalog(tx: Prisma.TransactionClient) {
+  assertCoverage(
+    muscleGroups.map((item) => item.slug),
+    muscleGroupUkNames,
+    'muscle group',
+  );
+  assertCoverage(
+    equipmentItems.map((item) => item.slug),
+    equipmentUkNames,
+    'equipment',
+  );
+  assertCoverage(
+    exercises.map((item) => item.slug),
+    exerciseCopy,
+    'exercise',
+  );
+
   let createdExercises = 0;
   let skippedExercises = 0;
+  let skippedArchived = 0;
+  let skippedCustom = 0;
+  const muscleGroupIds = new Map<string, string>();
+  const equipmentIds = new Map<string, string>();
+  const muscleTranslations: Prisma.MuscleGroupTranslationCreateManyInput[] = [];
+  const equipmentTranslations: Prisma.EquipmentTranslationCreateManyInput[] = [];
+  const exerciseTranslations: Prisma.ExerciseTranslationCreateManyInput[] = [];
 
-  await prisma.$transaction(async (tx) => {
-    const muscleGroupIds = new Map<string, string>();
-    const equipmentIds = new Map<string, string>();
+  for (const item of muscleGroups) {
+    const uk = muscleGroupUkNames[item.slug];
+    assertText(uk, 80);
+    const record = await tx.muscleGroup.upsert({
+      where: { slug: item.slug },
+      update: {},
+      create: item,
+    });
+    muscleGroupIds.set(item.slug, record.id);
+    muscleTranslations.push(
+      { muscleGroupId: record.id, locale: 'uk', name: uk },
+      { muscleGroupId: record.id, locale: 'en', name: item.name },
+    );
+  }
 
-    // Seed muscle groups.
-    for (const item of muscleGroups) {
-      const record = await tx.muscleGroup.upsert({
-        where: { slug: item.slug },
-        update: {},
-        create: item,
-      });
+  for (const item of equipmentItems) {
+    const uk = equipmentUkNames[item.slug];
+    assertText(uk, 80);
+    const record = await tx.equipment.upsert({
+      where: { slug: item.slug },
+      update: {},
+      create: item,
+    });
+    equipmentIds.set(item.slug, record.id);
+    equipmentTranslations.push(
+      { equipmentId: record.id, locale: 'uk', name: uk },
+      { equipmentId: record.id, locale: 'en', name: item.name },
+    );
+  }
 
-      muscleGroupIds.set(item.slug, record.id);
+  for (const item of exercises) {
+    const copy = exerciseCopy[item.slug];
+    assertText(copy.uk.name, 120);
+    for (const locale of ['uk', 'en'] as const) {
+      assertText(copy[locale].description);
+      assertText(copy[locale].instructions);
     }
+    const existing = await tx.exercise.findUnique({
+      where: { slug: item.slug },
+      select: { id: true, source: true, isArchived: true },
+    });
 
-    // Seed equipment.
-    for (const item of equipmentItems) {
-      const record = await tx.equipment.upsert({
-        where: { slug: item.slug },
-        update: {},
-        create: item,
-      });
-
-      equipmentIds.set(item.slug, record.id);
-    }
-
-    // Seed global exercises.
-    for (const item of exercises) {
-      const existing = await tx.exercise.findUnique({
-        where: { slug: item.slug },
-        select: { id: true },
-      });
-
-      // Do not overwrite existing exercises or reactivate archived ones.
-      if (existing) {
-        skippedExercises++;
+    // Never change existing base values, relationships, custom content or archived records.
+    if (existing) {
+      skippedExercises++;
+      if (existing.source !== 'GLOBAL') {
+        skippedCustom++;
         continue;
       }
+      if (existing.isArchived) {
+        skippedArchived++;
+        continue;
+      }
+    }
 
-      const exercise = await tx.exercise.create({
+    const exercise =
+      existing ??
+      (await tx.exercise.create({
         data: {
           slug: item.slug,
           name: item.name,
+          description: copy.en.description,
+          instructions: copy.en.instructions,
           source: 'GLOBAL',
           visibility: null,
           exerciseType: item.exerciseType,
           createdById: null,
         },
-      });
+      }));
 
+    if (!existing) {
       const muscleLinks = [
         ...item.primaryMuscles.map((slug) => ({
           exerciseId: exercise.id,
@@ -775,38 +834,79 @@ async function main() {
       ];
 
       if (muscleLinks.length > 0) {
-        await tx.exerciseMuscleGroup.createMany({
-          data: muscleLinks,
-        });
+        await tx.exerciseMuscleGroup.createMany({ data: muscleLinks });
       }
 
       const equipmentLinks = item.equipment.map((slug) => ({
         exerciseId: exercise.id,
         equipmentId: getRequiredId(equipmentIds, slug, 'equipment'),
       }));
-
       if (equipmentLinks.length > 0) {
-        await tx.exerciseEquipment.createMany({
-          data: equipmentLinks,
-        });
+        await tx.exerciseEquipment.createMany({ data: equipmentLinks });
       }
-
       createdExercises++;
     }
+
+    exerciseTranslations.push(
+      { exerciseId: exercise.id, locale: 'uk', ...copy.uk },
+      { exerciseId: exercise.id, locale: 'en', name: item.name, ...copy.en },
+    );
+  }
+
+  // ON CONFLICT DO NOTHING: existing editorial translations (even incomplete ones)
+  // must be retained, including when an administrator inserts a row concurrently.
+  const muscles = await tx.muscleGroupTranslation.createMany({
+    data: muscleTranslations,
+    skipDuplicates: true,
+  });
+  const equipment = await tx.equipmentTranslation.createMany({
+    data: equipmentTranslations,
+    skipDuplicates: true,
+  });
+  const translated = await tx.exerciseTranslation.createMany({
+    data: exerciseTranslations,
+    skipDuplicates: true,
+  });
+  const rows = await tx.exerciseTranslation.findMany({
+    where: { exerciseId: { in: [...new Set(exerciseTranslations.map((row) => row.exerciseId))] } },
+    select: { name: true, description: true, instructions: true },
   });
 
-  console.info('Exercise seed completed.');
-  console.info(`Muscle groups: ${muscleGroups.length}`);
-  console.info(`Equipment items: ${equipmentItems.length}`);
-  console.info(`Exercises created: ${createdExercises}`);
-  console.info(`Exercises skipped: ${skippedExercises}`);
+  return {
+    createdExercises,
+    skippedExercises,
+    skippedArchived,
+    skippedCustom,
+    createdTranslations: {
+      exercises: translated.count,
+      muscleGroups: muscles.count,
+      equipment: equipment.count,
+    },
+    incompleteExerciseTranslations: rows.filter(
+      (row) => !row.name.trim() || !row.description?.trim() || !row.instructions?.trim(),
+    ).length,
+  };
 }
 
-main()
-  .catch((error: unknown) => {
+async function main() {
+  await import('dotenv/config');
+  const databaseUrl = process.env['DATABASE_URL'];
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL is required to run seed.');
+  }
+  const adapter = new PrismaPg({ connectionString: databaseUrl });
+  const prisma = new PrismaClient({ adapter });
+  try {
+    const report = await prisma.$transaction(seedCatalog, { timeout: 30_000 });
+    console.info('Exercise seed completed.', report);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error: unknown) => {
     console.error('Exercise seed failed:', error);
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
   });
+}

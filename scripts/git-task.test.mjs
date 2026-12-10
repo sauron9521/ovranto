@@ -280,3 +280,63 @@ test('PR update flags require an explicit previous SHA and forbid creation flags
   ])
     assert.throws(() => parseTaskArgs(args));
 });
+
+test('resume rejects missing claim, unknown remote, prior PR history, stale base and out-of-scope changes', () =>
+  fixture((f) => {
+    const t = task(f);
+    f.git(f.path, 'push', 'origin', f.name);
+    f.git(f.cwd, 'commit', '--allow-empty', '-m', 'new main');
+    f.git(f.cwd, 'push', 'origin', 'main');
+    const registeredTask = {
+      status: 'active',
+      prNumber: null,
+      branch: f.name,
+      headSha: t.sha,
+      scopes: ['allowed.md'],
+    };
+    const u = { ...t, registeredTask, resumeExpectedHead: t.sha, github: () => '[]' };
+    assert.throws(() => publishTask(u), /verified current main/);
+    f.git(f.path, 'merge', '--no-edit', 'origin/main');
+    assert.equal(publishTask(u).action, 'resume-publication-plan');
+    assert.throws(() => publishTask({ ...u, registeredTask: undefined }), /active claim/);
+    assert.throws(() => publishTask({ ...u, resumeExpectedHead: f.base }), /active claim/);
+    assert.throws(
+      () =>
+        publishTask({
+          ...u,
+          github: () => JSON.stringify([{ state: 'CLOSED', headRefName: f.name }]),
+        }),
+      /prior PR history/,
+    );
+    writeFileSync(join(f.path, 'outside.md'), 'outside');
+    f.git(f.path, 'add', 'outside.md');
+    f.git(f.path, 'commit', '-m', 'outside claim');
+    assert.throws(() => publishTask(u), /outside registered scope/);
+    assert.equal(f.git(f.origin, 'rev-parse', 'refs/heads/' + f.name), t.sha);
+    f.git(f.path, 'revert', '--no-edit', 'HEAD');
+    f.git(f.cwd, 'push', 'origin', '--delete', f.name);
+    assert.throws(() => publishTask(u), /absent during resume/);
+  }));
+
+test('partial publication resume flags are explicit and mutually exclusive with open PR update', () => {
+  const sha = 'a'.repeat(40);
+  const args = [
+    'pr',
+    '--resume-published',
+    '--expected-head',
+    sha,
+    '--title',
+    'fix: example',
+    '--body-file',
+    '/tmp/body',
+  ];
+  assert.deepEqual(parseTaskArgs(args), {
+    action: 'resume-publication',
+    resumeExpectedHead: sha,
+    title: 'fix: example',
+    bodyFile: '/tmp/body',
+    apply: false,
+  });
+  assert.throws(() => parseTaskArgs([...args, '--update']));
+  assert.throws(() => parseTaskArgs(['pr', '--resume-published', '--expected-head', sha]));
+});

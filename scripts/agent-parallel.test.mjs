@@ -179,7 +179,7 @@ for (const pr of rows) {
 
 if (args[0] !== 'pr') process.exit(1);
 if (args[1] === 'list') {
-  const result = rows.filter(p => p.state.toLowerCase() === get('--state')
+  const result = rows.filter(p => (get('--state') === 'all' || p.state.toLowerCase() === get('--state'))
     && (!args.includes('--head') || p.headRefName === get('--head')));
   console.log(JSON.stringify(result));
 } else if (args[1] === 'view') {
@@ -316,6 +316,53 @@ describe.skipIf(process.platform !== 'linux')('AGT07 parallel operator lifecycle
     // Completion does not delete worktrees.
     expect(existsSync(trainer.worktree)).toBe(true);
     expect(existsSync(admin.worktree)).toBe(true);
+  }, 30000);
+
+  it('recovers a pushed task after main advances without losing the original claim', () => {
+    const actor = task('admin', 'apps/admin/src');
+    apply(['start', '--file', actor.file]);
+    start(actor);
+    const oldHead = commit(actor, 'apps/admin/src/account.ts');
+    apply(['heartbeat', ...identity(actor)], actor.worktree);
+    writeFileSync(env.FIXTURE_FAIL, '');
+    expect(publish(actor).status).toBe(1);
+    expect(prs()).toEqual([]);
+    git(root, 'commit', '--allow-empty', '-m', 'main advanced');
+    git(root, 'push', 'origin', 'main');
+    expect(publish(actor).stderr).toMatch(/verified current main/);
+    git(actor.worktree, 'merge', '--no-edit', 'origin/main');
+    const head = git(actor.worktree, 'rev-parse', 'HEAD');
+    const args = [
+      'pr',
+      '--resume-published',
+      '--expected-head',
+      oldHead,
+      '--title',
+      actor.title,
+      '--body-file',
+      body,
+    ];
+    expect(cli('git-task', args, actor.worktree, { ...actor, owner: 'other' }).status).not.toBe(0);
+    expect(ok(cli('git-task', args, actor.worktree, actor)).action).toBe('resume-publication-plan');
+    expect(git(remote, 'rev-parse', 'refs/heads/' + actor.branch)).toBe(oldHead);
+    writeFileSync(env.FIXTURE_FAIL, '');
+    expect(cli('git-task', [...args, '--apply'], actor.worktree, actor).status).toBe(1);
+    expect(git(remote, 'rev-parse', 'refs/heads/' + actor.branch)).toBe(head);
+    expect(ok(agent(['status'])).tasks[0]).toMatchObject({
+      status: 'active',
+      headSha: oldHead,
+      prNumber: null,
+    });
+    expect(ok(cli('git-task', [...args, '--apply'], actor.worktree, actor)).sha).toBe(head);
+    expect(ok(cli('git-task', [...args, '--apply'], actor.worktree, actor)).action).toBe(
+      'already-open',
+    );
+    expect(prs()).toHaveLength(1);
+    expect(attach(actor, 1).task.headSha).toBe(head);
+    expect(readFileSync(hookLog, 'utf8').trim().split('\n')).toEqual([
+      actor.worktree,
+      actor.worktree,
+    ]);
   }, 30000);
 
   it('retains a claim after a successful push but failed PR creation and retries the exact head', () => {
