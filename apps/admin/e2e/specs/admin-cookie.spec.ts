@@ -173,6 +173,7 @@ for (const copy of [
     locale: 'uk',
     directory: 'Користувачі',
     detail: 'Деталі користувача',
+    detailUnavailable: 'Деталі недоступні',
     backToDirectory: 'Назад до користувачів',
     search: 'Пошук за електронною поштою',
     role: 'Роль',
@@ -196,6 +197,7 @@ for (const copy of [
     locale: 'en',
     directory: 'Users',
     detail: 'User details',
+    detailUnavailable: 'Details unavailable',
     backToDirectory: 'Back to users',
     search: 'Search by email',
     role: 'Role',
@@ -260,8 +262,16 @@ for (const copy of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
     const lastRow = main.getByRole('row').filter({ hasText: 'fixture-paged-21@example.test' });
+    expect((await page.request.post('/backend/__fixture/fail-user-detail-once')).status()).toBe(
+      204,
+    );
     await lastRow.getByRole('link').press('Enter');
-    await expect(main.getByRole('heading', { name: copy.detail, exact: true })).toBeVisible();
+    await expect(main.getByRole('alert')).toContainText(copy.detailUnavailable);
+    await expect(main.getByRole('heading', { name: 'fixture-paged-21@example.test' })).toHaveCount(
+      0,
+    );
+    await main.getByRole('button', { name: copy.retry }).press('Enter');
+    await expect(main.getByRole('heading', { name: copy.detail, exact: true })).toBeFocused();
     await expect(
       main.getByRole('heading', { name: 'fixture-paged-21@example.test' }),
     ).toBeVisible();
