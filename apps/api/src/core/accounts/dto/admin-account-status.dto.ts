@@ -1,26 +1,30 @@
 import { z } from 'zod';
 
-import { ACCOUNT_STATUSES } from '../policies/admin-account-status.policy.js';
+import { adminAccountStatusReasonSchema } from '../policies/admin-account-audit-reason.policy.js';
 
 /**
- * Contract only. No HTTP mutation endpoint is enabled by this schema.
- * Never log the reason as raw request data.
+ * Internal command intent only; no HTTP mutation endpoint is enabled.
+ * Credentials belong to the separate step-up proof, not this command.
+ * A valid command does not authorize or execute an account transition.
  */
 export const adminAccountStatusTargetSchema = z.uuid();
 
-export const adminAccountStatusCommandSchema = z.strictObject({
-  expectedStatus: z.enum(ACCOUNT_STATUSES),
-  reason: z
-    .string()
-    .trim()
-    .min(8)
-    .max(500)
-    .refine(
-      (reason) =>
-        Array.from(reason).every((character) => {
-          const code = character.charCodeAt(0);
-          return code >= 32 && (code < 127 || code > 159);
-        }),
-      'Reason must not contain control characters',
-    ),
-});
+const commandFields = {
+  targetId: adminAccountStatusTargetSchema,
+  reasonCode: adminAccountStatusReasonSchema,
+};
+
+export const adminAccountStatusCommandSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    ...commandFields,
+    action: z.literal('SUSPEND'),
+    expectedStatus: z.literal('ACTIVE'),
+  }),
+  z.strictObject({
+    ...commandFields,
+    action: z.literal('REACTIVATE'),
+    expectedStatus: z.literal('SUSPENDED'),
+  }),
+]);
+
+export type AdminAccountStatusCommand = z.infer<typeof adminAccountStatusCommandSchema>;

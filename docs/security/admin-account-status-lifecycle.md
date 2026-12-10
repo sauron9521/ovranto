@@ -22,7 +22,7 @@
   role table. The actual authorization also requires the current persisted
   `ADMIN` role. It must never be taken from a client-supplied role claim.
 
-## Policy and command contract in this PR
+## Policy and internal command contract
 
 `decideLockedAccountStatusTransition` and
 `adminAccountStatusCommandSchema` are reusable prerequisites for a future
@@ -37,9 +37,16 @@ server-side mutation service. **Neither executes or exposes a mutation.**
 - A same-target-status retry is an idempotent no-op. A different transition
   with a stale `expectedStatus` receives a conflict. This assumes the input
   is a freshly locked database snapshot, not stale browser state.
-- Future command bodies are strict: `expectedStatus: ACTIVE | SUSPENDED`
-  and a trimmed reason of 8–500 characters with no control characters.
-  The target is a validated UUID. Never log raw reasons or account data.
+- The dormant internal command intent is strict: validated `targetId` UUID,
+  `action: SUSPEND` paired with `expectedStatus: ACTIVE`, or
+  `action: REACTIVATE` paired with `expectedStatus: SUSPENDED`. Both require
+  `reasonCode` from the existing audit reason schema (`SECURITY`, `POLICY`,
+  `USER_REQUEST`, `ERROR_CORRECTION`). Free text and unexpected fields are
+  rejected. This replaces the unused free-text DTO, not an existing HTTP
+  contract. Password/TOTP proof remains separate; actor identity must come
+  from the trusted server session. A valid command is not authorization.
+  The existing locked policy still governs actual state and idempotent retries.
+  Never log raw request data.
 - Account status is distinct from role, trainer approval, email verification
   and soft deletion. No new `SUPERADMIN` role is introduced here.
 
@@ -73,11 +80,12 @@ server-side mutation service. **Neither executes or exposes a mutation.**
 
 - Pure policy denies unauthorized / self / any operator suspension, and
   distinguishes successful changes, idempotent no-ops and stale conflicts.
-- Strict command schema rejects unknown keys, invalid IDs, whitespace-only
-  reasons, excessive reasons and control characters.
+- Strict command schema rejects unknown keys, invalid IDs, mismatched action
+  and expected status, free-text or unclassified reasons, actor overrides
+  and embedded credentials.
 - CI verifies unit/type/lint/architecture gates and real PostgreSQL tests.
   The internal transaction now revokes credentials permanently and advances
-  the JWT fence, **but no state-changing route or Admin UI exists yet**.
+  the JWT fence, **but no state-changing route or enabled Admin UI action exists yet**.
   Required next: operational audit hardening, step-up, authorized HTTP contracts and staging browser security validation before enabling public administrative writes.
 
 This PR **does not close #293**. Each remaining gate is a separate, small,
