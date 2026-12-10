@@ -167,3 +167,104 @@ test('pending MFA is cleared before the dashboard can open', async ({ page, cont
   await page.goto('/');
   await expect(page.locator('main[role=alert]')).toBeVisible();
 });
+
+for (const copy of [
+  {
+    locale: 'uk',
+    directory: 'Користувачі',
+    search: 'Пошук за електронною поштою',
+    role: 'Роль',
+    apply: 'Застосувати фільтри',
+    page: 'Сторінка',
+    next: 'Далі',
+    unavailable: 'Список користувачів поки недоступний',
+    retry: 'Повторити',
+    queue: 'Заявки тренерів',
+    queueUnavailable: 'Черга заявок тренерів недоступна',
+    inbox: 'Сповіщення',
+    readiness: 'Готовність API',
+    checkAgain: 'Перевірити готовність API повторно',
+    signIn: 'Увійти',
+    forbidden: 'Недостатньо прав для перегляду',
+  },
+  {
+    locale: 'en',
+    directory: 'Users',
+    search: 'Search by email',
+    role: 'Role',
+    apply: 'Apply filters',
+    page: 'Page',
+    next: 'Next',
+    unavailable: 'User directory unavailable',
+    retry: 'Try again',
+    queue: 'Trainer applications',
+    queueUnavailable: 'The trainer application queue is unavailable',
+    inbox: 'Notifications',
+    readiness: 'API readiness',
+    checkAgain: 'Check API readiness again',
+    signIn: 'Sign in',
+    forbidden: 'Insufficient permissions',
+  },
+]) {
+  test(`Admin recovery and narrow directory navigation work in ${copy.locale}`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await context.addCookies([{ name: 'gym-locale', value: copy.locale, url: adminUrl }]);
+    await signIn(page);
+    await expect(page).toHaveURL(adminUrl + '/');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: copy.checkAgain }).press('Enter');
+    await expect(main.getByRole('heading', { name: copy.readiness })).toBeFocused();
+
+    expect((await page.request.post('/backend/__fixture/fail-directory-once')).status()).toBe(204);
+    const directory = '/users?search=fixture-paged&role=TRAINER';
+    await page.goto(directory + '&page=2');
+    await expect(main.getByRole('alert')).toContainText(copy.unavailable);
+    await main.getByRole('button', { name: copy.retry }).press('Enter');
+    await expect(main.getByRole('heading', { name: copy.directory, exact: true })).toBeFocused();
+    await expect(
+      main.getByRole('row').filter({ hasText: 'fixture-paged-21@example.test' }),
+    ).toBeVisible();
+
+    await main.getByRole('searchbox', { name: copy.search }).fill('fixture-paged');
+    await main.getByRole('combobox', { name: copy.role }).selectOption('TRAINER');
+    await main.getByRole('button', { name: copy.apply }).press('Enter');
+    const next = main
+      .getByRole('navigation', { name: copy.page })
+      .getByRole('link', { name: copy.next });
+    await next.focus();
+    await expect(next).toBeInViewport();
+    await next.press('Enter');
+    await expect(
+      main.getByRole('row').filter({ hasText: 'fixture-paged-21@example.test' }),
+    ).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+    expect((await page.request.post('/backend/__fixture/fail-trainer-queue-once')).status()).toBe(
+      204,
+    );
+    await page.goto('/trainer-applications');
+    await expect(main.getByRole('alert')).toContainText(copy.queueUnavailable);
+    await main.getByRole('button', { name: copy.retry }).press('Enter');
+    await expect(main.getByRole('heading', { name: copy.queue })).toBeFocused();
+    await expect(main.getByRole('list', { name: copy.queue })).toBeVisible();
+
+    await page.goto('/notifications');
+    await expect(main.getByRole('heading', { name: copy.inbox, exact: true })).toBeVisible();
+    expect((await page.request.post('/backend/v1/auth/admin-sign-out')).status()).toBe(204);
+    await page.goto(directory);
+    await expect(page.getByRole('link', { name: copy.signIn, exact: true })).toHaveAttribute(
+      'href',
+      '/sign-in',
+    );
+    await expect(page.getByRole('button', { name: copy.retry })).toHaveCount(0);
+
+    await signIn(page, 'plain-admin@example.test');
+    await expect(page).toHaveURL(adminUrl + '/');
+    await page.goto(directory);
+    await expect(main.getByRole('alert')).toContainText(copy.forbidden);
+    await expect(main.getByRole('button', { name: copy.retry })).toHaveCount(0);
+  });
+}

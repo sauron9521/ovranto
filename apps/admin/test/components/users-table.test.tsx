@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { UsersTable, type DirectoryCopy } from '../../src/features/users/ui/users-table';
 
 const copy: DirectoryCopy = {
+  title: 'Users',
   search: 'Search by email',
   allRoles: 'All roles',
   email: 'Email',
@@ -59,13 +60,14 @@ afterEach(cleanup);
 describe('Admin UsersTable with server-driven data', () => {
   test('renders only upstream page, backend total and URL-preserved pagination', () => {
     const { container } = render(
-      <UsersTable result={ready} filters={filters} locale="en" copy={copy} />,
+      <UsersTable result={ready} filters={filters} locale="en" copy={copy} retry={null} />,
     );
     expect(screen.getByText('coach@email.test')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'View details: coach@email.test' }).getAttribute('href'),
     ).toBe('/users/f09d7567-626e-45d8-99f1-829ce4204fbd');
     expect(screen.getByText('21 records')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Users' }).tabIndex).toBe(0);
     expect(screen.getByText('Page 2 of 2')).toBeTruthy();
     expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
     const previous = screen.getByRole('link', { name: 'Previous' });
@@ -82,6 +84,7 @@ describe('Admin UsersTable with server-driven data', () => {
         filters={filters}
         locale="en"
         copy={copy}
+        retry={null}
       />,
     );
     expect(screen.getByText('Suspended')).toBeTruthy();
@@ -90,7 +93,7 @@ describe('Admin UsersTable with server-driven data', () => {
 
   test('uses a normal GET form for API-side email and role filtering, not current-page state', () => {
     const { container } = render(
-      <UsersTable result={ready} filters={filters} locale="en" copy={copy} />,
+      <UsersTable result={ready} filters={filters} locale="en" copy={copy} retry={null} />,
     );
     const form = container.querySelector('form');
     expect(form?.getAttribute('method')).toBe('get');
@@ -111,7 +114,7 @@ describe('Admin UsersTable with server-driven data', () => {
   ] as const)('fails closed on %s without records, count or active filters', (kind, notice) => {
     const { container } = render(
       <NextIntlClientProvider locale="en" messages={getMessages('en')}>
-        <UsersTable result={{ kind }} filters={filters} locale="en" copy={copy} />
+        <UsersTable result={{ kind }} filters={filters} locale="en" copy={copy} retry={null} />
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole('alert').textContent).toContain(notice);
@@ -132,6 +135,7 @@ describe('Admin UsersTable with server-driven data', () => {
         filters={{ page: 1, search: '', role: '' }}
         locale="en"
         copy={copy}
+        retry={null}
       />,
     );
     expect(screen.getByText('No users match')).toBeTruthy();
