@@ -59,11 +59,11 @@ independently requires `admin.accounts.read` (persisted ADMIN role **and** expli
 `SUPERADMIN_USER_IDS` allowlist); ordinary ADMIN sessions receive 403. No session
 cookie, raw API response or upstream address is sent to browser JavaScript.
 
-Email search (2–100 chars), role filter and 20-row pagination are implemented as
-standard GET forms/links and **server-side API queries**, not filtering a single
-page client-side. The API's fixed newest-first order is shown explicitly; no
-unsupported email sorting or `SUSPENDED` filter is offered, because the API
-has persisted account status, but the directory does not expose a status filter or suspension/reactivation mutation. Internal status primitives are not public UI operations. Counts come from backend `meta.total`, not fixtures.
+Email search (2–100 chars), role and account status filters, an inclusive UTC
+registration date range and 20-row pagination use standard GET forms and
+server-side API queries. Either date bound can be omitted. The API's fixed
+newest-first order is shown explicitly. Counts come from backend `meta.total`.
+The directory remains read-only.
 `force-dynamic`, uncached upstream fetch and no-store response headers protect
 against shared HTML caching. The response is checked against an exact PII-minimal
 schema before rendering. 401/403/invalid/unavailable all fail closed with

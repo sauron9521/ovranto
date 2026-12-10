@@ -47,11 +47,49 @@ test('directory query accepts strict bounded filters and preserves them in pagin
     { search: 'a'.repeat(101) },
     { role: 'SUPERADMIN' },
     { role: ['TRAINER'] },
-    { status: 'SUSPENDED' },
+    { status: 'DELETED' },
+    { status: ['ACTIVE', 'SUSPENDED'] },
+    { createdFrom: '2026-02-29' },
+    { createdFrom: '2026-11-31' },
+    { createdFrom: '0000-01-01' },
+    { createdTo: ['2026-12-01'] },
+    { createdTo: '2026-01-01T00:00:00Z' },
+    { createdFrom: '2026-11-22', createdTo: '2026-11-21' },
     { search: 'valid', deletedAt: 'any' },
   ]) {
     assert.deepEqual(parseDirectoryFilters(query), { kind: 'invalid' });
   }
+});
+
+test('validates inclusive date filters and forwards UTC day boundaries to the existing query', async () => {
+  const dates = { createdFrom: '2024-02-29', createdTo: '2024-02-29' };
+  const selected = { ...filters, status: 'SUSPENDED', ...dates };
+  assert.deepEqual(parseDirectoryFilters({ ...selected, page: '2' }), {
+    kind: 'valid',
+    filters: selected,
+  });
+  assert.deepEqual(
+    parseDirectoryFilters({ status: '', createdFrom: '', createdTo: '' }),
+    parseDirectoryFilters({}),
+  );
+  assert.equal(parseDirectoryFilters({ createdTo: '2026-11-21' }).kind, 'valid');
+  assert.equal(
+    directoryPageHref(selected, 3),
+    '/users?search=exa&role=TRAINER&status=SUSPENDED&createdFrom=2024-02-29&createdTo=2024-02-29&page=3',
+  );
+  let query;
+  const result = await readAdminDirectory('sid=secret', selected, endpoint, async (url) => {
+    query = Object.fromEntries(new URL(url).searchParams);
+    return new Response(JSON.stringify({ ...payload, data: [] }), { status: 200 });
+  });
+  assert.equal(result.kind, 'ready');
+  assert.deepEqual(query, {
+    ...selected,
+    page: '2',
+    limit: '20',
+    createdFrom: '2024-02-29T00:00:00.000Z',
+    createdTo: '2024-02-29T23:59:59.999Z',
+  });
 });
 
 test('operator directory sends credentials to fixed trusted internal API only, never caches', async () => {

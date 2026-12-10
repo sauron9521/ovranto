@@ -149,7 +149,14 @@ describe('Admin Users route — server-only data boundary', () => {
     directoryMock.mockResolvedValue({ kind: 'unavailable' });
     render(
       await AdminUsersPage({
-        searchParams: Promise.resolve({ search: 'trainer', role: 'TRAINER', page: '2' }),
+        searchParams: Promise.resolve({
+          search: 'trainer',
+          role: 'TRAINER',
+          page: '2',
+          status: 'SUSPENDED',
+          createdFrom: '2026-11-01',
+          createdTo: '2026-11-30',
+        }),
       }),
     );
 
@@ -160,6 +167,9 @@ describe('Admin Users route — server-only data boundary', () => {
       role: 'TRAINER',
       page: '2',
       retry: '1',
+      status: 'SUSPENDED',
+      createdFrom: '2026-11-01',
+      createdTo: '2026-11-30',
     });
     expect(screen.getByRole('heading', { name: 'Користувачі' }).tabIndex).toBe(-1);
   });

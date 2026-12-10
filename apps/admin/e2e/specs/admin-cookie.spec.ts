@@ -174,6 +174,9 @@ for (const copy of [
     directory: 'Користувачі',
     search: 'Пошук за електронною поштою',
     role: 'Роль',
+    status: 'Статус',
+    createdFrom: 'Зареєстровано з (UTC)',
+    createdTo: 'Зареєстровано до (UTC)',
     apply: 'Застосувати фільтри',
     page: 'Сторінка',
     next: 'Далі',
@@ -192,6 +195,9 @@ for (const copy of [
     directory: 'Users',
     search: 'Search by email',
     role: 'Role',
+    status: 'Status',
+    createdFrom: 'Registered from (UTC)',
+    createdTo: 'Registered through (UTC)',
     apply: 'Apply filters',
     page: 'Page',
     next: 'Next',
@@ -219,7 +225,8 @@ for (const copy of [
     await expect(main.getByRole('heading', { name: copy.readiness })).toBeFocused();
 
     expect((await page.request.post('/backend/__fixture/fail-directory-once')).status()).toBe(204);
-    const directory = '/users?search=fixture-paged&role=TRAINER';
+    const directory =
+      '/users?search=fixture-paged&role=TRAINER&status=SUSPENDED&createdFrom=2026-11-01&createdTo=2026-11-01';
     await page.goto(directory + '&page=2');
     await expect(main.getByRole('alert')).toContainText(copy.unavailable);
     await main.getByRole('button', { name: copy.retry }).press('Enter');
@@ -230,16 +237,22 @@ for (const copy of [
 
     await main.getByRole('searchbox', { name: copy.search }).fill('fixture-paged');
     await main.getByRole('combobox', { name: copy.role }).selectOption('TRAINER');
+    await main.getByRole('combobox', { name: copy.status }).selectOption('SUSPENDED');
+    await main.getByLabel(copy.createdFrom).fill('2026-11-01');
+    await main.getByLabel(copy.createdTo).fill('2026-11-01');
     await main.getByRole('button', { name: copy.apply }).press('Enter');
     const next = main
       .getByRole('navigation', { name: copy.page })
       .getByRole('link', { name: copy.next });
+    await expect(next).toHaveAttribute('href', directory + '&page=2');
     await next.focus();
     await expect(next).toBeInViewport();
     await next.press('Enter');
     await expect(
       main.getByRole('row').filter({ hasText: 'fixture-paged-21@example.test' }),
     ).toBeVisible();
+    await expect(main.getByRole('row')).toHaveCount(2);
+    await expect(main.getByRole('row').filter({ hasText: /fixture-paged-2[23]@/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
     expect((await page.request.post('/backend/__fixture/fail-trainer-queue-once')).status()).toBe(
