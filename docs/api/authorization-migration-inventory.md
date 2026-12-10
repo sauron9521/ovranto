@@ -1,0 +1,147 @@
+# AUTHZ01 — Authorization inventory and conditional adoption decision
+
+- Status: **Proposed ADR / source inventory; no adoption or cutover GO**.
+- Baseline: 2026-12-10, [main f48cda6c](https://github.com/sauron9521/ovranto/commit/f48cda6c094a26e54610c389e8d675b05b96cada).
+- Tracking: [#1608](https://github.com/sauron9521/ovranto/issues/1608), E1 #281 / M01; reuse #288, #290, #294, #552, #948, #923 and #352.
+- Existing authority: [permission matrix](permission-matrix.md), [Admin capability transition](admin-capability-transition.md), [ADR-010](../architecture/adr-010-segregated-api-interfaces.md).
+- Baseline [CI](https://github.com/sauron9521/ovranto/actions/runs/48500844591) and [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/48500844596) completed successfully. These runs predate this documentation and do not establish package compatibility or complete security coverage.
+
+## Decision and scope
+
+Evaluate official `@nestjs/authorization` as a policy execution adapter, not as a new source of identity, membership or permissions. Keep the modular monolith, feature-owned application policy and pure domain boundaries. Prefer existing behavior if the pre-1.0 candidate cannot demonstrate parity. CASL is an alternative for evaluation, not a parallel runtime. No dependency, schema, contract, guard registration, feature flag, release or production change is approved by AUTHZ01.
+
+The checked-in OpenAPI document is a contract baseline, not an exhaustive runtime route or policy registry. The following inventory is a static scan of literal HTTP decorators and metadata in tracked source; inherited endpoint mixins, dynamic module registration, composed decorators, Swagger exclusions and URI version aliases require runtime reconciliation. Absence of an authentication marker or a Swagger security declaration is not an authorization grant.
+
+## Contract baseline
+
+- Paths: 220; HTTP operations: 280; v1 operations: 139; other operations: 141.
+- Operation-level security metadata: Admin cookie: 26; not declared: 42; ordinary cookie / bearer: 212. Neither metadata nor its absence proves runtime enforcement.
+
+| OpenAPI tag                     | Operations |
+| ------------------------------- | ---------: |
+| Admin notifications             |         10 |
+| Admin users                     |          4 |
+| Authentication                  |          6 |
+| AvatarPublic                    |          2 |
+| Body Measurements               |         12 |
+| EmailVerification               |          4 |
+| Exercises                       |         20 |
+| Health                          |          2 |
+| Notifications                   |         14 |
+| PasswordReset                   |          4 |
+| Sessions                        |         14 |
+| Tokens                          |          6 |
+| Trainer & Athlete Relationships |         14 |
+| Trainer Dashboard               |          4 |
+| Trainer applications            |          6 |
+| Trainer moderation              |          8 |
+| Training Programs               |         60 |
+| Users                           |         22 |
+| Workout Analytics               |          8 |
+| Workout Templates               |         36 |
+| Workouts                        |         24 |
+
+## Source route inventory
+
+Literal HTTP decorator counts and authentication markers are file-level observations, not effective per-handler classifications. Source paths are relative to `apps/api/src`. Endpoint mixins with HTTP decorators are included even when the filename does not end in `controller.ts`.
+
+| Source                                                                                                | HTTP decorators | Authentication markers                       | Other guard markers |
+| ----------------------------------------------------------------------------------------------------- | --------------: | -------------------------------------------- | ------------------- |
+| `common/http-metrics/http-metrics.controller.ts`                                                      |               1 | `Public` × 1                                 | None literal        |
+| `infra/health/health.controller.ts`                                                                   |               2 | `Public` × 1                                 | None literal        |
+| `interfaces/admin/accounts/controllers/admin-users.controller.ts`                                     |               2 | `Authenticate` × 1, Admin provider reference | `UseGuards`         |
+| `interfaces/admin/authentication/admin-browser-activity.endpoint.ts`                                  |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/admin-browser-revoke-all.endpoint.ts`                                |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/admin-browser-session-read.endpoint.ts`                              |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/admin-browser-totp.endpoint.ts`                                      |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/controllers/admin-auth.controller.ts`                                |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/controllers/admin-sessions.controller.ts`                            |               2 | `Authenticate` × 2, Admin provider reference | `UseGuards`         |
+| `interfaces/admin/authentication/controllers/admin-sign-out.controller.ts`                            |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/notifications/controllers/admin-notification-inbox.controller.ts`                   |               5 | `Authenticate` × 1, Admin provider reference | `UseGuards`         |
+| `interfaces/admin/trainer-onboarding/controllers/trainer-review.controller.ts`                        |               4 | `Authenticate` × 1, Admin provider reference | `UseGuards`         |
+| `interfaces/athlete/body-measurements/controllers/body-measurements.controller.ts`                    |               6 | `Authenticate` × 1                           | None literal        |
+| `interfaces/athlete/exercises/controllers/exercise-trainer-access.controller.ts`                      |               3 | `Authenticate` × 1                           | None literal        |
+| `interfaces/athlete/training-programs/controllers/athlete-training-program-assignments.controller.ts` |               1 | `Authenticate` × 1                           | None literal        |
+| `interfaces/athlete/workout-analytics/controllers/workout-analytics.controller.ts`                    |               4 | `Authenticate` × 1                           | None literal        |
+| `interfaces/athlete/workouts/controllers/workouts.controller.ts`                                      |              12 | `Authenticate` × 1                           | None literal        |
+| `interfaces/public/accounts/controllers/avatar-public.controller.ts`                                  |               1 | `Public` × 1                                 | None literal        |
+| `interfaces/public/authentication/controllers/auth.controller.ts`                                     |               2 | `Public` × 1                                 | None literal        |
+| `interfaces/public/authentication/controllers/email-verification.controller.ts`                       |               1 | `Public` × 1                                 | None literal        |
+| `interfaces/public/authentication/controllers/password-reset.controller.ts`                           |               2 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/public/authentication/controllers/sign-out.controller.ts`                                 |               1 | `Public` × 1                                 | None literal        |
+| `interfaces/public/authentication/controllers/tokens.controller.ts`                                   |               3 | `Public` × 1                                 | None literal        |
+| `interfaces/public/exercises/controllers/public-exercises.controller.ts`                              |               4 | `Authenticate` × 4, optional auth            | None literal        |
+| `interfaces/shared/account-deletion-requests/controllers/account-deletion-requests.controller.ts`     |               2 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/accounts/controllers/users.controller.ts`                                          |               9 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/authentication/controllers/email-verification-resend.controller.ts`                |               1 | None literal                                 | `UseGuards`         |
+| `interfaces/shared/authentication/controllers/sessions.controller.ts`                                 |               3 | None literal                                 | None literal        |
+| `interfaces/shared/exercises/controllers/exercises.controller.ts`                                     |               3 | None literal                                 | None literal        |
+| `interfaces/shared/notifications/controllers/notification-inbox.controller.ts`                        |               5 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/notifications/controllers/notification-settings.controller.ts`                     |               2 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/trainer-athlete-relationships/controllers/trainer-athletes.controller.ts`          |               7 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/trainer-onboarding/controllers/trainer-applications.controller.ts`                 |               3 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/training-programs/controllers/shared-training-program-assignments.controller.ts`   |               2 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/workout-templates/controllers/template-folders.controller.ts`                      |               6 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/workout-templates/controllers/template-shares.controller.ts`                       |               4 | `Authenticate` × 1                           | None literal        |
+| `interfaces/shared/workout-templates/controllers/workout-templates.controller.ts`                     |               8 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/trainer-athlete-relationships/controllers/trainer-dashboard.controller.ts`        |               2 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-program-assignments.controller.ts`         |               2 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-program-exercises.controller.ts`           |               4 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-program-sets.controller.ts`                |               4 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-program-versions.controller.ts`            |               9 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-program-workouts.controller.ts`            |               4 | `Authenticate` × 1                           | None literal        |
+| `interfaces/trainer/training-programs/controllers/training-programs.controller.ts`                    |               4 | `Authenticate` × 1                           | None literal        |
+
+Static scan: 44 files, 146 direct HTTP decorators. Reproduce from tracked source using `git grep` for HTTP decorators and cross-check generated OpenAPI; counts are not comparable one-to-one because of versioning, excluded routes and composition.
+
+## Enforcement boundaries and migration hazards
+
+| Boundary         | Current source-backed behavior                                                                                                                                                             | Required preservation                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP composition | AuthenticationModule plus global ThrottlerGuard, RolesGuard and PermissionsGuard in `http-composition.ts`                                                                                  | Prove actual authentication-before-authorization order for every transport/provider in the real module; no global package guard during PoC                              |
+| RolesGuard       | `getAllAndOverride` checks method before class; missing roles pass this guard                                                                                                              | Explicit equivalent method/class behavior; do not make a route public based on an absent annotation                                                                     |
+| PermissionsGuard | Cumulative class and method permissions; every permission required; malformed/empty metadata forbidden; missing metadata passes this guard                                                 | Do not translate AND into OR or accidentally let a method weaken class restrictions                                                                                     |
+| Accounts         | `deriveAccountCapabilities` uses persisted snapshots; legacy Trainer without profile remains compatible; inactive profile revokes Trainer; ADMIN excluded from ordinary capabilities today | No JWT-only authority, no implicit role promotion, no premature R4/R5 cutover                                                                                           |
+| Admin            | Admin origin/purpose/cookie provider, route-level AdminUsersReadGuard and live membership/session policy; persisted-session/TOTP endpoint mixins require separate coverage                 | Keep realm isolation, fresh step-up and transaction-time permission fencing, audit and anti-enumeration; never accept ordinary cookie/bearer for Admin                  |
+| Athlete          | Workout policy scopes eligible athlete SQL to own ID, active/non-deleted account; body measurements, analytics and assignment reads have separate resource ownership                       | Maintain scoped lists, detail, exports, writes and lifecycle invariants; no broad Admin override                                                                        |
+| Trainer          | TrainingProgramAccessService checks fresh Trainer capability and owner-scoped program/version reads; draft state and missing-resource errors distinct                                      | Keep 403/404/409 semantics, active relationship, version assignment and concurrent-revocation checks                                                                    |
+| Exercises        | Optional authentication for public catalogue; authenticated caller uses explicit access context and visibility policy                                                                      | Guest global visibility, own/shared scope, revocation and private-resource 404; no public/optional equivalence                                                          |
+| Shared           | Account deletion, sessions, inbox/settings, template ownership/shares, relationships and application flows                                                                                 | Keep per-resource and per-action checks, confirmation/MFA, recipient/initiator restrictions, ownership and notification audience                                        |
+| Operational      | Health endpoints are distinct; metrics excluded from Swagger, authentication-public but separately token/config gated and returns 404 if unavailable                                       | Preserve edge isolation, enable flag, token comparison and denial semantics; do not classify all Public decorators as unrestricted                                      |
+| Worker           | WorkerModule has isolated composition-check context without HTTP authentication; role composition fixture adds schedule                                                                    | Distinguish system authority from delegated user jobs; reauthorize user-sensitive actions at execution and retain existing leases/idempotency; no production activation |
+
+Current guard and policy functions are not interchangeable. An authorization adapter must not fetch an unscoped private object merely to decide if it is accessible, relax SQL predicates, replace transaction locks with a pre-check, turn a 404 into a 403 that discloses existence, or log credentials/private resources on denial. Preserve the API exception filter and error envelope, request context and rate limits. Feature-owned policy helpers can remain pure functions; an adapter may delegate to existing public application contracts without importing another feature's private repositories or policies.
+
+## Proposed ADR alternatives
+
+| Alternative                   | Benefit                                                     | Cost / risk                                                                            | Decision                              |
+| ----------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| Retain existing mechanisms    | Known behavior and regression evidence                      | Continued bespoke execution and review overhead                                        | Safe baseline and rollback            |
+| Official NestJS authorization | DI-aware policy execution, common guard/service abstraction | Pre-1.0 stability, principal mapping, metadata composition and dependency verification | Preferred conditional PoC             |
+| CASL                          | Mature ability abstraction                                  | Separate model and translation/query semantics; additional dependency                  | Compare only; no parallel integration |
+
+The proposed principal adapter must preserve user ID, ordinary vs privileged realm, live eligibility and required assurance without exposing token/cookie secrets to policies or audit events. A route-level policy handles coarse eligibility only; resource checks remain in the feature's application/domain layer with scoped repository queries and transaction-time authority. Do not introduce a central registry of business permissions or Nest dependencies in the shared pure domain package. Keep current authority on unmigrated paths; a package failure must deny, not silently fall back to an allow.
+
+## AUTHZ02 — isolated PoC acceptance plan
+
+Evaluate the exact published release and integrity, license, advisories, peer dependencies and ESM/Node 24/Nest 12 compatibility against the approved lockfile in an isolated experiment. Review actual package source and official documentation; verify configuration and decorator syntax rather than treating example APIs as established. No production dependency until owner GO.
+
+| Test group               | Required evidence                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bootstrap and DI         | Actual Nest application fixture; explicit non-global configuration; authentication provider establishes the intended principal before policy evaluation; policy dependencies resolve                 |
+| Metadata                 | Class/method cumulative vs override, malformed/missing declarations, public/optional/required authentication and explicit denials; a route not opted in behaves exactly as baseline                  |
+| Ordinary pilot           | Read-only ordinary authenticated operation selected after source/runtime mapping, own vs foreign caller, guest, inactive/deleted account and current capability; preserve route aliases and envelope |
+| Privileged isolation     | Ordinary bearer/cookie rejected for Admin, fresh membership, stale/revoked session, wrong origin and missing step-up; no real authority cutover in PoC                                               |
+| Resource and time of use | Foreign IDs/list/export anti-enumeration, live Trainer approval, revoked relationship and race between check and write; keep scoped DB predicates and locks                                          |
+| Service context          | Explicit service principal and failure handling; delegated/system Worker fixtures without HTTP request assumptions; no user-data or live job execution                                               |
+| Error and audit parity   | Exact 401/403/404/409 and existing envelope, sanitized audit and no sensitive fields, no swallowed exceptions or fallback allow                                                                      |
+| Performance and rollback | Baseline vs PoC comparable query counts and latency distribution on same isolated fixture; no redundant DB reads; revert adapter without DB migration or behavior drift                              |
+
+PoC artifacts: exact package/version and dependency review; comparison test report; source/runtime route inventory reconciliation; proposed ADR acceptance or documented no-go. Use a separate owner-reviewed claim and PR, not this documentation slice. Global activation requires complete route classification and negative coverage before a distinct owner cutover approval.
+
+## Remaining AUTHZ01 evidence and handoff
+
+- Reconcile actual Nest registered routes and aliases with the contract and source list, including mixins, operational endpoints and excluded routes; derive effective guard composition per handler and current permission/resource predicate from owning services and repositories. The static inventory alone is not proof of endpoint coverage.
+- Reuse #288 and the existing real PostgreSQL capability-revocation, persisted Admin session/MFA, session-store and cross-product tests. Extend only uncovered cases. Existing green CI is historical baseline, not new package evidence.
+- Coordinate with Admin #290/#552 membership R4/R5 and Background Worker tasks before their respective stages. No requirement to finish optional library migration before Beta if current required security gates are met and the owner records no-go.
+- Maintain the existing AUTHZ01–AUTHZ10 sequence in #1608. Mark AUTHZ01 accepted only after the remaining route-level evidence and ADR review, not merely after this document merges.
