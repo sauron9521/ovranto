@@ -25,8 +25,8 @@ vi.mock('next-intl/server', async () => {
   const { getMessages } = await import('@ovranto/i18n');
   return {
     getLocale: async () => localeState.current,
-    getTranslations: async () => (key: keyof ReturnType<typeof getMessages>['admin']) =>
-      getMessages(localeState.current).admin[key],
+    getTranslations: async (namespace: 'admin' | 'common') => (key: string) =>
+      (getMessages(localeState.current)[namespace] as Record<string, unknown>)[key],
   };
 });
 
@@ -44,12 +44,12 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-async function renderAdminPage() {
+async function renderAdminPage(retry?: string) {
   // Next renders this async server component after reading the HTTP request headers.
   const locale = localeState.current;
   return render(
     <NextIntlClientProvider locale={locale} messages={getMessages(locale)}>
-      {await AdminHomePage()}
+      {await AdminHomePage({ searchParams: Promise.resolve({ retry }) })}
     </NextIntlClientProvider>,
   );
 }
@@ -72,7 +72,45 @@ describe('AdminHomePage server-side access control', () => {
     expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
     const signIn = screen.queryByRole('link', { name: 'Увійти' });
     expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
+    expect(Boolean(screen.queryByRole('button', { name: 'Повторити' }))).toBe(
+      kind === 'unavailable',
+    );
   });
+
+  test.each(['uk', 'en'] as const)(
+    'offers a fresh session verification in %s and recovers without exposing protected data',
+    async (locale) => {
+      localeState.current = locale;
+      sessionMock.mockResolvedValueOnce({ kind: 'unavailable' });
+      sessionMock.mockResolvedValueOnce({ kind: 'unavailable' });
+      sessionMock.mockResolvedValueOnce({ kind: 'admin', id: 'admin-123' });
+      const label = getMessages(locale).common.retry;
+
+      for (const [attempt, next] of [
+        [undefined, '1'],
+        ['1', '0'],
+      ] as const) {
+        const view = await renderAdminPage(attempt);
+        const heading = screen.getByRole('heading', { level: 1 });
+        expect(heading.id).toBe('admin-overview-title');
+        expect(heading.tabIndex).toBe(-1);
+        const form = screen.getByRole('button', { name: label }).closest('form');
+        expect(form?.getAttribute('action')).toBe('/#admin-overview-title');
+        expect(form?.method).toBe('get');
+        expect(form?.querySelector('input[name="retry"]')?.getAttribute('value')).toBe(next);
+        expect(screen.queryByRole('navigation')).toBeNull();
+        expect(healthMock).not.toHaveBeenCalled();
+        view.unmount();
+      }
+
+      await renderAdminPage('0');
+      expect(screen.getByRole('heading', { level: 1 }).id).toBe('admin-overview-title');
+      expect(screen.getByRole('heading', { level: 1 }).tabIndex).toBe(-1);
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+      expect(sessionMock).toHaveBeenCalledTimes(3);
+      expect(healthMock).toHaveBeenCalledOnce();
+    },
+  );
 
   test('shows the protected console only after server verification of an admin session', async () => {
     sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
