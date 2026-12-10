@@ -393,6 +393,55 @@ describe('WorkoutsRepository.createFromProgram integration (e2e)', () => {
     },
   );
 
+  it('aggregates created and completed workouts independently, excluding deleted athletes', async () => {
+    const from = new Date('2003-01-01T12:00:00.000Z');
+    const end = new Date('2003-01-31T12:00:00.000Z');
+    const athlete = await prisma.user.create({
+      data: { email: randomUUID() + '@metrics.example.test', passwordHash: 'fixture' },
+    });
+    const deleted = await prisma.user.create({
+      data: {
+        email: randomUUID() + '@metrics.example.test',
+        passwordHash: 'fixture',
+        deletedAt: end,
+      },
+    });
+    cleanup.userIds.push(athlete.id, deleted.id);
+    const read = () => prisma.$transaction((tx) => repository.readAdminWorkoutMetrics(tx, end));
+    const before = await read();
+    const base = { athleteId: athlete.id, createdById: athlete.id, title: 'Metrics fixture' };
+    await prisma.workout.createMany({
+      data: [
+        { ...base, createdAt: from, status: 'PLANNED' },
+        {
+          ...base,
+          createdAt: new Date(end.getTime() - 1),
+          status: 'COMPLETED',
+          completedAt: new Date(end.getTime() - 1),
+        },
+        {
+          ...base,
+          createdAt: new Date(from.getTime() - 1),
+          status: 'COMPLETED',
+          completedAt: from,
+        },
+        { ...base, createdAt: end, status: 'PLANNED' },
+        { ...base, createdAt: new Date(from.getTime() - 1), status: 'COMPLETED', completedAt: end },
+        { ...base, athleteId: deleted.id, createdAt: from, status: 'COMPLETED', completedAt: from },
+      ],
+    });
+    expect(await read()).toEqual({
+      window: { from: from.toISOString(), toExclusive: end.toISOString() },
+      created: {
+        ...before.created,
+        total: before.created.total + 2,
+        planned: before.created.planned + 1,
+        completed: before.created.completed + 1,
+      },
+      completedDuringWindow: before.completedDuringWindow + 2,
+    });
+  });
+
   it('creates a workout with exercises and planned sets from an active program', async () => {
     const fixture = await createFixture();
 

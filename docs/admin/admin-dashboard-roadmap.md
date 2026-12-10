@@ -48,3 +48,28 @@ Before exposure, review metric semantics, privacy, permission/route
 composition, query plans and statement cost on representative data.
 Do not add speculative indexes. Workout metrics, moderation, billing
 and independent service uptime remain separate.
+
+## Internal workout metrics foundation (#296)
+
+Workouts owns the second private aggregate. A server-owned rolling 30-day
+interval uses the same inclusive-start, exclusive-end convention as the
+registration cohort. It reports the number of workouts created in the
+window and their current PLANNED, IN_PROGRESS, COMPLETED and CANCELLED
+statuses. Separately, it counts currently completed workouts whose
+completion timestamp falls within the window, including workouts created
+earlier. These are different measures, not a completion-rate denominator
+and numerator. Both exclude workouts of currently deleted athletes.
+No athlete identities, notes, exercise names or set results are returned.
+
+The internal service requires the existing legacy `admin.metrics.read`
+permission and rechecks the current operator through Accounts' existing
+locked capability reader before querying. The two aggregate statements
+share one bounded repeatable-read transaction. That reader takes an
+exclusive user lock; measure contention and query cost before exposing
+the service. Errors must stay unavailable rather than becoming zero.
+
+This provider is private to Workouts; no controller, exported provider,
+client contract or Dashboard UI is added. Before exposure, coordinate a
+reviewed read boundary, consistent dashboard reference time, permission
+and privacy review and representative query plans. No index is added
+without measurement. These counts do not establish DAU/MAU.
