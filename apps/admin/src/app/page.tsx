@@ -8,14 +8,20 @@ import { readAdminHealth } from '@/shared/api/admin-health';
 import { parseThemePreference, THEME_COOKIE_NAME } from '@/shared/lib/theme-preference';
 import { AdminSignOutButton } from '@/features/admin-sign-out';
 import { AdminNotificationBell } from '@/features/notifications/bell';
+import { AdminRetryForm } from '@/shared/ui/admin-retry-form';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { LocaleSwitcher } from '@/shared/ui/locale-switcher';
 import { ThemeSwitcher } from '@/shared/ui/theme-switcher';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminHomePage() {
-  const t = await getTranslations('admin');
+export default async function AdminHomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
+  const [t, common] = await Promise.all([getTranslations('admin'), getTranslations('common')]);
+  const retryAttempt = (await searchParams)?.retry;
   const cookie = (await headers()).get('cookie') ?? '';
   const session = await readAdminSession(cookie);
 
@@ -28,9 +34,17 @@ export default async function AdminHomePage() {
 
     return (
       <main id="main-content" className="mx-auto max-w-3xl space-y-3 px-6 py-16" role="alert">
-        <h1 className="text-2xl font-semibold">{t('unavailableTitle')}</h1>
+        <h1 id="admin-overview-title" tabIndex={-1} className="text-2xl font-semibold">
+          {t('unavailableTitle')}
+        </h1>
         <p className="text-muted-foreground">{messages[session.kind]}</p>
         {session.kind === 'unauthenticated' && <AdminSignInLink />}
+        {session.kind === 'unavailable' && (
+          <AdminRetryForm action="/#admin-overview-title" label={common('retry')}>
+            {/* Change the query to force a fresh server verification before focusing the heading. */}
+            <input type="hidden" name="retry" value={retryAttempt === '1' ? '0' : '1'} />
+          </AdminRetryForm>
+        )}
       </main>
     );
   }
@@ -140,7 +154,13 @@ export default async function AdminHomePage() {
             <p className="text-xs font-semibold tracking-[0.14em] text-primary uppercase">
               {t('navOverview')}
             </p>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{t('title')}</h1>
+            <h1
+              id="admin-overview-title"
+              tabIndex={-1}
+              className="text-3xl font-bold tracking-tight sm:text-4xl"
+            >
+              {t('title')}
+            </h1>
             <p className="max-w-2xl text-muted-foreground">{t('accessConfirmed')}</p>
           </div>
 
