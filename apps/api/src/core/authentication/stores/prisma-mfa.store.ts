@@ -159,12 +159,49 @@ export class PrismaMfaStore extends MfaPersistence {
     userId: string,
     work: (tx: Prisma.TransactionClient, store: MfaStore) => Promise<T>,
   ): Promise<T> {
-    return ownerWrite(this.database)(userId, async (tx) => {
-      const write: OwnerWrite = async (id, operation) => {
-        if (id !== userId) throw new Error('MFA owner mismatch');
-        return operation(tx);
-      };
-      return work(tx, new MfaPersistence(tx, write, userId));
+    return ownerWrite(this.database)(userId, (tx) => work(tx, this.bindOwner(tx, userId)));
+  }
+
+  /**
+   * Internal prerequisite for cross-account step-up. Call only after resolving
+   * the trusted operator and validating a distinct target command. Acquire
+   * both user locks before any membership, session or factor lock, in the
+   * same order as AdminAccountStatusService. A missing, suspended or deleted
+   * target is not a factor eligibility decision; the authorized command
+   * must independently check its locked target. This is not authorization.
+   * Never start another transaction inside work.
+   */
+  async withLockedOwnerAndTarget<T>(
+    userId: string,
+    targetId: string,
+    work: (tx: Prisma.TransactionClient, store: MfaStore) => Promise<T>,
+  ): Promise<T> {
+    if (!userId || !targetId || userId === targetId) {
+      throw new Error('Distinct MFA owner and command target required');
+    }
+    return this.database.$transaction(async (tx) => {
+      for (const id of [userId, targetId].sort()) {
+        if (id === userId) {
+          await lockActiveCredentialOwner(tx, userId);
+        } else {
+          // Reactivation needs to lock SUSPENDED rows too. Do not return
+          // target existence or inspect target state at this layer.
+          await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "users"
+            WHERE "id" = ${id}
+            FOR UPDATE
+          `;
+        }
+      }
+      return work(tx, this.bindOwner(tx, userId));
     });
+  }
+
+  private bindOwner(tx: Prisma.TransactionClient, userId: string): MfaStore {
+    const write: OwnerWrite = async (id, operation) => {
+      if (id !== userId) throw new Error('MFA owner mismatch');
+      return operation(tx);
+    };
+    return new MfaPersistence(tx, write, userId);
   }
 }

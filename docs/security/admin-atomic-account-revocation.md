@@ -26,6 +26,27 @@ matching the status transition's ordering. Either credential issuance wins
 first and is removed/revoked by SUSPEND, or SUSPEND wins and issuance fails.
 This is tested on real PostgreSQL using concurrent requests.
 
+## Cross-account step-up transaction prerequisite
+
+The internal `PrismaMfaStore.withLockedOwnerAndTarget` acquires both user
+row locks in the same stable ID order as the status service before invoking
+a transaction-bound MFA callback. It requires a distinct target and an
+active, non-deleted factor owner. The target lock has no status filter, so
+a suspended account can be reactivated. The callback's MFA store remains
+bound to the operator alone; target state and permission are not inferred
+from lock acquisition. Missing target rows are handled by the subsequent
+authorized command, not by this primitive.
+
+This is not yet wired into the persisted step-up service. Future composition
+must resolve the trusted browser principal, validate the command and verify
+authority before the lock transaction; recheck membership, session and
+credential state inside it; and run the status mutation, revocations and
+audit in that same transaction. Never nest the existing standalone status
+service transaction inside the MFA callback or acquire the target lock
+after membership/session/factor locks. Self-target commands and commands
+that modify the operator session require separate review. PostgreSQL
+concurrency and rollback evidence is required before any route is enabled.
+
 ## Stateless JWT fence
 
 The nullable authInvalidatedAt column defaults to NULL, preserving current
