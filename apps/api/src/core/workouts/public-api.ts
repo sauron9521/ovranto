@@ -30,3 +30,6 @@ export {
   createWorkoutFromSharedTemplateSchema,
   type CreateWorkoutFromSharedTemplateInput,
 } from './dto/create-workout-from-shared-template.dto.js';
+
+// Privileged aggregate read only; persistence stays private to Workouts.
+export { AdminWorkoutMetricsService } from './services/admin-workout-metrics.service.js';

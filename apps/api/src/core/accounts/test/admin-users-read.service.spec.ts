@@ -66,6 +66,16 @@ describe('AdminUsersReadService registration metrics', () => {
     expect(repository.listForAdmin).not.toHaveBeenCalled();
   });
 
+  it('accepts the internal dashboard reference time without changing permission checks', async () => {
+    const { service, repository } = setup();
+    const asOf = new Date('2026-12-10T12:00:00.000Z');
+    await service.readRegistrationMetrics(actor, asOf);
+    expect(repository.readRegistrationMetricsForAdmin).toHaveBeenCalledExactlyOnceWith(
+      operatorId,
+      asOf,
+    );
+  });
+
   it('denies nonoperators before requesting any aggregate', () => {
     const { service, repository } = setup();
     for (const denied of [

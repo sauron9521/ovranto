@@ -28,12 +28,12 @@ export class AdminUsersReadService {
   }
 
   /** Dormant aggregate only. No controller or client contract is enabled. */
-  readRegistrationMetrics(actor: AdminUsersReadActor) {
+  readRegistrationMetrics(actor: AdminUsersReadActor, asOf = new Date()) {
     const elevated = parseOperatorSuperAdminIds(this.config.get('SUPERADMIN_USER_IDS'));
     if (!actor?.id || !hasAdminPermission(actor.role, 'admin.metrics.read', actor.id, elevated)) {
       throw new ForbiddenException('Insufficient administrative permissions');
     }
-    return this.repository.readRegistrationMetricsForAdmin(actor.id, new Date());
+    return this.repository.readRegistrationMetricsForAdmin(actor.id, asOf);
   }
 
   listForAdmin(query: AdminUsersQuery, actor: AdminUsersReadActor) {

@@ -22,13 +22,12 @@ export class AdminWorkoutMetricsService {
     private readonly capabilities: AccountCapabilitiesReader,
   ) {}
 
-  async read(actor: { id: string; role: 'ATHLETE' | 'TRAINER' | 'ADMIN' }) {
+  async read(actor: { id: string; role: 'ATHLETE' | 'TRAINER' | 'ADMIN' }, asOf = new Date()) {
     const operators = parseOperatorSuperAdminIds(this.config.get('SUPERADMIN_USER_IDS'));
     if (!actor?.id || !hasAdminPermission(actor.role, 'admin.metrics.read', actor.id, operators)) {
       throw new ForbiddenException('Insufficient administrative permissions');
     }
     const operatorId = actor.id;
-    const asOf = new Date();
     return this.prisma.$transaction(
       async (tx) => {
         // Reuse Accounts' locked, current capability projection; do not
