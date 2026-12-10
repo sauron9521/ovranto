@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 
 import {
+  directoryDetailHref,
   directoryPageHref,
   type DirectoryFilters,
   type DirectoryResult,
@@ -183,7 +184,7 @@ export function UsersTable({
                 <tr key={user.id} className="border-b border-border last:border-b-0">
                   <td className="px-4 py-3 font-medium">
                     <Link
-                      href={`/users/${user.id}`}
+                      href={directoryDetailHref(user.id, filters)}
                       prefetch={false}
                       aria-label={`${copy.viewDetails}: ${user.email}`}
                       className="rounded text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

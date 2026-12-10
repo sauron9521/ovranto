@@ -42,6 +42,26 @@ const setAdmin = (token) =>
 const clearAdmin = () =>
   [adminCookie + '=', 'Path=/', 'Max-Age=0', 'Secure', 'HttpOnly', 'SameSite=Lax'].join('; ');
 
+const directoryUser = {
+  id: '00000000-0000-4000-8000-000000000019',
+  email: 'fixture-trainer@example.test',
+  role: 'TRAINER',
+  status: 'ACTIVE',
+  createdAt: '2026-11-01T00:00:00.000Z',
+};
+const directoryUsers = Array.from({ length: 23 }, (_, index) => ({
+  ...directoryUser,
+  id: '00000000-0000-4000-8000-' + String(100 + index).padStart(12, '0'),
+  email: 'fixture-paged-' + (index + 1) + '@example.test',
+  status: index === 21 ? 'ACTIVE' : 'SUSPENDED',
+  createdAt:
+    index === 20
+      ? '2026-11-01T23:59:59.999Z'
+      : index === 22
+        ? '2026-11-02T00:00:00.000Z'
+        : directoryUser.createdAt,
+}));
+
 const server = createServer(async (request, response) => {
   const { pathname: path, searchParams } = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (path === '/__health') return send(response, 200, { status: 'ok' });
@@ -162,31 +182,9 @@ const server = createServer(async (request, response) => {
     const skip = (page - 1) * take;
     const matches =
       searchParams.get('search') === 'fixture-trainer' && searchParams.get('role') === 'TRAINER';
-    const user = {
-      id: '00000000-0000-4000-8000-000000000019',
-      email: 'fixture-trainer@example.test',
-      role: 'TRAINER',
-      status: 'ACTIVE',
-      createdAt: '2026-11-01T00:00:00.000Z',
-    };
     const paged =
       searchParams.get('search') === 'fixture-paged' && searchParams.get('role') === 'TRAINER';
-    const users = paged
-      ? Array.from({ length: 23 }, (_, index) => ({
-          ...user,
-          id: '00000000-0000-4000-8000-' + String(100 + index).padStart(12, '0'),
-          email: 'fixture-paged-' + (index + 1) + '@example.test',
-          status: index === 21 ? 'ACTIVE' : 'SUSPENDED',
-          createdAt:
-            index === 20
-              ? '2026-11-01T23:59:59.999Z'
-              : index === 22
-                ? '2026-11-02T00:00:00.000Z'
-                : user.createdAt,
-        }))
-      : matches
-        ? [user]
-        : [];
+    const users = paged ? directoryUsers : matches ? [directoryUser] : [];
     const status = searchParams.get('status');
     const from = searchParams.get('createdFrom');
     const to = searchParams.get('createdTo');
@@ -200,6 +198,15 @@ const server = createServer(async (request, response) => {
       data: filtered.slice(skip, skip + take),
       meta: { total: filtered.length, skip, take, totalPages: Math.ceil(filtered.length / take) },
     });
+  }
+  if (request.method === 'GET' && adminPath.startsWith('/admin/users/')) {
+    if (!session || session.pending) return send(response, 401);
+    if (session.id !== operatorId) return send(response, 403);
+    const id = adminPath.slice('/admin/users/'.length);
+    const user = directoryUsers.find((row) => row.id === id);
+    return user
+      ? send(response, 200, { ...user, emailVerified: true, updatedAt: user.createdAt })
+      : send(response, 404);
   }
   if (adminPath === '/admin/trainer-applications' || adminPath.startsWith('/admin/notifications')) {
     if (!session || session.pending) return send(response, 401);

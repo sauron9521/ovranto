@@ -68,7 +68,7 @@ describe('Admin UsersTable with server-driven data', () => {
     expect(screen.getByText('coach@email.test')).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'View details: coach@email.test' }).getAttribute('href'),
-    ).toBe('/users/f09d7567-626e-45d8-99f1-829ce4204fbd');
+    ).toBe('/users/f09d7567-626e-45d8-99f1-829ce4204fbd?search=email&role=TRAINER&page=2');
     expect(screen.getByText('21 records')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Users' }).tabIndex).toBe(0);
     expect(screen.getByText('Page 2 of 2')).toBeTruthy();
