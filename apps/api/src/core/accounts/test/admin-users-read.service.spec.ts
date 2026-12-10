@@ -10,6 +10,7 @@ const query = { page: 1, limit: 20 };
 
 function setup(allowlist: string | undefined = operatorId) {
   const repository = {
+    readRegistrationMetricsForAdmin: vi.fn().mockResolvedValue({ registrations: 2 }),
     listForAdmin: vi.fn().mockResolvedValue({ data: [], meta: {} }),
     findForAdminDetails: vi.fn().mockResolvedValue(null),
   };
@@ -51,5 +52,29 @@ describe('AdminUsersReadService', () => {
     const allowed = setup();
     allowed.repository.listForAdmin.mockRejectedValueOnce(new Error('DB unavailable'));
     await expect(allowed.service.listForAdmin(query, actor)).rejects.toThrow('DB unavailable');
+  });
+});
+
+describe('AdminUsersReadService registration metrics', () => {
+  it('delegates an aggregate with server-owned time to the repository', async () => {
+    const { service, repository } = setup();
+    await expect(service.readRegistrationMetrics(actor)).resolves.toEqual({ registrations: 2 });
+    expect(repository.readRegistrationMetricsForAdmin).toHaveBeenCalledExactlyOnceWith(
+      operatorId,
+      expect.any(Date),
+    );
+    expect(repository.listForAdmin).not.toHaveBeenCalled();
+  });
+
+  it('denies nonoperators before requesting any aggregate', () => {
+    const { service, repository } = setup();
+    for (const denied of [
+      { id: otherId, role: 'ADMIN' },
+      { id: operatorId, role: 'TRAINER' },
+      { id: operatorId, role: 'ATHLETE' },
+    ] as const) {
+      expect(() => service.readRegistrationMetrics(denied)).toThrow(ForbiddenException);
+    }
+    expect(repository.readRegistrationMetricsForAdmin).not.toHaveBeenCalled();
   });
 });

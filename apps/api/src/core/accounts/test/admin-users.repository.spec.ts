@@ -151,3 +151,83 @@ describe('UsersRepository privileged directory reads', () => {
     await expect(repo.findForAdminDetails(account.id, operatorId)).resolves.toBeNull();
   });
 });
+
+describe('UsersRepository bounded registration metrics', () => {
+  const end = new Date('2026-12-10T12:30:00.000Z');
+  const start = new Date('2026-11-10T12:30:00.000Z');
+
+  function setup() {
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ id: operatorId }]),
+      user: { groupBy: vi.fn().mockResolvedValue([]) },
+    };
+    const prisma = {
+      $transaction: vi.fn(async (run: (client: typeof tx) => Promise<unknown>, _options: unknown) =>
+        run(tx),
+      ),
+    };
+    return { tx, prisma, repo: new UsersRepository(prisma as unknown as PrismaService) };
+  }
+
+  it('aggregates only non-deleted accounts inside the fixed half-open interval', async () => {
+    const { tx, prisma, repo } = setup();
+    tx.user.groupBy.mockResolvedValue([
+      { status: 'SUSPENDED', _count: { _all: 2 } },
+      { status: 'ACTIVE', _count: { _all: 5 } },
+    ]);
+    await expect(repo.readRegistrationMetricsForAdmin(operatorId, end)).resolves.toEqual({
+      window: { from: start.toISOString(), toExclusive: end.toISOString() },
+      registrations: 7,
+      activeRegistrations: 5,
+      suspendedRegistrations: 2,
+    });
+    expect(tx.user.groupBy).toHaveBeenCalledExactlyOnceWith({
+      by: ['status'],
+      where: { deletedAt: null, createdAt: { gte: start, lt: end } },
+      _count: { _all: true },
+    });
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.user.groupBy.mock.invocationCallOrder[0]!,
+    );
+    expect(prisma.$transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {
+      maxWait: 5000,
+      timeout: 5000,
+    });
+  });
+
+  it('returns real zero counts for an empty result and defaults a missing group to zero', async () => {
+    const { tx, repo } = setup();
+    expect(await repo.readRegistrationMetricsForAdmin(operatorId, end)).toMatchObject({
+      registrations: 0,
+      activeRegistrations: 0,
+      suspendedRegistrations: 0,
+    });
+    tx.user.groupBy.mockResolvedValueOnce([{ status: 'ACTIVE', _count: { _all: 3 } }]);
+    expect(await repo.readRegistrationMetricsForAdmin(operatorId, end)).toMatchObject({
+      registrations: 3,
+      activeRegistrations: 3,
+      suspendedRegistrations: 0,
+    });
+  });
+
+  it('does not query metrics for a stale operator or turn database errors into zeros', async () => {
+    const { tx, repo } = setup();
+    tx.$queryRaw.mockResolvedValueOnce([]);
+    await expect(repo.readRegistrationMetricsForAdmin(operatorId, end)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(tx.user.groupBy).not.toHaveBeenCalled();
+    tx.user.groupBy.mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(repo.readRegistrationMetricsForAdmin(operatorId, end)).rejects.toThrow(
+      'database unavailable',
+    );
+  });
+
+  it('rejects invalid reference time before opening a transaction', async () => {
+    const { repo, prisma } = setup();
+    await expect(repo.readRegistrationMetricsForAdmin(operatorId, new Date(NaN))).rejects.toThrow(
+      'Invalid registration metrics time',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
