@@ -789,3 +789,34 @@ relationship denial. Existing core Admin and concurrent eligibility
 regressions remain required. Dedicated Admin HTTP matrix is not expanded
 in this slice. Actual PostgreSQL execution requires CI confirmation.
 Rollback: revert this isolated slice.
+
+### AUTHZ06.2–06.4 — Trainer program and version authorization batch
+
+Base `1fc19145833ec1722aea9a538dff6dec87c0c88a`, after #1646.
+Owner requested larger coherent batches. Combine program list/detail,
+creation/archive and all nine version handlers (reads, draft creation,
+metadata/content edits, legacy and reviewed publication): 13 handlers,
+26 operations including v1 aliases. One feature-local
+TrainerProgramAuthorizationPolicy and explicit post-validation helper
+preserve the ordinary realm, both ordinary roles and existing trainer
+approval denial message. No role-based trainer grant.
+
+All application and repository authorization remains authoritative:
+current persisted trainer capability, owned program/version predicates,
+draft/archive restrictions, immutable published versions, revision
+conflict checks, publication validation and existing transactional
+capability fences. No additional database queries, core changes,
+schema/dependency/contract changes or global guard activation.
+
+Policy/controller tests cover every handler and both ordinary roles,
+invalid realm and policy denial before service execution. Extend existing
+HTTP/PostgreSQL program fixture with both URI forms, anonymous and
+unapproved Athlete denials, foreign trainer isolation, validation
+precedence, unchanged persisted state and owner cookie/bearer parity.
+Extend existing successful lifecycle scenario to cover draft content
+revision, stale edit and reviewed publication. Admin denial remains
+covered at policy/controller level; no expanded Admin HTTP matrix.
+Existing core capability/concurrency and publication integrity tests
+remain required. Actual PostgreSQL execution requires CI confirmation.
+Nested workout/exercise/set and assignment mutations remain separate
+follow-up batches. Rollback: revert this isolated batch.

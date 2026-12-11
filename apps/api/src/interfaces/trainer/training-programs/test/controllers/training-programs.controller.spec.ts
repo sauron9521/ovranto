@@ -12,6 +12,7 @@ describe('TrainingProgramsController', () => {
     archive: vi.fn(),
   };
 
+  const authorization = { authorize: vi.fn() };
   let controller: TrainingProgramsController;
 
   const actor: TrainingProgramActor = {
@@ -21,8 +22,12 @@ describe('TrainingProgramsController', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
 
-    controller = new TrainingProgramsController(service as unknown as TrainingProgramsService);
+    controller = new TrainingProgramsController(
+      service as unknown as TrainingProgramsService,
+      authorization as never,
+    );
   });
 
   it('should create a program', async () => {
@@ -33,7 +38,9 @@ describe('TrainingProgramsController', () => {
 
     service.create.mockResolvedValue({ id: 'program-1' });
 
-    await expect(controller.create(actor, body)).resolves.toEqual({
+    await expect(
+      controller.create({ ...actor, role: 'TRAINER', realm: 'ordinary' }, body),
+    ).resolves.toEqual({
       id: 'program-1',
     });
 
@@ -45,7 +52,7 @@ describe('TrainingProgramsController', () => {
 
     service.findMany.mockResolvedValue({ data: [], meta: {} });
 
-    await controller.findMany(actor, query);
+    await controller.findMany({ ...actor, role: 'TRAINER', realm: 'ordinary' }, query);
 
     expect(service.findMany).toHaveBeenCalledWith(actor, query);
   });
@@ -53,7 +60,9 @@ describe('TrainingProgramsController', () => {
     const result = { id: 'program-1', title: 'Program 1' };
     service.findOne.mockResolvedValue(result);
 
-    await expect(controller.findOne('program-1', actor)).resolves.toBe(result);
+    await expect(
+      controller.findOne('program-1', { ...actor, role: 'TRAINER', realm: 'ordinary' }),
+    ).resolves.toBe(result);
     expect(service.findOne).toHaveBeenCalledWith('program-1', actor);
   });
 
@@ -61,7 +70,9 @@ describe('TrainingProgramsController', () => {
     const result = { id: 'program-1', status: 'ARCHIVED' };
     service.archive.mockResolvedValue(result);
 
-    await expect(controller.archive('program-1', actor)).resolves.toBe(result);
+    await expect(
+      controller.archive('program-1', { ...actor, role: 'TRAINER', realm: 'ordinary' }),
+    ).resolves.toBe(result);
     expect(service.archive).toHaveBeenCalledWith('program-1', actor);
   });
 });

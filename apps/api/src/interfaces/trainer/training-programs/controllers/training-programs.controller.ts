@@ -12,7 +12,11 @@ import {
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTrainerProgram } from '../policies/trainer-program-authorization.policy.js';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -32,7 +36,6 @@ import {
   trainingProgramIdSchema,
   type CreateTrainingProgramDto,
   type QueryTrainingProgramsDto,
-  type TrainingProgramActor,
 } from '#core/training-programs/public-api';
 
 @ApiTags('Training Programs')
@@ -41,7 +44,10 @@ import {
 @Controller('training-programs')
 @Authenticate()
 export class TrainingProgramsController {
-  constructor(private readonly trainingProgramsService: TrainingProgramsService) {}
+  constructor(
+    private readonly trainingProgramsService: TrainingProgramsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   // PROGRAMS
 
@@ -49,11 +55,12 @@ export class TrainingProgramsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Post()
   @ApiCreatedResponse({ schema: trainingProgramResponseSchema })
-  create(
-    @CurrentUser() actor: TrainingProgramActor,
+  async create(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createTrainingProgramSchema })
     body: CreateTrainingProgramDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.create(actor, body);
   }
 
@@ -66,11 +73,12 @@ export class TrainingProgramsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: trainingProgramListResponseSchema })
-  findMany(
-    @CurrentUser() actor: TrainingProgramActor,
+  async findMany(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: queryTrainingProgramsSchema })
     query: QueryTrainingProgramsDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findMany(actor, query);
   }
 
@@ -83,11 +91,12 @@ export class TrainingProgramsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
-  findOne(
+  async findOne(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findOne(programId, actor);
   }
 
@@ -95,11 +104,12 @@ export class TrainingProgramsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Delete(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
-  archive(
+  async archive(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.archive(programId, actor);
   }
 }

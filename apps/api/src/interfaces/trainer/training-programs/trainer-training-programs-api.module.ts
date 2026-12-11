@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { TrainerProgramAuthorizationPolicy } from './policies/trainer-program-authorization.policy.js';
 
 import { TrainingProgramsModule } from '#core/training-programs/training-programs.module';
 import { TrainerTrainingProgramAssignmentsController } from './controllers/training-program-assignments.controller.js';
@@ -10,7 +12,8 @@ import { TrainingProgramVersionsController } from './controllers/training-progra
 import { TrainingProgramsController } from './controllers/training-programs.controller.js';
 
 @Module({
-  imports: [TrainingProgramsModule],
+  imports: [TrainingProgramsModule, ApiAuthorizationModule],
+  providers: [TrainerProgramAuthorizationPolicy],
   controllers: [
     TrainerTrainingProgramAssignmentsController,
     TrainingProgramsController,
