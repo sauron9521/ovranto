@@ -4,6 +4,9 @@ import {
   AuthenticationModule,
   AuthenticationProvider,
   AuthenticationRegistry,
+  JwtBearerProvider,
+  TokenService,
+  type JwtClaims,
   Public,
 } from '@nestjs/authentication';
 import { AuthorizationGuard, AuthorizationService, Can, Policy } from '@nestjs/authorization';
@@ -88,6 +91,29 @@ describe('ordinary authorization principal', () => {
         context({ user, session: { userId: id, mfa: 'verified' } }),
       ),
     ).toEqual({ id, realm: 'ordinary', role: 'ATHLETE' });
+  });
+
+  it('accepts verified JWT claims without treating them as cookie records', () => {
+    const claims = { sub: id, iat: 1700000000, exp: 1700000900, role: 'ADMIN' };
+    expect(readOrdinaryAuthorizationPrincipal(context({ user, session: claims }))).toEqual({
+      id,
+      realm: 'ordinary',
+      role: 'ATHLETE',
+    });
+    for (const session of [
+      { ...claims, sub: 'other' },
+      { ...claims, userId: id },
+      { ...claims, userId: 'other' },
+      { ...claims, metadata: { purpose: 'admin' } },
+      { ...claims, mfa: 'pending' },
+      { ...claims, iat: undefined },
+      { ...claims, exp: '1700000900' },
+      { sub: id },
+      'invalid',
+      [],
+    ]) {
+      expect(readOrdinaryAuthorizationPrincipal(context({ user, session }))).toBeNull();
+    }
   });
 
   it('distinguishes absent identity from a rejected authenticated identity', () => {
@@ -204,5 +230,58 @@ describe('ApiAuthorizationModule opt-in composition', () => {
       .get('/authorization-foundation/undeclared')
       .set('Authorization', 'Bearer fixture')
       .expect(403);
+  });
+});
+
+@Injectable()
+class RealJwtFixture extends JwtBearerProvider<typeof user> {
+  constructor(@Inject(AuthenticationRegistry) registry: AuthenticationRegistry) {
+    super();
+    registry.registerProvider(this);
+  }
+
+  validate(claims: JwtClaims) {
+    return claims.sub === id ? user : null;
+  }
+}
+
+describe('ApiAuthorizationModule verified JWT regression', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        AuthenticationModule.forRoot({
+          accessToken: {
+            key: 'test-only-key-do-not-use-in-production-1234567890',
+            issuer: 'authz-foundation-test',
+            audience: 'mobile-app',
+            ttl: '15m',
+          },
+          refreshToken: false,
+        }),
+        ApiAuthorizationModule,
+      ],
+      controllers: [FixtureController],
+      providers: [RealJwtFixture, FixturePolicy],
+    }).compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+  });
+
+  afterAll(async () => app?.close());
+
+  it('accepts a real signed bearer with the actual provider session shape', async () => {
+    const token = await app.get(TokenService).issue(id, { claims: { role: 'ADMIN' } });
+    const http = request(app.getHttpServer());
+    await http
+      .get('/authorization-foundation/selected')
+      .set('Authorization', 'Bearer ' + token.accessToken)
+      .expect(200);
+    await http
+      .get('/authorization-foundation/selected')
+      .set('Authorization', 'Bearer invalid-token')
+      .expect(401);
+    await http.get('/authorization-foundation/selected').expect(401);
   });
 });

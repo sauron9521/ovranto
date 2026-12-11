@@ -257,3 +257,20 @@ and its v1 alias, using the existing Admin cookie/origin/purpose guards,
 rate limit, service, response schema and audit. Review outstanding Admin
 gates before activation. Production HTTP/Worker composition and all real
 route guards remain unchanged by this foundation revision.
+
+#### AUTHZ03 JWT projection regression
+
+[API E2E shard 1](https://github.com/sauron9521/ovranto/actions/runs/48822807658/job/150116326945)
+at `61f9ddf4f8c7e603353d9659e4ed8fad888f523e` failed because the
+ordinary principal adapter assumed every non-null authentication session
+was a persisted cookie record. JwtBearerProvider instead exposes its
+verified claim set as the session. A valid ordinary bearer was forbidden.
+
+The adapter now distinguishes the cookie owner field from the verified
+JWT subject and numeric timestamp fields, rejects ambiguous or malformed
+shapes and preserves the server-resolved user role. It does not decode
+or trust caller headers, nor does it change Admin cookie provenance.
+A real signed JWT HTTP regression fixture exercises the actual vendor
+provider without PostgreSQL, in addition to malformed-session unit
+cases. The existing PostgreSQL assertion remains unchanged; full CI
+must confirm the fix before merge.

@@ -55,18 +55,43 @@ export function readOrdinaryAuthorizationPrincipal(
 
   const request = context.switchToHttp().getRequest<{
     user?: unknown;
-    session?: { userId?: unknown; metadata?: { purpose?: unknown }; mfa?: unknown } | null;
+    session?: unknown;
   }>();
   const identity = ordinaryIdentity.safeParse(request.user);
   if (!identity.success) return null;
   const session = request.session;
-  if (
-    session != null &&
-    (session.userId !== identity.data.id ||
-      session.metadata?.purpose === ADMIN_SESSION_PURPOSE ||
-      (session.mfa !== undefined && session.mfa !== 'verified'))
-  ) {
-    return null;
+  if (session != null) {
+    // AuthenticationGuard mirrors the provider's session value: a cookie
+    // SessionRecord OR the verified JWT claim set, not always a SessionRecord.
+    // Reject ambiguous shapes instead of treating them as either credential.
+    if (typeof session !== 'object' || Array.isArray(session)) return null;
+    const value = session as Record<string, unknown>;
+    const metadata = value.metadata;
+    if (
+      metadata != null &&
+      (typeof metadata !== 'object' ||
+        Array.isArray(metadata) ||
+        (metadata as Record<string, unknown>).purpose === ADMIN_SESSION_PURPOSE)
+    ) {
+      return null;
+    }
+    if (value.mfa !== undefined && value.mfa !== 'verified') return null;
+    if ('userId' in value) {
+      if ('sub' in value || value.userId !== identity.data.id) return null;
+    } else {
+      // The actual JwtBearerProvider has already verified the signature and
+      // claims and resolved the current user. Never decode request headers here.
+      if (
+        value.sub !== identity.data.id ||
+        typeof value.iat !== 'number' ||
+        !Number.isFinite(value.iat) ||
+        typeof value.exp !== 'number' ||
+        !Number.isFinite(value.exp) ||
+        'metadata' in value ||
+        'mfa' in value
+      )
+        return null;
+    }
   }
   return Object.freeze({ realm: 'ordinary', id: identity.data.id, role: identity.data.role });
 }
