@@ -6,7 +6,7 @@ import { AccountsModule } from '#core/accounts/accounts.module';
 import { AdminAccountsApiModule } from '../../admin-accounts-api.module.js';
 import { AdminDashboardMetricsController } from '../../controllers/admin-dashboard-metrics.controller.js';
 import { AdminUsersController } from '../../controllers/admin-users.controller.js';
-import { AdminUsersReadGuard } from '../../controllers/admin-users-read.guard.js';
+import { AdminAccountsAuthorizationPolicy } from '../../policies/admin-accounts-authorization.policy.js';
 
 describe('AdminAccountsApiModule controller registry', () => {
   it('owns the directory controller exactly once and imports its feature provider', () => {
@@ -21,7 +21,7 @@ describe('AdminAccountsApiModule controller registry', () => {
       AccountsModule,
     );
     expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AdminAccountsApiModule)).toContain(
-      AdminUsersReadGuard,
+      AdminAccountsAuthorizationPolicy,
     );
     expect(Reflect.getMetadata(PATH_METADATA, AdminUsersController)).toBe('admin/users');
   });

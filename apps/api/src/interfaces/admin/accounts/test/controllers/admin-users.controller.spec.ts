@@ -1,3 +1,4 @@
+import { AuthorizationGuard } from '@nestjs/authorization';
 import { ForbiddenException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -26,7 +27,7 @@ describe('AdminUsersController security contract', () => {
     });
     const handler = Object.getOwnPropertyDescriptor(AdminUsersController.prototype, 'list')?.value;
     const guards: unknown[] = Reflect.getMetadata(GUARDS_METADATA, handler);
-    expect(guards).toContain(AdminUsersReadGuard);
+    expect(guards).toEqual([AuthorizationGuard]);
   });
 
   it('does not grant list access without an explicit operator allowlist and persisted ADMIN', () => {
@@ -78,7 +79,7 @@ describe('AdminUsersController security contract', () => {
       'detail',
     )?.value;
     const guards: unknown[] = Reflect.getMetadata(GUARDS_METADATA, handler);
-    expect(guards).toContain(AdminUsersReadGuard);
+    expect(guards).toEqual([AuthorizationGuard]);
     const account = { id: otherId, email: 'person@example.test', status: 'ACTIVE' };
     const users = { findForAdminDetails: vi.fn().mockResolvedValue(account) };
     const audit = { record: vi.fn() };

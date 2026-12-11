@@ -563,7 +563,16 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       expect(result.body).toEqual(legacy.body);
       await http.get(versioned).expect(401);
       await http.get(versioned).set('Cookie', cookies.athlete!).expect(401);
-      await http.get(versioned).set('Cookie', cookies['plain-admin']!).expect(403);
+      for (const route of [path, versioned]) {
+        const denied = await http.get(route).set('Cookie', cookies['plain-admin']!).expect(403);
+        expect(denied.body).toMatchObject({
+          statusCode: 403,
+          code: 'FORBIDDEN',
+          message: 'Insufficient administrative permissions',
+        });
+        expect(denied.headers['cache-control']).toContain('no-store');
+        expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+      }
       await http
         .get(versioned)
         .set('Cookie', cookies.operator!)
@@ -828,8 +837,22 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       await list(cookies.operator!).expect(200);
       for (const value of ['', operatorId + ',invalid']) {
         config.set('SUPERADMIN_USER_IDS', value);
-        const denied = await list(cookies.operator!).expect(403);
-        expect(denied.headers['cache-control']).toContain('no-store');
+        for (const route of [
+          '/admin/users',
+          '/v1/admin/users',
+          '/admin/users/' + operatorId,
+          '/v1/admin/users/' + operatorId,
+        ]) {
+          const denied = await request(app.getHttpServer())
+            .get(route)
+            .set('Cookie', cookies.operator!)
+            .expect(403);
+          expect(denied.body).toMatchObject({
+            code: 'FORBIDDEN',
+            message: 'Insufficient administrative permissions',
+          });
+          expect(denied.headers['cache-control']).toContain('no-store');
+        }
         await request(app.getHttpServer())
           .get('/auth/admin-session')
           .set('Cookie', cookies.operator!)
@@ -1517,6 +1540,20 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       expect(normal?.session.metadata?.adminMfaMethod).toBe('totp');
       const normalCookie = normal!.cookie.split(';', 1)[0]!;
       expect((await probe(normalCookie)).status).toBe(200);
+      const priorOperators = config.get('SUPERADMIN_USER_IDS');
+      try {
+        config.set('SUPERADMIN_USER_IDS', operatorId + ',' + owner.id);
+        for (const route of [
+          '/admin/users',
+          '/v1/admin/users',
+          '/admin/users/' + owner.id,
+          '/v1/admin/users/' + owner.id,
+        ]) {
+          await request(app.getHttpServer()).get(route).set('Cookie', normalCookie).expect(200);
+        }
+      } finally {
+        config.set('SUPERADMIN_USER_IDS', priorOperators);
+      }
       const pending = (await challenge.begin(owner.id, password))!;
       const pendingCookie = pending.cookie.split(';', 1)[0]!;
       expect((await probe(pendingCookie)).status).toBe(401);
