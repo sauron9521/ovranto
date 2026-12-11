@@ -5,7 +5,7 @@ import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 
 import { ConfigModule } from '@nestjs/config';
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
@@ -363,6 +363,47 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
         .set('Cookie', trainerTwoCookie)
         .expect(404);
 
+      // Both URI forms and verified credentials retain scoped aggregate reads.
+      const tokens = app!.get(TokenService);
+      const trainerBearer = 'Bearer ' + (await tokens.issue(trainerOne.id)).accessToken;
+      const otherBearer = 'Bearer ' + (await tokens.issue(trainerTwo.id)).accessToken;
+      const athleteBearer = 'Bearer ' + (await tokens.issue(athleteOne.id)).accessToken;
+      const http = request(app!.getHttpServer());
+      for (const prefix of ['', '/v1']) {
+        const overviewPath = prefix + '/trainer-dashboard/overview';
+        const progressPath = prefix + '/trainer-dashboard/clients/' + relationId + '/progress';
+        expect(
+          (await http.get(overviewPath).set('Authorization', trainerBearer).expect(200)).body,
+        ).toMatchObject({
+          activeClients: 1,
+          activeProgramAssignments: 1,
+          completedProgramWorkouts30d: 1,
+        });
+        expect(
+          (await http.get(progressPath).set('Authorization', trainerBearer).expect(200)).body,
+        ).toMatchObject({ activeProgramAssignments: 1, completedProgramWorkouts30d: 1 });
+        await http.get(progressPath).set('Authorization', otherBearer).expect(404);
+        await http
+          .get(prefix + '/trainer-dashboard/clients/' + foreignRelationId + '/progress')
+          .set('Authorization', trainerBearer)
+          .expect(404);
+        for (const path of [overviewPath, progressPath]) {
+          await http.get(path).expect(401);
+          const denied = await http.get(path).set('Authorization', athleteBearer).expect(403);
+          expect(denied.body).toMatchObject({
+            statusCode: 403,
+            code: 'FORBIDDEN',
+            message: 'Current trainer approval is required',
+          });
+          expect(denied.headers['cache-control']).toContain('no-store');
+          expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+        }
+        await http
+          .get(prefix + '/trainer-dashboard/clients/not-a-uuid/progress')
+          .set('Authorization', athleteBearer)
+          .expect(400);
+      }
+
       // Only the currently approved trainer can request a DB-scoped client
       // assignment page. Other trainers, athletes and ended relations must
       // not be used to infer another client's programs or counts.
@@ -467,6 +508,63 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
         .query({ page: 1, limit: 5, view: 'summary', trainerAthleteId: relationId });
       expect(revokedFiltered.status).toBe(403);
 
+      // Approved ATHLETE-role trainers retain the same rights, including
+      // with credentials issued before approval. Revocation must deny both.
+      await prisma.trainerProfile.create({
+        data: {
+          userId: trainerOne.id,
+          isActive: true,
+          approvedAt: new Date(),
+          approvedById: trainerTwo.id,
+        },
+      });
+      try {
+        for (const prefix of ['', '/v1']) {
+          for (const [header, credential] of [
+            ['Cookie', trainerOneCookie],
+            ['Authorization', trainerBearer],
+          ] as const) {
+            expect(
+              (
+                await http
+                  .get(prefix + '/trainer-dashboard/overview')
+                  .set(header, credential)
+                  .expect(200)
+              ).body,
+            ).toMatchObject({
+              activeClients: 1,
+              activeProgramAssignments: 1,
+              completedProgramWorkouts30d: 1,
+            });
+            await http
+              .get(prefix + '/trainer-dashboard/clients/' + relationId + '/progress')
+              .set(header, credential)
+              .expect(200);
+          }
+        }
+        await prisma.trainerProfile.update({
+          where: { userId: trainerOne.id },
+          data: { isActive: false, revokedAt: new Date(), revokedById: trainerTwo.id },
+        });
+        for (const prefix of ['', '/v1']) {
+          for (const [header, credential] of [
+            ['Cookie', trainerOneCookie],
+            ['Authorization', trainerBearer],
+          ] as const) {
+            await http
+              .get(prefix + '/trainer-dashboard/overview')
+              .set(header, credential)
+              .expect(403);
+            await http
+              .get(prefix + '/trainer-dashboard/clients/' + relationId + '/progress')
+              .set(header, credential)
+              .expect(403);
+          }
+        }
+      } finally {
+        await prisma.trainerProfile.deleteMany({ where: { userId: trainerOne.id } });
+      }
+
       // After restoring trainer eligibility, an ended collaboration must
       // still return indistinguishable 404, never its previous counts.
       await prisma.user.update({
@@ -481,6 +579,24 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
         .get(`/trainer-dashboard/clients/${relationId}/progress`)
         .set('Cookie', trainerOneCookie);
       expect(endedClient.status).toBe(404);
+      for (const prefix of ['', '/v1']) {
+        await http
+          .get(prefix + '/trainer-dashboard/clients/' + relationId + '/progress')
+          .set('Authorization', trainerBearer)
+          .expect(404);
+        expect(
+          (
+            await http
+              .get(prefix + '/trainer-dashboard/overview')
+              .set('Authorization', trainerBearer)
+              .expect(200)
+          ).body,
+        ).toMatchObject({
+          activeClients: 0,
+          activeProgramAssignments: 0,
+          completedProgramWorkouts30d: 0,
+        });
+      }
       const endedAssignments = await request(app!.getHttpServer())
         .get('/training-programs/assignments')
         .set('Cookie', trainerOneCookie)

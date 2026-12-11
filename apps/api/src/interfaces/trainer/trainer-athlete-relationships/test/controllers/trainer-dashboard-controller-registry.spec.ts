@@ -5,6 +5,8 @@ import {
   MODULE_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { TrainerDashboardAuthorizationPolicy } from '../../policies/trainer-dashboard-authorization.policy.js';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';
 import { TrainerDashboardController } from '../../controllers/trainer-dashboard.controller.js';
@@ -17,7 +19,10 @@ describe('Trainer dashboard API controller registry', () => {
     ).toEqual([TrainerDashboardController]);
     expect(
       Reflect.getMetadata(MODULE_METADATA.IMPORTS, TrainerTrainerAthleteRelationshipsApiModule),
-    ).toEqual([TrainerAthleteRelationshipsModule]);
+    ).toEqual([TrainerAthleteRelationshipsModule, ApiAuthorizationModule]);
+    expect(
+      Reflect.getMetadata(MODULE_METADATA.PROVIDERS, TrainerTrainerAthleteRelationshipsApiModule),
+    ).toEqual([TrainerDashboardAuthorizationPolicy]);
     expect(
       Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, TrainerAthleteRelationshipsModule),
     ).toEqual([]);

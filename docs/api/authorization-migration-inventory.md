@@ -757,3 +757,35 @@ strict owner input validation and both URI forms. Existing ATHLETE and
 TRAINER owner, concurrency and statistics regressions remain required.
 Actual PostgreSQL execution requires CI confirmation. Rollback: revert
 this isolated slice.
+
+### AUTHZ05 cumulative source review / AUTHZ06.1 — Trainer dashboard
+
+Base `04e597dd44ea2138ddf67213d458cd21de1dac65`, after #1645.
+All five Athlete controllers (26 handlers, 52 URI-versioned operations)
+now explicitly opt in via AuthorizationService. The Body Measurements
+authenticated-owner identity is intentionally distinct; reconciliation
+before AUTHZ09 remains required. This source review and merged slice CI
+evidence are not full differential/performance/staging acceptance.
+
+Begin Trainer with both read-only dashboard handlers, overview and
+client progress (four operations including v1 aliases). The feature-local
+TrainerDashboardAuthorizationPolicy admits the verified ordinary realm
+after DTO validation, preserving the current approval denial message.
+It does not grant trainer capability based on role. The existing service
+rechecks persisted trainer approval and Admin exclusion; every aggregate
+query retains active eligible relationship and program-owner predicates.
+Preserve fixed bounded counts, the 30-day window, privacy projections,
+foreign/ended relationship 404 and 60/min throttling. No extra DB calls,
+core changes, new revocation guarantee, schema, dependency, contract or
+global guard changes.
+
+Policy/controller tests include both ordinary roles, Admin/invalid
+realm denial and fresh persisted capability rejection before private
+aggregate reads. Extend existing HTTP/PostgreSQL scoped dashboard fixture
+with bearer/cookie parity, both URI forms, anonymous denial, unapproved
+Athlete denial, invalid ID precedence, foreign trainer/client isolation,
+approved ATHLETE-role trainer access, profile revocation and ended
+relationship denial. Existing core Admin and concurrent eligibility
+regressions remain required. Dedicated Admin HTTP matrix is not expanded
+in this slice. Actual PostgreSQL execution requires CI confirmation.
+Rollback: revert this isolated slice.
