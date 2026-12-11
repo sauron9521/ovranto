@@ -82,4 +82,14 @@ describe('feature-owned dashboard read policy (not activated)', () => {
       false,
     );
   });
+
+  it('preserves the legacy route-specific denial message through the policy ability', async () => {
+    config.set('SUPERADMIN_USER_IDS', operator);
+    expect(
+      await service.can(AdminDashboardAuthorizationPolicy, 'requireReadMetrics', admin(operator)),
+    ).toBe(true);
+    await expect(
+      service.can(AdminDashboardAuthorizationPolicy, 'requireReadMetrics', admin(other)),
+    ).rejects.toThrow('Insufficient administrative permissions');
+  });
 });

@@ -3,6 +3,7 @@ import {
   ServiceUnavailableException,
   type ExecutionContext,
 } from '@nestjs/common';
+import { AuthorizationGuard } from '@nestjs/authorization';
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
@@ -41,7 +42,7 @@ describe('Admin dashboard metrics HTTP boundary', () => {
       AdminDashboardMetricsController.prototype,
       'read',
     )?.value;
-    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(AdminDashboardMetricsGuard);
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([AuthorizationGuard]);
   });
 
   it('denies missing, unallowlisted and ordinary principals', () => {

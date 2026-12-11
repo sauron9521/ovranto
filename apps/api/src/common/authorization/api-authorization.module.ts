@@ -4,10 +4,10 @@ import { Module } from '@nestjs/common';
 import { resolveHttpAuthorizationPrincipal } from './http-authorization-principal.js';
 
 /**
- * AUTHZ03 foundation. Intentionally not imported by AppModule, WorkerModule
- * or the shared HTTP composition yet. Even with globalGuard false, the vendor
- * module registers an APP_INTERCEPTOR; activation needs real-app parity review.
- * Feature-owned policies must opt in explicitly after authentication.
+ * AUTHZ04 explicit HTTP opt-in through AdminAccountsApiModule.
+ * Even with globalGuard false, the vendor module registers an APP_INTERCEPTOR;
+ * keep regression coverage for untouched HTTP handlers. Worker composition
+ * does not import this module. Feature policies opt in after authentication.
  */
 @Module({
   imports: [
