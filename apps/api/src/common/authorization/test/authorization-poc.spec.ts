@@ -2,6 +2,7 @@ import 'reflect-metadata';
 
 import {
   Authenticate,
+  AuthenticationGuard,
   AuthenticationModule,
   AuthenticationProvider,
   AuthenticationRegistry,
@@ -182,5 +183,85 @@ describe('AUTHZ02 isolated NestJS authorization experiment', () => {
     const authorization = app.get(AuthorizationService);
     await expect(authorization.can(FixturePolicy, 'own', null, 'owner')).resolves.toBe(false);
     await expect(authorization.authorize(FixturePolicy, 'own', null, 'owner')).rejects.toThrow();
+  });
+});
+
+@Controller('misordered')
+@UseGuards(AuthorizationGuard, AuthenticationGuard)
+@Can(FixturePolicy, 'ordinary')
+class MisorderedController {
+  @Get()
+  read() {
+    return { allowed: true };
+  }
+}
+
+@Controller('ordered')
+@UseGuards(AuthenticationGuard, AuthorizationGuard)
+@Can(FixturePolicy, 'ordinary')
+class OrderedController {
+  @Get()
+  read() {
+    return { allowed: true };
+  }
+}
+
+describe('AUTHZ02 route-local guard ordering and startup diagnostics', () => {
+  it('rejects authorization before the real authentication guard at startup', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        AuthenticationModule.forRoot({ globalGuard: false }),
+        AuthorizationModule.forRoot({ globalGuard: false }),
+      ],
+      controllers: [MisorderedController],
+      providers: [FixtureAuthentication, FixturePolicy],
+    }).compile();
+    const app = module.createNestApplication({ logger: false });
+    try {
+      await expect(app.init()).rejects.toThrow(
+        /AuthorizationGuard runs before AuthenticationGuard/,
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('allows the same policy when route-local authentication executes first', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        AuthenticationModule.forRoot({ globalGuard: false }),
+        AuthorizationModule.forRoot({ globalGuard: false }),
+      ],
+      controllers: [OrderedController],
+      providers: [FixtureAuthentication, FixturePolicy],
+    }).compile();
+    const app = module.createNestApplication({ logger: false });
+    try {
+      await app.init();
+      await request(app.getHttpServer())
+        .get('/ordered')
+        .set('Authorization', 'Bearer owner')
+        .expect(200);
+      await request(app.getHttpServer()).get('/ordered').expect(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejects an unregistered policy at startup', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        AuthenticationModule.forRoot({ globalGuard: false }),
+        AuthorizationModule.forRoot({ globalGuard: false }),
+      ],
+      controllers: [OrderedController],
+      providers: [FixtureAuthentication],
+    }).compile();
+    const app = module.createNestApplication({ logger: false });
+    try {
+      await expect(app.init()).rejects.toThrow(/FixturePolicy is not registered/);
+    } finally {
+      await app.close();
+    }
   });
 });

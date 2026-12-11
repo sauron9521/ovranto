@@ -26,6 +26,27 @@ deny-by-default on a guarded undeclared route, service authorization,
 and preservation of an unrelated 404. These are fixture observations,
 not proof of parity for real OVRANTO sessions, resources, or production.
 
+## Principal and guard-order extension
+
+The next slice adds the existing OVRANTO SessionAuth and JwtAuth providers,
+real signed JWTs and real session cookies using the package's in-memory
+stores. The account facade is a disposable in-memory double, not the
+Prisma repository. The candidate policy delegates to the existing
+deriveAccountCapabilities function and reads a fresh fixture snapshot.
+
+The fixture checks conflicting token roles, revoked sessions, deleted
+accounts, legacy Trainer compatibility, explicit Trainer revocation,
+ordinary Admin denial, Admin-purpose cookie rejection and the existing
+AdminSessionPurposeGuard's rejection of ordinary Admin credentials.
+The real ApiExceptionFilter preserves the 401/403/404 envelope, request ID
+and no-store header. Guard and service denial events receive a minimal
+id/role projection rather than the complete user object.
+A separate route-local fixture checks startup failure for misordered
+guards and an unregistered policy, and successful correctly ordered guards.
+
+These observations do not establish real Admin provider ordering,
+PostgreSQL authorization, transaction-time enforcement or SQL parity.
+
 ## Remaining decision gates
 
 - Complete AUTHZ01 route/principal reconciliation, including legacy/v1 aliases
