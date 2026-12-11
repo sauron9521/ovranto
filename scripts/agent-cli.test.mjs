@@ -145,6 +145,26 @@ afterEach(() => {
 });
 
 describe.skipIf(process.platform !== 'linux')('AGT05 coordination CLI', () => {
+  it('retires registry mutations while preserving read-only status', () => {
+    const before = readRegistry({ cwd });
+    writeFileSync(
+      join(cwd, 'git-coordination-mode.json'),
+      JSON.stringify({ mode: 'single-agent' }),
+    );
+    git(['add', 'git-coordination-mode.json']);
+    git([
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'retire registry',
+    ]);
+    expect(() => call(['start', '--file', file])).toThrow(/Registry retired/);
+    expect(() => call(['status'])).not.toThrow();
+    expect(readRegistry({ cwd })).toEqual(before);
+  });
   it('parses strict command-specific flags and requires explicit reviewed revision', () => {
     expect(
       parseAgentArgs(['start', '--file', file, '--apply', '--reviewed', '--revision', 'absent'])

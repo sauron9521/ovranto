@@ -1,5 +1,29 @@
 # Git workflow and repository hygiene
 
+## Current workflow: single-agent GitHub Flow
+
+The owner has retired mandatory Agent Registry coordination. GitHub Issues and
+PRs are authoritative for new work; use one primary implementation agent, a
+unique branch, and an isolated checkout. A separate clone may be used while the
+home PC is offline. Batch related commits and update the branch only as needed
+for final review. Required CI, owner-only merge and all release gates remain.
+
+The tracked `git-coordination-mode.json` selects the new workflow in updated
+checkouts. Ordinary task start and first publication no longer need claims or
+heartbeat. For existing PR updates use a normal non-force push on the owned
+branch, with the installed hooks. GitHub web/API authoring follows
+CONTRIBUTING.md. The registered update/resume and stack lifecycle are retired
+for new work; do not start new Registry tasks.
+
+The AGT01–AGT13 sections below describe the historical protocol and recovery
+evidence, not mandatory steps for new work. Keep all existing refs, claims,
+worktrees, uncommitted changes and backups intact. Old checkouts may still
+enforce the old mode. Existing maintenance protections remain in place: if
+historical claims block local cleanup or synchronization, review them separately
+with the owner rather than deleting or editing the registry. DISK06 is not
+implicitly completed by this policy. Do not resume an old task until its scope
+and ownership have been reviewed.
+
 Use a protected `main` as the single permanent branch. Start bounded changes
 from a verified current `origin/main` in an isolated, task-owned worktree,
 even when the primary checkout is clean. Use descriptive `feat/`, `fix/`, `refactor/`,
