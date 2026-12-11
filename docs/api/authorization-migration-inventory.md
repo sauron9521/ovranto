@@ -717,3 +717,43 @@ bearer completion. Existing cookie success and concurrency regressions
 remain required. Actual PostgreSQL execution requires CI confirmation.
 Body measurements remains deferred to a separate eligibility review.
 Rollback: revert this isolated slice.
+
+### AUTHZ05.8 — Body measurements authenticated-owner policy
+
+Following #1644 (base `ccd0ead6d0f6efbf68591cda39add1fa52bab9f9`),
+review all six measurement handlers (12 operations including v1 aliases).
+ADR-010 records an authenticated-owner contract, not an Athlete capability
+gate. The controller previously obtained identity exclusively via
+Authenticate/CurrentUser; services scope all records and statistics by the
+authenticated ID. SessionAuth and JwtAuth resolve current active,
+non-deleted accounts; the latter additionally enforces its existing
+password-only factor and invalidation rules. AdminSessionAuth explicitly
+rejects routes without the Admin marker. The ordinary providers do not
+filter by ADMIN role alone. Thus applying the stricter ordinary
+HttpAuthorizationPrincipal here would silently remove existing own-account
+access for a legacy ADMIN-role account with valid ordinary credentials.
+
+Opt in via a feature-local BodyMeasurementOwnerAuthorizationPolicy using
+only the UUID from CurrentUser('id') after DTO validation. No role,
+session data, credential or client-selected owner reaches the policy.
+This is authenticated-owner admission, not proof of access to a particular
+record. Preserve the existing owner-scoped repository and statistics
+queries, strict DTOs, update row locks, last-metric constraint, repeatable
+read snapshot and HTTP contracts. No cross-owner or administrative access
+is granted; no extra DB calls or service/repository changes.
+
+The existing common principal adapter, Admin authentication and all other
+policies remain unchanged. This explicit owner-only projection is not a
+fallback for a failed ordinary principal: it is the sole adapter for
+these existing authenticated-owner handlers. Before AUTHZ09 global
+activation, reconcile this owner-only identity category with the common
+principal/guard design and obtain explicit review of any proposed
+eligibility change. Do not enable the global guard in this slice.
+
+Extend the real HTTP/PostgreSQL fixture with a synthetic legacy owner,
+valid ordinary cookie/bearer access to its own records only, no access
+using a dedicated Admin cookie, guest denial, foreign record isolation,
+strict owner input validation and both URI forms. Existing ATHLETE and
+TRAINER owner, concurrency and statistics regressions remain required.
+Actual PostgreSQL execution requires CI confirmation. Rollback: revert
+this isolated slice.

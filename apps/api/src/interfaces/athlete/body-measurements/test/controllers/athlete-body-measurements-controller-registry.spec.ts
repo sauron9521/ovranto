@@ -6,6 +6,8 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { BodyMeasurementOwnerAuthorizationPolicy } from '../../policies/body-measurement-owner-authorization.policy.js';
 import { BodyMeasurementsController } from '../../controllers/body-measurements.controller.js';
 import { BodyMeasurementsModule } from '#core/body-measurements/body-measurements.module';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
@@ -22,7 +24,11 @@ describe('AthleteBodyMeasurementsApiModule controller registry', () => {
     expect(registered).toEqual([BodyMeasurementsController]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AthleteBodyMeasurementsApiModule)).toEqual([
       BodyMeasurementsModule,
+      ApiAuthorizationModule,
     ]);
+    expect(
+      Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AthleteBodyMeasurementsApiModule),
+    ).toEqual([BodyMeasurementOwnerAuthorizationPolicy]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, BodyMeasurementsModule)).toEqual([]);
     expect(Reflect.getMetadata('authentication:route', BodyMeasurementsController)).toMatchObject({
       public: false,
