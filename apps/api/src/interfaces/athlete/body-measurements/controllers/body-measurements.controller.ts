@@ -13,6 +13,9 @@ import {
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { ForbiddenException } from '@nestjs/common';
+import { z } from 'zod';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -41,7 +44,27 @@ import {
   bodyMeasurementListResponseSchema,
 } from '#infra/openapi/response-contracts';
 
-type UserActor = { id: string };
+import { BodyMeasurementOwnerAuthorizationPolicy } from '../policies/body-measurement-owner-authorization.policy.js';
+
+const ownerIdSchema = z.uuid();
+
+// This owner-only contract intentionally does not consume the Athlete
+// capability principal. @Authenticate and the existing ordinary providers
+// establish the identity. Never take the ID from a client-controlled field.
+async function authorizeMeasurementOwner(
+  authorization: AuthorizationService,
+  authenticatedId: unknown,
+): Promise<string> {
+  const parsed = ownerIdSchema.safeParse(authenticatedId);
+  if (!parsed.success) throw new ForbiddenException('Insufficient permissions');
+  const owner = Object.freeze({ id: parsed.data });
+  await authorization.authorize(
+    BodyMeasurementOwnerAuthorizationPolicy,
+    'requireAccessOwnMeasurements',
+    owner,
+  );
+  return owner.id;
+}
 
 @Authenticate()
 @ApiTags('Body Measurements')
@@ -52,6 +75,7 @@ export class BodyMeasurementsController {
   constructor(
     private readonly service: BodyMeasurementsService,
     private readonly statisticsService: BodyMeasurementStatisticsService,
+    private readonly authorization: AuthorizationService,
   ) {}
 
   @Post()
@@ -61,11 +85,12 @@ export class BodyMeasurementsController {
     description: 'Created body measurement; metrics are numbers or null.',
     schema: bodyMeasurementResponseSchema,
   })
-  create(
-    @CurrentUser() actor: UserActor,
+  async create(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Body({ schema: createBodyMeasurementSchema }) input: CreateBodyMeasurementDto,
   ) {
-    return this.service.create(actor.id, input);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.service.create(ownerId, input);
   }
 
   @Version([VERSION_NEUTRAL, '1'])
@@ -75,11 +100,12 @@ export class BodyMeasurementsController {
     description: 'Paginated body measurement history.',
     schema: bodyMeasurementListResponseSchema,
   })
-  findMany(
-    @CurrentUser() actor: UserActor,
+  async findMany(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Query({ schema: queryBodyMeasurementsSchema }) query: QueryBodyMeasurementsDto,
   ) {
-    return this.service.findMany(actor.id, query);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.service.findMany(ownerId, query);
   }
 
   /** Must appear before the dynamic :id route. */
@@ -145,23 +171,25 @@ export class BodyMeasurementsController {
       },
     },
   })
-  statistics(
-    @CurrentUser() actor: UserActor,
+  async statistics(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Query({ schema: bodyMeasurementStatisticsQuerySchema })
     query: BodyMeasurementStatisticsQueryDto,
   ) {
-    return this.statisticsService.getStatistics(actor.id, query);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.statisticsService.getStatistics(ownerId, query);
   }
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_findOne', summary: undefined })
   @Get(':id')
   @ApiOkResponse({ description: 'Body measurement.', schema: bodyMeasurementResponseSchema })
-  findOne(
-    @CurrentUser() actor: UserActor,
+  async findOne(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Param('id', { schema: bodyMeasurementIdSchema }) id: string,
   ) {
-    return this.service.findOne(actor.id, id);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.service.findOne(ownerId, id);
   }
 
   @Patch(':id')
@@ -171,22 +199,24 @@ export class BodyMeasurementsController {
     description: 'Updated body measurement.',
     schema: bodyMeasurementResponseSchema,
   })
-  update(
-    @CurrentUser() actor: UserActor,
+  async update(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Param('id', { schema: bodyMeasurementIdSchema }) id: string,
     @Body({ schema: updateBodyMeasurementSchema }) input: UpdateBodyMeasurementDto,
   ) {
-    return this.service.update(actor.id, id, input);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.service.update(ownerId, id, input);
   }
 
   @Delete(':id')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_remove', summary: undefined })
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(
-    @CurrentUser() actor: UserActor,
+  async remove(
+    @CurrentUser('id') authenticatedId: string | undefined,
     @Param('id', { schema: bodyMeasurementIdSchema }) id: string,
   ) {
-    return this.service.remove(actor.id, id);
+    const ownerId = await authorizeMeasurementOwner(this.authorization, authenticatedId);
+    return this.service.remove(ownerId, id);
   }
 }

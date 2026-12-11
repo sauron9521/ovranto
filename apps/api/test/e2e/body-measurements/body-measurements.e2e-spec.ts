@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, SessionService, TokenService } from '@nestjs/authentication';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 
 import { AppModule } from '../../../src/app.module.js';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import type { AppEnv } from '../../../src/common/config/env.schema.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { BodyMeasurementStatisticsRepository } from '../../../src/core/body-measurements/repositories/body-measurement-statistics.repository.js';
@@ -499,6 +500,116 @@ describe('Body Measurements (HTTP + PostgreSQL)', () => {
       await http.delete(`/v1/body-measurements/${id}`).set('Cookie', secondCookie).expect(204);
     }
   });
+
+  it('preserves authenticated owner-only access without deriving administrative authority', async () => {
+    const http = request(app.getHttpServer());
+    const sessions = app.get(SessionService);
+    const tokens = app.get(TokenService);
+    const adminSessions = app.get(AdminCookieAuthService).sessions;
+    const legacyOwner = await prisma.user.create({
+      data: {
+        email: 'measurement-owner-' + randomUUID() + '@example.test',
+        passwordHash: 'fixture-only',
+        role: 'ADMIN',
+      },
+      select: { id: true },
+    });
+    const foreign = await prisma.bodyMeasurement.create({
+      data: { userId: firstId, weightKg: 79, notes: 'Foreign owner fixture' },
+    });
+    try {
+      // The legacy ordinary providers authenticate active accounts without
+      // a role filter here. This fixture has no confirmed MFA, and exercises
+      // only its own records; it must never gain administrative access.
+      const ordinary = (await sessions.create(legacyOwner.id)).cookie.split(';')[0]!;
+      const bearer = 'Bearer ' + (await tokens.issue(legacyOwner.id)).accessToken;
+      const dedicated = (
+        await adminSessions.create(legacyOwner.id, { metadata: { purpose: 'admin' } })
+      ).cookie.split(';')[0]!;
+      for (const base of ['/body-measurements', '/v1/body-measurements']) {
+        const foreignPath = base + '/' + foreign.id;
+        for (const [method, path, body] of [
+          ['get', base, undefined],
+          ['get', base + '/statistics?metric=weightKg', undefined],
+          ['get', foreignPath, undefined],
+          ['post', base, { weightKg: 80 }],
+          ['patch', foreignPath, { weightKg: 81 }],
+          ['delete', foreignPath, undefined],
+        ] as const) {
+          const call = () => {
+            const req = http[method](path);
+            return body ? req.send(body) : req;
+          };
+          await call().expect(401);
+          await call().set('Cookie', dedicated).expect(401);
+        }
+        for (const [header, credential] of [
+          ['Cookie', ordinary],
+          ['Authorization', bearer],
+        ] as const) {
+          await http.get(foreignPath).set(header, credential).expect(404);
+          await http.patch(foreignPath).set(header, credential).send({ weightKg: 81 }).expect(404);
+          await http.delete(foreignPath).set(header, credential).expect(404);
+          await http
+            .get(base + '/not-a-uuid')
+            .set(header, credential)
+            .expect(400);
+          await http
+            .post(base)
+            .set(header, credential)
+            .send({ weightKg: 80, userId: firstId })
+            .expect(400);
+          expect((await http.get(base).set(header, credential).expect(200)).body.data).toEqual([]);
+          expect(
+            (
+              await http
+                .get(base + '/statistics?metric=weightKg')
+                .set(header, credential)
+                .expect(200)
+            ).body.series,
+          ).toEqual([]);
+          const created = await http
+            .post(base)
+            .set(header, credential)
+            .send({ weightKg: 80 })
+            .expect(201);
+          const id = created.body.id as string;
+          const path = base + '/' + id;
+          const persisted = await prisma.bodyMeasurement.findUniqueOrThrow({ where: { id } });
+          expect(persisted.userId).toBe(legacyOwner.id);
+          await http
+            .get(path)
+            .set(header, credential)
+            .expect(200)
+            .expect('Cache-Control', 'no-store');
+          expect((await http.get(base).set(header, credential).expect(200)).body.data).toHaveLength(
+            1,
+          );
+          await http.patch(path).set(header, credential).send({ weightKg: 81 }).expect(200);
+          expect(
+            (
+              await http
+                .get(base + '/statistics?metric=weightKg')
+                .set(header, credential)
+                .expect(200)
+            ).body.latest,
+          ).toMatchObject({ id, value: 81 });
+          await http.delete(path).set(header, credential).expect(204);
+        }
+      }
+      expect(await prisma.bodyMeasurement.findUniqueOrThrow({ where: { id: foreign.id } })).toEqual(
+        foreign,
+      );
+    } finally {
+      await prisma.bodyMeasurement.deleteMany({
+        where: { OR: [{ userId: legacyOwner.id }, { id: foreign.id }] },
+      });
+      await adminSessions.revokeAll(legacyOwner.id);
+      await sessions.revokeAll(legacyOwner.id);
+      await tokens.revokeAll(legacyOwner.id);
+      await prisma.user.deleteMany({ where: { id: legacyOwner.id } });
+    }
+  }, 20_000);
 
   it('uses exact UTC calendar-day bounds and the existing time-range index', async () => {
     // March 29 is a DST transition in Europe/Kyiv. UTC calendar days
