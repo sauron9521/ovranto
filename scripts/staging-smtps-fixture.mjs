@@ -6,6 +6,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pullFixtureImage } from './ci-fixture-image-pull.mjs';
 import { makeFixtureEnv } from './staging-env-fixture.mjs';
 import { readPrivateStagingEnv } from './staging-env-preflight.mjs';
 import { createMailOverlay } from './full-stack-staging-mail.mjs';
@@ -88,8 +89,8 @@ async function main() {
         ['bind', auth, '/certs/smtp.auth', true],
       ],
     );
-    docker('pull', mailImage);
-    docker('pull', probeImage);
+    await pullFixtureImage(mailImage, { docker });
+    await pullFixtureImage(probeImage, { docker });
     cleanup = true;
     compose('up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '60');
     const network = project + '_default';

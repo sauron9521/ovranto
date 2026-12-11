@@ -719,3 +719,24 @@ containers, data, domain routing or deployment credentials were changed.
 Future self-hosted CI requires a separate dedicated host, explicit owner
 approval and fresh capacity, isolation and availability evidence. The
 notebook is not a candidate.
+
+### Disposable image acquisition retries
+
+The 2026-12-11 main CI run [48865059967](https://github.com/sauron9521/ovranto/actions/runs/48865059967)
+failed across three attempts, with explicit Docker Hub token endpoint HTTP
+500/504 errors in disposable Docker and recovery fixtures. Staging stateful
+fixture failures suppressed the underlying exception; their exact cause was
+not proven. The recovery, archive and staging dependency acquisition paths
+use a fixture-only helper that retries the original digest for recognized
+transient network errors, at most three retries (2, 5 and 10 seconds between
+attempts). Other failures and exhausted retries remain fatal. Recovery
+scripts reuse an existing exact digest where available and prevent implicit
+pulls in their directly controlled container runs. The stateful fixture
+reports a fixed phase label without dumping raw errors or generated secrets.
+
+No workflow gate, fixture assertion, digest, release/production pull policy
+or deployment authority changes. The helper does not retry container runs,
+builds or recovery assertions. Live Docker Hub availability and complete
+fixture execution still require CI confirmation. If registry failures
+persist beyond the bounded retries, diagnose infrastructure rather than
+bypass the gate.

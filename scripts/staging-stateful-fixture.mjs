@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pullFixtureImage } from './ci-fixture-image-pull.mjs';
 import { makeFixtureEnv } from './staging-env-fixture.mjs';
 import { readPrivateStagingEnv } from './staging-env-preflight.mjs';
 
@@ -15,6 +16,8 @@ const pgImage =
   'postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32';
 const redisImage =
   'redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3';
+
+let phase = 'setup';
 
 async function main() {
   const directory = await mkdtemp(join(tmpdir(), 'ovranto-stateful-'));
@@ -72,6 +75,7 @@ async function main() {
       STAGING_REDIS_PASSWORD: redisPassword,
       STAGING_REDIS_ACL_FILE: acl,
     });
+    phase = 'validate isolated Compose model';
     const config = JSON.parse(compose('config', '--format', 'json'));
     assert.equal(config.name, project);
     assert.deepEqual(Object.keys(config.services).sort(), ['postgres', 'redis']);
@@ -112,10 +116,14 @@ async function main() {
     }
     // The actual runtime test uses only already reviewed pinned dependency images.
     // CI may need to pull these public dependencies, never application images.
-    docker(['pull', pgImage]);
-    docker(['pull', redisImage]);
+    phase = 'pull pinned PostgreSQL image';
+    await pullFixtureImage(pgImage, { docker: (...args) => docker(args) });
+    phase = 'pull pinned Redis image';
+    await pullFixtureImage(redisImage, { docker: (...args) => docker(args) });
+    phase = 'start isolated services';
     cleanup = true;
     compose('up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90');
+    phase = 'verify PostgreSQL and Redis authentication and permissions';
     const pg = (sql) =>
       compose(
         'exec',
@@ -168,6 +176,7 @@ async function main() {
     assert.equal(redis('PING'), 'PONG');
     assert.match(redis('CONFIG', 'SET', 'maxmemory', '0'), /NOPERM/);
     assert.equal(redis('SET', 'fixture:counter', '2', 'EX', '300'), 'OK');
+    phase = 'verify persistence after restart';
     compose('stop', 'postgres', 'redis');
     compose('up', '-d', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90');
     assert.equal(pg('SELECT id FROM fixture_state'), '1');
@@ -179,7 +188,14 @@ async function main() {
     );
   } finally {
     try {
-      if (cleanup) compose('down', '--volumes', '--remove-orphans');
+      if (cleanup) {
+        try {
+          compose('down', '--volumes', '--remove-orphans');
+        } catch (error) {
+          console.error('Disposable staging stateful fixture cleanup failed.');
+          throw error;
+        }
+      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -189,6 +205,6 @@ async function main() {
 try {
   await main();
 } catch {
-  process.stderr.write('Disposable staging stateful fixture rejected.\n');
+  process.stderr.write('Disposable staging stateful fixture rejected during ' + phase + '.\n');
   process.exitCode = 1;
 }
