@@ -1,4 +1,4 @@
-import type { ExecutionContext } from '@nestjs/common';
+import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { z } from 'zod';
 
@@ -93,4 +93,25 @@ export function readHttpAuthorizationPrincipal(
   const assurance = readAdminCookieEvidence(request, request.user, request.session);
   if (!assurance) return null;
   return Object.freeze({ realm: 'admin', id: identity.data.id, role: 'ADMIN', assurance });
+}
+
+/**
+ * The vendor interprets null as anonymous. An authenticated identity that
+ * cannot enter the selected realm is forbidden instead. No rejected identity
+ * is passed to a policy or emitted as a vendor denial event.
+ * Use only on authenticated HTTP opt-in routes, after existing realm guards.
+ */
+export function resolveHttpAuthorizationPrincipal(
+  context: ExecutionContext,
+): HttpAuthorizationPrincipal | null {
+  if (context.getType() !== 'http') {
+    throw new ForbiddenException('Unsupported authorization context');
+  }
+  const principal = readHttpAuthorizationPrincipal(context);
+  if (principal) return principal;
+  const request = context.switchToHttp().getRequest<{ user?: unknown }>();
+  if (request.user != null) {
+    throw new ForbiddenException('Insufficient permissions');
+  }
+  return null;
 }

@@ -24,6 +24,7 @@ import { AdminCookieRoute } from '../../auth/admin-cookie-route.js';
 import { ApiAuthorizationModule } from '../api-authorization.module.js';
 import {
   readOrdinaryAuthorizationPrincipal,
+  resolveHttpAuthorizationPrincipal,
   type OrdinaryAuthorizationPrincipal,
 } from '../http-authorization-principal.js';
 
@@ -89,6 +90,25 @@ describe('ordinary authorization principal', () => {
     ).toEqual({ id, realm: 'ordinary', role: 'ATHLETE' });
   });
 
+  it('distinguishes absent identity from a rejected authenticated identity', () => {
+    expect(resolveHttpAuthorizationPrincipal(context({ user: null }))).toBeNull();
+    for (const state of [
+      { user: { id, role: 'ADMIN' } },
+      { user: { id: 'invalid', role: 'ATHLETE' } },
+      { user, session: { userId: 'other' } },
+    ]) {
+      expect(() => resolveHttpAuthorizationPrincipal(context(state))).toThrow(
+        'Insufficient permissions',
+      );
+    }
+    expect(() =>
+      resolveHttpAuthorizationPrincipal(context({ user }, PrivilegedController)),
+    ).toThrow('Insufficient permissions');
+    expect(() =>
+      resolveHttpAuthorizationPrincipal(context({ user }, OrdinaryController, 'rpc')),
+    ).toThrow('Unsupported authorization context');
+  });
+
   it('never treats request body/header identity or unsupported transports as a principal', () => {
     expect(readOrdinaryAuthorizationPrincipal(context({ body: user, headers: user }))).toBeNull();
     expect(
@@ -105,7 +125,9 @@ class FixtureAuthentication extends AuthenticationProvider<typeof user> {
   }
   authenticate(context: ExecutionContext) {
     const credential = this.header(context, 'authorization');
-    return credential === 'Bearer fixture' ? { user } : null;
+    if (credential === 'Bearer fixture') return { user };
+    if (credential === 'Bearer wrong-realm') return { user: { ...user, role: 'ADMIN' } };
+    return null;
   }
 }
 
@@ -164,6 +186,14 @@ describe('ApiAuthorizationModule opt-in composition', () => {
       .set('Authorization', 'Bearer fixture')
       .expect(200);
     await http.get('/authorization-foundation/selected').expect(401);
+    await http
+      .get('/authorization-foundation/selected')
+      .set('Authorization', 'Bearer wrong-realm')
+      .expect(403);
+    await http
+      .get('/authorization-foundation/legacy')
+      .set('Authorization', 'Bearer wrong-realm')
+      .expect(200);
     await http
       .get('/authorization-foundation/legacy')
       .set('Authorization', 'Bearer fixture')

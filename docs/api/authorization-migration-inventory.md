@@ -217,3 +217,43 @@ established by these projection tests. A null projection maps to the
 vendor's unauthenticated 401; an authenticated ordinary ADMIN identity
 rejected by this adapter can therefore differ from an existing route's 403. Resolve route-specific error parity before activating any such
 guard; do not weaken the existing ordinary realm restrictions.
+
+### AUTHZ03.3 — Feature-owned policy execution and denial semantics
+
+The module's HTTP principal resolver distinguishes a missing authenticated
+identity from an authenticated identity that cannot enter the required
+realm. The first remains null (vendor 401 on denial); the latter throws a
+generic ForbiddenException (403) before policy evaluation. Neither an
+invalid projection nor an unsupported transport can yield a policy grant.
+Rejected identity data is not forwarded to vendor events. This boundary
+is for authenticated opt-in HTTP routes, not public or optional route
+migration. Route-specific business exceptions and their envelopes remain
+part of each subsequent migration's parity requirements.
+
+The first feature-owned candidate is AdminDashboardAuthorizationPolicy
+under interfaces/admin/dashboard/policies. It delegates to the existing
+hasAdminPermission and operator allowlist parser, reads current
+configuration and denies guests and ordinary principals. It introduces
+no permission vocabulary, database reads or independent authority.
+It is not registered in a production feature module yet. Local tests
+compare it against AdminDashboardMetricsGuard and cover malformed,
+duplicate and changed allowlists. The real-app test-only fixture
+also exercises the feature policy with the actual Admin cookie provider.
+Its PostgreSQL execution remains a CI acceptance gate.
+
+For subsequent slices, keep Nest policy classes at the owning interface
+or application feature boundary, register them only in the consuming
+module, and import ApiAuthorizationModule once through its explicit
+module boundary. Keep shared domain predicates framework-independent.
+Use the authenticated minimal principal; resource access stays in scoped
+repositories and transaction checks. Do not put transaction clients,
+credentials, raw records or arbitrary private resource arguments into
+vendor policy events. Do not mechanically translate role overrides into
+cumulative Can requirements. No simultaneous old/new enforcement on
+the same permission after the reviewed migration.
+
+The first bounded AUTHZ04 candidate remains GET /admin/dashboard/metrics
+and its v1 alias, using the existing Admin cookie/origin/purpose guards,
+rate limit, service, response schema and audit. Review outstanding Admin
+gates before activation. Production HTTP/Worker composition and all real
+route guards remain unchanged by this foundation revision.

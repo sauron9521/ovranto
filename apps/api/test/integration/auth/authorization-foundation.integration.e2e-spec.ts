@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
 import { AuthorizationGuard, Can, Policy } from '@nestjs/authorization';
 import { Controller, Get, UseGuards, type INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
@@ -14,6 +15,7 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -39,6 +41,12 @@ class RealmFixturePolicy {
 @Authenticate({ providers: [AdminSessionCookieProvider] })
 @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard)
 class AdminFixtureController {
+  @Get('metrics')
+  @Can(AdminDashboardAuthorizationPolicy, 'readMetrics')
+  metrics() {
+    return { allowed: true };
+  }
+
   @Get()
   @Can(RealmFixturePolicy, 'console')
   read() {
@@ -75,7 +83,7 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
     const module = await Test.createTestingModule({
       imports: [AppModule, ApiAuthorizationModule],
       controllers: [OrdinaryFixtureController, AdminFixtureController],
-      providers: [RealmFixturePolicy],
+      providers: [RealmFixturePolicy, AdminDashboardAuthorizationPolicy],
     })
       .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
@@ -133,13 +141,11 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
       .get('/authorization-foundation-test/ordinary')
       .set('Authorization', bearer)
       .expect(200);
-    // Projection deliberately rejects a legacy ADMIN ordinary identity. The
-    // vendor maps null to 401; preserve actual route-specific 403 semantics
-    // before adopting this guard on a production ordinary route.
+    // An authenticated ordinary ADMIN must be forbidden, not anonymous.
     await http
       .get('/authorization-foundation-test/ordinary')
       .set('Authorization', adminToken)
-      .expect(401);
+      .expect(403);
     await http
       .get('/authorization-foundation-test/ordinary')
       .set('Cookie', adminCookie)
@@ -159,6 +165,21 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
       .set('Cookie', adminCookie)
       .set('Origin', 'https://foreign.invalid')
       .expect(403);
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const metrics = '/authorization-foundation-test/admin/metrics';
+    try {
+      config.set('SUPERADMIN_USER_IDS', '');
+      await http.get(metrics).set('Cookie', adminCookie).expect(403);
+      config.set('SUPERADMIN_USER_IDS', adminId);
+      await http.get(metrics).set('Cookie', adminCookie).expect(200);
+      await http.get(metrics).set('Authorization', adminToken).expect(401);
+      await http.get(metrics).set('Cookie', ordinaryAdmin.cookie.split(';')[0]!).expect(401);
+      config.set('SUPERADMIN_USER_IDS', adminId + ',invalid');
+      await http.get(metrics).set('Cookie', adminCookie).expect(403);
+    } finally {
+      config.set('SUPERADMIN_USER_IDS', previous);
+    }
     await sessions.revoke(issued.session.id, { userId: adminId });
     await http.get('/authorization-foundation-test/admin').set('Cookie', adminCookie).expect(401);
   });

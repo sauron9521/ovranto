@@ -1,7 +1,7 @@
 import { AuthorizationModule } from '@nestjs/authorization';
 import { Module } from '@nestjs/common';
 
-import { readHttpAuthorizationPrincipal } from './http-authorization-principal.js';
+import { resolveHttpAuthorizationPrincipal } from './http-authorization-principal.js';
 
 /**
  * AUTHZ03 foundation. Intentionally not imported by AppModule, WorkerModule
@@ -14,7 +14,7 @@ import { readHttpAuthorizationPrincipal } from './http-authorization-principal.j
     AuthorizationModule.forRoot({
       isGlobal: false,
       globalGuard: false,
-      getUser: readHttpAuthorizationPrincipal,
+      getUser: resolveHttpAuthorizationPrincipal,
     }),
   ],
   exports: [AuthorizationModule],
