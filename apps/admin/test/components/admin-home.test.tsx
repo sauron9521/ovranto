@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { getMessages } from '@ovranto/i18n';
 import { NextIntlClientProvider } from 'next-intl';
 
-const { headersMock, cookiesMock, sessionMock, healthMock, localeState } = vi.hoisted(() => ({
-  headersMock: vi.fn(),
-  cookiesMock: vi.fn(),
-  sessionMock: vi.fn(),
-  healthMock: vi.fn(),
-  localeState: { current: 'uk' as 'uk' | 'en' },
-}));
+const { headersMock, cookiesMock, sessionMock, healthMock, metricsMock, localeState } = vi.hoisted(
+  () => ({
+    headersMock: vi.fn(),
+    cookiesMock: vi.fn(),
+    sessionMock: vi.fn(),
+    healthMock: vi.fn(),
+    metricsMock: vi.fn(),
+    localeState: { current: 'uk' as 'uk' | 'en' },
+  }),
+);
 
 vi.mock('@/features/notifications/bell', () => ({
   AdminNotificationBell: () => null,
@@ -19,6 +22,7 @@ vi.mock('@/shared/ui/locale-switcher', () => ({ LocaleSwitcher: () => null }));
 vi.mock('@/shared/ui/theme-switcher', () => ({ ThemeSwitcher: () => null }));
 vi.mock('@/shared/api/admin-session', () => ({ readAdminSession: sessionMock }));
 vi.mock('@/shared/api/admin-health', () => ({ readAdminHealth: healthMock }));
+vi.mock('@/shared/api/admin-dashboard-metrics', () => ({ readAdminDashboardMetrics: metricsMock }));
 
 // Test the server component in happy-dom without replacing production next-intl behavior.
 vi.mock('next-intl/server', async () => {
@@ -35,6 +39,7 @@ import AdminHomePage, { dynamic } from '../../src/app/page';
 beforeEach(() => {
   vi.resetAllMocks();
   healthMock.mockResolvedValue('healthy');
+  metricsMock.mockResolvedValue({ kind: 'forbidden' });
   localeState.current = 'uk';
   cookiesMock.mockResolvedValue({ get: () => undefined });
   headersMock.mockResolvedValue({
@@ -69,6 +74,7 @@ describe('AdminHomePage server-side access control', () => {
     expect(screen.queryByRole('heading', { name: 'Адміністративна консоль' })).toBeNull();
     expect(sessionMock).toHaveBeenCalledExactlyOnceWith('sid=browser-session');
     expect(healthMock).not.toHaveBeenCalled();
+    expect(metricsMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Вийти' })).toBeNull();
     const signIn = screen.queryByRole('link', { name: 'Увійти' });
     expect(signIn?.getAttribute('href')).toBe(kind === 'unauthenticated' ? '/sign-in' : undefined);
@@ -193,12 +199,97 @@ describe('AdminHomePage server-side access control', () => {
     expect(screen.queryByText('Доступ підтверджено NestJS API.')).toBeNull();
   });
 
-  test('clearly indicates moderation and dashboard functionality is not yet available', async () => {
-    sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
-    await renderAdminPage();
+  test.each(['uk', 'en'] as const)(
+    'renders localized aggregates and refreshes in %s',
+    async (locale) => {
+      localeState.current = locale;
+      sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
+      const data = {
+        window: { from: '2026-10-01T00:00:00.000Z', toExclusive: '2026-10-31T00:00:00.000Z' },
+        registrations: { total: 0, active: 0, suspended: 0 },
+        workouts: {
+          created: { total: 5, planned: 0, inProgress: 1, completed: 2, cancelled: 2 },
+          completedDuringWindow: 6,
+        },
+        workoutParticipants: { last24Hours: 1, last7Days: 2, last30Days: 3 },
+      };
+      metricsMock.mockResolvedValue({ kind: 'ready', data });
+      const view = await renderAdminPage();
+      const copy = getMessages(locale).admin;
+      const region = within(screen.getByRole('region', { name: copy.metricsTitle }));
+      expect(region.getByText(copy.metricsRegistrations).nextElementSibling?.textContent).toBe('0');
+      expect(region.getByText(copy.metricsCompleted).nextElementSibling?.textContent).toBe('6');
+      expect(region.getByText(copy.metricsParticipants30d).nextElementSibling?.textContent).toBe(
+        '3',
+      );
+      expect(
+        region.getByRole('button', { name: copy.metricsRefresh }).closest('form')?.method,
+      ).toBe('get');
+      expect(metricsMock).toHaveBeenCalledExactlyOnceWith('sid=browser-session');
+      view.unmount();
+      metricsMock.mockResolvedValue({
+        kind: 'ready',
+        data: { ...data, registrations: { total: 1, active: 1, suspended: 0 } },
+      });
+      await renderAdminPage('1');
+      expect(screen.getByText(copy.metricsRegistrations).nextElementSibling?.textContent).toBe('1');
+      expect(sessionMock).toHaveBeenCalledTimes(2);
+      expect(metricsMock).toHaveBeenCalledTimes(2);
+    },
+  );
 
-    expect(screen.getByText(/Функції модерації та метрики з’являться/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /видалити|змінити|модерувати/i })).toBeNull();
+  test.each(['forbidden', 'unavailable'] as const)(
+    'handles a metrics %s response after session verification',
+    async (kind) => {
+      sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
+      metricsMock.mockResolvedValue({ kind });
+      const copy = getMessages('uk').admin;
+      await renderAdminPage();
+      expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
+      expect(
+        screen.getByText(kind === 'forbidden' ? copy.metricsForbidden : copy.metricsUnavailable),
+      ).toBeTruthy();
+      expect(Boolean(screen.queryByRole('button', { name: copy.metricsRefresh }))).toBe(
+        kind === 'unavailable',
+      );
+      expect(sessionMock).toHaveBeenCalledOnce();
+    },
+  );
+
+  test.each(['uk', 'en'] as const)(
+    'shows no metrics when their endpoint rejects a still-valid console session (%s)',
+    async (locale) => {
+      localeState.current = locale;
+      sessionMock.mockResolvedValue({ kind: 'admin', id: 'admin-123' });
+      metricsMock.mockResolvedValue({ kind: 'unauthenticated' });
+      const copy = getMessages(locale).admin;
+      await renderAdminPage();
+      expect(sessionMock).toHaveBeenCalledTimes(2);
+      expect(metricsMock).toHaveBeenCalledOnce();
+      expect(screen.getByRole('heading', { name: copy.title })).toBeTruthy();
+      expect(screen.getByText(copy.metricsSessionRejected)).toBeTruthy();
+      expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
+    },
+  );
+
+  test.each([
+    { kind: 'unauthenticated' },
+    { kind: 'forbidden' },
+    { kind: 'unavailable' },
+    { kind: 'admin', id: 'different-admin' },
+  ])('denies the console if session revalidation is unsuccessful (%j)', async (result) => {
+    sessionMock.mockResolvedValueOnce({ kind: 'admin', id: 'admin-123' });
+    sessionMock.mockResolvedValueOnce(result);
+    metricsMock.mockResolvedValue({ kind: 'unauthenticated' });
+    const copy = getMessages('uk').admin;
+    await renderAdminPage();
+    expect(sessionMock).toHaveBeenCalledTimes(2);
+    expect(metricsMock).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: copy.unavailableTitle })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: copy.title })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByText(copy.metricsRegistrations)).toBeNull();
+    expect(healthMock).not.toHaveBeenCalled();
   });
 
   test('uses English messages without changing an authenticated admin session', async () => {

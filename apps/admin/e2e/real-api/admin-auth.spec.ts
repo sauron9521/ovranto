@@ -43,6 +43,20 @@ test('real Nest + PostgreSQL + Next Admin cookie lifecycle across two browsers',
 
     expect((await owner.request.get('/backend/v1/admin/trainer-applications')).status()).toBe(401);
     await signIn(owner); // Admin sign-in 1/3.
+    const metrics = owner.getByRole('region', { name: 'Показники платформи' });
+    const snapshot = await owner.request.get('/backend/v1/admin/dashboard/metrics');
+    expect(snapshot.status()).toBe(200);
+    const { registrations, workouts, workoutParticipants } = await snapshot.json();
+    await expect(metrics.getByText('Нові реєстрації').locator('..').locator('dd')).toHaveText(
+      String(registrations.total),
+    );
+    await expect(metrics.getByText('Створено тренувань').locator('..').locator('dd')).toHaveText(
+      String(workouts.created.total),
+    );
+    await expect(
+      metrics.getByText('Атлети, які завершили тренування за 30 днів').locator('..').locator('dd'),
+    ).toHaveText(String(workoutParticipants.last30Days));
+    await expect(metrics.getByRole('button', { name: 'Оновити показники' })).toBeVisible();
     const bell = owner.getByRole('link', { name: 'Непрочитані сповіщення: 1' });
     await expect(bell).toBeVisible();
     await bell.click();
