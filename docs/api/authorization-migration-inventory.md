@@ -145,3 +145,40 @@ PoC artifacts: exact package/version and dependency review; comparison test repo
 - Reuse #288 and the existing real PostgreSQL capability-revocation, persisted Admin session/MFA, session-store and cross-product tests. Extend only uncovered cases. Existing green CI is historical baseline, not new package evidence.
 - Coordinate with Admin #290/#552 membership R4/R5 and Background Worker tasks before their respective stages. No requirement to finish optional library migration before Beta if current required security gates are met and the owner records no-go.
 - Maintain the existing AUTHZ01–AUTHZ10 sequence in #1608. Mark AUTHZ01 accepted only after the remaining route-level evidence and ADR review, not merely after this document merges.
+
+## AUTHZ03 foundation — approved preparation (2026-12-11)
+
+The owner approved preparing the production foundation following the
+[AUTHZ02 experiment](https://github.com/sauron9521/ovranto/pull/1628).
+The isolated experiment at `90874ee90c36cffc4d5c2cb92cbc713286af5b07`
+passed both required workflow families, including the three new
+PostgreSQL comparison tests. The extended experiment at
+`3954f5eccc85a2ff57e8b4facf3f008dab463fca` must also pass before
+foundation acceptance. Do not merge the experimental branch wholesale.
+
+This slice pins the vetted `@nestjs/authorization@1.0.0` as an API
+runtime dependency and prepares a non-global, non-activated
+ApiAuthorizationModule. It is not imported into the production HTTP or
+Worker composition. The upstream module registers a global error
+interceptor even with globalGuard false; activation remains a separate
+reviewed step with real-app regression evidence.
+
+The initial principal adapter projects only authenticated ordinary
+Athlete/Trainer UUID identity and role from the server-side HTTP request
+after AuthenticationGuard. It rejects privileged routes, Admin-purpose
+sessions, mismatched or pending sessions and unsupported transports.
+It is not a capability check or an Admin principal adapter. A subsequent
+slice must establish actual Admin cookie provenance and required assurance
+before any privileged policy consumes a principal. Do not infer Admin
+authority from a role, a route marker or any client-provided value.
+
+Policies belong to their owning features; reuse canonical decisions,
+persisted capability reads, scoped SQL and transaction-time fences.
+Do not send full user records, sessions or transaction objects to
+authorization events. Existing guards, permissions, contracts and
+deployment behavior remain unchanged. No global authorization, Admin
+membership cutover, Beta or release approval follows from this slice.
+
+Rollback before activation is a straightforward revert of the module,
+adapter, tests and exact dependency/lockfile change. Use current
+Single-Agent GitHub Flow, preserving historical Registry data.
