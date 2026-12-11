@@ -3,6 +3,8 @@ import type { Reflector } from '@nestjs/core';
 import type { AuthenticationRegistry } from '@nestjs/authentication';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
+import { readHttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 import type { UsersAuthFacade } from '#core/accounts/public-api';
 import type { AdminCookieAuthService } from '../services/admin-cookie-auth.service.js';
 import type { AdminMembershipShadowService } from '../services/admin-membership-shadow.service.js';
@@ -25,13 +27,21 @@ function setup() {
     registry as unknown as AuthenticationRegistry,
     membershipShadow as unknown as AdminMembershipShadowService,
   );
+  const request: {
+    headers: Record<string, string>;
+    method: string;
+    user?: unknown;
+    session?: unknown;
+  } = { headers: {}, method: 'GET' };
+  @AdminCookieRoute()
+  class Example {}
   const context = {
     getType: () => 'http',
-    getClass: () => class Example {},
+    getClass: () => Example,
     getHandler: () => () => undefined,
-    switchToHttp: () => ({ getRequest: () => ({ headers: {}, method: 'GET' }) }),
+    switchToHttp: () => ({ getRequest: () => request }),
   } as unknown as ExecutionContext;
-  return { provider, users, sessions, reflector, registry, context, membershipShadow };
+  return { provider, users, sessions, reflector, registry, context, membershipShadow, request };
 }
 
 describe('AdminSessionAuth', () => {
@@ -137,4 +147,64 @@ describe('AdminSessionAuth', () => {
       expect(users.findUserById).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['legacy-password', 'totp'] as const)(
+    'projects exact validated %s cookie provenance only',
+    async (assurance) => {
+      const { provider, sessions, reflector, users, context, request } = setup();
+      const id = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
+      const user = { id, role: 'ADMIN', email: 'private@example.invalid' };
+      const session = {
+        id: 'session-secret-hash',
+        userId: id,
+        metadata:
+          assurance === 'totp'
+            ? { purpose: 'admin', adminMfaFlow: 'challenge-v1', adminMfaMethod: 'totp' }
+            : { purpose: 'admin' },
+        mfa: assurance === 'totp' ? 'verified' : undefined,
+      };
+      reflector.getAllAndOverride.mockReturnValue(true);
+      sessions.validate.mockResolvedValue(session);
+      users.findUserById.mockResolvedValue(user);
+      // Route and identical fields alone are insufficient.
+      request.user = user;
+      request.session = session;
+      expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+
+      const result = await provider.authenticate(context);
+      expect(result).toMatchObject({ user, session });
+      const principal = readHttpAuthorizationPrincipal(context);
+      expect(principal).toEqual({ realm: 'admin', id, role: 'ADMIN', assurance });
+      expect(Object.isFrozen(principal)).toBe(true);
+      // Copying the returned session or identity, changing metadata, or using a
+      // different request cannot carry provider evidence.
+      request.session = { ...session };
+      expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+      request.session = session;
+      request.user = { ...user };
+      expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+      request.user = user;
+      session.metadata.adminMfaMethod = 'recovery';
+      expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+      const other = { ...context, switchToHttp: () => ({ getRequest: () => ({ ...request }) }) };
+      expect(readHttpAuthorizationPrincipal(other as unknown as ExecutionContext)).toBeNull();
+      sessions.validate.mockResolvedValue(null);
+      await expect(provider.authenticate(context)).resolves.toBeNull();
+      expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+    },
+  );
+
+  it('cannot turn a demoted password-only identity into an Admin principal', async () => {
+    const { provider, sessions, reflector, users, context, request } = setup();
+    const id = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
+    reflector.getAllAndOverride.mockReturnValue(true);
+    const user = { id, role: 'ATHLETE' };
+    const session = { id: 'session', userId: id, metadata: { purpose: 'admin' } };
+    sessions.validate.mockResolvedValue(session);
+    users.findUserById.mockResolvedValue(user);
+    expect(await provider.authenticate(context)).toMatchObject({ user, session });
+    request.user = user;
+    request.session = session;
+    expect(readHttpAuthorizationPrincipal(context)).toBeNull();
+  });
 });

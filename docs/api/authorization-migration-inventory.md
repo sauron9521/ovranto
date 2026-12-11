@@ -182,3 +182,38 @@ membership cutover, Beta or release approval follows from this slice.
 Rollback before activation is a straightforward revert of the module,
 adapter, tests and exact dependency/lockfile change. Use current
 Single-Agent GitHub Flow, preserving historical Registry data.
+
+### AUTHZ03.2 — Admin principal preparation
+
+The final AUTHZ02 commit `3954f5eccc85a2ff57e8b4facf3f008dab463fca`
+passed [CI](https://github.com/sauron9521/ovranto/actions/runs/48820155275)
+and [Web Integration](https://github.com/sauron9521/ovranto/actions/runs/48820155276).
+The [PostgreSQL job](https://github.com/sauron9521/ovranto/actions/runs/48820155275/job/150106632749)
+explicitly records all five PoC integration cases passing.
+
+The foundation now provides a discriminated HTTP principal union. Admin
+projection requires a marked route and request-local evidence from the
+concrete AdminSessionAuth provider, bound to the exact validated user
+and session objects and their unchanged identity/assurance metadata.
+The provider still uses the canonical cookie and assurance validation;
+its existing return values and denial behavior are unchanged. Evidence
+is cleared before a new validation, stored only in a request-keyed
+WeakMap, and never exposed in the projected principal. The minimal
+Admin identity exposes only UUID, realm, legacy role and assurance
+(legacy-password or TOTP), not session IDs or credentials.
+
+A principal is not authorization. Keep explicit Admin cookie provider
+selection, AdminOriginGuard, AdminSessionPurposeGuard, fresh permission
+and step-up checks, existing audit, and transaction fences. The new
+module remains absent from production composition. No membership-v2
+cutover, Worker principal or public-route migration is included.
+
+Provider tests cover the legacy and TOTP projection using test records,
+reference replacement, altered metadata, request isolation, failed
+revalidation and demotion. The new disposable PostgreSQL HTTP fixture
+imports the actual foundation with AppModule and exercises the legacy
+cookie realm and cross-credential denials. Real TOTP issuance is not
+established by these projection tests. A null projection maps to the
+vendor's unauthenticated 401; an authenticated ordinary ADMIN identity
+rejected by this adapter can therefore differ from an existing route's 403. Resolve route-specific error parity before activating any such
+guard; do not weaken the existing ordinary realm restrictions.

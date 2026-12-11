@@ -2,6 +2,10 @@ import { AuthenticationRegistry } from '@nestjs/authentication';
 import { Injectable, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import {
+  clearAdminCookieEvidence,
+  recordAdminCookieEvidence,
+} from '#common/auth/admin-cookie-evidence';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
@@ -38,6 +42,7 @@ export class AdminSessionAuth extends AdminSessionCookieProvider {
       headers: Record<string, string | string[] | undefined>;
       method?: string;
     }>();
+    clearAdminCookieEvidence(request);
     const record = await this.cookies.validateAdminSession({
       headers: request.headers,
       method: request.method ?? 'GET',
@@ -62,6 +67,14 @@ export class AdminSessionAuth extends AdminSessionCookieProvider {
     // guard returns 403 for a demoted password-only principal. A scoped MFA
     // session additionally requires the current Admin role at this boundary.
     if (record.mfa === 'verified' && user.role !== 'ADMIN') return null;
+    if (user.role === 'ADMIN') {
+      recordAdminCookieEvidence(
+        request,
+        user,
+        record,
+        record.mfa === 'verified' ? 'totp' : 'legacy-password',
+      );
+    }
     return { user, session: record, mfa: record.mfa };
   }
 }

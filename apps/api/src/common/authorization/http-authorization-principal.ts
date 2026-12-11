@@ -2,8 +2,14 @@ import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { z } from 'zod';
 
+import {
+  readAdminCookieEvidence,
+  type AdminCookieAssurance,
+} from '../auth/admin-cookie-evidence.js';
 import { ADMIN_COOKIE_ROUTE } from '../auth/admin-cookie-route.js';
 import { ADMIN_SESSION_PURPOSE } from '../auth/admin-session-purpose.guard.js';
+
+const adminIdentity = z.object({ id: z.uuid(), role: z.literal('ADMIN') });
 
 const ordinaryIdentity = z.object({
   id: z.uuid(),
@@ -19,6 +25,16 @@ export type OrdinaryAuthorizationPrincipal = Readonly<{
   id: string;
   role: 'ATHLETE' | 'TRAINER';
 }>;
+
+export type AdminAuthorizationPrincipal = Readonly<{
+  realm: 'admin';
+  id: string;
+  role: 'ADMIN';
+  assurance: AdminCookieAssurance;
+}>;
+
+export type HttpAuthorizationPrincipal =
+  OrdinaryAuthorizationPrincipal | AdminAuthorizationPrincipal;
 
 /**
  * Run only AFTER AuthenticationGuard. The authentication provider owns the
@@ -53,4 +69,28 @@ export function readOrdinaryAuthorizationPrincipal(
     return null;
   }
   return Object.freeze({ realm: 'ordinary', id: identity.data.id, role: identity.data.role });
+}
+
+/**
+ * Admin identity is only projected from the exact server-validated cookie
+ * result on a marked route. Still require the existing AdminOriginGuard
+ * and AdminSessionPurposeGuard before any opted-in authorization guard.
+ * This is not a permission, fresh step-up or persisted membership grant.
+ */
+export function readHttpAuthorizationPrincipal(
+  context: ExecutionContext,
+): HttpAuthorizationPrincipal | null {
+  if (context.getType() !== 'http') return null;
+  const adminRoute = new Reflector().getAllAndOverride<boolean>(ADMIN_COOKIE_ROUTE, [
+    context.getHandler(),
+    context.getClass(),
+  ]);
+  if (!adminRoute) return readOrdinaryAuthorizationPrincipal(context);
+
+  const request = context.switchToHttp().getRequest<{ user?: unknown; session?: unknown }>();
+  const identity = adminIdentity.safeParse(request.user);
+  if (!identity.success) return null;
+  const assurance = readAdminCookieEvidence(request, request.user, request.session);
+  if (!assurance) return null;
+  return Object.freeze({ realm: 'admin', id: identity.data.id, role: 'ADMIN', assurance });
 }

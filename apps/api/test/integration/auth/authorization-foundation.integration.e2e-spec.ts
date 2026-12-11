@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto';
+
+import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
+import { AuthorizationGuard, Can, Policy } from '@nestjs/authorization';
+import { Controller, Get, UseGuards, type INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+
+import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
+import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
+import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
+import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { hasAdminPermission } from '#common/rbac/admin-permissions';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
+import { PrismaService } from '../../../src/infra/database/index.js';
+import { useTestDatabase } from '../../utility/test-db-helper.js';
+
+@Policy()
+class RealmFixturePolicy {
+  ordinary(principal: HttpAuthorizationPrincipal | null) {
+    return principal?.realm === 'ordinary';
+  }
+
+  console(principal: HttpAuthorizationPrincipal | null) {
+    return (
+      principal?.realm === 'admin' &&
+      hasAdminPermission(principal.role, 'admin.console.read', principal.id)
+    );
+  }
+}
+
+// Test-only routes, never registered in production.
+@Controller('authorization-foundation-test/admin')
+@AdminCookieRoute()
+@Authenticate({ providers: [AdminSessionCookieProvider] })
+@UseGuards(AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard)
+class AdminFixtureController {
+  @Get()
+  @Can(RealmFixturePolicy, 'console')
+  read() {
+    return { allowed: true };
+  }
+}
+
+@Controller('authorization-foundation-test/ordinary')
+@UseGuards(AuthorizationGuard)
+class OrdinaryFixtureController {
+  @Get()
+  @Can(RealmFixturePolicy, 'ordinary')
+  read() {
+    return { allowed: true };
+  }
+}
+
+describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let userId = '';
+  let adminId = '';
+  let cookie = '';
+  let bearer = '';
+  const suffix = randomUUID();
+
+  beforeAll(async () => {
+    useTestDatabase();
+    const database = new URL(process.env.TEST_DATABASE_URL!);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname)) {
+      throw new Error('AUTHZ03 requires loopback disposable PostgreSQL');
+    }
+    const { AppModule } = await import('../../../src/app.module.js');
+    const module = await Test.createTestingModule({
+      imports: [AppModule, ApiAuthorizationModule],
+      controllers: [OrdinaryFixtureController, AdminFixtureController],
+      providers: [RealmFixturePolicy],
+    })
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+    const ordinary = await prisma.user.create({
+      data: {
+        email: 'authz-foundation-' + suffix + '@example.test',
+        passwordHash: 'fixture-only',
+        role: 'ATHLETE',
+      },
+      select: { id: true },
+    });
+    userId = ordinary.id;
+    cookie = (await app.get(SessionService).create(userId)).cookie.split(';')[0]!;
+    bearer = 'Bearer ' + (await app.get(TokenService).issue(userId)).accessToken;
+  }, 30_000);
+
+  afterAll(async () => {
+    try {
+      for (const id of [userId, adminId]) {
+        if (!id || !prisma) continue;
+        await app.get(TokenService).revokeAll(id);
+        await app.get(SessionService).revokeAll(id);
+        await prisma.user.deleteMany({ where: { id } });
+      }
+    } finally {
+      await app?.close();
+    }
+  }, 30_000);
+
+  it('checks route-local policies after the actual ordinary and Admin authentication chain', async () => {
+    const admin = await prisma.user.create({
+      data: {
+        email: 'authz-admin-' + suffix + '@example.test',
+        passwordHash: 'fixture-hash',
+        role: 'ADMIN',
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    // Synthetic legacy password-only record, issued through the real cookie
+    // session service. This does not claim TOTP or membership-v2 proof.
+    const issued = await sessions.create(adminId, { metadata: { purpose: 'admin' } });
+    const adminCookie = issued.cookie.split(';')[0]!;
+    const ordinaryAdmin = await app.get(SessionService).create(adminId);
+    const adminToken = 'Bearer ' + (await app.get(TokenService).issue(adminId)).accessToken;
+    const http = request(app.getHttpServer());
+    await http.get('/authorization-foundation-test/admin').set('Cookie', adminCookie).expect(200);
+    await http.get('/authorization-foundation-test/ordinary').set('Cookie', cookie).expect(200);
+    await http
+      .get('/authorization-foundation-test/ordinary')
+      .set('Authorization', bearer)
+      .expect(200);
+    // Projection deliberately rejects a legacy ADMIN ordinary identity. The
+    // vendor maps null to 401; preserve actual route-specific 403 semantics
+    // before adopting this guard on a production ordinary route.
+    await http
+      .get('/authorization-foundation-test/ordinary')
+      .set('Authorization', adminToken)
+      .expect(401);
+    await http
+      .get('/authorization-foundation-test/ordinary')
+      .set('Cookie', adminCookie)
+      .expect(401);
+    await http
+      .get('/authorization-foundation-test/admin')
+      .set('Cookie', ordinaryAdmin.cookie.split(';')[0]!)
+      .expect(401);
+    await http
+      .get('/authorization-foundation-test/admin')
+      .set('Authorization', adminToken)
+      .expect(401);
+    await http.get('/authorization-foundation-test/admin').set('Cookie', cookie).expect(401);
+    await http.get('/authorization-foundation-test/admin').expect(401);
+    await http
+      .get('/authorization-foundation-test/admin')
+      .set('Cookie', adminCookie)
+      .set('Origin', 'https://foreign.invalid')
+      .expect(403);
+    await sessions.revoke(issued.session.id, { userId: adminId });
+    await http.get('/authorization-foundation-test/admin').set('Cookie', adminCookie).expect(401);
+  });
+});
