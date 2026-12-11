@@ -8,6 +8,9 @@ import {
 } from '@nestjs/common/constants';
 import type { ThrottlerGenerateKeyFunction } from '@nestjs/throttler';
 
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { TrainingProgramsModule } from '#core/training-programs/training-programs.module';
+import { AssignmentCompletionAuthorizationPolicy } from '../../policies/assignment-completion-authorization.policy.js';
 import { AthleteTrainingProgramAssignmentsController } from '../../controllers/athlete-training-program-assignments.controller.js';
 import { AthleteTrainingProgramsApiModule } from '../../athlete-training-programs-api.module.js';
 
@@ -16,6 +19,13 @@ describe('AthleteTrainingProgramsApiModule controller registry', () => {
     expect(
       Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AthleteTrainingProgramsApiModule),
     ).toEqual([AthleteTrainingProgramAssignmentsController]);
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AthleteTrainingProgramsApiModule)).toEqual([
+      TrainingProgramsModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(
+      Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AthleteTrainingProgramsApiModule),
+    ).toEqual([AssignmentCompletionAuthorizationPolicy]);
     expect(Reflect.getMetadata(PATH_METADATA, AthleteTrainingProgramAssignmentsController)).toBe(
       'training-programs',
     );
