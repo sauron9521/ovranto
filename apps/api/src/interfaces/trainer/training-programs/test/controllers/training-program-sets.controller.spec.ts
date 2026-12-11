@@ -16,11 +16,16 @@ describe('TrainingProgramSetsController', () => {
     removeSet: vi.fn(),
   };
   const actor: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
+  const authorization = { authorize: vi.fn() };
   let controller: TrainingProgramSetsController;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    controller = new TrainingProgramSetsController(service as unknown as TrainingProgramsService);
+    authorization.authorize.mockResolvedValue(undefined);
+    controller = new TrainingProgramSetsController(
+      service as unknown as TrainingProgramsService,
+      authorization as never,
+    );
   });
 
   it('should add a set', async () => {
@@ -32,7 +37,14 @@ describe('TrainingProgramSetsController', () => {
 
     service.addSet.mockResolvedValue({ id: 'set-1' });
 
-    await controller.addSet('program-1', 'version-1', 'workout-1', 'exercise-1', actor, body);
+    await controller.addSet(
+      'program-1',
+      'version-1',
+      'workout-1',
+      'exercise-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      body,
+    );
 
     expect(service.addSet).toHaveBeenCalledWith(
       actor,
@@ -52,7 +64,14 @@ describe('TrainingProgramSetsController', () => {
     service.reorderSets.mockResolvedValue(result);
 
     await expect(
-      controller.reorderSets('program-1', 'version-1', 'workout-1', 'exercise-1', actor, body),
+      controller.reorderSets(
+        'program-1',
+        'version-1',
+        'workout-1',
+        'exercise-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      ),
     ).resolves.toBe(result);
     expect(service.reorderSets).toHaveBeenCalledWith(
       actor,
@@ -76,7 +95,7 @@ describe('TrainingProgramSetsController', () => {
         'workout-1',
         'exercise-1',
         'set-1',
-        actor,
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
         body,
       ),
     ).resolves.toBe(result);
@@ -96,7 +115,11 @@ describe('TrainingProgramSetsController', () => {
     service.removeSet.mockResolvedValue(result);
 
     await expect(
-      controller.removeSet('program-1', 'version-1', 'workout-1', 'exercise-1', 'set-1', actor),
+      controller.removeSet('program-1', 'version-1', 'workout-1', 'exercise-1', 'set-1', {
+        ...actor,
+        role: 'TRAINER',
+        realm: 'ordinary',
+      }),
     ).resolves.toBe(result);
     expect(service.removeSet).toHaveBeenCalledWith(
       actor,

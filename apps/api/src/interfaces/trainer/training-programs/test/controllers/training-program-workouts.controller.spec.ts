@@ -18,12 +18,15 @@ describe('TrainingProgramWorkoutsController', () => {
     deleteWorkout: vi.fn(),
   };
   const actor: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
+  const authorization = { authorize: vi.fn() };
   let controller: TrainingProgramWorkoutsController;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
     controller = new TrainingProgramWorkoutsController(
       service as unknown as TrainingProgramsService,
+      authorization as never,
     );
   });
 
@@ -32,9 +35,14 @@ describe('TrainingProgramWorkoutsController', () => {
     const created = { id: 'workout-1' };
     service.createWorkout.mockResolvedValue(created);
 
-    await expect(controller.createWorkout('program-1', 'version-1', actor, body)).resolves.toBe(
-      created,
-    );
+    await expect(
+      controller.createWorkout(
+        'program-1',
+        'version-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      ),
+    ).resolves.toBe(created);
     expect(service.createWorkout).toHaveBeenCalledWith(actor, 'program-1', 'version-1', body);
   });
 
@@ -42,7 +50,13 @@ describe('TrainingProgramWorkoutsController', () => {
     const body = { weekNumber: 2, dayNumber: 1 };
     service.duplicateWorkout.mockResolvedValue({ id: 'version-1' });
     await expect(
-      controller.duplicateWorkout('program-1', 'version-1', 'workout-1', actor, body),
+      controller.duplicateWorkout(
+        'program-1',
+        'version-1',
+        'workout-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      ),
     ).resolves.toEqual({ id: 'version-1' });
     expect(service.duplicateWorkout).toHaveBeenCalledExactlyOnceWith(
       actor,
@@ -58,7 +72,13 @@ describe('TrainingProgramWorkoutsController', () => {
     service.updateWorkout.mockResolvedValue({ id: 'workout-1', ...body });
 
     await expect(
-      controller.updateWorkout('program-1', 'version-1', 'workout-1', actor, body),
+      controller.updateWorkout(
+        'program-1',
+        'version-1',
+        'workout-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      ),
     ).resolves.toMatchObject(body);
     expect(service.updateWorkout).toHaveBeenCalledWith(
       actor,
@@ -73,7 +93,11 @@ describe('TrainingProgramWorkoutsController', () => {
     service.deleteWorkout.mockResolvedValue({ id: 'workout-1' });
 
     await expect(
-      controller.deleteWorkout('program-1', 'version-1', 'workout-1', actor),
+      controller.deleteWorkout('program-1', 'version-1', 'workout-1', {
+        ...actor,
+        role: 'TRAINER',
+        realm: 'ordinary',
+      }),
     ).resolves.toEqual({ id: 'workout-1' });
     expect(service.deleteWorkout).toHaveBeenCalledWith(
       actor,

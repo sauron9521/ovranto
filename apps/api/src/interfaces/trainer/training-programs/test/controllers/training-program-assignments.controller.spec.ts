@@ -12,6 +12,7 @@ describe('TrainingProgramAssignmentsController', () => {
     assignVersionToAthlete: vi.fn(),
   };
 
+  const authorization = { authorize: vi.fn() };
   let controller: TrainerTrainingProgramAssignmentsController;
 
   const actor: TrainingProgramActor = {
@@ -21,8 +22,10 @@ describe('TrainingProgramAssignmentsController', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
     controller = new TrainerTrainingProgramAssignmentsController(
       service as unknown as TrainingProgramsService,
+      authorization as never,
     );
   });
 
@@ -36,7 +39,11 @@ describe('TrainingProgramAssignmentsController', () => {
       status: 'CANCELLED',
     });
 
-    await controller.cancelAssignment('assignment-1', actor, body);
+    await controller.cancelAssignment(
+      'assignment-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      body,
+    );
 
     expect(service.cancelAssignment).toHaveBeenCalledWith('assignment-1', actor, body);
   });
@@ -51,7 +58,12 @@ describe('TrainingProgramAssignmentsController', () => {
       status: 'ACTIVE',
     });
 
-    await controller.assignVersionToAthlete('program-1', 'version-1', actor, body);
+    await controller.assignVersionToAthlete(
+      'program-1',
+      'version-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      body,
+    );
 
     expect(service.assignVersionToAthlete).toHaveBeenCalledWith(
       actor,

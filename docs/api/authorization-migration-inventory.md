@@ -820,3 +820,32 @@ Existing core capability/concurrency and publication integrity tests
 remain required. Actual PostgreSQL execution requires CI confirmation.
 Nested workout/exercise/set and assignment mutations remain separate
 follow-up batches. Rollback: revert this isolated batch.
+
+### AUTHZ06.5–06.6 — Trainer nested drafts and assignments
+
+Base `51a848e8db8f502eb9bab98ed44e4ca10a5e233b`, after #1647.
+Reuse TrainerProgramAuthorizationPolicy and its post-validation helper
+for the remaining four Trainer training-program controllers: workouts,
+exercises, sets and assignment create/cancel. Fourteen handlers,
+28 operations including v1 aliases. Both ordinary roles remain eligible
+for admission; no additional trainer capability is granted.
+
+Preserve existing application and repository ownership, draft and
+nested-resource predicates, exercise eligibility, ordering, published
+version and relationship checks, assignment lifecycle, and transaction
+fences. No additional database queries, core, schema, dependency,
+contract or global guard changes.
+
+The cumulative policy/controller fixture now covers all 27 Trainer
+training-program handlers. Existing HTTP lifecycle and PostgreSQL
+capability/concurrency tests remain unchanged and must pass in CI.
+The expanded per-handler HTTP credential/denial matrix is not included
+in this batch; additional HTTP acceptance evidence remains outstanding
+before AUTHZ10, including Admin realm coverage. Local unit evidence
+is not a substitute for database-backed testing.
+
+After merge, all seven Trainer controllers (29 handlers, 58 operations
+including aliases) have explicit authorization opt-in. Shared assignment
+reads and collaboration routes remain for AUTHZ07. Full differential,
+performance, staging and Beta acceptance are not established.
+Rollback: revert this isolated batch.
