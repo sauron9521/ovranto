@@ -2,13 +2,20 @@ import { randomUUID } from 'node:crypto';
 
 import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
 import { AuthorizationGuard, Can, Policy } from '@nestjs/authorization';
-import { Controller, Get, UseGuards, type INestApplication } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  StandardSchemaValidationPipe,
+  UseGuards,
+  type INestApplication,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
 import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
@@ -89,6 +96,8 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication({ logger: false });
+    enableUriVersioning(app);
+    app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = app.get(PrismaService);
     const ordinary = await prisma.user.create({
@@ -183,4 +192,98 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
     await sessions.revoke(issued.session.id, { userId: adminId });
     await http.get('/authorization-foundation-test/admin').set('Cookie', adminCookie).expect(401);
   });
+
+  it('preserves realm and operator denial across all 24 live Admin business operations', async () => {
+    const admin = await prisma.user.create({
+      data: {
+        email: 'authz-admin-matrix-' + suffix + '@example.test',
+        passwordHash: 'fixture-hash',
+        role: 'ADMIN',
+      },
+      select: { id: true },
+    });
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    try {
+      const issued = await sessions.create(admin.id, { metadata: { purpose: 'admin' } });
+      const adminCookie = issued.cookie.split(';')[0]!;
+      const ordinaryAdmin = (await app.get(SessionService).create(admin.id)).cookie.split(';')[0]!;
+      const adminToken = 'Bearer ' + (await app.get(TokenService).issue(admin.id)).accessToken;
+      const missing = randomUUID();
+      const http = request(app.getHttpServer());
+      const operations = [
+        ['get', '/admin/dashboard/metrics', 200],
+        ['get', '/admin/users', 200],
+        ['get', '/admin/users/' + userId, 200],
+        ['get', '/admin/trainer-applications', 200],
+        ['get', '/admin/notifications', 200],
+        ['get', '/admin/notifications/unread-count', 200],
+        ['get', '/admin/notifications/' + missing, 404],
+        ['patch', '/admin/notifications/' + missing + '/read', null],
+        ['post', '/admin/notifications/read-all', null],
+        ['post', '/admin/trainer-applications/' + missing + '/approve', null],
+        ['post', '/admin/trainer-applications/' + missing + '/reject', null],
+        ['post', '/admin/trainer-applications/' + missing + '/revoke', null],
+      ] as const;
+      const call = (method: 'get' | 'post' | 'patch', path: string) => {
+        const req = http[method](path);
+        return method === 'post' && path.includes('/trainer-applications/')
+          ? req.send({ reason: 'Verified qualifications' })
+          : req;
+      };
+
+      config.set('SUPERADMIN_USER_IDS', admin.id);
+      // Both existing URI forms and all business operations must keep their
+      // dedicated Admin realm. Denied writes use a missing resource or no body.
+      for (const prefix of ['', '/v1']) {
+        for (const [method, path, allowedRead] of operations) {
+          const uri = prefix + path;
+          await call(method, uri).expect('Cache-Control', 'no-store').expect(401);
+          await call(method, uri).set('Cookie', cookie).expect(401);
+          await call(method, uri).set('Cookie', ordinaryAdmin).expect(401);
+          await call(method, uri).set('Authorization', adminToken).expect(401);
+          if (allowedRead !== null) {
+            await call(method, uri).set('Cookie', adminCookie).expect(allowedRead);
+          }
+        }
+      }
+
+      config.set('SUPERADMIN_USER_IDS', '');
+      for (const prefix of ['', '/v1']) {
+        // Console eligibility remains distinct from elevated business rights.
+        await http
+          .get(prefix + '/auth/admin-session')
+          .set('Cookie', adminCookie)
+          .expect(200, { id: admin.id, role: 'ADMIN' });
+        for (const [method, path] of operations) {
+          const denied = await call(method, prefix + path)
+            .set('Cookie', adminCookie)
+            .expect('Cache-Control', 'no-store')
+            .expect(403);
+          expect(denied.body).toMatchObject({
+            statusCode: 403,
+            code: 'FORBIDDEN',
+            message: 'Insufficient administrative permissions',
+          });
+          expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+        }
+      }
+      config.set('SUPERADMIN_USER_IDS', admin.id);
+      await sessions.revoke(issued.session.id, { userId: admin.id });
+      for (const prefix of ['', '/v1']) {
+        for (const [method, path] of operations) {
+          await call(method, prefix + path)
+            .set('Cookie', adminCookie)
+            .expect(401);
+        }
+      }
+    } finally {
+      config.set('SUPERADMIN_USER_IDS', previous);
+      await sessions.revokeAll(admin.id);
+      await app.get(TokenService).revokeAll(admin.id);
+      await app.get(SessionService).revokeAll(admin.id);
+      await prisma.user.deleteMany({ where: { id: admin.id } });
+    }
+  }, 60_000);
 });

@@ -447,3 +447,80 @@ profile and outbox state after denied mutations. Existing concurrency
 and idempotency regressions remain required. No schema or generated
 API contract changes. Revert this slice to restore the earlier
 service-only mutation authorization.
+
+### AUTHZ04.7 — Admin business-route acceptance and residual security gates
+
+Source audit at main `19c72b50c0e52a89294cbb3d70ef0753196ba98a`
+after #1635. The final mutation PR passed
+[CI](https://github.com/sauron9521/ovranto/actions/runs/48861537481)
+and [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/48861537464).
+Main post-merge workflows were still running at audit start. The
+checked-in OpenAPI contract and the registered Admin controller/module
+source agree on 12 business handlers, each exposed in neutral and v1
+forms (24 method/path operations).
+
+| Business scope                | Handler count | Execution                                              | Existing authority                                         |
+| ----------------------------- | ------------: | ------------------------------------------------------ | ---------------------------------------------------------- |
+| Dashboard metrics             |             1 | Route guard                                            | admin.metrics.read, live operator checks                   |
+| Account list/detail           |             2 | Route guard                                            | admin.accounts.read, current operator row lock             |
+| Trainer pending queue         |             1 | Route guard                                            | admin.accounts.manage, current reviewer check              |
+| Trainer approve/reject/revoke |             3 | Explicit service call after validation                 | admin.accounts.manage, serializable decision, audit/outbox |
+| Inbox list/count/detail       |             3 | Explicit service call after validation and owner check | Review operator predicate, recipient-scoped transaction    |
+| Inbox mark-read/mark-all      |             2 | Explicit service call after validation and owner check | Same predicate, recipient-scoped transaction               |
+
+All four business controllers retain the dedicated Admin cookie provider
+and Origin/purpose checks. The old dashboard and account-read guards
+are unregistered comparison fixtures; do not delete before AUTHZ09.
+The vendor global guard is disabled; the vendor exception interceptor
+is still installed on HTTP composition. Existing untouched-route
+regressions are evidence, not exhaustive with/without-interceptor
+differential testing. Worker composition remains separate.
+
+The four live authentication handlers (eight method/path operations)
+are not business permission routes: admin-login, admin-session,
+admin-sessions/revoke-all and admin-sign-out. Session reads and
+revocation require the dedicated authenticated Admin cookie; login
+and sign-out retain authentication-public declarations with origin
+and credential/session lifecycle checks. Do not add an operator
+allowlist to console eligibility or sign-out. The abstract persisted
+browser session read, revoke-all, activity and TOTP endpoints have
+test-only concrete composition; they are not extra live endpoints.
+Track their authority transition separately under #288/#290.
+
+Add a real AppModule/PostgreSQL acceptance regression over all 24
+business operations: reject anonymous, ordinary Athlete cookie,
+ordinary Admin cookie, and Admin bearer credentials even when the
+operator is allowlisted; verify allowed read behavior including a
+missing inbox resource; remove allowlist on the existing dedicated
+cookie and verify 403/no-store/request ID for every operation, while
+the console session still succeeds; revoke the dedicated session and
+verify 401 across the matrix. The test uses synthetic legacy Admin
+session issuance, not a fresh TOTP or persisted membership proof.
+Allowed mutations, wrong Origin, ownership, malformed input,
+concurrency and idempotency retain their dedicated E2E regressions.
+The new matrix needs CI execution; source inspection or unit tests
+alone are not proof of its PostgreSQL behavior.
+
+**Business opt-in complete in source; full AUTHZ04 security acceptance
+remains open.** The #1608 migration umbrella and #288/#290/#293/#294/#552
+stay open:
+
+- Persisted membership authority and browser cutover are not active;
+  no permission fallback or role grant/revoke lifecycle is approved.
+- Fresh transaction-bound step-up for sensitive actions is not
+  established by the projected legacy/TOTP assurance. Trainer review
+  checks configured operator permission in the service and current
+  reviewer role/deletion in the serializable transaction, not a new
+  transaction-bound allowlist, active-status or step-up fence.
+- Account suspension/reactivation, cross-account session revocation
+  and staff role mutation remain separately gated; do not touch the
+  unfinished #293 work or activate new privileged routes.
+- Full HTTP interceptor differential, multi-instance revocation,
+  latency/query-count baselines, staging and operational evidence
+  remain acceptance work. Beta and global deny-by-default are NO-GO.
+
+After the matrix and exact-head CI are green, the next independent
+AUTHZ05 slice may evaluate ordinary Athlete read-only routes, without
+claiming the outstanding Admin security work is closed. Begin with
+resource-scoped read parity, actual ordinary cookie/bearer coverage,
+foreign owner denial and unchanged capability/ownership checks.
