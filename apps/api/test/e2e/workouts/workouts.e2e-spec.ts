@@ -5,7 +5,7 @@ import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 
 import { ConfigModule } from '@nestjs/config';
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, SessionService, TokenService } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
@@ -14,6 +14,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { WorkoutsRepository } from '../../../src/core/workouts/repositories/workouts.repository.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
@@ -3794,6 +3795,107 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
         .set('Cookie', ownerCookie)
         .expect(404);
     });
+  });
+
+  it('keeps workout reads personal across both URI forms and ordinary credential types', async () => {
+    const http = request(app!.getHttpServer());
+    const sessions = app!.get(SessionService);
+    const tokens = app!.get(TokenService);
+    const adminSessions = app!.get(AdminCookieAuthService).sessions;
+    const other = await prisma.user.findUniqueOrThrow({
+      where: { email: otherEmail },
+      select: { id: true },
+    });
+    const admin = await prisma.user.create({
+      data: {
+        email: 'workout-read-admin-' + randomUUID() + '@example.test',
+        passwordHash: 'fixture-only',
+        role: 'ADMIN',
+      },
+      select: { id: true },
+    });
+    userIds.push(admin.id);
+    const fixtureIds: string[] = [];
+    try {
+      for (const athleteId of [ownerId, trainerId]) {
+        const row = await prisma.workout.create({
+          data: {
+            athleteId,
+            createdById: athleteId,
+            title: 'Personal read realm fixture',
+            status: 'COMPLETED',
+            completedAt: new Date(),
+          },
+          select: { id: true },
+        });
+        fixtureIds.push(row.id);
+      }
+      const [ownerWorkout, trainerWorkout] = fixtureIds as [string, string];
+      const bearer = async (id: string) => 'Bearer ' + (await tokens.issue(id)).accessToken;
+      const trainerCookie = (await sessions.create(trainerId)).cookie.split(';')[0]!;
+      const adminOrdinaryCookie = (await sessions.create(admin.id)).cookie.split(';')[0]!;
+      const dedicatedAdminCookie = (
+        await adminSessions.create(admin.id, { metadata: { purpose: 'admin' } })
+      ).cookie.split(';')[0]!;
+      const ownerToken = await bearer(ownerId);
+      const otherToken = await bearer(other.id);
+      const trainerToken = await bearer(trainerId);
+      const adminToken = await bearer(admin.id);
+      const readPaths = (id: string) => ['/workouts/' + id, '/workouts/' + id + '/export'];
+      for (const prefix of ['', '/v1']) {
+        for (const [id, ownCookie, ownToken, foreignCookie, foreignToken] of [
+          [ownerWorkout, ownerCookie, ownerToken, otherAthleteCookie, otherToken],
+          [trainerWorkout, trainerCookie, trainerToken, ownerCookie, ownerToken],
+        ] as const) {
+          for (const path of readPaths(id)) {
+            const uri = prefix + path;
+            const own = await http.get(uri).set('Cookie', ownCookie).expect(200);
+            await http.get(uri).set('Authorization', ownToken).expect(200, own.body);
+            await http.get(uri).set('Cookie', foreignCookie).expect(404);
+            await http.get(uri).set('Authorization', foreignToken).expect(404);
+          }
+          const listPath = prefix + '/workouts?status=COMPLETED&view=summary&limit=100';
+          const list = await http.get(listPath).set('Cookie', ownCookie).expect(200);
+          expect(list.body.data).toContainEqual(expect.objectContaining({ id }));
+          expect(list.body.data).not.toContainEqual(
+            expect.objectContaining({ id: id === ownerWorkout ? trainerWorkout : ownerWorkout }),
+          );
+          await http.get(listPath).set('Authorization', ownToken).expect(200, list.body);
+        }
+        for (const path of ['/workouts', ...readPaths(ownerWorkout)]) {
+          const uri = prefix + path;
+          await http.get(uri).expect(401);
+          await http.get(uri).set('Cookie', dedicatedAdminCookie).expect(401);
+          for (const [header, credential] of [
+            ['Cookie', adminOrdinaryCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await http.get(uri).set(header, credential).expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only athletes can manage personal workouts',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+        }
+        await http
+          .get(prefix + '/workouts/not-an-id')
+          .set('Cookie', adminOrdinaryCookie)
+          .expect(400);
+        await http
+          .get(prefix + '/workouts/' + ownerWorkout + '/export?locale=invalid')
+          .set('Authorization', adminToken)
+          .expect(400);
+      }
+    } finally {
+      await prisma.workout.deleteMany({ where: { id: { in: fixtureIds } } });
+      await adminSessions.revokeAll(admin.id);
+      await sessions.revokeAll(admin.id);
+      await tokens.revokeAll(admin.id);
+      await prisma.user.deleteMany({ where: { id: admin.id } });
+    }
   });
 
   describe('PATCH /workouts/:id', () => {

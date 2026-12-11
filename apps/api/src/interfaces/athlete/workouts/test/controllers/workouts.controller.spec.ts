@@ -1,3 +1,4 @@
+import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
 import { WorkoutsController } from '../../controllers/workouts.controller.js';
 import { WorkoutsService, type WorkoutActor } from '#core/workouts/public-api';
 
@@ -18,11 +19,17 @@ describe('WorkoutsController', () => {
   };
 
   const athlete: WorkoutActor = { id: 'athlete-1', role: 'ATHLETE' };
+  const principal = { id: athlete.id, role: 'ATHLETE', realm: 'ordinary' } as const;
+  const authorization = { authorize: vi.fn() };
   let controller: WorkoutsController;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    controller = new WorkoutsController(service as unknown as WorkoutsService);
+    authorization.authorize.mockResolvedValue(undefined);
+    controller = new WorkoutsController(
+      service as unknown as WorkoutsService,
+      authorization as never,
+    );
   });
 
   it('passes the workout creation DTO, athlete and Idempotency-Key unchanged', async () => {
@@ -63,15 +70,23 @@ describe('WorkoutsController', () => {
     const result = { data: [], meta: {} };
     service.findMany.mockResolvedValue(result);
 
-    await expect(controller.findMany(athlete, query)).resolves.toBe(result);
+    await expect(controller.findMany(principal, query)).resolves.toBe(result);
     expect(service.findMany).toHaveBeenCalledWith(athlete, query);
+    expect(authorization.authorize).toHaveBeenCalledExactlyOnceWith(
+      WorkoutReadAuthorizationPolicy,
+      'requireReadPersonalWorkouts',
+      principal,
+    );
+    expect(authorization.authorize.mock.invocationCallOrder[0]).toBeLessThan(
+      service.findMany.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('delegates findOne with the same workout identifier', async () => {
     const result = { id: 'workout-1' };
     service.findOne.mockResolvedValue(result);
 
-    await expect(controller.findOne('workout-1', athlete)).resolves.toBe(result);
+    await expect(controller.findOne('workout-1', principal)).resolves.toBe(result);
     expect(service.findOne).toHaveBeenCalledWith('workout-1', athlete);
   });
 
@@ -80,7 +95,7 @@ describe('WorkoutsController', () => {
     const result = { schemaVersion: 1, workout: {}, text: 'Workout' };
     service.exportCompleted.mockResolvedValue(result);
 
-    await expect(controller.exportCompleted('workout-1', athlete, query)).resolves.toBe(result);
+    await expect(controller.exportCompleted('workout-1', principal, query)).resolves.toBe(result);
     expect(service.exportCompleted).toHaveBeenCalledWith('workout-1', athlete, query);
   });
 
@@ -167,5 +182,41 @@ describe('WorkoutsController', () => {
       body,
       'shared-key',
     );
+  });
+
+  it('denies every read before service execution and leaves mutations independent', async () => {
+    const admin = { realm: 'admin', id: athlete.id, role: 'ADMIN', assurance: 'totp' } as const;
+    for (const rejected of [null, admin]) {
+      await expect(controller.findMany(rejected, { page: 1, limit: 20 })).rejects.toThrow(
+        'Only athletes can manage personal workouts',
+      );
+      await expect(controller.findOne('workout-1', rejected)).rejects.toThrow(
+        'Only athletes can manage personal workouts',
+      );
+      await expect(
+        controller.exportCompleted('workout-1', rejected, { locale: 'en' }),
+      ).rejects.toThrow('Only athletes can manage personal workouts');
+    }
+    authorization.authorize.mockRejectedValue(new Error('denied'));
+    await expect(controller.findMany(principal, { page: 1, limit: 20 })).rejects.toThrow('denied');
+    await expect(controller.findOne('workout-1', principal)).rejects.toThrow('denied');
+    await expect(
+      controller.exportCompleted('workout-1', principal, { locale: 'en' }),
+    ).rejects.toThrow('denied');
+    expect(service.findMany).not.toHaveBeenCalled();
+    expect(service.findOne).not.toHaveBeenCalled();
+    expect(service.exportCompleted).not.toHaveBeenCalled();
+    await controller.start('workout-1', athlete);
+    expect(service.start).toHaveBeenCalledExactlyOnceWith('workout-1', athlete);
+    expect(authorization.authorize).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains ordinary TRAINER access to personal workouts without deriving a capability grant', async () => {
+    const trainer = { ...principal, role: 'TRAINER' } as const;
+    await controller.findOne('workout-1', trainer);
+    expect(service.findOne).toHaveBeenCalledExactlyOnceWith('workout-1', {
+      id: trainer.id,
+      role: 'TRAINER',
+    });
   });
 });

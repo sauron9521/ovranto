@@ -2,6 +2,7 @@ import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
 import { type INestApplication } from '@nestjs/common';
+import { AuthorizationService } from '@nestjs/authorization';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -25,6 +26,14 @@ describe('workout set updates (HTTP rate limit)', () => {
       providers: [
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: WorkoutsService, useValue: { updateSet, update } },
+        {
+          provide: AuthorizationService,
+          useValue: {
+            authorize: vi
+              .fn()
+              .mockRejectedValue(new Error('Read authorization is outside this mutation fixture')),
+          },
+        },
       ],
     }).compile();
 

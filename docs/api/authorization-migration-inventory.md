@@ -524,3 +524,33 @@ AUTHZ05 slice may evaluate ordinary Athlete read-only routes, without
 claiming the outstanding Admin security work is closed. Begin with
 resource-scoped read parity, actual ordinary cookie/bearer coverage,
 foreign owner denial and unchanged capability/ownership checks.
+
+### AUTHZ05.1 — Athlete workout read slice
+
+Following #1636 (base `60472bb1ae4dd19d8b84e50d4d5723f1a1b0fd6b`),
+opt in GET /workouts, GET /workouts/:id and GET /workouts/:id/export
+(including v1 aliases). A feature-local policy admits the verified
+ordinary realm, not a cached Athlete capability. Use explicit
+AuthorizationService after request parameter/query validation to
+preserve the existing administrative denial message and validation
+precedence. Ordinary TRAINER identities retain their own Athlete
+features. The service still checks current persisted capabilities
+and the existing owner/eligibility-scoped read predicates; the new
+policy performs no additional DB read and never grants access to a
+resource. Invalid or wrong-realm principals fail closed.
+
+All mutation handlers and resource/service/repository logic remain
+unchanged. No schema, dependency, permission model, global guard
+or generated API contract change. The standalone mutation rate-limit
+fixture provides the new constructor dependency without granting
+read access.
+
+Policy/controller tests verify both ordinary roles, denial before
+service execution, unchanged mutation delegation and fresh
+service-level capability denial. Extend the actual PostgreSQL HTTP
+workout suite with both URI forms, cookie/bearer owner parity,
+foreign owner 404 and list isolation, TRAINER personal access,
+ordinary ADMIN 403 and dedicated Admin/anonymous 401, validation
+precedence and error envelope. Real PostgreSQL CI is required for
+these tests. Revert the isolated slice to restore the prior handler
+authorization path. Admin security gates remain open.
