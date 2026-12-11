@@ -334,3 +334,31 @@ revocation without issuing a new cookie, and authorized directory access
 with an actual issued TOTP session. Full CI and OpenAPI contract gates
 remain required. Roll back the isolated slice to restore the old
 route-local guard without changing stored data.
+
+### AUTHZ04.3 — Trainer review queue read-only slice
+
+Following #1631 (base `7186ccdc982b74163767e9af904370f23e8f5055`),
+opt in only GET /admin/trainer-applications and its v1 alias through
+TrainerReviewAuthorizationPolicy. Use the existing admin.accounts.manage
+permission and current operator allowlist; do not introduce a new
+review permission or substitute admin.accounts.read. Preserve the
+original administrative 403 message. The shared ApiAuthorizationModule
+is imported by the owning interface module with the global guard off.
+
+Keep the existing Admin-cookie provider, origin and purpose checks,
+rate limit, service permission check and current persisted reviewer
+check. The latter remains authoritative even after the route policy
+allows. No changes to queue projection or application lifecycle.
+Approve, reject and revoke retain their exact previous guards,
+validation, authorization, audit and transaction behavior. Step-up
+and persisted membership authority remain separate gated work.
+
+Compare the route ability against the actual service permission with
+repository doubles, including denied and changed allowlists, ordinary
+identities and a stale persisted reviewer. Assert guard metadata for
+both read and mutation methods. Extend real PostgreSQL HTTP tests for
+both URI forms, denial envelope and immediate allowlist removal with
+an existing cookie. Existing realm, Origin and mutation regression
+tests remain required. No schema or generated API contract changes.
+Revert the isolated slice to restore service-only permission
+enforcement on this read endpoint.

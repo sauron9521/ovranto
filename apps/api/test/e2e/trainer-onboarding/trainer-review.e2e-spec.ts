@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
@@ -260,13 +260,45 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       .expect(200);
     expect(versioned.body).toEqual(legacy.body);
     await http.get(`/v1${path}`).expect(401);
-    await http.get(`/v1${path}`).set('Cookie', asUser('plain-admin')).expect(403);
+    for (const uri of [path, '/v1' + path]) {
+      const denied = await http.get(uri).set('Cookie', asUser('plain-admin')).expect(403);
+      expect(denied.body).toMatchObject({
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: 'Insufficient administrative permissions',
+      });
+      expect(denied.headers['cache-control']).toContain('no-store');
+      expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+    }
     await http
       .get(`/v1${path}`)
       .set('Cookie', cookie)
       .set('Origin', 'https://untrusted-admin-origin.invalid')
       .expect(403);
     await http.get(`/v2${path}`).set('Cookie', cookie).expect(404);
+  });
+
+  it('revokes queue access on existing cookies when the operator configuration changes', async () => {
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const http = request(app.getHttpServer());
+    const cookie = asUser('operator');
+    try {
+      for (const value of ['', operatorId + ',invalid']) {
+        config.set('SUPERADMIN_USER_IDS', value);
+        for (const uri of ['/admin/trainer-applications', '/v1/admin/trainer-applications']) {
+          const denied = await http.get(uri).set('Cookie', cookie).expect(403);
+          expect(denied.body).toMatchObject({
+            code: 'FORBIDDEN',
+            message: 'Insufficient administrative permissions',
+          });
+          expect(denied.headers['cache-control']).toContain('no-store');
+        }
+      }
+    } finally {
+      config.set('SUPERADMIN_USER_IDS', previous);
+    }
+    await http.get('/admin/trainer-applications').set('Cookie', cookie).expect(200);
   });
 
   it('rejects unexpected fields, missing reason and invalid IDs', async () => {

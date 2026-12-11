@@ -1,3 +1,6 @@
+import { AuthorizationGuard } from '@nestjs/authorization';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { TrainerReviewAuthorizationPolicy } from '../../policies/trainer-review-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
 import {
   GUARDS_METADATA,
@@ -21,7 +24,11 @@ describe('AdminTrainerOnboardingApiModule controller registry', () => {
     ).toEqual([TrainerReviewController]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminTrainerOnboardingApiModule)).toEqual([
       TrainerOnboardingModule,
+      ApiAuthorizationModule,
     ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AdminTrainerOnboardingApiModule)).toEqual(
+      [TrainerReviewAuthorizationPolicy],
+    );
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, TrainerOnboardingModule)).not.toContain(
       TrainerReviewController,
     );
@@ -58,6 +65,9 @@ describe('Trainer review admin route registry', () => {
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
     expect(handler.name).toBe(name);
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual(
+      name === 'findPending' ? [AuthorizationGuard] : undefined,
+    );
     expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(status);
     expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(limit);
     expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60_000);
