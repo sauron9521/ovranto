@@ -17,7 +17,7 @@ const principal = (id: string): HttpAuthorizationPrincipal => ({
   assurance: 'totp',
 });
 
-describe('Admin inbox read authorization', () => {
+describe('Admin inbox read and mark-read authorization', () => {
   let module: TestingModule;
   let service: AuthorizationService;
   const config = new ConfigService();
@@ -40,6 +40,9 @@ describe('Admin inbox read authorization', () => {
         expect(await service.can(AdminInboxAuthorizationPolicy, 'readInbox', principal(id))).toBe(
           isAdminReviewOperator(value, id),
         );
+        expect(await service.can(AdminInboxAuthorizationPolicy, 'markRead', principal(id))).toBe(
+          isAdminReviewOperator(value, id),
+        );
       }
     },
   );
@@ -52,6 +55,7 @@ describe('Admin inbox read authorization', () => {
       { realm: 'ordinary', id: operator, role: 'TRAINER' } as const,
     ]) {
       expect(await service.can(AdminInboxAuthorizationPolicy, 'readInbox', actor)).toBe(false);
+      expect(await service.can(AdminInboxAuthorizationPolicy, 'markRead', actor)).toBe(false);
     }
   });
 
@@ -61,9 +65,15 @@ describe('Admin inbox read authorization', () => {
     await expect(
       service.authorize(AdminInboxAuthorizationPolicy, 'requireReadInbox', actor),
     ).resolves.toBeUndefined();
+    await expect(
+      service.authorize(AdminInboxAuthorizationPolicy, 'requireMarkRead', actor),
+    ).resolves.toBeUndefined();
     config.set('SUPERADMIN_USER_IDS', other);
     await expect(
       service.authorize(AdminInboxAuthorizationPolicy, 'requireReadInbox', actor),
+    ).rejects.toThrow('Insufficient administrative permissions');
+    await expect(
+      service.authorize(AdminInboxAuthorizationPolicy, 'requireMarkRead', actor),
     ).rejects.toThrow('Insufficient administrative permissions');
   });
 });

@@ -203,7 +203,39 @@ describe('Admin notification inbox (HTTP + PostgreSQL)', () => {
       await mark(other.id, 'operator', uri).expect(404);
       await mark(other.id, 'second', uri).set('x-inbox-owner', operatorId).expect(409);
       await markAll('second', uri).set('x-inbox-owner', operatorId).expect(409);
+      for (const operation of [mark(own.id, 'plain-admin', uri), markAll('plain-admin', uri)]) {
+        const denied = await operation.expect(403);
+        expect(denied.body).toMatchObject({
+          statusCode: 403,
+          code: 'FORBIDDEN',
+          message: 'Insufficient administrative permissions',
+        });
+        expect(denied.headers['cache-control']).toContain('no-store');
+        expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+      }
+      await mark(own.id, 'plain-admin', uri).set('x-inbox-owner', operatorId).expect(409);
+      await markAll('plain-admin', uri).set('x-inbox-owner', operatorId).expect(409);
+      await mark('bad-id', 'plain-admin', uri).expect(400);
+      await markAll('plain-admin', uri).query({ scope: 'USER' }).expect(400);
+      await request(app.getHttpServer())
+        .patch(uri + '/' + own.id + '/read')
+        .expect(401);
+      await request(app.getHttpServer())
+        .post(uri + '/read-all')
+        .expect(401);
     }
+    expect(
+      await prisma.notification.findUniqueOrThrow({
+        where: { id: own.id },
+        select: { readAt: true },
+      }),
+    ).toEqual({ readAt: null });
+    expect(
+      await prisma.notification.findUniqueOrThrow({
+        where: { id: other.id },
+        select: { readAt: true },
+      }),
+    ).toEqual({ readAt: null });
     expect(
       (
         await get('second', path + '/unread-count')
@@ -298,6 +330,10 @@ describe('Admin notification inbox (HTTP + PostgreSQL)', () => {
       for (const uri of [path, v1Path]) {
         await mark(row.id, 'operator', uri).expect(403);
         await markAll('operator', uri).expect(403);
+        await mark(row.id, 'operator', uri).set('x-inbox-owner', secondOperator).expect(409);
+        await markAll('operator', uri).set('x-inbox-owner', secondOperator).expect(409);
+        await mark('bad-id', 'operator', uri).expect(400);
+        await markAll('operator', uri).query({ scope: 'USER' }).expect(400);
       }
     } finally {
       config.set('SUPERADMIN_USER_IDS', allowlist);
@@ -305,6 +341,10 @@ describe('Admin notification inbox (HTTP + PostgreSQL)', () => {
     await prisma.user.update({ where: { id: secondOperator }, data: { role: 'ATHLETE' } });
     try {
       await get('second').expect(403);
+      for (const uri of [path, v1Path]) {
+        await mark(row.id, 'second', uri).expect(403);
+        await markAll('second', uri).expect(403);
+      }
     } finally {
       await prisma.user.update({ where: { id: secondOperator }, data: { role: 'ADMIN' } });
     }
