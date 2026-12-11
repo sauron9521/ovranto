@@ -3797,7 +3797,7 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
     });
   });
 
-  it('keeps workout reads and lifecycle transitions personal across both URI forms and ordinary credential types', async () => {
+  it('keeps workout reads, lifecycle transitions and creation personal across both URI forms and ordinary credential types', async () => {
     const http = request(app!.getHttpServer());
     const sessions = app!.get(SessionService);
     const tokens = app!.get(TokenService);
@@ -3904,6 +3904,47 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
             .set('Cookie', adminOrdinaryCookie)
             .expect(400);
         }
+        for (const [path, body] of [
+          ['/workouts', workoutPayload('Denied creation fixture')],
+          ['/workouts/from-program', { assignmentId: programAssignmentId, programWorkoutId }],
+          [
+            '/workouts/from-template',
+            { templateId: randomUUID(), expectedRevision: 'a'.repeat(64) },
+          ],
+          [
+            '/workouts/from-shared-template',
+            { shareId: randomUUID(), expectedRevision: 'b'.repeat(64) },
+          ],
+        ] as const) {
+          const uri = prefix + path;
+          const key = randomUUID();
+          await http.post(uri).set('Idempotency-Key', key).send(body).expect(401);
+          await http
+            .post(uri)
+            .set('Cookie', dedicatedAdminCookie)
+            .set('Idempotency-Key', key)
+            .send(body)
+            .expect(401);
+          for (const [header, credential] of [
+            ['Cookie', adminOrdinaryCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await http
+              .post(uri)
+              .set(header, credential)
+              .set('Idempotency-Key', key)
+              .send(body)
+              .expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only athletes can manage personal workouts',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+          await http.post(uri).set('Cookie', adminOrdinaryCookie).send({}).expect(400);
+        }
         await http
           .get(prefix + '/workouts/not-an-id')
           .set('Cookie', adminOrdinaryCookie)
@@ -3918,6 +3959,37 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
           where: { id: { in: fixtureIds }, status: 'COMPLETED' },
         }),
       ).toBe(2);
+
+      expect(await prisma.workout.count({ where: { athleteId: admin.id } })).toBe(0);
+      expect(await prisma.workout.count({ where: { createdById: admin.id } })).toBe(0);
+
+      for (const [athleteId, cookie, credential, prefix] of [
+        [ownerId, ownerCookie, ownerToken, ''],
+        [trainerId, trainerCookie, trainerToken, '/v1'],
+      ] as const) {
+        const key = randomUUID();
+        const body = workoutPayload('Personal creation fixture ' + key);
+        const created = await http
+          .post(prefix + '/workouts')
+          .set('Authorization', credential)
+          .set('Idempotency-Key', key)
+          .send(body)
+          .expect(201);
+        fixtureIds.push(created.body.id);
+        expect(created.body).toMatchObject({
+          athleteId,
+          createdById: athleteId,
+          status: 'PLANNED',
+        });
+        const replay = await http
+          .post(prefix + '/workouts')
+          .set('Cookie', cookie)
+          .set('Idempotency-Key', key)
+          .send(body)
+          .expect(201);
+        expect(replay.body.id).toBe(created.body.id);
+        expect(await prisma.workout.count({ where: { athleteId, idempotencyKey: key } })).toBe(1);
+      }
 
       for (const [athleteId, credential, prefix] of [
         [ownerId, ownerToken, ''],

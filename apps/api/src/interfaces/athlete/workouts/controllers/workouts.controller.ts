@@ -60,6 +60,7 @@ import {
   type WorkoutExportQuery,
 } from '#core/workouts/public-api';
 
+import { WorkoutCreationAuthorizationPolicy } from '../policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from '../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../policies/workout-read-authorization.policy.js';
 
@@ -96,6 +97,22 @@ async function authorizePersonalTransition(
   return { id: principal.id, role: principal.role };
 }
 
+// Admission precedes service idempotency and transactional source validation.
+async function authorizePersonalCreation(
+  authorization: AuthorizationService,
+  principal: HttpAuthorizationPrincipal | null,
+): Promise<WorkoutActor> {
+  if (principal?.realm !== 'ordinary') {
+    throw new ForbiddenException('Only athletes can manage personal workouts');
+  }
+  await authorization.authorize(
+    WorkoutCreationAuthorizationPolicy,
+    'requireCreatePersonalWorkout',
+    principal,
+  );
+  return { id: principal.id, role: principal.role };
+}
+
 @ApiTags('Workouts')
 @ApiCookieAuth('sessionCookie')
 @ApiBearerAuth('accessToken')
@@ -116,12 +133,13 @@ export class WorkoutsController {
     required: false,
     description: 'Reuse the same key for retries of the same creation request.',
   })
-  create(
-    @CurrentUser() user: WorkoutActor,
+  async create(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createWorkoutSchema })
     body: CreateWorkoutDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    const user = await authorizePersonalCreation(this.authorization, principal);
     return this.workoutsService.create(user, body, idempotencyKey);
   }
 
@@ -264,12 +282,13 @@ export class WorkoutsController {
     required: false,
     description: 'Reuse the same key for retries of the same creation request.',
   })
-  createFromProgram(
-    @CurrentUser() actor: WorkoutActor,
+  async createFromProgram(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createWorkoutFromProgramSchema })
     body: CreateWorkoutFromProgramInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    const actor = await authorizePersonalCreation(this.authorization, principal);
     return this.workoutsService.createFromProgram(actor, body, idempotencyKey);
   }
   @StableHttpOperation('WorkoutsController', 'createFromTemplate', 'Workouts')
@@ -281,11 +300,12 @@ export class WorkoutsController {
     required: true,
     description: 'Required. Reuse the same key and exact request for retries.',
   })
-  createFromTemplate(
-    @CurrentUser() actor: WorkoutActor,
+  async createFromTemplate(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createWorkoutFromTemplateSchema }) body: CreateWorkoutFromTemplateInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    const actor = await authorizePersonalCreation(this.authorization, principal);
     return this.workoutsService.createFromTemplate(actor, body, idempotencyKey);
   }
   @StableHttpOperation('WorkoutsController', 'createFromSharedTemplate', 'Workouts')
@@ -297,12 +317,13 @@ export class WorkoutsController {
     required: true,
     description: 'Required. Reuse the same key and exact request for retries.',
   })
-  createFromSharedTemplate(
-    @CurrentUser() actor: WorkoutActor,
+  async createFromSharedTemplate(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createWorkoutFromSharedTemplateSchema })
     body: CreateWorkoutFromSharedTemplateInput,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
+    const actor = await authorizePersonalCreation(this.authorization, principal);
     return this.workoutsService.createFromSharedTemplate(actor, body, idempotencyKey);
   }
 }

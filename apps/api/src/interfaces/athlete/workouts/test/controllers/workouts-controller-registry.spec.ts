@@ -10,6 +10,7 @@ import {
 
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { WorkoutsModule } from '#core/workouts/workouts.module';
+import { WorkoutCreationAuthorizationPolicy } from '../../policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from '../../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
 import { WorkoutsController } from '../../controllers/workouts.controller.js';
@@ -29,6 +30,7 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AthleteWorkoutsApiModule)).toEqual([
       WorkoutReadAuthorizationPolicy,
       WorkoutLifecycleAuthorizationPolicy,
+      WorkoutCreationAuthorizationPolicy,
     ]);
     expect(Reflect.getMetadata(PATH_METADATA, WorkoutsController)).toBe('workouts');
   });
