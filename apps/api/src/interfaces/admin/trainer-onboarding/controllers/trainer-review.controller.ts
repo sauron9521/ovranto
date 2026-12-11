@@ -1,4 +1,5 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationGuard, Can } from '@nestjs/authorization';
 import {
   Body,
   Controller,
@@ -31,6 +32,8 @@ import {
   type Reviewer,
 } from '#core/trainer-onboarding/public-api';
 
+import { TrainerReviewAuthorizationPolicy } from '../policies/trainer-review-authorization.policy.js';
+
 @ApiTags('Trainer moderation')
 @ApiCookieAuth('adminSessionCookie')
 @Controller('admin/trainer-applications')
@@ -45,6 +48,8 @@ export class TrainerReviewController {
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerReviewController_findPending', summary: undefined })
+  @UseGuards(AuthorizationGuard)
+  @Can(TrainerReviewAuthorizationPolicy, 'requireReadPending')
   @RateLimit('read')
   @ApiOkResponse({ schema: arraySchema(trainerApplicationAdminResponseSchema) })
   findPending(@CurrentUser() reviewer: Reviewer) {
