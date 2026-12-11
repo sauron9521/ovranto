@@ -636,3 +636,30 @@ Existing program/template/shared-template access, revision, replay
 and concurrency tests remain required. PostgreSQL CI execution is
 required; local unit results alone are insufficient. Planned edits and
 set updates remain separate. Revert this slice for rollback.
+
+### AUTHZ05.5 — Athlete workout edits and set results
+
+Following #1641 (base `296dbaac23a453ac99b6be0908b287c672a9d50e`),
+opt in planned workout edits and set-result PATCH handlers (four
+operations including v1 aliases). WorkoutEditAuthorizationPolicy admits
+the verified ordinary realm after DTO validation. Existing owner-scoped
+reads, planned/in-progress state checks, set membership, normalization,
+expectedRevision handling and transaction-bound capability checks remain
+authoritative. No additional DB reads, new atomic revocation guarantee,
+core service/repository change, schema, dependency or contract changes.
+
+All twelve WorkoutsController handlers now opt in; the global guard
+remains disabled. The isolated HTTP throttler fixture uses a fixed
+synthetic ordinary identity and asserts that only accepted requests
+reach authorization and the mocked service; the real auth/DB integration
+tests remain separate. Preserve the 120/min set limit and 10/min edit
+fixture budget across URI aliases.
+
+Extend existing real HTTP credential tests with both PATCH handlers,
+anonymous/Admin denial, foreign-owner cookie/bearer rejection, invalid
+DTO precedence, ordinary ATHLETE/TRAINER bearer edits and conditional
+set writes, stale cookie revision rejection and persisted result parity.
+Existing lifecycle, concurrency and ownership tests remain required.
+Full PostgreSQL execution requires CI confirmation. Rollback: revert
+this isolated slice. Remaining Athlete feature controllers are not
+covered by this WorkoutsController completion.

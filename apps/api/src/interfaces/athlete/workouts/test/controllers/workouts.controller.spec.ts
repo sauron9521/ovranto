@@ -1,3 +1,4 @@
+import { WorkoutEditAuthorizationPolicy } from '../../policies/workout-edit-authorization.policy.js';
 import { WorkoutCreationAuthorizationPolicy } from '../../policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from '../../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
@@ -106,7 +107,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-1' };
     service.update.mockResolvedValue(result);
 
-    await expect(controller.update('workout-1', athlete, body)).resolves.toBe(result);
+    await expect(controller.update('workout-1', principal, body)).resolves.toBe(result);
     expect(service.update).toHaveBeenCalledWith('workout-1', athlete, body);
   });
 
@@ -123,7 +124,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'set-1', status: 'COMPLETED' };
     service.updateSet.mockResolvedValue(result);
 
-    await expect(controller.updateSet('workout-1', 'set-1', athlete, body)).resolves.toBe(result);
+    await expect(controller.updateSet('workout-1', 'set-1', principal, body)).resolves.toBe(result);
     expect(service.updateSet).toHaveBeenCalledWith('workout-1', 'set-1', athlete, body);
   });
 
@@ -208,11 +209,17 @@ describe('WorkoutsController', () => {
     expect(service.findMany).not.toHaveBeenCalled();
     expect(service.findOne).not.toHaveBeenCalled();
     expect(service.exportCompleted).not.toHaveBeenCalled();
-    await controller.update('workout-1', athlete, { title: 'Unchanged mutation path' });
-    expect(service.update).toHaveBeenCalledExactlyOnceWith('workout-1', athlete, {
-      title: 'Unchanged mutation path',
-    });
     expect(authorization.authorize).toHaveBeenCalledTimes(3);
+    authorization.authorize.mockResolvedValue(undefined);
+    await controller.update('workout-1', principal, { title: 'Independent edit ability' });
+    expect(authorization.authorize).toHaveBeenLastCalledWith(
+      WorkoutEditAuthorizationPolicy,
+      'requireEditPersonalWorkout',
+      principal,
+    );
+    expect(service.update).toHaveBeenCalledExactlyOnceWith('workout-1', athlete, {
+      title: 'Independent edit ability',
+    });
   });
 
   it('retains ordinary TRAINER access to personal workouts without deriving a capability grant', async () => {
@@ -313,5 +320,62 @@ describe('WorkoutsController', () => {
       'denied',
     );
     expect(service[method]).not.toHaveBeenCalled();
+  });
+
+  it('authorizes edits and revision-bearing set updates before service execution', async () => {
+    const trainer = { ...principal, role: 'TRAINER' } as const;
+    const actor = { id: trainer.id, role: 'TRAINER' };
+    const body = { status: 'COMPLETED' as const, actualReps: 8, expectedRevision: 3 };
+    await controller.update('workout-1', trainer, { title: 'Planned edit' });
+    await controller.updateSet('workout-1', 'set-1', trainer, body);
+    expect(authorization.authorize).toHaveBeenCalledTimes(2);
+    expect(authorization.authorize).toHaveBeenNthCalledWith(
+      1,
+      WorkoutEditAuthorizationPolicy,
+      'requireEditPersonalWorkout',
+      trainer,
+    );
+    expect(authorization.authorize).toHaveBeenNthCalledWith(
+      2,
+      WorkoutEditAuthorizationPolicy,
+      'requireEditPersonalWorkout',
+      trainer,
+    );
+    expect(service.update).toHaveBeenCalledExactlyOnceWith('workout-1', actor, {
+      title: 'Planned edit',
+    });
+    expect(service.updateSet).toHaveBeenCalledExactlyOnceWith('workout-1', 'set-1', actor, body);
+    expect(authorization.authorize.mock.invocationCallOrder[0]).toBeLessThan(
+      service.update.mock.invocationCallOrder[0]!,
+    );
+    expect(authorization.authorize.mock.invocationCallOrder[1]).toBeLessThan(
+      service.updateSet.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('rejects both edits before service access for invalid realm or policy denial', async () => {
+    const admin = { realm: 'admin', id: athlete.id, role: 'ADMIN', assurance: 'totp' } as const;
+    const check = async (
+      candidate: Parameters<WorkoutsController['update']>[1],
+      message: string,
+    ) => {
+      await expect(
+        controller.update('workout-1', candidate, { title: 'Denied edit' }),
+      ).rejects.toThrow(message);
+      await expect(
+        controller.updateSet('workout-1', 'set-1', candidate, {
+          status: 'COMPLETED',
+          actualReps: 8,
+          expectedRevision: 0,
+        }),
+      ).rejects.toThrow(message);
+    };
+    await check(null, 'Only athletes can manage personal workouts');
+    await check(admin, 'Only athletes can manage personal workouts');
+    expect(authorization.authorize).not.toHaveBeenCalled();
+    authorization.authorize.mockRejectedValue(new Error('denied'));
+    await check(principal, 'denied');
+    expect(service.update).not.toHaveBeenCalled();
+    expect(service.updateSet).not.toHaveBeenCalled();
   });
 });

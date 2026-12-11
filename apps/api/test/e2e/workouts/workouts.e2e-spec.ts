@@ -3797,7 +3797,7 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
     });
   });
 
-  it('keeps workout reads, lifecycle transitions and creation personal across both URI forms and ordinary credential types', async () => {
+  it('keeps all workout operations personal across both URI forms and ordinary credential types', async () => {
     const http = request(app!.getHttpServer());
     const sessions = app!.get(SessionService);
     const tokens = app!.get(TokenService);
@@ -3945,6 +3945,37 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
           }
           await http.post(uri).set('Cookie', adminOrdinaryCookie).send({}).expect(400);
         }
+        for (const [path, body] of [
+          ['/workouts/' + ownerWorkout, { title: 'Denied edit' }],
+          [
+            '/workouts/' + ownerWorkout + '/sets/' + randomUUID(),
+            { status: 'COMPLETED', actualReps: 8, expectedRevision: 0 },
+          ],
+        ] as const) {
+          const uri = prefix + path;
+          await http.patch(uri).send(body).expect(401);
+          await http.patch(uri).set('Cookie', dedicatedAdminCookie).send(body).expect(401);
+          await http.patch(uri).set('Cookie', otherAthleteCookie).send(body).expect(404);
+          await http.patch(uri).set('Authorization', otherToken).send(body).expect(404);
+          for (const [header, credential] of [
+            ['Cookie', adminOrdinaryCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await http.patch(uri).set(header, credential).send(body).expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only athletes can manage personal workouts',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+          await http
+            .patch(uri)
+            .set('Cookie', adminOrdinaryCookie)
+            .send({ unexpected: true })
+            .expect(400);
+        }
         await http
           .get(prefix + '/workouts/not-an-id')
           .set('Cookie', adminOrdinaryCookie)
@@ -3989,6 +4020,32 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
           .expect(201);
         expect(replay.body.id).toBe(created.body.id);
         expect(await prisma.workout.count({ where: { athleteId, idempotencyKey: key } })).toBe(1);
+        const workoutPath = prefix + '/workouts/' + created.body.id;
+        const edited = await http
+          .patch(workoutPath)
+          .set('Authorization', credential)
+          .send({ title: 'Personal edited workout' })
+          .expect(200);
+        expect(edited.body.title).toBe('Personal edited workout');
+        await http
+          .post(workoutPath + '/start')
+          .set('Cookie', cookie)
+          .expect(200);
+        const setId = created.body.exercises[0].sets[0].id as string;
+        const setPath = workoutPath + '/sets/' + setId;
+        const updated = await http
+          .patch(setPath)
+          .set('Authorization', credential)
+          .send({ status: 'COMPLETED', actualReps: 8, expectedRevision: 0 })
+          .expect(200);
+        expect(updated.body).toMatchObject({ revision: 1, actualReps: 8 });
+        await http
+          .patch(setPath)
+          .set('Cookie', cookie)
+          .send({ status: 'COMPLETED', actualReps: 12, expectedRevision: 0 })
+          .expect(409);
+        const saved = await prisma.workoutSet.findUniqueOrThrow({ where: { id: setId } });
+        expect(saved).toMatchObject({ revision: 1, actualReps: 8 });
       }
 
       for (const [athleteId, credential, prefix] of [
