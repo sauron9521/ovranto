@@ -20,13 +20,14 @@ const admin = (id: string): HttpAuthorizationPrincipal => ({
   assurance: 'legacy-password',
 });
 
-describe('trainer review queue authorization', () => {
+describe('trainer review queue and decision authorization', () => {
   let module: TestingModule;
   let service: AuthorizationService;
   const config = new ConfigService();
   const repository = {
     isCurrentAdmin: vi.fn().mockResolvedValue(true),
     findPending: vi.fn().mockResolvedValue([]),
+    decide: vi.fn().mockResolvedValue({ kind: 'ok', record: { id: 'application' } }),
   };
   const legacy = new TrainerReviewService(repository as never, config, {
     record: vi.fn(),
@@ -61,6 +62,25 @@ describe('trainer review queue authorization', () => {
           expected,
         );
         expect(repository.findPending).toHaveBeenCalledTimes(expected ? 1 : 0);
+        repository.decide.mockClear();
+        for (const action of ['APPROVE', 'REJECT', 'REVOKE'] as const) {
+          if (expected)
+            await expect(
+              legacy.decide('application', principal, action, {
+                reason: 'Verified qualifications',
+              }),
+            ).resolves.toEqual({ id: 'application' });
+          else
+            await expect(
+              legacy.decide('application', principal, action, {
+                reason: 'Verified qualifications',
+              }),
+            ).rejects.toThrow('Insufficient administrative permissions');
+          expect(await service.can(TrainerReviewAuthorizationPolicy, 'decide', principal)).toBe(
+            expected,
+          );
+        }
+        expect(repository.decide).toHaveBeenCalledTimes(expected ? 3 : 0);
       }
     },
   );
@@ -75,6 +95,7 @@ describe('trainer review queue authorization', () => {
       expect(await service.can(TrainerReviewAuthorizationPolicy, 'readPending', principal)).toBe(
         false,
       );
+      expect(await service.can(TrainerReviewAuthorizationPolicy, 'decide', principal)).toBe(false);
     }
   });
 
@@ -84,9 +105,15 @@ describe('trainer review queue authorization', () => {
     expect(
       await service.can(TrainerReviewAuthorizationPolicy, 'requireReadPending', principal),
     ).toBe(true);
+    await expect(
+      service.authorize(TrainerReviewAuthorizationPolicy, 'requireDecide', principal),
+    ).resolves.toBeUndefined();
     config.set('SUPERADMIN_USER_IDS', '');
     await expect(
       service.can(TrainerReviewAuthorizationPolicy, 'requireReadPending', principal),
+    ).rejects.toThrow('Insufficient administrative permissions');
+    await expect(
+      service.authorize(TrainerReviewAuthorizationPolicy, 'requireDecide', principal),
     ).rejects.toThrow('Insufficient administrative permissions');
   });
 
@@ -99,5 +126,18 @@ describe('trainer review queue authorization', () => {
     ).toBe(true);
     await expect(legacy.findPending(admin(operator))).rejects.toThrow('Invalid reviewer');
     expect(repository.findPending).not.toHaveBeenCalled();
+  });
+
+  it('retains the existing transaction-level rejection after an allowed decision ability', async () => {
+    config.set('SUPERADMIN_USER_IDS', operator);
+    repository.decide.mockResolvedValueOnce({ kind: 'forbidden' });
+    await expect(
+      service.authorize(TrainerReviewAuthorizationPolicy, 'requireDecide', admin(operator)),
+    ).resolves.toBeUndefined();
+    await expect(
+      legacy.decide('application', admin(operator), 'APPROVE', {
+        reason: 'Verified qualifications',
+      }),
+    ).rejects.toThrow('Invalid reviewer');
   });
 });
