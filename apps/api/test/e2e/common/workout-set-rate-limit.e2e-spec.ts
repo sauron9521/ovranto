@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 
 import { type INestApplication } from '@nestjs/common';
 import { AuthorizationService } from '@nestjs/authorization';
+import type { NextFunction, Request, Response } from 'express';
+import { WorkoutEditAuthorizationPolicy } from '../../../src/interfaces/athlete/workouts/policies/workout-edit-authorization.policy.js';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -14,6 +16,12 @@ import { WorkoutsService } from '../../../src/core/workouts/services/workouts.se
 
 describe('workout set updates (HTTP rate limit)', () => {
   let app: INestApplication;
+  const fixtureActor = { id: randomUUID(), role: 'ATHLETE' as const };
+  const authorize = vi.fn(async (policy: unknown, ability: string, principal: unknown) => {
+    expect(policy).toBe(WorkoutEditAuthorizationPolicy);
+    expect(ability).toBe('requireEditPersonalWorkout');
+    expect(principal).toEqual({ ...fixtureActor, realm: 'ordinary' });
+  });
   const updateSet = vi.fn().mockResolvedValue({ status: 'COMPLETED' });
   const update = vi.fn().mockResolvedValue({ title: 'Updated workout' });
 
@@ -28,17 +36,19 @@ describe('workout set updates (HTTP rate limit)', () => {
         { provide: WorkoutsService, useValue: { updateSet, update } },
         {
           provide: AuthorizationService,
-          useValue: {
-            authorize: vi
-              .fn()
-              .mockRejectedValue(new Error('Read authorization is outside this mutation fixture')),
-          },
+          useValue: { authorize },
         },
       ],
     }).compile();
 
     app = moduleRef.createNestApplication();
     enableUriVersioning(app);
+    // Fixed synthetic identity only in this isolated rate-limit fixture.
+    // Real authentication and authorization are covered by AppModule HTTP tests.
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      Object.assign(req, { user: fixtureActor });
+      next();
+    });
     await app.init();
   });
 
@@ -65,6 +75,7 @@ describe('workout set updates (HTTP rate limit)', () => {
     }
 
     expect(updateSet).toHaveBeenCalledTimes(120);
+    expect(authorize).toHaveBeenCalledTimes(120);
   }, 20_000);
 
   it('shares the default workout edit limit independently of the set update budget', async () => {
@@ -83,5 +94,6 @@ describe('workout set updates (HTTP rate limit)', () => {
       await request(server).patch(path).send({ title: 'Updated workout' }).expect(429);
     }
     expect(update).toHaveBeenCalledTimes(10);
+    expect(authorize).toHaveBeenCalledTimes(10);
   }, 10_000);
 });

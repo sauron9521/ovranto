@@ -16,7 +16,7 @@ import {
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
@@ -60,6 +60,7 @@ import {
   type WorkoutExportQuery,
 } from '#core/workouts/public-api';
 
+import { WorkoutEditAuthorizationPolicy } from '../policies/workout-edit-authorization.policy.js';
 import { WorkoutCreationAuthorizationPolicy } from '../policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from '../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../policies/workout-read-authorization.policy.js';
@@ -108,6 +109,22 @@ async function authorizePersonalCreation(
   await authorization.authorize(
     WorkoutCreationAuthorizationPolicy,
     'requireCreatePersonalWorkout',
+    principal,
+  );
+  return { id: principal.id, role: principal.role };
+}
+
+// Preserve DTO validation, current ownership and transactional revision checks.
+async function authorizePersonalEdit(
+  authorization: AuthorizationService,
+  principal: HttpAuthorizationPrincipal | null,
+): Promise<WorkoutActor> {
+  if (principal?.realm !== 'ordinary') {
+    throw new ForbiddenException('Only athletes can manage personal workouts');
+  }
+  await authorization.authorize(
+    WorkoutEditAuthorizationPolicy,
+    'requireEditPersonalWorkout',
     principal,
   );
   return { id: principal.id, role: principal.role };
@@ -205,12 +222,13 @@ export class WorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':id')
   @ApiOkResponse({ schema: workoutResponseSchema })
-  update(
+  async update(
     @Param('id', { schema: workoutIdSchema }) id: string,
-    @CurrentUser() user: WorkoutActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: updateWorkoutSchema })
     body: UpdateWorkoutDto,
   ) {
+    const user = await authorizePersonalEdit(this.authorization, principal);
     return this.workoutsService.update(id, user, body);
   }
 
@@ -237,13 +255,14 @@ export class WorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':id/sets/:setId')
   @ApiOkResponse({ schema: workoutSetResponseSchema })
-  updateSet(
+  async updateSet(
     @Param('id', { schema: workoutIdSchema }) workoutId: string,
     @Param('setId', { schema: workoutSetIdSchema }) setId: string,
-    @CurrentUser() user: WorkoutActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: updateWorkoutSetSchema })
     body: UpdateWorkoutSetDto,
   ) {
+    const user = await authorizePersonalEdit(this.authorization, principal);
     return this.workoutsService.updateSet(workoutId, setId, user, body);
   }
 

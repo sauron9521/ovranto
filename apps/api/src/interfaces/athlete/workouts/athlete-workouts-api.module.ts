@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { WorkoutEditAuthorizationPolicy } from './policies/workout-edit-authorization.policy.js';
 import { WorkoutCreationAuthorizationPolicy } from './policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from './policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from './policies/workout-read-authorization.policy.js';
@@ -13,6 +14,7 @@ import { WorkoutsController } from './controllers/workouts.controller.js';
     WorkoutReadAuthorizationPolicy,
     WorkoutLifecycleAuthorizationPolicy,
     WorkoutCreationAuthorizationPolicy,
+    WorkoutEditAuthorizationPolicy,
   ],
   controllers: [WorkoutsController],
 })
