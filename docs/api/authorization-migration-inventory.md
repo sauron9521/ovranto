@@ -274,3 +274,35 @@ A real signed JWT HTTP regression fixture exercises the actual vendor
 provider without PostgreSQL, in addition to malformed-session unit
 cases. The existing PostgreSQL assertion remains unchanged; full CI
 must confirm the fix before merge.
+
+### AUTHZ04.1 — Admin dashboard read-only pilot
+
+Based on the merged foundation #1629 at
+`98d6772cb0059d9f5b3c42879fb8ec207be3ad0d`, the first route-local
+activation replaces AdminDashboardMetricsGuard on GET
+/admin/dashboard/metrics and its v1 alias with AuthorizationGuard
+and the feature-owned AdminDashboardAuthorizationPolicy ability.
+ApiAuthorizationModule is imported by AdminAccountsApiModule;
+the vendor global guard remains disabled. Its global error interceptor
+is now present in HTTP composition, so the full existing API E2E suite
+and unchanged OpenAPI contracts are required acceptance gates.
+
+Preserve explicit Admin-cookie provider selection, origin and purpose
+guards, rate limit, allowlist semantics, response schema, aggregate-only
+service behavior and successful-read audit. Existing feature services
+retain fresh authorization and transaction fences. The route ability
+delegates once to the boolean readMetrics predicate and throws the
+existing administrative ForbiddenException on denial to preserve its
+message. This explicit exception does not emit a vendor boolean-denial
+event; the prior route did not emit a denial audit either. No generic
+vendor event logging or second permission guard is enabled. The old
+guard remains solely as a regression comparison baseline until cleanup.
+
+Existing real PostgreSQL endpoint tests cover both aliases; extend them
+to assert the denial envelope, no-store/request ID and immediate
+allowlist removal without reissuing a session. Local tests verify
+guard metadata, candidate/legacy parity and exact exception behavior.
+No new permission, schema, client contract, persisted membership
+authority or other route migration. Revert the isolated activation
+slice to restore the legacy route guard and remove the HTTP import
+without a data migration.

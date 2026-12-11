@@ -199,10 +199,17 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       const denied = await request(app.getHttpServer()).get(path).expect(401);
       expect(denied.headers['cache-control']).toBe('no-store');
       await request(app.getHttpServer()).get(path).set('Cookie', cookies.athlete!).expect(401);
-      await request(app.getHttpServer())
+      const forbidden = await request(app.getHttpServer())
         .get(path)
         .set('Cookie', cookies['plain-admin']!)
         .expect(403);
+      expect(forbidden.body).toMatchObject({
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        message: 'Insufficient administrative permissions',
+      });
+      expect(forbidden.headers['cache-control']).toBe('no-store');
+      expect(forbidden.headers['x-request-id']).toBe(forbidden.body.requestId);
       await request(app.getHttpServer())
         .get(path)
         .set('Cookie', cookies.operator!)
@@ -219,6 +226,30 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
         30 * 86_400_000,
       );
     }
+  });
+
+  it('rechecks metrics permission on both URI forms without reissuing the Admin cookie', async () => {
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    try {
+      config.set('SUPERADMIN_USER_IDS', '');
+      for (const path of ['/admin/dashboard/metrics', '/v1/admin/dashboard/metrics']) {
+        const denied = await request(app.getHttpServer())
+          .get(path)
+          .set('Cookie', cookies.operator!)
+          .expect(403);
+        expect(denied.body).toMatchObject({
+          code: 'FORBIDDEN',
+          message: 'Insufficient administrative permissions',
+        });
+      }
+    } finally {
+      config.set('SUPERADMIN_USER_IDS', previous);
+    }
+    await request(app.getHttpServer())
+      .get('/admin/dashboard/metrics')
+      .set('Cookie', cookies.operator!)
+      .expect(200);
   });
 
   it('observes real membership drift without switching Admin session authority', async () => {

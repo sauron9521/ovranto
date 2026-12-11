@@ -1,5 +1,5 @@
 import { Policy } from '@nestjs/authorization';
-import { Inject } from '@nestjs/common';
+import { ForbiddenException, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
@@ -7,9 +7,8 @@ import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
 
 /**
- * Feature-owned read-only candidate for AUTHZ04.
- * Existing permission registry is the sole authority. Do not register
- * this policy in production until the Admin route slice is reviewed.
+ * Feature-owned read-only policy for the AUTHZ04 metrics slice.
+ * Existing permission registry is the sole authority.
  */
 @Policy()
 export class AdminDashboardAuthorizationPolicy {
@@ -19,5 +18,13 @@ export class AdminDashboardAuthorizationPolicy {
     if (principal?.realm !== 'admin') return false;
     const elevated = parseOperatorSuperAdminIds(this.config.get('SUPERADMIN_USER_IDS'));
     return hasAdminPermission(principal.role, 'admin.metrics.read', principal.id, elevated);
+  }
+
+  /** Retain the legacy route-specific 403 body without a second guard. */
+  requireReadMetrics(principal: HttpAuthorizationPrincipal | null): boolean {
+    if (!this.readMetrics(principal)) {
+      throw new ForbiddenException('Insufficient administrative permissions');
+    }
+    return true;
   }
 }

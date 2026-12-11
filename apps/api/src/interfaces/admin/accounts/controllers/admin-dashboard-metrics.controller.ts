@@ -1,4 +1,5 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationGuard, Can } from '@nestjs/authorization';
 import {
   Controller,
   Get,
@@ -21,7 +22,7 @@ import { RateLimit } from '#common/rate-limit/rate-limit.policies';
 import type { AdminUsersReadActor } from '#core/accounts/public-api';
 import { AdminDashboardMetricsService } from '../../dashboard/admin-dashboard-metrics.service.js';
 import { adminDashboardMetricsResponseSchema } from '../../dashboard/admin-dashboard-metrics.response.js';
-import { AdminDashboardMetricsGuard } from './admin-dashboard-metrics.guard.js';
+import { AdminDashboardAuthorizationPolicy } from '../../dashboard/policies/admin-dashboard-authorization.policy.js';
 
 @ApiTags('Admin dashboard')
 @ApiCookieAuth('adminSessionCookie')
@@ -41,7 +42,8 @@ export class AdminDashboardMetricsController {
     operationId: 'AdminDashboardMetricsController_read',
     summary: 'Read bounded aggregate dashboard metrics',
   })
-  @UseGuards(AdminDashboardMetricsGuard)
+  @UseGuards(AuthorizationGuard)
+  @Can(AdminDashboardAuthorizationPolicy, 'requireReadMetrics')
   @RateLimit('analytics')
   @ApiOkResponse({
     schema: z.toJSONSchema(adminDashboardMetricsResponseSchema, { target: 'openapi-3.0' }),
