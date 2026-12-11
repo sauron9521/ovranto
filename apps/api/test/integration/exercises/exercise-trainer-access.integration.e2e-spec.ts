@@ -1,7 +1,7 @@
 import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, SessionService, TokenService } from '@nestjs/authentication';
 import {
   NotFoundException,
   StandardSchemaValidationPipe,
@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TrainerAthletesService } from '../../../src/core/trainer-athlete-relationships/services/trainer-athletes.service.js';
 import { TrainerAthletesRepository } from '../../../src/core/trainer-athlete-relationships/repositories/trainer-athletes.repository.js';
 import { AppModule } from '../../../src/app.module.js';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { ExerciseTrainerAccessRepository } from '../../../src/core/exercises/repositories/exercise-trainer-access.repository.js';
 import { ExercisesService } from '../../../src/core/exercises/services/exercises.service.js';
 import { buildExerciseVisibilityWhere } from '../../../src/core/exercises/policies/exercise-access.policy.js';
@@ -216,6 +217,98 @@ describe('Exercise trainer access (HTTP + PostgreSQL)', () => {
       ).status,
     ).toBe(404);
   });
+
+  it('preserves realm, ownership, validation and grant state across both URI forms', async () => {
+    const http = request(app.getHttpServer());
+    const sessions = app.get(SessionService);
+    const tokens = app.get(TokenService);
+    const adminSessions = app.get(AdminCookieAuthService).sessions;
+    const admin = await prisma.user.create({
+      data: { email: base + '-admin@example.test', passwordHash: 'fixture-only', role: 'ADMIN' },
+      select: { id: true },
+    });
+    ids.push(admin.id);
+    try {
+      const bearer = async (id: string) => 'Bearer ' + (await tokens.issue(id)).accessToken;
+      const adminCookie = (await sessions.create(admin.id)).cookie.split(';')[0]!;
+      const dedicatedCookie = (
+        await adminSessions.create(admin.id, { metadata: { purpose: 'admin' } })
+      ).cookie.split(';')[0]!;
+      const adminToken = await bearer(admin.id);
+      const outsiderToken = await bearer(outsiderId);
+      const trainerToken = await bearer(trainerId);
+      const ownerToken = await bearer(ownerId);
+      for (const prefix of ['', '/v1']) {
+        const path = prefix + '/exercises/' + sharedId + '/trainer-access';
+        const granted = await http
+          .post(path)
+          .set('Authorization', ownerToken)
+          .send({ trainerId })
+          .expect(200);
+        const before = await prisma.exerciseTrainerAccess.findUniqueOrThrow({
+          where: { exerciseId_trainerId: { exerciseId: sharedId, trainerId } },
+        });
+        for (const [method, uri, body] of [
+          ['get', path, undefined],
+          ['post', path, { trainerId }],
+          ['delete', path + '/' + trainerId, undefined],
+        ] as const) {
+          const call = () => {
+            const result = http[method](uri);
+            return body ? result.send(body) : result;
+          };
+          await call().expect(401);
+          await call().set('Cookie', dedicatedCookie).expect(401);
+          await call().set('Cookie', outsiderCookie).expect(404);
+          await call().set('Authorization', outsiderToken).expect(404);
+          await call().set('Authorization', trainerToken).expect(404);
+          for (const [header, credential] of [
+            ['Cookie', adminCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await call().set(header, credential).expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only athletes can share their personal exercises',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+        }
+        await http
+          .get(prefix + '/exercises/not-a-uuid/trainer-access')
+          .set('Cookie', adminCookie)
+          .expect(400);
+        await http
+          .post(path)
+          .set('Authorization', adminToken)
+          .send({ trainerId: 'not-a-uuid' })
+          .expect(400);
+        await http
+          .delete(path + '/not-a-uuid')
+          .set('Cookie', adminCookie)
+          .expect(400);
+        expect(
+          await prisma.exerciseTrainerAccess.findUniqueOrThrow({
+            where: { exerciseId_trainerId: { exerciseId: sharedId, trainerId } },
+          }),
+        ).toEqual(before);
+        await http.get(path).set('Authorization', ownerToken).expect(200, [granted.body]);
+        await http.get(path).set('Cookie', ownerCookie).expect(200, [granted.body]);
+        await http
+          .delete(path + '/' + trainerId)
+          .set('Authorization', ownerToken)
+          .expect(204);
+        await http.get(path).set('Cookie', ownerCookie).expect(200, []);
+      }
+    } finally {
+      await adminSessions.revokeAll(admin.id);
+      await sessions.revokeAll(admin.id);
+      await tokens.revokeAll(admin.id);
+      await prisma.user.deleteMany({ where: { id: admin.id } });
+    }
+  }, 20_000);
 
   it('rejects private exercises, inactive relationships and malformed IDs', async () => {
     const appServer = app.getHttpServer();

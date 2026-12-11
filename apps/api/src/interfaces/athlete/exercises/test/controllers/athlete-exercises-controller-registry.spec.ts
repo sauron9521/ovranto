@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common/constants';
 
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { ExerciseTrainerAccessAuthorizationPolicy } from '../../policies/exercise-trainer-access-authorization.policy.js';
 import { ExercisesModule } from '#core/exercises/exercises.module';
 import { ExerciseTrainerAccessController } from '../../controllers/exercise-trainer-access.controller.js';
 import { AthleteExercisesApiModule } from '../../athlete-exercises-api.module.js';
@@ -20,6 +22,10 @@ describe('AthleteExercisesApiModule controller registry', () => {
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AthleteExercisesApiModule)).toEqual([
       ExercisesModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AthleteExercisesApiModule)).toEqual([
+      ExerciseTrainerAccessAuthorizationPolicy,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, ExercisesModule)).not.toContain(
       ExerciseTrainerAccessController,
