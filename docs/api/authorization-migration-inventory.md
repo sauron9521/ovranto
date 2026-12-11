@@ -391,3 +391,30 @@ owner check and before read service execution; policy tests cover the
 canonical permission predicate and wrong realms. Full CI, PostgreSQL
 and generated contract drift checks remain required. Reverting this
 slice restores the prior handler and repository-only authorization.
+
+### AUTHZ04.5 — Admin inbox mark-read mutation slice
+
+Following #1633 (base `61486032e54bb7c31430873ced2dc291a727a761`),
+opt in PATCH /admin/notifications/:id/read and POST
+/admin/notifications/read-all, including their v1 aliases. The existing
+AdminInboxAuthorizationPolicy now has an explicit mark-read ability
+using the same review operator predicate as reads. Both operations use
+the verified Admin principal and the explicit AuthorizationService
+call only after request validation and the expected-owner check.
+
+Keep the exact existing authorization predicate, isolated Admin
+cookie/Origin/purpose checks, 400/409/403 precedence, no-store and
+error envelope. The existing repository transaction, current operator
+row lock, fresh allowlist, recipient and visibility filters, and
+idempotent readAt updates remain authoritative and unchanged. No new
+permission, change to step-up requirements, role assignment or global
+guard activation.
+
+Policy and controller tests verify equivalent read/mark-read grants,
+denial before mutation, and owner mismatch before permission checks.
+Real PostgreSQL HTTP regression tests cover both URI forms, denial
+envelopes, validation/owner precedence, anonymous requests, unchanged
+readAt after denied operations and revocation on existing cookies.
+Trainer decisions and other sensitive Admin mutations remain separate
+slices. No schema or generated API contract changes. Revert this slice
+to restore the former mutation handler authorization path.

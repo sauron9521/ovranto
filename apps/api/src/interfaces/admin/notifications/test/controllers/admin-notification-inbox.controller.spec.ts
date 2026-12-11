@@ -27,12 +27,24 @@ describe('AdminNotificationInboxController', () => {
     await controller.list(principal, { limit: '10' });
     await controller.unreadCount(principal, {});
     await controller.detail(principal, 'notice', {});
-    await controller.markRead('operator', 'notice', {});
-    await controller.markAllRead('operator', {});
-    expect(authorization.authorize).toHaveBeenCalledTimes(3);
+    await controller.markRead(principal, 'notice', {});
+    await controller.markAllRead(principal, {});
+    expect(authorization.authorize).toHaveBeenCalledTimes(5);
     expect(authorization.authorize).toHaveBeenCalledWith(
       AdminInboxAuthorizationPolicy,
       'requireReadInbox',
+      principal,
+    );
+    expect(authorization.authorize).toHaveBeenNthCalledWith(
+      4,
+      AdminInboxAuthorizationPolicy,
+      'requireMarkRead',
+      principal,
+    );
+    expect(authorization.authorize).toHaveBeenNthCalledWith(
+      5,
+      AdminInboxAuthorizationPolicy,
+      'requireMarkRead',
       principal,
     );
     expect(service.list).toHaveBeenCalledExactlyOnceWith('operator', { limit: '10' });
@@ -58,18 +70,16 @@ describe('AdminNotificationInboxController', () => {
       () => controller.list(principal, {}, 'other'),
       () => controller.unreadCount(principal, {}, 'other'),
       () => controller.detail(principal, 'notice', {}, 'other'),
+
+      () => controller.markRead(principal, 'notice', {}, 'other'),
+      () => controller.markAllRead(principal, {}, 'other'),
     ])
       await expect(action()).rejects.toThrow('Notification account changed');
-    for (const action of [
-      () => controller.markRead('operator', 'notice', {}, 'other'),
-      () => controller.markAllRead('operator', {}, 'other'),
-    ])
-      expect(action).toThrow('Notification account changed');
     expect(authorization.authorize).not.toHaveBeenCalled();
     for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
   });
 
-  it('denies reads before service calls and never authorizes mutations through the new policy', async () => {
+  it('denies reads and mutations before any service calls', async () => {
     const service = {
       list: vi.fn(),
       unreadCount: vi.fn(),
@@ -97,8 +107,20 @@ describe('AdminNotificationInboxController', () => {
     expect(service.list).not.toHaveBeenCalled();
     expect(service.unreadCount).not.toHaveBeenCalled();
     expect(service.detail).not.toHaveBeenCalled();
-    await controller.markRead('operator', 'notice', {});
-    await controller.markAllRead('operator', {});
-    expect(authorization.authorize).toHaveBeenCalledTimes(1);
+    await expect(controller.markRead(principal, 'notice', {})).rejects.toThrow(
+      'Insufficient administrative permissions',
+    );
+    await expect(controller.markAllRead(principal, {})).rejects.toThrow(
+      'Insufficient administrative permissions',
+    );
+    await expect(controller.markRead(null, 'notice', {})).rejects.toThrow(
+      'Insufficient administrative permissions',
+    );
+    await expect(
+      controller.markAllRead({ realm: 'ordinary', id: 'operator', role: 'TRAINER' }, {}),
+    ).rejects.toThrow('Insufficient administrative permissions');
+    expect(authorization.authorize).toHaveBeenCalledTimes(3);
+    expect(service.markRead).not.toHaveBeenCalled();
+    expect(service.markAllRead).not.toHaveBeenCalled();
   });
 });

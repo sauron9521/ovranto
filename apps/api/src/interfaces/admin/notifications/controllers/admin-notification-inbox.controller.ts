@@ -1,4 +1,4 @@
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import {
   ConflictException,
@@ -84,19 +84,16 @@ export class AdminNotificationInboxController {
   // Keep validation and the stale-browser owner conflict ahead of the
   // permission decision. The repository still checks current authority
   // inside the transaction and scopes every query to the recipient.
-  private async authorizeRead(
+  private async authorizeInbox(
     principal: HttpAuthorizationPrincipal | null,
-    expectedOwner?: string,
+    expectedOwner: string | undefined,
+    ability: 'requireReadInbox' | 'requireMarkRead',
   ) {
     if (principal?.realm !== 'admin') {
       throw new ForbiddenException('Insufficient administrative permissions');
     }
     assertOwner(principal.id, expectedOwner);
-    await this.authorization.authorize(
-      AdminInboxAuthorizationPolicy,
-      'requireReadInbox',
-      principal,
-    );
+    await this.authorization.authorize(AdminInboxAuthorizationPolicy, ability, principal);
     return principal.id;
   }
 
@@ -113,7 +110,7 @@ export class AdminNotificationInboxController {
     @Query({ schema: adminNotificationInboxQuerySchema }) query: AdminNotificationInboxQuery,
     @Headers('x-inbox-owner') expectedOwner?: string,
   ) {
-    const userId = await this.authorizeRead(principal, expectedOwner);
+    const userId = await this.authorizeInbox(principal, expectedOwner, 'requireReadInbox');
     return this.service.list(userId, query);
   }
 
@@ -128,7 +125,7 @@ export class AdminNotificationInboxController {
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-inbox-owner') expectedOwner?: string,
   ) {
-    const userId = await this.authorizeRead(principal, expectedOwner);
+    const userId = await this.authorizeInbox(principal, expectedOwner, 'requireReadInbox');
     return this.service.unreadCount(userId);
   }
 
@@ -144,7 +141,7 @@ export class AdminNotificationInboxController {
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-inbox-owner') expectedOwner?: string,
   ) {
-    const userId = await this.authorizeRead(principal, expectedOwner);
+    const userId = await this.authorizeInbox(principal, expectedOwner, 'requireReadInbox');
     return this.service.detail(userId, id);
   }
 
@@ -153,13 +150,13 @@ export class AdminNotificationInboxController {
   @ApiOperation({ operationId: 'AdminNotificationInboxController_markRead', summary: undefined })
   @ApiInboxOwner()
   @ApiOkResponse({ schema: notification })
-  markRead(
-    @CurrentUser('id') userId: string,
+  async markRead(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: z.uuid() }) id: string,
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-inbox-owner') expectedOwner?: string,
   ) {
-    assertOwner(userId, expectedOwner);
+    const userId = await this.authorizeInbox(principal, expectedOwner, 'requireMarkRead');
     return this.service.markRead(userId, id);
   }
 
@@ -169,12 +166,12 @@ export class AdminNotificationInboxController {
   @ApiInboxOwner()
   @HttpCode(204)
   @ApiNoContentResponse()
-  markAllRead(
-    @CurrentUser('id') userId: string,
+  async markAllRead(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-inbox-owner') expectedOwner?: string,
   ) {
-    assertOwner(userId, expectedOwner);
+    const userId = await this.authorizeInbox(principal, expectedOwner, 'requireMarkRead');
     return this.service.markAllRead(userId);
   }
 }
