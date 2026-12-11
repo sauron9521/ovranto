@@ -611,3 +611,28 @@ ordinary ATHLETE/TRAINER bearer cancellation with invalid subsequent
 transition rejection. Existing lifecycle and concurrency tests stay
 required. PostgreSQL execution needs CI confirmation. Revert this
 slice to restore the earlier admission path.
+
+### AUTHZ05.4 — Athlete workout creation
+
+Following #1640 (base `342ccd2712f23940ec869bf338fa137e23b73910`),
+opt in manual, program-derived, owned-template and shared-template
+workout creation (eight POST operations including v1 aliases).
+WorkoutCreationAuthorizationPolicy admits the verified ordinary realm
+after DTO validation and before service capability and idempotency checks.
+ATHLETE and TRAINER retain personal creation. Source access, active
+assignment, exercise visibility, revision, ownership, retry fingerprint
+and transaction-bound capability checks remain in the existing core
+service/repository paths. Idempotent replay retains existing semantics;
+this does not create a new atomic revocation guarantee. No additional DB
+queries, global guard, schema, dependency or generated contract change.
+
+Policy/controller tests cover both ordinary roles, rejection before
+service or replay lookup and fresh persisted capability rejection.
+Extend the real HTTP workout credential fixture with anonymous and
+Admin rejection, validation precedence for all four creation handlers
+in both URI forms, no workouts created for rejected Admin, and manual
+ATHLETE/TRAINER bearer creation with cookie replay and one stored row.
+Existing program/template/shared-template access, revision, replay
+and concurrency tests remain required. PostgreSQL CI execution is
+required; local unit results alone are insufficient. Planned edits and
+set updates remain separate. Revert this slice for rollback.

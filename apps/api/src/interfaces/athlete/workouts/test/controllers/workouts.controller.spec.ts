@@ -1,3 +1,4 @@
+import { WorkoutCreationAuthorizationPolicy } from '../../policies/workout-creation-authorization.policy.js';
 import { WorkoutLifecycleAuthorizationPolicy } from '../../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
 import { WorkoutsController } from '../../controllers/workouts.controller.js';
@@ -46,7 +47,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-1' };
     service.create.mockResolvedValue(result);
 
-    await expect(controller.create(athlete, body, 'creation-key-1')).resolves.toBe(result);
+    await expect(controller.create(principal, body, 'creation-key-1')).resolves.toBe(result);
     expect(service.create).toHaveBeenCalledWith(athlete, body, 'creation-key-1');
   });
 
@@ -62,7 +63,7 @@ describe('WorkoutsController', () => {
       ],
     };
 
-    await controller.create(athlete, body);
+    await controller.create(principal, body);
     expect(service.create).toHaveBeenCalledWith(athlete, body, undefined);
   });
 
@@ -150,7 +151,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-from-program-1' };
     service.createFromProgram.mockResolvedValue(result);
 
-    await expect(controller.createFromProgram(athlete, body, 'program-key-1')).resolves.toBe(
+    await expect(controller.createFromProgram(principal, body, 'program-key-1')).resolves.toBe(
       result,
     );
     expect(service.createFromProgram).toHaveBeenCalledWith(athlete, body, 'program-key-1');
@@ -162,7 +163,7 @@ describe('WorkoutsController', () => {
     };
     const result = { id: 'workout' };
     service.createFromTemplate.mockResolvedValue(result);
-    await expect(controller.createFromTemplate(athlete, body, 'template-key-1')).resolves.toBe(
+    await expect(controller.createFromTemplate(principal, body, 'template-key-1')).resolves.toBe(
       result,
     );
     expect(service.createFromTemplate).toHaveBeenCalledExactlyOnceWith(
@@ -175,7 +176,7 @@ describe('WorkoutsController', () => {
     const body = { shareId: 'share', expectedRevision: 'a'.repeat(64) };
     const result = { id: 'workout' };
     service.createFromSharedTemplate.mockResolvedValue(result);
-    await expect(controller.createFromSharedTemplate(athlete, body, 'shared-key')).resolves.toBe(
+    await expect(controller.createFromSharedTemplate(principal, body, 'shared-key')).resolves.toBe(
       result,
     );
     expect(service.createFromSharedTemplate).toHaveBeenCalledExactlyOnceWith(
@@ -260,4 +261,57 @@ describe('WorkoutsController', () => {
       expect(service[method]).not.toHaveBeenCalled();
     },
   );
+
+  const creationCases = [
+    [
+      'create',
+      {
+        title: 'Personal workout',
+        exercises: [{ exerciseId: 'exercise-1', sets: [{ plannedReps: 8 }] }],
+      },
+    ],
+    ['createFromProgram', { assignmentId: 'assignment', programWorkoutId: 'program-workout' }],
+    ['createFromTemplate', { templateId: 'template', expectedRevision: 'a'.repeat(64) }],
+    ['createFromSharedTemplate', { shareId: 'share', expectedRevision: 'b'.repeat(64) }],
+  ] as const;
+
+  it.each(creationCases)(
+    'authorizes %s before delegating the original DTO and key',
+    async (method, body) => {
+      const trainer = { ...principal, role: 'TRAINER' } as const;
+      const result = { id: 'workout-1' };
+      service[method].mockResolvedValue(result);
+      await expect(controller[method](trainer, body as never, 'same-request-key')).resolves.toBe(
+        result,
+      );
+      expect(authorization.authorize).toHaveBeenCalledExactlyOnceWith(
+        WorkoutCreationAuthorizationPolicy,
+        'requireCreatePersonalWorkout',
+        trainer,
+      );
+      expect(service[method]).toHaveBeenCalledExactlyOnceWith(
+        { id: trainer.id, role: 'TRAINER' },
+        body,
+        'same-request-key',
+      );
+      expect(authorization.authorize.mock.invocationCallOrder[0]).toBeLessThan(
+        service[method].mock.invocationCallOrder[0]!,
+      );
+    },
+  );
+
+  it.each(creationCases)('denies %s before any service or replay lookup', async (method, body) => {
+    const admin = { realm: 'admin', id: athlete.id, role: 'ADMIN', assurance: 'totp' } as const;
+    for (const rejected of [null, admin]) {
+      await expect(controller[method](rejected, body as never, 'same-request-key')).rejects.toThrow(
+        'Only athletes can manage personal workouts',
+      );
+    }
+    expect(authorization.authorize).not.toHaveBeenCalled();
+    authorization.authorize.mockRejectedValue(new Error('denied'));
+    await expect(controller[method](principal, body as never, 'same-request-key')).rejects.toThrow(
+      'denied',
+    );
+    expect(service[method]).not.toHaveBeenCalled();
+  });
 });
