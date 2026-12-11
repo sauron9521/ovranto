@@ -125,11 +125,21 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       for (const uri of [endpoint, '/v1' + endpoint]) {
         await http.post(uri).send(reason).expect('Cache-Control', 'no-store').expect(401);
         for (const key of ['plain-admin', 'athlete', 'trainer']) {
-          await http
+          const denied = await http
             .post(uri)
             .set('Cookie', asUser(key))
             .send(reason)
             .expect(key === 'plain-admin' ? 403 : 401);
+          if (key === 'plain-admin') {
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Insufficient administrative permissions',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+            await http.post(uri).set('Cookie', asUser(key)).send({}).expect(400);
+          }
         }
       }
       await http
@@ -299,6 +309,63 @@ describe('Operator trainer review (HTTP + PostgreSQL)', () => {
       config.set('SUPERADMIN_USER_IDS', previous);
     }
     await http.get('/admin/trainer-applications').set('Cookie', cookie).expect(200);
+  });
+
+  it('revokes decision permission on existing cookies without changing the application or publishing events', async () => {
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const http = request(app.getHttpServer());
+    const cookie = asUser('operator');
+    const original = await prisma.trainerApplication.findUniqueOrThrow({
+      where: { id: pendingId },
+    });
+    const eventFilter = {
+      eventKey: {
+        in: [
+          `trainer-application:${pendingId}:trainer.application.reviewed:v1`,
+          `trainer-application:${pendingId}:trainer.application.revoked:v1`,
+        ],
+      },
+    };
+    const eventCount = await prisma.outboxEvent.count({ where: eventFilter });
+    try {
+      for (const value of ['', operatorId + ',invalid']) {
+        config.set('SUPERADMIN_USER_IDS', value);
+        for (const action of ['approve', 'reject', 'revoke']) {
+          for (const prefix of ['', '/v1']) {
+            const denied = await http
+              .post(prefix + url(pendingId, action))
+              .set('Cookie', cookie)
+              .send({ reason: 'Verified qualifications' })
+              .expect(403);
+            expect(denied.body).toMatchObject({
+              code: 'FORBIDDEN',
+              message: 'Insufficient administrative permissions',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            await http
+              .post(prefix + url(pendingId, action))
+              .set('Cookie', cookie)
+              .send({})
+              .expect(400);
+            await http
+              .post(prefix + url('not-an-id', action))
+              .set('Cookie', cookie)
+              .send({ reason: 'Verified qualifications' })
+              .expect(400);
+          }
+        }
+      }
+      expect(
+        await prisma.trainerApplication.findUniqueOrThrow({ where: { id: pendingId } }),
+      ).toEqual(original);
+      expect(await prisma.outboxEvent.count({ where: eventFilter })).toBe(eventCount);
+      expect(
+        await prisma.trainerProfile.findUnique({ where: { userId: original.userId } }),
+      ).toBeNull();
+    } finally {
+      config.set('SUPERADMIN_USER_IDS', previous);
+    }
   });
 
   it('rejects unexpected fields, missing reason and invalid IDs', async () => {

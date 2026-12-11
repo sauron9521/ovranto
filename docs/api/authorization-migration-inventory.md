@@ -418,3 +418,32 @@ readAt after denied operations and revocation on existing cookies.
 Trainer decisions and other sensitive Admin mutations remain separate
 slices. No schema or generated API contract changes. Revert this slice
 to restore the former mutation handler authorization path.
+
+### AUTHZ04.6 — Trainer review decision mutations
+
+Following #1634 (base `3fc534bf86797753d1394e459f0f8a456d77c31f`),
+opt in approve, reject and revoke POST handlers and their v1 aliases.
+Use the existing verified Admin principal and explicit AuthorizationService
+after request validation, with a separate requireDecide ability backed
+by the same admin.accounts.manage permission and configured operator
+allowlist as the queue. This preserves validation before permission
+denial and the existing administrative 403 message.
+
+The service-level operator check, serializable repository transaction,
+persisted reviewer check, self-review denial, lifecycle transitions,
+idempotent retries, profile updates, audit and outbox publication remain
+unchanged. Only the authenticated reviewer ID and role are passed to
+the existing service. No new permission, global guard, membership
+authority cutover or fresh step-up activation. In particular the
+existing reviewer transaction check is not a new row-lock guarantee;
+future sensitive-action hardening remains independently gated.
+
+Compare the new ability with the actual service decision permission
+and verify transaction-level denial is still authoritative. Controller
+tests cover each decision and deny before service execution. Extend
+the PostgreSQL HTTP tests for both URI forms, exact denial envelope,
+validation precedence, changed allowlist and unchanged application,
+profile and outbox state after denied mutations. Existing concurrency
+and idempotency regressions remain required. No schema or generated
+API contract changes. Revert this slice to restore the earlier
+service-only mutation authorization.

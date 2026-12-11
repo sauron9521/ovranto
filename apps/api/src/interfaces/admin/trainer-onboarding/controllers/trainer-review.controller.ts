@@ -1,8 +1,9 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
-import { AuthorizationGuard, Can } from '@nestjs/authorization';
+import { AuthorizationGuard, AuthorizationService, Can } from '@nestjs/authorization';
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -14,6 +15,8 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 import { RateLimit } from '#common/rate-limit/rate-limit.policies';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
@@ -43,7 +46,24 @@ import { TrainerReviewAuthorizationPolicy } from '../policies/trainer-review-aut
 @Authenticate({ providers: [AdminSessionCookieProvider] })
 @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard)
 export class TrainerReviewController {
-  constructor(private readonly service: TrainerReviewService) {}
+  constructor(
+    private readonly service: TrainerReviewService,
+    private readonly authorization: AuthorizationService,
+  ) {}
+
+  // Preserve validation before permission checks on mutations. The service
+  // and serializable repository transaction remain authoritative.
+  private async authorizeDecision(principal: HttpAuthorizationPrincipal | null): Promise<Reviewer> {
+    if (principal?.realm !== 'admin') {
+      throw new ForbiddenException('Insufficient administrative permissions');
+    }
+    await this.authorization.authorize(
+      TrainerReviewAuthorizationPolicy,
+      'requireDecide',
+      principal,
+    );
+    return { id: principal.id, role: principal.role };
+  }
 
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
@@ -62,11 +82,12 @@ export class TrainerReviewController {
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
-  approve(
+  async approve(
     @Param('id', { schema: trainerReviewApplicationIdSchema }) id: string,
-    @CurrentUser() reviewer: Reviewer,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: trainerReviewDecisionSchema }) body: TrainerReviewDecision,
   ) {
+    const reviewer = await this.authorizeDecision(principal);
     return this.service.decide(id, reviewer, 'APPROVE', body);
   }
 
@@ -76,11 +97,12 @@ export class TrainerReviewController {
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
-  reject(
+  async reject(
     @Param('id', { schema: trainerReviewApplicationIdSchema }) id: string,
-    @CurrentUser() reviewer: Reviewer,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: trainerReviewDecisionSchema }) body: TrainerReviewDecision,
   ) {
+    const reviewer = await this.authorizeDecision(principal);
     return this.service.decide(id, reviewer, 'REJECT', body);
   }
 
@@ -90,11 +112,12 @@ export class TrainerReviewController {
   @HttpCode(HttpStatus.OK)
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationAdminResponseSchema })
-  revoke(
+  async revoke(
     @Param('id', { schema: trainerReviewApplicationIdSchema }) id: string,
-    @CurrentUser() reviewer: Reviewer,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: trainerReviewDecisionSchema }) body: TrainerReviewDecision,
   ) {
+    const reviewer = await this.authorizeDecision(principal);
     return this.service.decide(id, reviewer, 'REVOKE', body);
   }
 }
