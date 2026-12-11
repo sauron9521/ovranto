@@ -10,14 +10,14 @@ import { AdminDashboardApiModule } from '../dashboard/admin-dashboard-api.module
 import { AdminDashboardMetricsController } from './controllers/admin-dashboard-metrics.controller.js';
 import { AdminDashboardAuthorizationPolicy } from '../dashboard/policies/admin-dashboard-authorization.policy.js';
 import { AdminUsersController } from './controllers/admin-users.controller.js';
-import { AdminUsersReadGuard } from './controllers/admin-users-read.guard.js';
+import { AdminAccountsAuthorizationPolicy } from './policies/admin-accounts-authorization.policy.js';
 
 @Module({
   imports: [AccountsModule, AdminAuditModule, AdminDashboardApiModule, ApiAuthorizationModule],
   controllers: [AdminUsersController, AdminDashboardMetricsController],
   providers: [
     AdminDashboardAuthorizationPolicy,
-    AdminUsersReadGuard,
+    AdminAccountsAuthorizationPolicy,
     AdminOriginGuard,
     AdminSessionPurposeGuard,
   ],

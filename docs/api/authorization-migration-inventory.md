@@ -306,3 +306,31 @@ No new permission, schema, client contract, persisted membership
 authority or other route migration. Revert the isolated activation
 slice to restore the legacy route guard and remove the HTTP import
 without a data migration.
+
+### AUTHZ04.2 — Admin account directory read-only slice
+
+Following #1630 (base `1c3bd1ade4ba2b7c954daba36d8fb2c54b57c9b9`),
+replace AdminUsersReadGuard with the route-local AuthorizationGuard and
+AdminAccountsAuthorizationPolicy on GET /admin/users and GET
+/admin/users/:userId, including both v1 aliases. The policy delegates to
+the existing admin.accounts.read permission registry and current operator
+allowlist, and preserves the existing administrative ForbiddenException
+message. The previous guard remains as a test-only comparison baseline.
+No additional global guard or interceptor is registered.
+
+Retain explicit Admin-cookie provider selection, origin and purpose
+guards, rate limits, request validation, response schemas, successful-read
+audit, and the service-level permission check and transactional current
+operator row lock. Authorization must precede directory lookup, including
+missing/deleted accounts. Do not change membership authority, grant
+mutations, or relax TOTP/session requirements. There are no Prisma or
+generated contract changes.
+
+The policy tests compare the existing guard with the feature-owned
+policy, covering missing/ordinary identities, changed and malformed
+allowlists, and denial messages. Existing real PostgreSQL HTTP tests are
+extended to assert the legacy/v1 denial envelope and no-store headers,
+revocation without issuing a new cookie, and authorized directory access
+with an actual issued TOTP session. Full CI and OpenAPI contract gates
+remain required. Roll back the isolated slice to restore the old
+route-local guard without changing stored data.

@@ -1,4 +1,5 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationGuard, Can } from '@nestjs/authorization';
 import {
   Controller,
   Get,
@@ -26,7 +27,7 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
 import { RateLimit } from '#common/rate-limit/rate-limit.policies';
-import { AdminUsersReadGuard } from './admin-users-read.guard.js';
+import { AdminAccountsAuthorizationPolicy } from '../policies/admin-accounts-authorization.policy.js';
 import {
   adminUserDetailResponseSchema,
   adminUserListResponseSchema,
@@ -57,7 +58,8 @@ export class AdminUsersController {
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminUsersController_list', summary: undefined })
-  @UseGuards(AdminUsersReadGuard)
+  @UseGuards(AuthorizationGuard)
+  @Can(AdminAccountsAuthorizationPolicy, 'requireReadAccounts')
   @RateLimit('read')
   @ApiOkResponse({ schema: adminUserListResponseSchema })
   async list(
@@ -77,7 +79,8 @@ export class AdminUsersController {
   @Get(':userId')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminUsersController_detail', summary: undefined })
-  @UseGuards(AdminUsersReadGuard)
+  @UseGuards(AuthorizationGuard)
+  @Can(AdminAccountsAuthorizationPolicy, 'requireReadAccounts')
   @RateLimit('read')
   @ApiOkResponse({ schema: adminUserDetailResponseSchema })
   @ApiNotFoundResponse({ description: 'Account not found or has been deleted.' })
