@@ -4415,6 +4415,84 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
   });
 
   describe('POST /training-programs/assignments/:assignmentId/complete', () => {
+    it('preserves participant and realm denial across both URI forms and credentials', async () => {
+      const http = request(app!.getHttpServer());
+      const sessions = app!.get(SessionService);
+      const tokens = app!.get(TokenService);
+      const adminSessions = app!.get(AdminCookieAuthService).sessions;
+      const outsider = await prisma.user.findUniqueOrThrow({
+        where: { email: otherEmail },
+        select: { id: true },
+      });
+      const admin = await prisma.user.create({
+        data: {
+          email: 'assignment-completion-admin-' + randomUUID() + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ADMIN',
+        },
+        select: { id: true },
+      });
+      userIds.push(admin.id);
+      try {
+        const bearer = async (id: string) => 'Bearer ' + (await tokens.issue(id)).accessToken;
+        const adminCookie = (await sessions.create(admin.id)).cookie.split(';')[0]!;
+        const dedicatedCookie = (
+          await adminSessions.create(admin.id, { metadata: { purpose: 'admin' } })
+        ).cookie.split(';')[0]!;
+        const adminToken = await bearer(admin.id);
+        const outsiderToken = await bearer(outsider.id);
+        const trainerToken = await bearer(trainerId);
+        const trainerCookie = (await sessions.create(trainerId)).cookie.split(';')[0]!;
+        const before = await prisma.trainingProgramAssignment.findUniqueOrThrow({
+          where: { id: programAssignmentId },
+        });
+        for (const prefix of ['', '/v1']) {
+          const path =
+            prefix + '/training-programs/assignments/' + programAssignmentId + '/complete';
+          await http.post(path).expect(401);
+          await http.post(path).set('Cookie', dedicatedCookie).expect(401);
+          await http.post(path).set('Cookie', otherAthleteCookie).expect(404);
+          await http.post(path).set('Authorization', outsiderToken).expect(404);
+          for (const [header, credential] of [
+            ['Cookie', trainerCookie],
+            ['Authorization', trainerToken],
+          ] as const) {
+            const denied = await http.post(path).set(header, credential).expect(403);
+            expect(denied.body.message).toBe(
+              'Only the assigned athlete can complete this program.',
+            );
+          }
+          for (const [header, credential] of [
+            ['Cookie', adminCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await http.post(path).set(header, credential).expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only active participants can access program assignments',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+          await http
+            .post(prefix + '/training-programs/assignments/not-a-uuid/complete')
+            .set('Cookie', adminCookie)
+            .expect(400);
+        }
+        expect(
+          await prisma.trainingProgramAssignment.findUniqueOrThrow({
+            where: { id: programAssignmentId },
+          }),
+        ).toEqual(before);
+      } finally {
+        await adminSessions.revokeAll(admin.id);
+        await sessions.revokeAll(admin.id);
+        await tokens.revokeAll(admin.id);
+        await prisma.user.deleteMany({ where: { id: admin.id } });
+      }
+    }, 20_000);
+
     it('should return 409 when a planned workout exists', async () => {
       const workoutResponse = await request(app!.getHttpServer())
         .post('/workouts/from-program')
@@ -4491,10 +4569,11 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
         },
       });
 
-      // Complete the assignment through HTTP.
+      // Complete through the versioned HTTP route with a verified bearer.
+      const ownerToken = (await app!.get(TokenService).issue(ownerId)).accessToken;
       const response = await request(app!.getHttpServer())
-        .post(`/training-programs/assignments/${assignment.id}/complete`)
-        .set('Cookie', ownerCookie);
+        .post(`/v1/training-programs/assignments/${assignment.id}/complete`)
+        .set('Authorization', 'Bearer ' + ownerToken);
 
       expect(response.status).toBe(200);
 

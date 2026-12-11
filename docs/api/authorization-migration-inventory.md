@@ -691,3 +691,29 @@ its existing owner-only contract does not impose the workout/exercise
 Athlete capability rule. Do not silently introduce an Admin-role or
 other capability restriction through the ordinary principal adapter.
 Revert the isolated trainer-access slice for rollback.
+
+### AUTHZ05.7 — Athlete assignment completion
+
+Following #1643 (base `46bafaa23738a2d36807edf4057bc0b925eee186`),
+opt in POST /training-programs/assignments/:assignmentId/complete
+(two operations including the v1 alias). AssignmentCompletionAuthorizationPolicy
+admits the verified ordinary realm after ID validation, using the existing
+participant denial message. Both ordinary roles remain eligible: the current
+persisted participant capability and assigned athlete side, not the session
+role, determine access. Core services and repositories remain unchanged.
+
+Preserve scoped participant reads, foreign assignment 404, assigning trainer
+403, active assignment and unfinished-workout conflicts, atomic assignment
+and account locking, and transition outbox publication in the existing
+transaction. No extra DB calls, new revocation guarantee, schema, contract,
+dependency or global guard changes.
+
+Policy/controller tests verify both ordinary roles and rejection before
+service access. Existing core tests cover fresh participant checks and
+TRAINER-role athlete-side completion. Extend the actual HTTP/PostgreSQL
+fixture with both URI forms, anonymous/Admin/foreign/assigning-trainer
+denials, invalid ID precedence, unchanged assignment row and versioned
+bearer completion. Existing cookie success and concurrency regressions
+remain required. Actual PostgreSQL execution requires CI confirmation.
+Body measurements remains deferred to a separate eligibility review.
+Rollback: revert this isolated slice.
