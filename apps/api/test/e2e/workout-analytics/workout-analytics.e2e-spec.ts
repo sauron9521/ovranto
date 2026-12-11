@@ -317,6 +317,58 @@ describe('Workout Analytics (HTTP + PostgreSQL)', () => {
     await http.get('/v2/workout-analytics/summary').set('Cookie', athleteCookie).expect(404);
   });
 
+  it('keeps trainer and other-athlete analytics isolated for cookie and bearer reads', async () => {
+    const http = request(app.getHttpServer());
+    for (const [email, cookie, expectedSummary, expectedRecords] of [
+      [emails.trainer, trainerCookie, { workoutCount: 0, daily: [] }, { exerciseCount: 0 }],
+      [
+        emails.other,
+        otherCookie,
+        { workoutCount: 1, strengthVolumeKg: 1000 },
+        { exerciseCount: 1 },
+      ],
+    ] as const) {
+      const issued = await http.post('/auth/token').send({ email, password }).expect(200);
+      const authorization = 'Bearer ' + String(issued.body.accessToken);
+      const paths = [
+        ['/workout-analytics/summary?range=7d', expectedSummary],
+        ['/workout-analytics/personal-records', expectedRecords],
+        [
+          '/workout-analytics/exercises/' + benchId + '?range=7d',
+          { name: null, workoutCount: 0, daily: [] },
+        ],
+        [
+          '/workout-analytics/exercises/' + benchId + '/previous-sets',
+          { workoutCompletedAt: null, sets: [] },
+        ],
+      ] as const;
+      for (const prefix of ['', '/v1']) {
+        for (const [path, expected] of paths) {
+          await http.get(prefix + path).expect(401);
+          const session = await http
+            .get(prefix + path)
+            .set('Cookie', cookie)
+            .expect(200);
+          const bearer = await http
+            .get(prefix + path)
+            .set('Authorization', authorization)
+            .expect(200);
+          expect(session.body).toMatchObject(expected);
+          expect(bearer.body).toMatchObject(expected);
+          expect(session.headers['cache-control']).toBe(bearer.headers['cache-control']);
+        }
+        await http
+          .get(prefix + '/workout-analytics/summary?athleteId=' + athleteId)
+          .set('Authorization', authorization)
+          .expect(400);
+        await http
+          .get(prefix + '/workout-analytics/exercises/not-a-uuid')
+          .set('Cookie', cookie)
+          .expect(400);
+      }
+    }
+  });
+
   it('returns verified per-exercise lifetime best counts without leaking other users', async () => {
     await request(app.getHttpServer()).get('/workout-analytics/personal-records').expect(401);
     const trainerRecords = await request(app.getHttpServer())

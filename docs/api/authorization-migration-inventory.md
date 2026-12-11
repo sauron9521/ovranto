@@ -554,3 +554,32 @@ ordinary ADMIN 403 and dedicated Admin/anonymous 401, validation
 precedence and error envelope. Real PostgreSQL CI is required for
 these tests. Revert the isolated slice to restore the prior handler
 authorization path. Admin security gates remain open.
+
+### AUTHZ05.2 — Athlete workout analytics
+
+Following #1638 (base `395a1eae116c14b86d85558e29faa95d6919c8d9`),
+opt in summary, personal-records, exercise history and previous-sets
+GET handlers (eight operations including v1 aliases). Use the same
+verified ordinary-realm admission and post-validation explicit
+AuthorizationService pattern as AUTHZ05.1, with a feature-local
+WorkoutAnalyticsAuthorizationPolicy. Preserve ordinary TRAINER personal
+analytics, current persisted capability checks, owner-filtered queries,
+historical snapshot names, empty foreign history semantics, rate limits,
+no-store and existing error envelopes. No additional database access,
+new resource grants or changes to the analytics service/repository.
+
+The existing service capability read and subsequent analytics SQL
+remain separate; this slice is parity migration, not a new atomic
+revocation fence. The exercise snapshot and aggregate transaction
+continues to provide its existing consistency guarantees.
+
+Policy/controller regressions exercise denial before service execution,
+both ordinary roles and current capability rejection after realm
+admission. Extend PostgreSQL HTTP coverage across both URI forms for
+foreign history isolation, TRAINER and other-athlete cookie/bearer reads,
+anonymous denial and invalid input. Existing Athlete cookie/bearer
+result parity tests remain required. Admin realm rejection is covered
+at policy/controller level; a dedicated analytics HTTP Admin matrix
+remains follow-up acceptance evidence. CI must execute the real
+PostgreSQL tests. No generated contract, dependency, schema or global
+guard changes. Revert this slice to restore earlier handler admission.

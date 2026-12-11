@@ -1,6 +1,17 @@
 import { RateLimit } from '#common/rate-limit/rate-limit.policies';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
-import { Controller, Get, Header, Param, Query, VERSION_NEUTRAL } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  Param,
+  Query,
+  VERSION_NEUTRAL,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -22,22 +33,45 @@ import {
   workoutAnalyticsSummaryResponseSchema,
 } from '#core/workout-analytics/public-api';
 
+import { WorkoutAnalyticsAuthorizationPolicy } from '../policies/workout-analytics-authorization.policy.js';
+
+// Preserve validation precedence and the existing denial envelope. Admission
+// alone does not establish current persisted Athlete capability.
+async function authorizeAnalyticsRead(
+  authorization: AuthorizationService,
+  principal: HttpAuthorizationPrincipal | null,
+): Promise<WorkoutActor> {
+  if (principal?.realm !== 'ordinary') {
+    throw new ForbiddenException('Only athletes can manage personal workouts');
+  }
+  await authorization.authorize(
+    WorkoutAnalyticsAuthorizationPolicy,
+    'requireReadPersonalAnalytics',
+    principal,
+  );
+  return { id: principal.id, role: principal.role };
+}
+
 @Authenticate()
 @ApiTags('Workout Analytics')
 @ApiCookieAuth('sessionCookie')
 @ApiBearerAuth('accessToken')
 @Controller({ path: 'workout-analytics', version: [VERSION_NEUTRAL, '1'] })
 export class WorkoutAnalyticsController {
-  constructor(private readonly service: WorkoutAnalyticsService) {}
+  constructor(
+    private readonly service: WorkoutAnalyticsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @RateLimit('analytics')
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_summary', summary: undefined })
   @Get('summary')
   @ApiOkResponse({ schema: workoutAnalyticsSummaryResponseSchema })
-  summary(
-    @CurrentUser() actor: WorkoutActor,
+  async summary(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: workoutAnalyticsQuerySchema }) query: WorkoutAnalyticsQuery,
   ) {
+    const actor = await authorizeAnalyticsRead(this.authorization, principal);
     return this.service.summary(actor, query);
   }
 
@@ -45,7 +79,10 @@ export class WorkoutAnalyticsController {
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_personalRecords', summary: undefined })
   @Get('personal-records')
   @ApiOkResponse({ schema: workoutAnalyticsPersonalRecordsResponseSchema })
-  personalRecords(@CurrentUser() actor: WorkoutActor) {
+  async personalRecords(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
+  ) {
+    const actor = await authorizeAnalyticsRead(this.authorization, principal);
     return this.service.personalRecords(actor);
   }
 
@@ -54,11 +91,12 @@ export class WorkoutAnalyticsController {
   @Get('exercises/:exerciseId/previous-sets')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ schema: previousWorkoutSetsResponseSchema })
-  previousSets(
-    @CurrentUser() actor: WorkoutActor,
+  async previousSets(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('exerciseId', { schema: analyticsExerciseIdSchema }) exerciseId: string,
     @Query({ schema: previousSetsQuerySchema }) _query: Record<string, never>,
   ) {
+    const actor = await authorizeAnalyticsRead(this.authorization, principal);
     return this.service.previousSets(actor, exerciseId);
   }
 
@@ -66,11 +104,12 @@ export class WorkoutAnalyticsController {
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_exercise', summary: undefined })
   @Get('exercises/:exerciseId')
   @ApiOkResponse({ schema: workoutAnalyticsExerciseResponseSchema })
-  exercise(
-    @CurrentUser() actor: WorkoutActor,
+  async exercise(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('exerciseId', { schema: analyticsExerciseIdSchema }) exerciseId: string,
     @Query({ schema: workoutAnalyticsQuerySchema }) query: WorkoutAnalyticsQuery,
   ) {
+    const actor = await authorizeAnalyticsRead(this.authorization, principal);
     return this.service.exercise(actor, exerciseId, query);
   }
 }
