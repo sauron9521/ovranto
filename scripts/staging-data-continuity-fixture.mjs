@@ -1,5 +1,6 @@
 // Real isolated PostgreSQL/Redis/media probe with a synthetic migration ledger.
 import assert from 'node:assert/strict';
+import { pullFixtureImage } from './ci-fixture-image-pull.mjs';
 import { withStagingIntegration } from './staging-integration-fixture.mjs';
 import {
   createDataProbe,
@@ -15,10 +16,12 @@ const images = Object.fromEntries(
 );
 
 try {
-  await withStagingIntegration(images, (context) => {
+  await withStagingIntegration(images, async (context) => {
     const { compose, docker, model, dependencyImages } = context;
     const pgImage = model.services.postgres.image;
-    for (const image of dependencyImages) docker('pull', '--platform', 'linux/amd64', image);
+    for (const image of dependencyImages) {
+      await pullFixtureImage(image, { docker, platform: 'linux/amd64' });
+    }
     try {
       compose(
         'up',
