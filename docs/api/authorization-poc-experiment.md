@@ -77,6 +77,34 @@ not PostgreSQL execution, actual concurrent revocation, real Admin cookie
 authentication or transaction safety. The candidate has no production
 imports. Real database and performance evidence remain separate gates.
 
+## Denial telemetry and performance extension
+
+The package emits raw user and ability arguments on both its local observable
+and the process-wide diagnostics channel. Successful authorize calls and
+boolean can decisions emit no denial. A fixture maps a known trusted Admin
+boundary to the existing AdminAuditLogger and verifies pseudonymized output.
+Never subscribe a generic raw event logger or infer Admin session authority
+from a policy name. The fixture is not a durable audit trail and does not
+replace transaction-level Admin audit records or command-specific auditing.
+Keep capability arguments minimal; a sanitized downstream sink cannot undo
+raw diagnostic publication.
+
+A warm in-process benchmark alternates 20 batches of 500 direct asynchronous
+policy checks and library can calls. An initial local observation was 0.15
+microseconds per direct check versus 0.95 microseconds per library check
+(median batch average, not HTTP p95). This is diagnostic only; no noisy
+latency assertion and no production capacity claim.
+
+The new PostgreSQL integration fixture composes the real AppModule with
+test-only baseline/candidate routes and the existing capability reader,
+real persisted cookie and JWT credentials. It asserts equal positive
+driver-call counts inside the capability read boundary, one capability
+lookup per request, and denial after persisted Trainer or session revocation.
+Authentication SQL is outside this measured scope. It uses the existing
+test database guard plus a loopback-only constraint. No production route is
+added. Local PostgreSQL is unavailable and Docker is inactive; the fixture
+is typechecked but execution remains pending in disposable GitHub CI.
+
 ## Remaining decision gates
 
 - Complete AUTHZ01 route/principal reconciliation, including legacy/v1 aliases
