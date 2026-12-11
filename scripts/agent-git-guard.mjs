@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { isTaskScope, readRegistry } from './agent-registry.mjs';
 import { inspectTaskConflicts } from './agent-conflicts.mjs';
 import { withRepositoryLock } from './agent-lock.mjs';
+import { isSingleAgentMode } from './git-coordination-mode.mjs';
 
 const terminal = new Set(['finished', 'cancelled']);
 let lockedRunner = null;
@@ -118,6 +119,20 @@ export function withGitGuard(
   )
     fail('unknown guarded action');
   return withRepositoryLock({ cwd, mode: 'exclusive' }, ({ run }) => {
+    if (isSingleAgentMode(cwd)) {
+      if (['update-pr', 'resume-publication', 'stack-promote'].includes(action))
+        fail('registered lifecycle retired; use ordinary single-agent GitHub Flow');
+      if (action === 'start' || action === 'publish') {
+        if (lockedRunner) fail('nested guarded Git operation');
+        lockedRunner = run;
+        try {
+          return operation({ task: null, revision: null });
+        } finally {
+          lockedRunner = null;
+        }
+      }
+      // Keep the historical claim protections for destructive local maintenance.
+    }
     const snapshot = readRegistry({ cwd });
     const active = snapshot.state.tasks.filter((task) => !terminal.has(task.status));
     let task = null;

@@ -9,28 +9,32 @@ Apply the owner-approved [Naming & Terminology Strategy N01–N10](docs/architec
 - Keep public routes, generated contracts, applied migrations, persisted identifiers, production resource names, secrets and user data stable unless a separately authorized compatibility plan applies.
 - Reuse existing issues and tooling. Record evidence, limitations, and exceptions; no closure, release or Beta approval without the applicable acceptance evidence. English-first technical artifacts; owner communication may be Ukrainian.
 
-## Mandatory agent coordination (AGT01)
+## Single-agent GitHub Flow (owner-approved)
 
-These rules apply to every new or resumed agent session, including parallel chats, local tools and GitHub-based agents. Do not assume another chat has shared its context or stopped working.
+GitHub main, Issues and PRs are the coordination source of truth. Use one primary
+implementation agent by default, one bounded branch per task or coherent batch,
+and an isolated checkout or worktree. The home PC and its local Agent Registry
+are not prerequisites for new work.
 
-- Before editing, verify the live main SHA and read the current root AGENTS.md from that revision, the [parallel development protocol](docs/development/git-workflow.md#parallel-agent-coordination-agt01), and relevant architecture decisions. If current instructions or required evidence cannot be obtained, stop implementation and report the blocker.
-- Inspect registered worktrees, active Issues and open PRs (including their scope and dependencies). Announce the task identifier, intended paths, base SHA, branch and worktree to the owner before editing. Check for overlap again on resume, scope expansion and before publishing.
-- Use the existing Git task lifecycle: `git:health`, `git:sync --check-base`, `git:start`, local quality gates, `git:pr`, `git:merge-plan` and `git:finish`. Use the actual supported arguments documented in the Git workflow. Do not edit the primary main checkout or reuse another agent's worktree or branch without an explicit owner-approved handoff.
-- Independent tasks may develop and run CI in parallel. Serialize or explicitly coordinate overlapping files, shared contracts, schema/migrations, root dependency changes, CI and deployment configuration. Keep test databases, ports and generated outputs isolated. Record dependencies; use the stacked PR workflow only for genuine dependencies.
-- Only the owner merges PRs. Recheck current main and exact-head CI before recommending a merge; review one candidate at a time and recompute after main CI succeeds. A green check on an older revision is not sufficient.
-- Repository-wide maintenance, main synchronization, branch/worktree cleanup, recovery and stack promotion require owner-confirmed exclusive access. Never infer exclusivity from an idle process list or a chat being quiet. Do not remove or overwrite another task's files, refs, index, caches or recovery data.
-- Report the task's branch, worktree, base/head SHA, changed scope, checks, PR, dependencies and blockers at handoff. Keep unfinished work intact. Use `git:finish` after a confirmed merge; removal remains a separately reviewed operation.
+- Before editing, verify live main, read its AGENTS.md and relevant decisions,
+  review open PRs and owner-disclosed unfinished work, and state the Issue,
+  scope, base SHA and unique branch. Do not take over an old branch or worktree
+  without owner review; serialize overlapping changes.
+- Do not register new Agent Registry claims or require heartbeat/agent:finish.
+  Historical claims, refs and worktrees are preserved. The retired protocol
+  remains available as historical documentation, not ordinary coordination.
+- Use current tooling or standard GitHub Flow in an isolated checkout. GitHub
+  web/API authoring follows CONTRIBUTING.md and must disclose omitted local
+  hooks and checks. Do not bypass required CI or merge for the owner.
+- Develop a coherent batch before synchronizing. Recheck current main and PR
+  scope before final merge review; update only the owned branch if necessary,
+  without rewriting published history. Verify required CI for the exact head.
+- Report branch, scope, base/head SHA, PR, tests and limitations. No automatic
+  cleanup or release approval. Existing release, staging and security gates
+  remain unchanged.
+- Old local checkouts may still run the former guard. Do not delete or edit
+  registry refs, locks, worktrees, or recovery metadata to make them pass.
+  Local maintenance and recovery remain separately owner-approved, including
+  DISK06. Do not use the new workflow to mutate those old resources.
 
-The [agent coordination CLI](docs/development/git-workflow.md#agent-coordination-cli-agt05) exposes the local registry, conflict detector and cooperative Linux lock. For new independent tasks, inspect agent:status/agent:doctor, review agent:check and agent:start, register the intended scope before git:start, and use agent:heartbeat from the owned worktree before editing and when scope or head changes. Record the exact open PR before owner merge; run agent:finish after verified merge. Use the documented dry-run and explicit revision/apply protocol. The [guarded Git lifecycle](docs/development/git-workflow.md#guarded-git-lifecycle-agt06) enforces registered claims at the current Git CLI entrypoints once the local registry is initialized. Set the task identity environment variables for git:start and git:pr. Use current tooling, never raw Git or older scripts to evade a guard. Continue reviewing Issues, PRs, unregistered worktrees and owner-confirmed coordination; an empty registry is not proof of exclusivity. Do not initialize or adopt existing tasks without owner review. Follow the [AGT07 rollout checklist and session protocol](docs/development/git-workflow.md#parallel-rollout-and-acceptance-agt07) before activating the registry or resuming work in a pre-rollout checkout.
-
-For an already recorded open PR, use the [AGT08 guarded update protocol](docs/development/git-workflow.md#updating-a-registered-open-pr-agt08), then record the new exact head with heartbeat before owner merge.
-
-For an unstarted planned reservation that cannot proceed, use the [AGT09 cancellation protocol](docs/development/git-workflow.md#cancelling-an-unstarted-reservation-agt09) after owner review. Never cancel a started task or remove evidence to release a claim.
-
-For interrupted or transferred tasks, use the [AGT10 recovery and handoff protocol](docs/development/git-workflow.md#resuming-and-handing-off-a-started-task-agt10). The owner must approve a transfer; retain the original task ID and claim, and verify the exact clean recorded head before changing ownership.
-
-For an existing reviewed dependent PR chain, use the [AGT11 consolidation planner](docs/development/git-workflow.md#registry-aware-stack-consolidation-planning-agt11). It is advisory only and does not authorize creating unregistered child branches, consolidating, closing PRs or releasing claims.
-
-The [AGT12 stacked child lifecycle](docs/development/git-workflow.md#stacked-child-reservation-and-draft-publication-agt12) implements a single registered child and Draft PR. It is not approved for live rollout until consolidation and reconciliation are implemented. Do not bypass ordinary conflict guards or activate a live stack early.
-
-The [AGT13 registered stack consolidation and reconciliation protocol](docs/development/git-workflow.md#registered-stack-consolidation-and-reconciliation-agt13) preserves both claims until exact combined publication and reviewed child retirement. It is implementation/test-only until AGT14 and explicit owner rollout. Do not ready or merge an active stack, bypass guards or delete child evidence.
+See [the current Git workflow](docs/development/git-workflow.md).

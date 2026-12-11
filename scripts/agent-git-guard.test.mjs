@@ -109,6 +109,41 @@ describe.skipIf(process.platform !== 'linux')('AGT06 guarded Git lifecycle', () 
     expect(cli('git-task', startArgs(), cwd, {}).status).toBe(0);
     expect(readRegistry({ cwd }).revision).toBeNull();
   });
+  it('allows new tasks without identity in committed single-agent mode while preserving legacy claims', () => {
+    register();
+    const before = readRegistry({ cwd });
+    writeFileSync(
+      join(cwd, 'git-coordination-mode.json'),
+      JSON.stringify({ mode: 'single-agent' }),
+    );
+    git(cwd, 'add', 'git-coordination-mode.json');
+    git(cwd, 'commit', '-m', 'retire registry');
+    git(cwd, 'push', 'origin', 'main');
+    const newPath = join(dir, 'new-task');
+    expect(
+      cli('git-task', ['start', '--branch', 'feat/new-task', '--path', newPath, '--apply'], cwd, {})
+        .status,
+    ).toBe(0);
+    expect(readRegistry({ cwd })).toEqual(before);
+    expect(() => withGitGuard({ cwd, action: 'maintenance' }, () => true)).toThrow(
+      /active registered claims/,
+    );
+    expect(() =>
+      withGitGuard({ cwd: newPath, action: 'publish', identity: {} }, ({ task }) => task),
+    ).not.toThrow();
+    expect(() => withGitGuard({ cwd: newPath, action: 'update-pr' }, () => true)).toThrow(
+      /retired/,
+    );
+    expect(readRegistry({ cwd })).toEqual(before);
+  });
+  it('does not allow an uncommitted mode file to bypass the registry', () => {
+    register();
+    writeFileSync(
+      join(cwd, 'git-coordination-mode.json'),
+      JSON.stringify({ mode: 'single-agent' }),
+    );
+    expect(cli('git-task', startArgs(), cwd, {}).stderr).toMatch(/identity required/);
+  });
   it('requires exact planned owner, branch and worktree once initialized', () => {
     register();
     for (const actor of [{}, { ...identity, owner: 'other' }])

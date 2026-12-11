@@ -1,4 +1,5 @@
 import { assertTaskDiffScope } from './agent-git-guard.mjs';
+import { isSingleAgentMode } from './git-coordination-mode.mjs';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
@@ -379,6 +380,8 @@ function verifyMergedReconciliation(cwd, snapshot, task, { expectedHead, mergeCo
 export function runAgentCommand(args, { cwd = process.cwd() } = {}) {
   const { action } = args;
   if (!['status', 'doctor', 'check', ...mutations].includes(action)) fail('unknown action');
+  if (isSingleAgentMode(cwd) && !['status', 'doctor'].includes(action))
+    fail('Agent Registry retired; use single-agent GitHub Flow');
   return withRepositoryLock({ cwd, mode: args.apply ? 'exclusive' : 'shared' }, () => {
     const snapshot = readRegistry({ cwd });
     if (action === 'status')
