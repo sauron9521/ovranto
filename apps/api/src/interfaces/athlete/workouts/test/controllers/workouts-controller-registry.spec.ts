@@ -8,6 +8,9 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { WorkoutsModule } from '#core/workouts/workouts.module';
+import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
 import { WorkoutsController } from '../../controllers/workouts.controller.js';
 import { AthleteWorkoutsApiModule } from '../../athlete-workouts-api.module.js';
 
@@ -18,6 +21,13 @@ describe('AthleteWorkoutsApiModule controller registry', () => {
       AthleteWorkoutsApiModule,
     );
     expect(controllers).toEqual([WorkoutsController]);
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AthleteWorkoutsApiModule)).toEqual([
+      WorkoutsModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AthleteWorkoutsApiModule)).toEqual([
+      WorkoutReadAuthorizationPolicy,
+    ]);
     expect(Reflect.getMetadata(PATH_METADATA, WorkoutsController)).toBe('workouts');
   });
 

@@ -3,6 +3,7 @@ import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
@@ -16,6 +17,9 @@ import {
 } from '@nestjs/common';
 
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -56,13 +60,35 @@ import {
   type WorkoutExportQuery,
 } from '#core/workouts/public-api';
 
+import { WorkoutReadAuthorizationPolicy } from '../policies/workout-read-authorization.policy.js';
+
+// Run after existing DTO validation. This admits only a verified ordinary
+// realm; the service must still read fresh capabilities and scope ownership.
+async function authorizePersonalRead(
+  authorization: AuthorizationService,
+  principal: HttpAuthorizationPrincipal | null,
+): Promise<WorkoutActor> {
+  if (principal?.realm !== 'ordinary') {
+    throw new ForbiddenException('Only athletes can manage personal workouts');
+  }
+  await authorization.authorize(
+    WorkoutReadAuthorizationPolicy,
+    'requireReadPersonalWorkouts',
+    principal,
+  );
+  return { id: principal.id, role: principal.role };
+}
+
 @ApiTags('Workouts')
 @ApiCookieAuth('sessionCookie')
 @ApiBearerAuth('accessToken')
 @Controller('workouts')
 @Authenticate()
 export class WorkoutsController {
-  constructor(private readonly workoutsService: WorkoutsService) {}
+  constructor(
+    private readonly workoutsService: WorkoutsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @StableHttpOperation('WorkoutsController', 'create', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
@@ -101,11 +127,12 @@ export class WorkoutsController {
   @ApiOkResponse({
     schema: { oneOf: [workoutListResponseSchema, workoutSummaryListResponseSchema] },
   })
-  findMany(
-    @CurrentUser() user: WorkoutActor,
+  async findMany(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: queryWorkoutsSchema })
     query: QueryWorkoutsDto,
   ) {
+    const user = await authorizePersonalRead(this.authorization, principal);
     return this.workoutsService.findMany(user, query);
   }
 
@@ -113,7 +140,11 @@ export class WorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id')
   @ApiOkResponse({ schema: workoutResponseSchema })
-  findOne(@Param('id', { schema: workoutIdSchema }) id: string, @CurrentUser() user: WorkoutActor) {
+  async findOne(
+    @Param('id', { schema: workoutIdSchema }) id: string,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
+  ) {
+    const user = await authorizePersonalRead(this.authorization, principal);
     return this.workoutsService.findOne(id, user);
   }
 
@@ -126,11 +157,12 @@ export class WorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id/export')
   @ApiOkResponse({ schema: workoutExportResponseSchema })
-  exportCompleted(
+  async exportCompleted(
     @Param('id', { schema: workoutIdSchema }) id: string,
-    @CurrentUser() user: WorkoutActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: workoutExportQuerySchema }) query: WorkoutExportQuery,
   ) {
+    const user = await authorizePersonalRead(this.authorization, principal);
     return this.workoutsService.exportCompleted(id, user, query);
   }
 
