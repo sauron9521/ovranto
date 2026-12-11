@@ -583,3 +583,31 @@ at policy/controller level; a dedicated analytics HTTP Admin matrix
 remains follow-up acceptance evidence. CI must execute the real
 PostgreSQL tests. No generated contract, dependency, schema or global
 guard changes. Revert this slice to restore earlier handler admission.
+
+### AUTHZ05.3 — Athlete workout lifecycle transitions
+
+Following #1639 (base `72dffc0a039d62f676cf5bdd1e3ce947c2b42d73`),
+opt in POST /workouts/:id/start, /complete and /cancel (six
+operations including v1 aliases). Use a distinct feature-local
+WorkoutLifecycleAuthorizationPolicy with explicit post-validation
+authorization. Preserve ordinary ATHLETE and TRAINER admission and
+the existing service capability, owner-scoped read, transition,
+assignment and transaction-bound write checks. Admission alone
+does not grant a transition, change lifecycle rules or establish a
+new revocation fence. The core service and repositories are unchanged.
+
+The read ability remains independent. Creation (manual and derived),
+planned edits and set mutations are deferred to separate slices;
+their idempotency, revision and rate-limit behavior is unchanged.
+No new dependency, schema, permission grant or global guard.
+
+Policy/controller tests verify both ordinary roles, invalid realm
+and policy denial before any service call, and fresh persisted
+capability rejection. Extend the existing real HTTP workout
+credential fixture with both URI forms, anonymous and Admin realm
+denial, foreign cookie/bearer ownership denial, validation
+precedence, unchanged completed rows after rejected writes, and
+ordinary ATHLETE/TRAINER bearer cancellation with invalid subsequent
+transition rejection. Existing lifecycle and concurrency tests stay
+required. PostgreSQL execution needs CI confirmation. Revert this
+slice to restore the earlier admission path.

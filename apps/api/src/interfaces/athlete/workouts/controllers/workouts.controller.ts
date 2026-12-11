@@ -60,6 +60,7 @@ import {
   type WorkoutExportQuery,
 } from '#core/workouts/public-api';
 
+import { WorkoutLifecycleAuthorizationPolicy } from '../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../policies/workout-read-authorization.policy.js';
 
 // Run after existing DTO validation. This admits only a verified ordinary
@@ -74,6 +75,22 @@ async function authorizePersonalRead(
   await authorization.authorize(
     WorkoutReadAuthorizationPolicy,
     'requireReadPersonalWorkouts',
+    principal,
+  );
+  return { id: principal.id, role: principal.role };
+}
+
+// Separate write ability; no resource grant or replacement of transaction checks.
+async function authorizePersonalTransition(
+  authorization: AuthorizationService,
+  principal: HttpAuthorizationPrincipal | null,
+): Promise<WorkoutActor> {
+  if (principal?.realm !== 'ordinary') {
+    throw new ForbiddenException('Only athletes can manage personal workouts');
+  }
+  await authorization.authorize(
+    WorkoutLifecycleAuthorizationPolicy,
+    'requireTransitionPersonalWorkout',
     principal,
   );
   return { id: principal.id, role: principal.role };
@@ -184,7 +201,11 @@ export class WorkoutsController {
   @Post(':id/start')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
-  start(@Param('id', { schema: workoutIdSchema }) id: string, @CurrentUser() user: WorkoutActor) {
+  async start(
+    @Param('id', { schema: workoutIdSchema }) id: string,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
+  ) {
+    const user = await authorizePersonalTransition(this.authorization, principal);
     return this.workoutsService.start(id, user);
   }
 
@@ -213,10 +234,11 @@ export class WorkoutsController {
   @Post(':id/complete')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
-  complete(
+  async complete(
     @Param('id', { schema: workoutIdSchema }) id: string,
-    @CurrentUser() user: WorkoutActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const user = await authorizePersonalTransition(this.authorization, principal);
     return this.workoutsService.complete(id, user);
   }
 
@@ -225,7 +247,11 @@ export class WorkoutsController {
   @Post(':id/cancel')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
-  cancel(@Param('id', { schema: workoutIdSchema }) id: string, @CurrentUser() user: WorkoutActor) {
+  async cancel(
+    @Param('id', { schema: workoutIdSchema }) id: string,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
+  ) {
+    const user = await authorizePersonalTransition(this.authorization, principal);
     return this.workoutsService.cancel(id, user);
   }
 
