@@ -47,6 +47,36 @@ guards and an unregistered policy, and successful correctly ordered guards.
 These observations do not establish real Admin provider ordering,
 PostgreSQL authorization, transaction-time enforcement or SQL parity.
 
+## RBAC, membership fences and resource parity extension
+
+The experiment now compares AuthorizationService decisions against actual
+RolesGuard and PermissionsGuard behavior for method overrides, cumulative
+Admin requirements, operator allowlist parsing and malformed requirements.
+Do not mechanically translate overriding Roles metadata into class and method
+Can decorators. Legacy role checks are not proof of an Admin browser session.
+
+A separate, test-only membership-v2 policy delegates to the existing
+permitsPersistedAdminSession predicate with exact session identity. It checks
+demotion, absent membership, epoch changes, authentication invalidation,
+pending or recovery MFA, expired sessions and unknown permissions. This
+does not activate membership-v2 or establish database-lock provenance.
+
+Relationship and exercise tests use the actual services, existing domain
+predicates and repository doubles. Candidate permission decisions cannot
+replace scoped reads. Revoked Trainer approval must preserve restricted
+relationship history while denying full contact details. Keep the same
+visibility, active relationship, unrevoked grant and archived predicates
+in database queries. Unknown and foreign resources retain 404. A boolean
+policy verdict alone cannot preserve the difference between a hidden 404
+and a forbidden 403; domain exceptions and scoped lookup behavior remain
+authoritative. Do not add a redundant guard database read just to wrap an
+existing service check.
+
+These fixtures exercise pure policy behavior and repository-call contracts,
+not PostgreSQL execution, actual concurrent revocation, real Admin cookie
+authentication or transaction safety. The candidate has no production
+imports. Real database and performance evidence remain separate gates.
+
 ## Remaining decision gates
 
 - Complete AUTHZ01 route/principal reconciliation, including legacy/v1 aliases
