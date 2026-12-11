@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { AdminInboxAuthorizationPolicy } from '../../policies/admin-inbox-authorization.policy.js';
 import { GUARDS_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { AdminCookieRoute, ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
@@ -15,6 +17,10 @@ describe('Admin notifications adapter registry', () => {
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminNotificationsApiModule)).toEqual([
       NotificationsModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AdminNotificationsApiModule)).toEqual([
+      AdminInboxAuthorizationPolicy,
     ]);
     expect(Reflect.getMetadata(PATH_METADATA, AdminNotificationInboxController)).toBe(
       'admin/notifications',

@@ -180,7 +180,18 @@ describe('Admin notification inbox (HTTP + PostgreSQL)', () => {
       await get('operator', v1).expect('Cache-Control', 'no-store').expect(200, payload);
       await request(app.getHttpServer()).get(v1).expect(401);
       await get('athlete', v1).expect(401);
-      await get('plain-admin', v1).expect(403);
+      for (const uri of [route, v1]) {
+        const denied = await get('plain-admin', uri).expect(403);
+        expect(denied.body).toMatchObject({
+          statusCode: 403,
+          code: 'FORBIDDEN',
+          message: 'Insufficient administrative permissions',
+        });
+        expect(denied.headers['cache-control']).toContain('no-store');
+        expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+        await get('plain-admin', uri).set('x-inbox-owner', operatorId).expect(409);
+        await get('plain-admin', uri).query({ scope: 'USER' }).expect(400);
+      }
       await get('operator', v1).set('x-inbox-owner', secondOperator).expect(409);
     }
     await get('operator', '/v1' + path + '/' + other.id).expect(404);
@@ -277,9 +288,13 @@ describe('Admin notification inbox (HTTP + PostgreSQL)', () => {
     });
     config.set('SUPERADMIN_USER_IDS', secondOperator);
     try {
-      await get().expect(403);
-      await get('operator', path + '/unread-count').expect(403);
-      await get('operator', path + '/' + row.id).expect(403);
+      for (const uri of [path, v1Path]) {
+        for (const endpoint of [uri, uri + '/unread-count', uri + '/' + row.id]) {
+          await get('operator', endpoint).expect(403);
+          await get('operator', endpoint).set('x-inbox-owner', secondOperator).expect(409);
+        }
+        await get('operator', uri + '/bad-id').expect(400);
+      }
       for (const uri of [path, v1Path]) {
         await mark(row.id, 'operator', uri).expect(403);
         await markAll('operator', uri).expect(403);
