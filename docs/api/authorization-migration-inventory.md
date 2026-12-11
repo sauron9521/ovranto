@@ -362,3 +362,32 @@ an existing cookie. Existing realm, Origin and mutation regression
 tests remain required. No schema or generated API contract changes.
 Revert the isolated slice to restore service-only permission
 enforcement on this read endpoint.
+
+### AUTHZ04.4 — Admin inbox read-only slice
+
+Following #1632 (base `eac0a79e09b05a1a9812ad05ec9ef91f4c5b9e66`),
+opt in the three GET inbox handlers (list, unread-count, detail), including
+their v1 aliases. Unlike previous route guards, these use an explicit
+AuthorizationService call in the handler: query/parameter validation
+and the existing expected-owner conflict must precede the permission
+decision. A custom parameter decorator projects the existing verified
+Admin principal after authentication, without exposing cookie evidence
+or session records. No header or query value is passed to the vendor
+policy as an authorization subject.
+
+The feature-owned policy reuses the exact existing notification review
+operator predicate through the core public API. Preserve the current
+admin.accounts.manage permission and operator allowlist, error message,
+400/409/403 precedence, and isolated Admin cookie/Origin/purpose checks.
+The repository retains its current operator row lock and both allowlist
+checks, recipient-scoped visibility, expiry and pending-application
+filters. Mark-read and mark-all-read still use the original path; no
+mutation, new permission, membership authority or global guard change.
+
+Extend the real PostgreSQL HTTP suite for both URI forms, error
+precedence, no-store/request ID, and existing-cookie revocation.
+Controller tests verify the authorization call occurs only after the
+owner check and before read service execution; policy tests cover the
+canonical permission predicate and wrong realms. Full CI, PostgreSQL
+and generated contract drift checks remain required. Reverting this
+slice restores the prior handler and repository-only authorization.

@@ -10,6 +10,11 @@ export function reviewOperatorIds(config: unknown): string[] {
     .sort();
 }
 
+// Shared by HTTP policy and the transaction-time inbox fence.
+export function isAdminReviewOperator(config: unknown, recipientId: string): boolean {
+  return reviewOperatorIds(config).includes(recipientId);
+}
+
 export const pendingReviewSource: Prisma.TrainerApplicationWhereInput = {
   status: 'PENDING',
   applicant: {

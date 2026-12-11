@@ -25,3 +25,5 @@ export {
   adminNotificationInboxQuerySchema,
   type AdminNotificationInboxQuery,
 } from './domain/notification-inbox.policy.js';
+
+export { isAdminReviewOperator } from './domain/admin-notification.policy.js';

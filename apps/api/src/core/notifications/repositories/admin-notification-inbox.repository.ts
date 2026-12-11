@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '#prisma/client';
 import { PrismaService } from '#infra/database/index';
-import { adminInboxWhere, reviewOperatorIds } from '../domain/admin-notification.policy.js';
+import { adminInboxWhere, isAdminReviewOperator } from '../domain/admin-notification.policy.js';
 import {
   decodeInboxCursor,
   encodeInboxCursor,
@@ -33,7 +33,7 @@ export class AdminNotificationInboxRepository {
       now: Date,
     ) => Promise<T>,
   ): Promise<T> {
-    if (!reviewOperatorIds(this.config.get('SUPERADMIN_USER_IDS')).includes(recipientId))
+    if (!isAdminReviewOperator(this.config.get('SUPERADMIN_USER_IDS'), recipientId))
       throw new ForbiddenException('Insufficient administrative permissions');
     return this.prisma.$transaction(async (tx) => {
       const users = await tx.$queryRaw<
@@ -41,7 +41,7 @@ export class AdminNotificationInboxRepository {
       >`SELECT id FROM users WHERE id = ${recipientId} AND role = 'ADMIN' AND status = 'ACTIVE' AND deleted_at IS NULL FOR SHARE`;
       if (
         !users.length ||
-        !reviewOperatorIds(this.config.get('SUPERADMIN_USER_IDS')).includes(recipientId)
+        !isAdminReviewOperator(this.config.get('SUPERADMIN_USER_IDS'), recipientId)
       )
         throw new ForbiddenException('Insufficient administrative permissions');
       const now = new Date();
