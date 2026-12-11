@@ -663,3 +663,31 @@ Existing lifecycle, concurrency and ownership tests remain required.
 Full PostgreSQL execution requires CI confirmation. Rollback: revert
 this isolated slice. Remaining Athlete feature controllers are not
 covered by this WorkoutsController completion.
+
+### AUTHZ05.6 — Athlete exercise trainer access
+
+Following #1642 (base `930b793255bbc1e5389a86f26720363f0fbf2982`),
+opt in list, grant and revoke of an owner's personal exercise access
+(six operations including v1 aliases). The feature-local
+ExerciseTrainerAccessAuthorizationPolicy admits the verified ordinary
+realm after DTO validation. Preserve both ordinary roles, the exact
+denial message, fresh persisted Athlete capability and explicit Admin
+exclusion. Existing owner-scoped queries, active relationship and
+recipient capability checks, selected-trainer visibility, lock order,
+idempotent revocation and transaction fences remain authoritative.
+No new resource grant, extra DB reads or core service/repository changes.
+
+Policy/controller tests exercise both ordinary roles, denial before
+service access, and fresh persisted capability rejection. Extend the
+existing HTTP/PostgreSQL grant fixture for both URI forms with Admin
+and anonymous denial, foreign owner and recipient denial, invalid DTO
+precedence, unchanged grant row, and bearer grant/list/revoke with
+cookie parity. Existing relationship, visibility and concurrency tests
+remain required. Actual PostgreSQL execution needs CI confirmation.
+No schema, contract, dependency or global guard changes.
+
+Body measurements is deferred pending a separate eligibility review:
+its existing owner-only contract does not impose the workout/exercise
+Athlete capability rule. Do not silently introduce an Admin-role or
+other capability restriction through the ordinary principal adapter.
+Revert the isolated trainer-access slice for rollback.
