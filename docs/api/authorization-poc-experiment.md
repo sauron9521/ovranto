@@ -16,7 +16,7 @@ existing guard, or deployment configuration is changed.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @ovranto/api test src/common/authorization/test/authorization-poc.spec.ts
+pnpm --filter @ovranto/api test authorization-poc authorization-principal-poc authorization-rbac-poc authorization-admin-poc authorization-relationship-poc authorization-exercise-poc authorization-events-poc
 ```
 
 The first 20 tests cover authenticated and guest requests, controller and
@@ -102,8 +102,88 @@ driver-call counts inside the capability read boundary, one capability
 lookup per request, and denial after persisted Trainer or session revocation.
 Authentication SQL is outside this measured scope. It uses the existing
 test database guard plus a loopback-only constraint. No production route is
-added. Local PostgreSQL is unavailable and Docker is inactive; the fixture
-is typechecked but execution remains pending in disposable GitHub CI.
+added. Local PostgreSQL is unavailable and Docker is inactive. The original
+three integration cases passed in disposable GitHub CI (see evidence below).
+
+## AUTHZ02.7 — decision proposal (2026-12-11)
+
+### Verified evidence
+
+The immutable experiment commit
+`90874ee90c36cffc4d5c2cb92cbc713286af5b07` passed
+[CI](https://github.com/sauron9521/ovranto/actions/runs/48817287710)
+and [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/48817287633).
+The [PostgreSQL shard 1](https://github.com/sauron9521/ovranto/actions/runs/48817287710/job/150096678589)
+log explicitly records all three original authorization integration tests
+passing. The two API shards ran 1,039 passing tests, two skipped. CI passed
+the existing dependency audit thresholds. A separate full lockfile audit
+on December 11 reported eight advisories (two low, five moderate, one high;
+no critical); none named the candidate package. Production audit reported
+five moderate advisories. This is point-in-time evidence, not a claim of
+a vulnerability-free dependency graph.
+
+The checked-in OpenAPI at the current base has 222 paths, 282 operations,
+140 neutral/v1 pairs with matching operation-level security metadata, and
+two neutral-only health operations. There are 42 undeclared-security
+operations and 28 Admin-cookie operations. The additional pair since
+AUTHZ01.2 is GET /admin/dashboard/metrics and its v1 alias. The route-local
+AdminDashboardMetricsGuard runs after explicit Admin authentication.
+Metadata equality still does not prove complete runtime authorization parity.
+
+This revision extends the real-app fixture with two additional cases:
+route-local AuthorizationGuard after the actual ordinary/Admin credential
+chain, including a synthetic legacy Admin password-only cookie, and a
+fresh locked capability read after a previously allowed preflight becomes
+stale. These cases are locally typechecked, not yet runtime-verified.
+They do not demonstrate TOTP proof, membership-v2 activation, or a
+concurrent write/revocation schedule.
+
+### Alternatives and recommendation
+
+| Alternative                       | Decision rationale                                                                                                                                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Retain current implementation     | Safe fallback; existing behavior, SQL and transaction invariants remain authoritative. No dependency or global interceptor change.                                                                           |
+| Official Nest authorization 1.0.0 | Preferred candidate for bounded adoption: typed policy dispatch and Nest integration, demonstrated compatibility in the PoC. Requires explicit owner approval, route-specific parity and controlled rollout. |
+| CASL                              | Not selected for this migration. Adds another policy model; no comparable runtime evidence or demonstrated unmet requirement. Reconsider only if the selected candidate cannot meet acceptance criteria.     |
+
+Recommend a **conditional GO for an AUTHZ03 foundation proposal**, not
+runtime activation. Keep the experiment draft separate; no merge of the
+experiment as a whole. The owner must approve production dependency
+adoption explicitly after review. Until then keep AUTHZ01 and AUTHZ02
+program gates open, existing guards authoritative, and Beta decisions
+independent of the optional package.
+
+### Proposed AUTHZ03 design
+
+- Pin the evaluated version, keep globalGuard false, and use a minimal
+  typed principal at the HTTP boundary. Admin realm/session provenance
+  comes from the authenticated provider and existing purpose/assurance
+  guards, not the user role or a header supplied by the caller.
+- Use policies owned by their feature, calling existing pure domain
+  decisions. Service policy checks must not add redundant database reads.
+  Never move ownership or transaction-time authorization out of SQL.
+- AuthorizationModule also installs a global error interceptor even when
+  its guard is disabled. Test both migrated and untouched error envelopes,
+  route registration, and DI composition before introducing it at runtime.
+- Prefer explicit call-site audit and bounded reason/permission labels.
+  Never forward raw diagnostics channel events, user payloads, tokens,
+  session records, transaction objects or arbitrary ability arguments.
+- Start with a foundation-only PR; then a separately reviewed bounded
+  Admin read slice consistent with AUTHZ04 and existing Admin rollout
+  gates. Continue Athlete, Trainer, Shared/Public and Worker in the
+  approved order. No new permission vocabulary or authority migration.
+- Rollback must be a clean revert of an isolated adoption slice to the
+  existing guards and service checks, with no schema/data change.
+  Re-run exact-head CI, API contract and relevant negative tests.
+  Do not use automatic fallback that grants on policy errors.
+- Before broader rollout, obtain a representative paired HTTP latency
+  measurement and query counts, and verify race/TOCTOU, Admin MFA,
+  authorization failures and rollback. No global authorization until all
+  effective registered routes have been classified and owner approves.
+
+Use the current single-agent GitHub Flow; prior Registry claims and
+historical worktrees are not part of this experiment. Retain DISK06
+as separate local maintenance. Do not activate staging or production.
 
 ## Remaining decision gates
 
@@ -120,4 +200,4 @@ is typechecked but execution remains pending in disposable GitHub CI.
 - Record the final ADR and explicit owner GO before production integration.
   Keep the experiment branch separate and transfer only reviewed slices.
 
-No AUTHZ stage is marked complete on the basis of this fixture.
+No AUTHZ program gate is marked complete on the basis of these fixtures alone.

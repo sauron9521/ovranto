@@ -1,13 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
-import { SessionService, TokenService } from '@nestjs/authentication';
-import { AuthorizationModule, AuthorizationService, Policy } from '@nestjs/authorization';
+import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
+import {
+  AuthorizationGuard,
+  AuthorizationModule,
+  AuthorizationService,
+  Can,
+  Policy,
+} from '@nestjs/authorization';
 import {
   Controller,
   ForbiddenException,
   Get,
   Inject,
   Req,
+  UseGuards,
+  type ExecutionContext,
   type INestApplication,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -21,11 +29,41 @@ import {
   type AccountCapabilities,
   type AccountCapabilitiesReader,
 } from '#core/accounts/public-api';
+import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
+import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.provider';
+import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
+import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
+import { hasAdminPermission } from '#common/rbac/admin-permissions';
+import type { Role } from '#prisma/client';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { createRequestDatabaseTiming } from '#common/request-context/request-database-timing';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 type Principal = { id: string };
+type RoutePrincipal = Principal & { role: Role };
+
+@Policy()
+class RealmCandidate {
+  ordinary(user: RoutePrincipal | null) {
+    return !!user && (user.role === 'ATHLETE' || user.role === 'TRAINER');
+  }
+  console(user: RoutePrincipal | null) {
+    return !!user && hasAdminPermission(user.role, 'admin.console.read', user.id);
+  }
+}
+
+@Controller('authorization-poc/admin')
+@AdminCookieRoute()
+@Authenticate({ providers: [AdminSessionCookieProvider] })
+@UseGuards(AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard)
+class AdminComparisonController {
+  @Get()
+  @Can(RealmCandidate, 'console')
+  read() {
+    return { allowed: true };
+  }
+}
 
 @Policy()
 class TrainerCandidate {
@@ -42,6 +80,13 @@ class ComparisonController {
     @Inject(ACCOUNT_CAPABILITIES_READER) private readonly accounts: AccountCapabilitiesReader,
     @Inject(AuthorizationService) private readonly authorization: AuthorizationService,
   ) {}
+
+  @Get('ordinary')
+  @UseGuards(AuthorizationGuard)
+  @Can(RealmCandidate, 'ordinary')
+  ordinary() {
+    return { allowed: true };
+  }
 
   @Get('baseline')
   async baseline(@Req() req: Request & { user: Principal }) {
@@ -69,6 +114,7 @@ describe('AUTHZ02 isolated composition with real PostgreSQL and ordinary credent
   let app: INestApplication;
   let prisma: PrismaService;
   let userId = '';
+  let adminId = '';
   let cookie = '';
   let bearer = '';
   const suffix = randomUUID();
@@ -83,9 +129,19 @@ describe('AUTHZ02 isolated composition with real PostgreSQL and ordinary credent
     const { AppModule } = await import('../../../src/app.module.js');
     const { AccountsModule } = await import('../../../src/core/accounts/accounts.module.js');
     const module = await Test.createTestingModule({
-      imports: [AppModule, AccountsModule, AuthorizationModule.forRoot({ globalGuard: false })],
-      controllers: [ComparisonController],
-      providers: [TrainerCandidate],
+      imports: [
+        AppModule,
+        AccountsModule,
+        AuthorizationModule.forRoot({
+          globalGuard: false,
+          getUser: (context: ExecutionContext) => {
+            const user = context.switchToHttp().getRequest<{ user?: RoutePrincipal }>().user;
+            return user ? { id: user.id, role: user.role } : null;
+          },
+        }),
+      ],
+      controllers: [ComparisonController, AdminComparisonController],
+      providers: [TrainerCandidate, RealmCandidate],
     })
       .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
@@ -113,6 +169,11 @@ describe('AUTHZ02 isolated composition with real PostgreSQL and ordinary credent
 
   afterAll(async () => {
     try {
+      if (prisma && adminId) {
+        await app.get(TokenService).revokeAll(adminId);
+        await app.get(SessionService).revokeAll(adminId);
+        await prisma.user.deleteMany({ where: { id: adminId } });
+      }
       if (prisma && userId) {
         await app.get(TokenService).revokeAll(userId);
         await app.get(SessionService).revokeAll(userId);
@@ -184,6 +245,66 @@ describe('AUTHZ02 isolated composition with real PostgreSQL and ordinary credent
         .get('/authorization-poc/' + path)
         .set('Cookie', revokedCookie)
         .expect(401);
+    }
+  });
+
+  it('checks route-local policies after the actual ordinary and Admin authentication chain', async () => {
+    const admin = await prisma.user.create({
+      data: {
+        email: 'authz-admin-' + suffix + '@example.test',
+        passwordHash: 'fixture-hash',
+        role: 'ADMIN',
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    // Synthetic legacy password-only record, issued through the real cookie
+    // session service. This does not claim TOTP or membership-v2 proof.
+    const issued = await sessions.create(adminId, { metadata: { purpose: 'admin' } });
+    const adminCookie = issued.cookie.split(';')[0]!;
+    const ordinaryAdmin = await app.get(SessionService).create(adminId);
+    const adminToken = 'Bearer ' + (await app.get(TokenService).issue(adminId)).accessToken;
+    const http = request(app.getHttpServer());
+    await http.get('/authorization-poc/admin').set('Cookie', adminCookie).expect(200);
+    await http.get('/authorization-poc/ordinary').set('Cookie', cookie).expect(200);
+    await http.get('/authorization-poc/ordinary').set('Authorization', bearer).expect(200);
+    await http.get('/authorization-poc/ordinary').set('Authorization', adminToken).expect(403);
+    await http.get('/authorization-poc/ordinary').set('Cookie', adminCookie).expect(401);
+    await http
+      .get('/authorization-poc/admin')
+      .set('Cookie', ordinaryAdmin.cookie.split(';')[0]!)
+      .expect(401);
+    await http.get('/authorization-poc/admin').set('Authorization', adminToken).expect(401);
+    await http.get('/authorization-poc/admin').set('Cookie', cookie).expect(401);
+    await http.get('/authorization-poc/admin').expect(401);
+    await http
+      .get('/authorization-poc/admin')
+      .set('Cookie', adminCookie)
+      .set('Origin', 'https://foreign.invalid')
+      .expect(403);
+    await sessions.revoke(issued.session.id, { userId: adminId });
+    await http.get('/authorization-poc/admin').set('Cookie', adminCookie).expect(401);
+  });
+
+  it('uses a fresh locked capability instead of an allowed stale preflight snapshot', async () => {
+    const accounts = app.get<AccountCapabilitiesReader>(ACCOUNT_CAPABILITIES_READER);
+    const authorization = app.get(AuthorizationService);
+    const principal = { id: userId };
+    const preflight = await accounts.getAccountCapabilities(userId);
+    expect(await authorization.can(TrainerCandidate, 'read', principal, preflight)).toBe(true);
+    await prisma.trainerProfile.update({ where: { userId }, data: { isActive: false } });
+    try {
+      await prisma.$transaction(async (tx) => {
+        const current = await accounts.getAccountCapabilitiesForWrite(tx, userId);
+        expect(current.trainer).toBe(false);
+        expect(await authorization.can(TrainerCandidate, 'read', principal, current)).toBe(false);
+        await expect(
+          authorization.authorize(TrainerCandidate, 'read', principal, current),
+        ).rejects.toThrow();
+      });
+    } finally {
+      await prisma.trainerProfile.update({ where: { userId }, data: { isActive: true } });
     }
   });
 });
