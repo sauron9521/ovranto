@@ -1,7 +1,7 @@
 import { enableUriVersioning } from '#common/http/uri-versioning';
 import { randomUUID } from 'node:crypto';
 
-import { PasswordHasher } from '@nestjs/authentication';
+import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -161,6 +161,109 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
     await http.post('/v2/training-programs').set('Cookie', ownerCookie).expect(404);
   });
 
+  it('preserves program and version authorization for all 13 handlers and both URI forms', async () => {
+    const http = request(app!.getHttpServer());
+    const tokens = app!.get(TokenService);
+    const [ownerId, otherId, athleteId] = userIds;
+    const bearer = async (id: string) => 'Bearer ' + (await tokens.issue(id)).accessToken;
+    const ownerBearer = await bearer(ownerId!);
+    const otherBearer = await bearer(otherId!);
+    const athleteBearer = await bearer(athleteId!);
+    const programPath = '/training-programs/' + oneVersionProgramId;
+    const draft = await prisma.trainingProgramVersion.findFirstOrThrow({
+      where: { programId: oneVersionProgramId, status: 'DRAFT' },
+    });
+    const versionPath = programPath + '/versions/' + draft.id;
+    const before = await prisma.trainingProgram.findUniqueOrThrow({
+      where: { id: oneVersionProgramId },
+      include: { versions: { orderBy: { id: 'asc' } } },
+    });
+    const revision = 'a'.repeat(64);
+    const routes = [
+      ['post', '/training-programs', { title: 'Denied creation' }, false],
+      ['get', '/training-programs', undefined, false],
+      ['get', programPath, undefined, true],
+      ['delete', programPath, undefined, true],
+      ['get', programPath + '/versions', undefined, true],
+      ['get', programPath + '/published-versions', undefined, true],
+      ['post', programPath + '/versions/drafts', undefined, true],
+      ['get', versionPath, undefined, true],
+      ['patch', versionPath, { title: 'Denied change' }, true],
+      ['get', versionPath + '/draft-content', undefined, true],
+      [
+        'patch',
+        versionPath + '/draft-content',
+        {
+          expectedRevision: revision,
+          changes: [{ kind: 'metadata', values: { title: 'Denied change' } }],
+        },
+        true,
+      ],
+      ['post', versionPath + '/publish', undefined, true],
+      ['post', versionPath + '/publish-reviewed', { expectedRevision: revision }, true],
+    ] as const;
+    for (const prefix of ['', '/v1']) {
+      for (const [method, path, body, foreignScoped] of routes) {
+        const call = () => {
+          const req = http[method](prefix + path);
+          return body ? req.send(body) : req;
+        };
+        await call().expect(401);
+        for (const [header, credential] of [
+          ['Cookie', athleteCookie],
+          ['Authorization', athleteBearer],
+        ] as const) {
+          const denied = await call().set(header, credential).expect(403);
+          expect(denied.body).toMatchObject({
+            statusCode: 403,
+            code: 'FORBIDDEN',
+            message: 'Only active trainers can manage training programs',
+          });
+          expect(denied.headers['cache-control']).toContain('no-store');
+          expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+        }
+        if (foreignScoped) {
+          await call().set('Cookie', otherTrainerCookie).expect(404);
+          await call().set('Authorization', otherBearer).expect(404);
+        }
+        if (method === 'get') {
+          const cookie = await call().set('Cookie', ownerCookie).expect(200);
+          const token = await call().set('Authorization', ownerBearer).expect(200);
+          expect(token.body).toEqual(cookie.body);
+        }
+      }
+      await http
+        .get(prefix + '/training-programs/not-a-uuid')
+        .set('Authorization', athleteBearer)
+        .expect(400);
+      await http
+        .patch(prefix + versionPath + '/draft-content')
+        .set('Cookie', athleteCookie)
+        .send({ expectedRevision: revision, changes: [] })
+        .expect(400);
+      await http
+        .post(prefix + versionPath + '/publish-reviewed')
+        .set('Authorization', athleteBearer)
+        .send({ expectedRevision: 'invalid' })
+        .expect(400);
+      expect(
+        (
+          await http
+            .get(prefix + '/training-programs')
+            .set('Authorization', otherBearer)
+            .expect(200)
+        ).body.data,
+      ).toEqual([]);
+    }
+    expect(
+      await prisma.trainingProgram.findUniqueOrThrow({
+        where: { id: oneVersionProgramId },
+        include: { versions: { orderBy: { id: 'asc' } } },
+      }),
+    ).toEqual(before);
+    expect(await prisma.trainingProgram.count({ where: { trainerId: athleteId! } })).toBe(0);
+  }, 30_000);
+
   it.each([
     { name: 'legacy', prefix: '', otherPrefix: '/v1' },
     { name: 'v1', prefix: '/v1', otherPrefix: '' },
@@ -271,7 +374,37 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
         .set('Cookie', ownerCookie)
         .expect(200, edited.body);
 
-      const published = await post(versionPath + '/publish').expect(200);
+      const ownerBearer = 'Bearer ' + (await app!.get(TokenService).issue(userIds[0]!)).accessToken;
+      const snapshot = await http
+        .get(prefix + versionPath + '/draft-content')
+        .set('Authorization', ownerBearer)
+        .expect(200);
+      const saved = await http
+        .patch(prefix + versionPath + '/draft-content')
+        .set('Authorization', ownerBearer)
+        .send({
+          expectedRevision: snapshot.body.revision,
+          changes: [{ kind: 'metadata', values: { title: 'Reviewed strength plan' } }],
+        })
+        .expect(200);
+      expect(saved.body.version.title).toBe('Reviewed strength plan');
+      expect(saved.body.revision).not.toBe(snapshot.body.revision);
+      await http
+        .patch(prefix + versionPath + '/draft-content')
+        .set('Cookie', ownerCookie)
+        .send({
+          expectedRevision: snapshot.body.revision,
+          changes: [{ kind: 'metadata', values: { title: 'Stale edit' } }],
+        })
+        .expect(409);
+      const published =
+        prefix === '/v1'
+          ? await http
+              .post(prefix + versionPath + '/publish-reviewed')
+              .set('Authorization', ownerBearer)
+              .send({ expectedRevision: saved.body.revision })
+              .expect(200)
+          : await post(versionPath + '/publish').expect(200);
       expect(published.body.status).toBe('PUBLISHED');
       await http
         .patch(otherPrefix + versionPath)

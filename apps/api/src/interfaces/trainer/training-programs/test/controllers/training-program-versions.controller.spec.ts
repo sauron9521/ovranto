@@ -27,13 +27,16 @@ describe('TrainingProgramVersionsController', () => {
     publishVersion: vi.fn(),
     publishReviewedVersion: vi.fn(),
   };
+  const authorization = { authorize: vi.fn() };
   let controller: TrainingProgramVersionsController;
   const actor: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
     controller = new TrainingProgramVersionsController(
       service as unknown as TrainingProgramsService,
+      authorization as never,
     );
   });
 
@@ -43,16 +46,25 @@ describe('TrainingProgramVersionsController', () => {
       status: 'PUBLISHED',
     });
 
-    await controller.publishVersion('program-1', 'version-1', actor);
+    await controller.publishVersion('program-1', 'version-1', {
+      ...actor,
+      role: 'TRAINER',
+      realm: 'ordinary',
+    });
 
     expect(service.publishVersion).toHaveBeenCalledWith('program-1', 'version-1', actor);
   });
 
   it('forwards the required reviewed revision without changing the owner context', async () => {
     const revision = 'a'.repeat(64);
-    await controller.publishReviewedVersion('program-1', 'version-1', actor, {
-      expectedRevision: revision,
-    });
+    await controller.publishReviewedVersion(
+      'program-1',
+      'version-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      {
+        expectedRevision: revision,
+      },
+    );
     expect(service.publishReviewedVersion).toHaveBeenCalledExactlyOnceWith(
       'program-1',
       'version-1',
@@ -72,7 +84,9 @@ describe('TrainingProgramVersionsController', () => {
 
   it('lists versions without changing the actor or program ID', async () => {
     service.findVersions.mockResolvedValue([]);
-    await expect(controller.findVersions('program-1', actor)).resolves.toEqual([]);
+    await expect(
+      controller.findVersions('program-1', { ...actor, role: 'TRAINER', realm: 'ordinary' }),
+    ).resolves.toEqual([]);
     expect(service.findVersions).toHaveBeenCalledWith('program-1', actor);
   });
 
@@ -80,13 +94,21 @@ describe('TrainingProgramVersionsController', () => {
     const page = { data: [], nextBeforeVersion: null };
     const query = { limit: 20, beforeVersion: 41 };
     service.findPublishedVersions.mockResolvedValue(page);
-    await expect(controller.findPublishedVersions('program-1', actor, query)).resolves.toBe(page);
+    await expect(
+      controller.findPublishedVersions(
+        'program-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        query,
+      ),
+    ).resolves.toBe(page);
     expect(service.findPublishedVersions).toHaveBeenCalledWith('program-1', actor, query);
   });
 
   it('creates a new draft from an existing program', async () => {
     service.createNextDraft.mockResolvedValue({ id: 'draft-2' });
-    await expect(controller.createNextDraft('program-1', actor)).resolves.toEqual({
+    await expect(
+      controller.createNextDraft('program-1', { ...actor, role: 'TRAINER', realm: 'ordinary' }),
+    ).resolves.toEqual({
       id: 'draft-2',
     });
     expect(service.createNextDraft).toHaveBeenCalledWith('program-1', actor);
@@ -94,7 +116,13 @@ describe('TrainingProgramVersionsController', () => {
 
   it('retrieves a version with actor context', async () => {
     service.findVersion.mockResolvedValue({ id: 'version-1' });
-    await expect(controller.findVersion('program-1', 'version-1', actor)).resolves.toEqual({
+    await expect(
+      controller.findVersion('program-1', 'version-1', {
+        ...actor,
+        role: 'TRAINER',
+        realm: 'ordinary',
+      }),
+    ).resolves.toEqual({
       id: 'version-1',
     });
     expect(service.findVersion).toHaveBeenCalledWith('program-1', 'version-1', actor);
@@ -104,7 +132,12 @@ describe('TrainingProgramVersionsController', () => {
     const body = { title: 'Updated draft' };
     service.updateDraftVersion.mockResolvedValue({ id: 'version-1', ...body });
     await expect(
-      controller.updateDraftVersion('program-1', 'version-1', actor, body),
+      controller.updateDraftVersion(
+        'program-1',
+        'version-1',
+        { ...actor, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      ),
     ).resolves.toMatchObject(body);
     expect(service.updateDraftVersion).toHaveBeenCalledWith('program-1', 'version-1', actor, body);
   });

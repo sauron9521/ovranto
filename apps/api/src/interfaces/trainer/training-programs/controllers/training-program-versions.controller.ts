@@ -1,6 +1,10 @@
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTrainerProgram } from '../policies/trainer-program-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -39,7 +43,6 @@ import {
   trainingProgramIdSchema,
   trainingProgramVersionIdSchema,
   type QueryPublishedTrainingProgramVersionsDto,
-  type TrainingProgramActor,
   type UpdateTrainingProgramDraftDto,
   updateTrainingProgramDraftSchema,
 } from '#core/training-programs/public-api';
@@ -50,7 +53,10 @@ import {
 @Controller('training-programs')
 @Authenticate()
 export class TrainingProgramVersionsController {
-  constructor(private readonly trainingProgramsService: TrainingProgramsService) {}
+  constructor(
+    private readonly trainingProgramsService: TrainingProgramsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   // VERSIONS
 
@@ -63,11 +69,12 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId/versions')
   @ApiOkResponse({ schema: { type: 'array', items: trainingProgramVersionListItemSchema } })
-  findVersions(
+  async findVersions(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findVersions(programId, actor);
   }
 
@@ -80,13 +87,14 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId/published-versions')
   @ApiOkResponse({ schema: publishedTrainingProgramVersionsResponseSchema })
-  findPublishedVersions(
+  async findPublishedVersions(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: queryPublishedTrainingProgramVersionsSchema })
     query: QueryPublishedTrainingProgramVersionsDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findPublishedVersions(programId, actor, query);
   }
 
@@ -94,11 +102,12 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/drafts')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
-  createNextDraft(
+  async createNextDraft(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.createNextDraft(programId, actor);
   }
 
@@ -111,13 +120,14 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
-  findVersion(
+  async findVersion(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findVersion(programId, versionId, actor);
   }
 
@@ -129,15 +139,16 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
-  updateDraftVersion(
+  async updateDraftVersion(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: updateTrainingProgramDraftSchema })
     body: UpdateTrainingProgramDraftDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.updateDraftVersion(programId, versionId, actor, body);
   }
 
@@ -150,11 +161,12 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':programId/versions/:versionId/draft-content')
   @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
-  findDraftContent(
+  async findDraftContent(
     @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.findDraftContent(programId, versionId, actor);
   }
 
@@ -162,12 +174,13 @@ export class TrainingProgramVersionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':programId/versions/:versionId/draft-content')
   @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
-  saveDraftContent(
+  async saveDraftContent(
     @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: saveTrainingProgramDraftSchema }) body: SaveTrainingProgramDraftDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.saveDraftContent(programId, versionId, actor, body);
   }
 
@@ -176,13 +189,14 @@ export class TrainingProgramVersionsController {
   @Post(':programId/versions/:versionId/publish')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   @HttpCode(HttpStatus.OK)
-  publishVersion(
+  async publishVersion(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.publishVersion(programId, versionId, actor);
   }
   @StableHttpOperation(
@@ -194,12 +208,13 @@ export class TrainingProgramVersionsController {
   @Post(':programId/versions/:versionId/publish-reviewed')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   @HttpCode(HttpStatus.OK)
-  publishReviewedVersion(
+  async publishReviewedVersion(
     @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: publishReviewedVersionSchema }) body: PublishReviewedVersionDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.publishReviewedVersion(
       programId,
       versionId,
