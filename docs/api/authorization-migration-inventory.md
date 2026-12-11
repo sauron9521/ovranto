@@ -145,3 +145,132 @@ PoC artifacts: exact package/version and dependency review; comparison test repo
 - Reuse #288 and the existing real PostgreSQL capability-revocation, persisted Admin session/MFA, session-store and cross-product tests. Extend only uncovered cases. Existing green CI is historical baseline, not new package evidence.
 - Coordinate with Admin #290/#552 membership R4/R5 and Background Worker tasks before their respective stages. No requirement to finish optional library migration before Beta if current required security gates are met and the owner records no-go.
 - Maintain the existing AUTHZ01–AUTHZ10 sequence in #1608. Mark AUTHZ01 accepted only after the remaining route-level evidence and ADR review, not merely after this document merges.
+
+## AUTHZ03 foundation — approved preparation (2026-12-11)
+
+The owner approved preparing the production foundation following the
+[AUTHZ02 experiment](https://github.com/sauron9521/ovranto/pull/1628).
+The isolated experiment at `90874ee90c36cffc4d5c2cb92cbc713286af5b07`
+passed both required workflow families, including the three new
+PostgreSQL comparison tests. The extended experiment at
+`3954f5eccc85a2ff57e8b4facf3f008dab463fca` must also pass before
+foundation acceptance. Do not merge the experimental branch wholesale.
+
+This slice pins the vetted `@nestjs/authorization@1.0.0` as an API
+runtime dependency and prepares a non-global, non-activated
+ApiAuthorizationModule. It is not imported into the production HTTP or
+Worker composition. The upstream module registers a global error
+interceptor even with globalGuard false; activation remains a separate
+reviewed step with real-app regression evidence.
+
+The initial principal adapter projects only authenticated ordinary
+Athlete/Trainer UUID identity and role from the server-side HTTP request
+after AuthenticationGuard. It rejects privileged routes, Admin-purpose
+sessions, mismatched or pending sessions and unsupported transports.
+It is not a capability check or an Admin principal adapter. A subsequent
+slice must establish actual Admin cookie provenance and required assurance
+before any privileged policy consumes a principal. Do not infer Admin
+authority from a role, a route marker or any client-provided value.
+
+Policies belong to their owning features; reuse canonical decisions,
+persisted capability reads, scoped SQL and transaction-time fences.
+Do not send full user records, sessions or transaction objects to
+authorization events. Existing guards, permissions, contracts and
+deployment behavior remain unchanged. No global authorization, Admin
+membership cutover, Beta or release approval follows from this slice.
+
+Rollback before activation is a straightforward revert of the module,
+adapter, tests and exact dependency/lockfile change. Use current
+Single-Agent GitHub Flow, preserving historical Registry data.
+
+### AUTHZ03.2 — Admin principal preparation
+
+The final AUTHZ02 commit `3954f5eccc85a2ff57e8b4facf3f008dab463fca`
+passed [CI](https://github.com/sauron9521/ovranto/actions/runs/48820155275)
+and [Web Integration](https://github.com/sauron9521/ovranto/actions/runs/48820155276).
+The [PostgreSQL job](https://github.com/sauron9521/ovranto/actions/runs/48820155275/job/150106632749)
+explicitly records all five PoC integration cases passing.
+
+The foundation now provides a discriminated HTTP principal union. Admin
+projection requires a marked route and request-local evidence from the
+concrete AdminSessionAuth provider, bound to the exact validated user
+and session objects and their unchanged identity/assurance metadata.
+The provider still uses the canonical cookie and assurance validation;
+its existing return values and denial behavior are unchanged. Evidence
+is cleared before a new validation, stored only in a request-keyed
+WeakMap, and never exposed in the projected principal. The minimal
+Admin identity exposes only UUID, realm, legacy role and assurance
+(legacy-password or TOTP), not session IDs or credentials.
+
+A principal is not authorization. Keep explicit Admin cookie provider
+selection, AdminOriginGuard, AdminSessionPurposeGuard, fresh permission
+and step-up checks, existing audit, and transaction fences. The new
+module remains absent from production composition. No membership-v2
+cutover, Worker principal or public-route migration is included.
+
+Provider tests cover the legacy and TOTP projection using test records,
+reference replacement, altered metadata, request isolation, failed
+revalidation and demotion. The new disposable PostgreSQL HTTP fixture
+imports the actual foundation with AppModule and exercises the legacy
+cookie realm and cross-credential denials. Real TOTP issuance is not
+established by these projection tests. A null projection maps to the
+vendor's unauthenticated 401; an authenticated ordinary ADMIN identity
+rejected by this adapter can therefore differ from an existing route's 403. Resolve route-specific error parity before activating any such
+guard; do not weaken the existing ordinary realm restrictions.
+
+### AUTHZ03.3 — Feature-owned policy execution and denial semantics
+
+The module's HTTP principal resolver distinguishes a missing authenticated
+identity from an authenticated identity that cannot enter the required
+realm. The first remains null (vendor 401 on denial); the latter throws a
+generic ForbiddenException (403) before policy evaluation. Neither an
+invalid projection nor an unsupported transport can yield a policy grant.
+Rejected identity data is not forwarded to vendor events. This boundary
+is for authenticated opt-in HTTP routes, not public or optional route
+migration. Route-specific business exceptions and their envelopes remain
+part of each subsequent migration's parity requirements.
+
+The first feature-owned candidate is AdminDashboardAuthorizationPolicy
+under interfaces/admin/dashboard/policies. It delegates to the existing
+hasAdminPermission and operator allowlist parser, reads current
+configuration and denies guests and ordinary principals. It introduces
+no permission vocabulary, database reads or independent authority.
+It is not registered in a production feature module yet. Local tests
+compare it against AdminDashboardMetricsGuard and cover malformed,
+duplicate and changed allowlists. The real-app test-only fixture
+also exercises the feature policy with the actual Admin cookie provider.
+Its PostgreSQL execution remains a CI acceptance gate.
+
+For subsequent slices, keep Nest policy classes at the owning interface
+or application feature boundary, register them only in the consuming
+module, and import ApiAuthorizationModule once through its explicit
+module boundary. Keep shared domain predicates framework-independent.
+Use the authenticated minimal principal; resource access stays in scoped
+repositories and transaction checks. Do not put transaction clients,
+credentials, raw records or arbitrary private resource arguments into
+vendor policy events. Do not mechanically translate role overrides into
+cumulative Can requirements. No simultaneous old/new enforcement on
+the same permission after the reviewed migration.
+
+The first bounded AUTHZ04 candidate remains GET /admin/dashboard/metrics
+and its v1 alias, using the existing Admin cookie/origin/purpose guards,
+rate limit, service, response schema and audit. Review outstanding Admin
+gates before activation. Production HTTP/Worker composition and all real
+route guards remain unchanged by this foundation revision.
+
+#### AUTHZ03 JWT projection regression
+
+[API E2E shard 1](https://github.com/sauron9521/ovranto/actions/runs/48822807658/job/150116326945)
+at `61f9ddf4f8c7e603353d9659e4ed8fad888f523e` failed because the
+ordinary principal adapter assumed every non-null authentication session
+was a persisted cookie record. JwtBearerProvider instead exposes its
+verified claim set as the session. A valid ordinary bearer was forbidden.
+
+The adapter now distinguishes the cookie owner field from the verified
+JWT subject and numeric timestamp fields, rejects ambiguous or malformed
+shapes and preserves the server-resolved user role. It does not decode
+or trust caller headers, nor does it change Admin cookie provenance.
+A real signed JWT HTTP regression fixture exercises the actual vendor
+provider without PostgreSQL, in addition to malformed-session unit
+cases. The existing PostgreSQL assertion remains unchanged; full CI
+must confirm the fix before merge.
