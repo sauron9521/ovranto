@@ -4,6 +4,7 @@ import { NotificationsModule } from '../notifications.module.js';
 import { NotificationWorkerModule } from '../notification-worker.module.js';
 import { NotificationWorkerMetricsModule } from '#common/http-metrics/notification-worker-metrics.module';
 import * as publicApi from '../public-api.js';
+import { isAdminReviewOperator } from '../domain/admin-notification.policy.js';
 import { OutboxDispatchRepository } from '../repositories/outbox-dispatch.repository.js';
 import { OutboxDispatchService } from '../services/outbox-dispatch.service.js';
 import { NotificationEmailSender } from '../delivery/notification-email.sender.js';
@@ -57,19 +58,21 @@ describe('NotificationsModule public boundary', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, NotificationsModule) ?? []).toEqual([]);
   });
 
-  it('exposes settings and the transaction-local publication contract', () => {
+  it('exposes only the settings, inbox, review permission and publication contracts', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
       'AdminNotificationInboxService',
       'NotificationInboxService',
       'NotificationSettingsService',
       'adminNotificationInboxQuerySchema',
       'inboxEventTypes',
+      'isAdminReviewOperator',
       'notificationInboxQuerySchema',
       'notificationSettingsPatchSchema',
       'publishOutboxEvent',
       'publishProgramAssignmentTransition',
       'reminderLeadMinutes',
     ]);
+    expect(publicApi.isAdminReviewOperator).toBe(isAdminReviewOperator);
     expect(publicApi.notificationSettingsPatchSchema).toBe(notificationSettingsPatchSchema);
     expect(publicApi.reminderLeadMinutes).toBe(reminderLeadMinutes);
     expect(Object.getOwnPropertyNames(publicApi.NotificationSettingsService.prototype)).toEqual([
