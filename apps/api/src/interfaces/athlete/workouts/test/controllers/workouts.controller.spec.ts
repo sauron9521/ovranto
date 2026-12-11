@@ -1,3 +1,4 @@
+import { WorkoutLifecycleAuthorizationPolicy } from '../../policies/workout-lifecycle-authorization.policy.js';
 import { WorkoutReadAuthorizationPolicy } from '../../policies/workout-read-authorization.policy.js';
 import { WorkoutsController } from '../../controllers/workouts.controller.js';
 import { WorkoutsService, type WorkoutActor } from '#core/workouts/public-api';
@@ -112,7 +113,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-1', status: 'IN_PROGRESS' };
     service.start.mockResolvedValue(result);
 
-    await expect(controller.start('workout-1', athlete)).resolves.toBe(result);
+    await expect(controller.start('workout-1', principal)).resolves.toBe(result);
     expect(service.start).toHaveBeenCalledWith('workout-1', athlete);
   });
 
@@ -129,7 +130,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-1', status: 'COMPLETED' };
     service.complete.mockResolvedValue(result);
 
-    await expect(controller.complete('workout-1', athlete)).resolves.toBe(result);
+    await expect(controller.complete('workout-1', principal)).resolves.toBe(result);
     expect(service.complete).toHaveBeenCalledWith('workout-1', athlete);
   });
 
@@ -137,7 +138,7 @@ describe('WorkoutsController', () => {
     const result = { id: 'workout-1', status: 'CANCELLED' };
     service.cancel.mockResolvedValue(result);
 
-    await expect(controller.cancel('workout-1', athlete)).resolves.toBe(result);
+    await expect(controller.cancel('workout-1', principal)).resolves.toBe(result);
     expect(service.cancel).toHaveBeenCalledWith('workout-1', athlete);
   });
 
@@ -206,8 +207,10 @@ describe('WorkoutsController', () => {
     expect(service.findMany).not.toHaveBeenCalled();
     expect(service.findOne).not.toHaveBeenCalled();
     expect(service.exportCompleted).not.toHaveBeenCalled();
-    await controller.start('workout-1', athlete);
-    expect(service.start).toHaveBeenCalledExactlyOnceWith('workout-1', athlete);
+    await controller.update('workout-1', athlete, { title: 'Unchanged mutation path' });
+    expect(service.update).toHaveBeenCalledExactlyOnceWith('workout-1', athlete, {
+      title: 'Unchanged mutation path',
+    });
     expect(authorization.authorize).toHaveBeenCalledTimes(3);
   });
 
@@ -219,4 +222,42 @@ describe('WorkoutsController', () => {
       role: 'TRAINER',
     });
   });
+
+  it.each(['start', 'complete', 'cancel'] as const)(
+    'authorizes %s before delegating the original identity and ID',
+    async (method) => {
+      const trainer = { ...principal, role: 'TRAINER' } as const;
+      const result = { id: 'workout-1' };
+      service[method].mockResolvedValue(result);
+      await expect(controller[method]('workout-1', trainer)).resolves.toBe(result);
+      expect(authorization.authorize).toHaveBeenCalledExactlyOnceWith(
+        WorkoutLifecycleAuthorizationPolicy,
+        'requireTransitionPersonalWorkout',
+        trainer,
+      );
+      expect(service[method]).toHaveBeenCalledExactlyOnceWith('workout-1', {
+        id: trainer.id,
+        role: 'TRAINER',
+      });
+      expect(authorization.authorize.mock.invocationCallOrder[0]).toBeLessThan(
+        service[method].mock.invocationCallOrder[0]!,
+      );
+    },
+  );
+
+  it.each(['start', 'complete', 'cancel'] as const)(
+    'denies %s before any service call',
+    async (method) => {
+      const admin = { realm: 'admin', id: athlete.id, role: 'ADMIN', assurance: 'totp' } as const;
+      for (const rejected of [null, admin]) {
+        await expect(controller[method]('workout-1', rejected)).rejects.toThrow(
+          'Only athletes can manage personal workouts',
+        );
+      }
+      expect(authorization.authorize).not.toHaveBeenCalled();
+      authorization.authorize.mockRejectedValue(new Error('denied'));
+      await expect(controller[method]('workout-1', principal)).rejects.toThrow('denied');
+      expect(service[method]).not.toHaveBeenCalled();
+    },
+  );
 });

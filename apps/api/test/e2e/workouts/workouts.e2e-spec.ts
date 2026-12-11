@@ -3797,7 +3797,7 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
     });
   });
 
-  it('keeps workout reads personal across both URI forms and ordinary credential types', async () => {
+  it('keeps workout reads and lifecycle transitions personal across both URI forms and ordinary credential types', async () => {
     const http = request(app!.getHttpServer());
     const sessions = app!.get(SessionService);
     const tokens = app!.get(TokenService);
@@ -3880,6 +3880,30 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
             expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
           }
         }
+        for (const transition of ['start', 'complete', 'cancel']) {
+          const uri = prefix + '/workouts/' + ownerWorkout + '/' + transition;
+          await http.post(uri).expect(401);
+          await http.post(uri).set('Cookie', dedicatedAdminCookie).expect(401);
+          await http.post(uri).set('Cookie', otherAthleteCookie).expect(404);
+          await http.post(uri).set('Authorization', otherToken).expect(404);
+          for (const [header, credential] of [
+            ['Cookie', adminOrdinaryCookie],
+            ['Authorization', adminToken],
+          ] as const) {
+            const denied = await http.post(uri).set(header, credential).expect(403);
+            expect(denied.body).toMatchObject({
+              statusCode: 403,
+              code: 'FORBIDDEN',
+              message: 'Only athletes can manage personal workouts',
+            });
+            expect(denied.headers['cache-control']).toContain('no-store');
+            expect(denied.headers['x-request-id']).toBe(denied.body.requestId);
+          }
+          await http
+            .post(prefix + '/workouts/not-an-id/' + transition)
+            .set('Cookie', adminOrdinaryCookie)
+            .expect(400);
+        }
         await http
           .get(prefix + '/workouts/not-an-id')
           .set('Cookie', adminOrdinaryCookie)
@@ -3887,6 +3911,36 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
         await http
           .get(prefix + '/workouts/' + ownerWorkout + '/export?locale=invalid')
           .set('Authorization', adminToken)
+          .expect(400);
+      }
+      expect(
+        await prisma.workout.count({
+          where: { id: { in: fixtureIds }, status: 'COMPLETED' },
+        }),
+      ).toBe(2);
+
+      for (const [athleteId, credential, prefix] of [
+        [ownerId, ownerToken, ''],
+        [trainerId, trainerToken, '/v1'],
+      ] as const) {
+        const planned = await prisma.workout.create({
+          data: {
+            athleteId,
+            createdById: athleteId,
+            title: 'Personal lifecycle fixture',
+            status: 'PLANNED',
+          },
+          select: { id: true },
+        });
+        fixtureIds.push(planned.id);
+        const cancelled = await http
+          .post(prefix + '/workouts/' + planned.id + '/cancel')
+          .set('Authorization', credential)
+          .expect(200);
+        expect(cancelled.body.status).toBe('CANCELLED');
+        await http
+          .post(prefix + '/workouts/' + planned.id + '/start')
+          .set('Authorization', credential)
           .expect(400);
       }
     } finally {
