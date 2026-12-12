@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { NotificationOwnerAuthorizationPolicy } from '../../policies/notification-owner-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
 import {
   MODULE_METADATA,
@@ -25,6 +27,10 @@ describe('SharedNotificationsApiModule controller registry', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedNotificationsApiModule)).toEqual([
       NotificationsModule,
       AccountsModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedNotificationsApiModule)).toEqual([
+      NotificationOwnerAuthorizationPolicy,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, NotificationsModule)).toEqual([]);
     expect(
