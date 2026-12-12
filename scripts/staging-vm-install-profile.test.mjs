@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { verifyVmLabCapacity } from './staging-vm-install-profile.mjs';
+import { validateInstallProfile, verifyVmLabCapacity } from './staging-vm-install-profile.mjs';
 
 const GiB = 1024 ** 3;
 const uuid = '50450258-8a24-4678-be33-e068a5fa931e';
@@ -52,4 +52,8 @@ test('live gate stops on reboot, disk changes, stale host data or low headroom',
       collect: () => ({ ...guest, guestFreeBytes: 29 * GiB }),
     }),
   );
+});
+
+test('VPS host readiness does not admit a privileged installer profile', () => {
+  assert.throws(() => validateInstallProfile({}, 'vps'));
 });

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { assertHomeSubnetAvailable, collectExistingCidrs } from './staging-home-addresses.mjs';
 import { execFileSync } from 'node:child_process';
-import { realpathSync, statfsSync } from 'node:fs';
+import { readFileSync, realpathSync, statfsSync } from 'node:fs';
+import { availableParallelism, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +12,35 @@ const reserved = new Set([80, 443, 3000, 3001, 3002, 3003, 3004]);
 const gib = 1024 ** 3;
 const dockerRoot = '/srv/docker';
 const vmDockerRoot = '/var/lib/docker';
+const hostProfiles = ['home', 'vm-lab', 'vps'];
+const vpsReserved = new Set([465, 5432, 6379, 8025, 20241]);
+const vpsMinimum = Object.freeze({ cpus: 4, memoryBytes: 8 * gib, freeBytes: 40 * gib });
+
+function readVpsPlatform() {
+  const release = readFileSync('/etc/os-release', 'utf8');
+  const field = (key) => {
+    const matches = release.split('\n').filter((line) => line.startsWith(key + '='));
+    assert.equal(matches.length, 1);
+    return matches[0].slice(key.length + 1).replace(/^"([^"]*)"$/, '$1');
+  };
+  return {
+    platform: process.platform,
+    architecture: process.arch,
+    osId: field('ID'),
+    osVersion: field('VERSION_ID'),
+    cpus: availableParallelism(),
+    memoryBytes: totalmem(),
+  };
+}
+
+function validateVpsPlatform(host) {
+  assert.equal(host.platform, 'linux');
+  assert.equal(host.architecture, 'x64');
+  assert.equal(host.osId, 'ubuntu');
+  assert.equal(host.osVersion, '24.04');
+  assert.ok(Number.isSafeInteger(host.cpus) && host.cpus >= vpsMinimum.cpus);
+  assert.ok(Number.isSafeInteger(host.memoryBytes) && host.memoryBytes >= vpsMinimum.memoryBytes);
+}
 const cleanEnv = { PATH: '/usr/bin:/bin', LANG: 'C', LC_ALL: 'C' };
 
 function execute(command, args) {
@@ -61,10 +91,11 @@ export function listeningPorts(text) {
 }
 
 export function validateHomeHostInventory(inventory, profile = 'home') {
-  assert.ok(profile === 'home' || profile === 'vm-lab');
+  assert.ok(hostProfiles.includes(profile));
   const lab = profile === 'vm-lab';
-  const expectedRoot = lab ? vmDockerRoot : dockerRoot;
-  const mountTarget = lab ? '/' : '/srv';
+  const dedicated = profile !== 'home';
+  const expectedRoot = dedicated ? vmDockerRoot : dockerRoot;
+  const mountTarget = dedicated ? '/' : '/srv';
   assert.equal(inventory.dockerActive, 'active');
   assert.equal(inventory.dockerEnabled, 'enabled');
   assert.equal(inventory.dockerRoot, expectedRoot);
@@ -99,10 +130,15 @@ export function validateHomeHostInventory(inventory, profile = 'home') {
     );
     assert.deepEqual(inventory.labeled[resource], []);
   }
-  if (lab) {
+  if (dedicated) {
     assert.deepEqual(inventory.containers, []);
     assert.deepEqual(inventory.volumes, []);
     assert.deepEqual([...inventory.networks].sort(), ['bridge', 'host', 'none']);
+  }
+  if (profile === 'vps') {
+    validateVpsPlatform(inventory.host);
+    assert.ok(inventory.freeBytes >= vpsMinimum.freeBytes);
+    assert.ok(!inventory.ports.some((p) => vpsReserved.has(p)));
   }
   assertHomeSubnetAvailable(inventory.existingCidrs);
   return { project, firstInstallInventory: 'PASS', deploymentAuthorized: false };
@@ -112,13 +148,14 @@ export function collectHomeHostInventory(
   run = execute,
   filesystem = { realpath: realpathSync, statfs: statfsSync },
   profile = 'home',
+  readPlatform = readVpsPlatform,
 ) {
-  assert.ok(profile === 'home' || profile === 'vm-lab');
+  assert.ok(hostProfiles.includes(profile));
   // Always address the local Unix socket explicitly; no inherited context,
   // DOCKER_HOST, TLS configuration, Compose settings or registry credentials.
   const docker = (...args) => run('docker', ['--host', 'unix:///var/run/docker.sock', ...args]);
   const root = docker('info', '--format', '{{.DockerRootDir}}');
-  assert.equal(root, profile === 'vm-lab' ? vmDockerRoot : dockerRoot);
+  assert.equal(root, profile === 'home' ? dockerRoot : vmDockerRoot);
   const canonical = filesystem.realpath(root);
   assert.equal(canonical, root);
   const staging = '/srv/ovranto/staging';
@@ -150,6 +187,7 @@ export function collectHomeHostInventory(
     JSON.parse(run('ip', ['-j', '-4', 'addr', 'show'])),
   );
   return {
+    ...(profile === 'vps' ? { host: readPlatform() } : {}),
     existingCidrs,
     dockerActive: run('systemctl', ['is-active', 'docker.service']),
     dockerEnabled: run('systemctl', ['is-enabled', 'docker.service']),
@@ -167,12 +205,15 @@ export function collectHomeHostInventory(
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    assert.deepEqual(process.argv.slice(2), ['first-install']);
+    const args = process.argv.slice(2);
+    const profile = args.length === 2 && args[1] === 'vps' ? 'vps' : 'home';
+    assert.deepEqual(args, profile === 'vps' ? ['first-install', 'vps'] : ['first-install']);
     // Read-only, but Docker access is root-equivalent. Run only from a
     // reviewed root-controlled installation if elevated privileges are needed.
-    validateHomeHostInventory(collectHomeHostInventory());
+    validateHomeHostInventory(collectHomeHostInventory(undefined, undefined, profile), profile);
     process.stdout.write(
-      'Home staging first-install host inventory PASS; no deployment authorized.\n',
+      (profile === 'vps' ? 'VPS' : 'Home') +
+        ' staging first-install host inventory PASS; no deployment authorized.\n',
     );
   } catch {
     process.stderr.write(

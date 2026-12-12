@@ -51,3 +51,29 @@ firewall enforcement, package installation or systemd behavior.
 The existing monthly ceiling is EUR 50. No procurement, real provisioning,
 DNS mutation or external staging is authorized by this slice. Production and
 Beta remain NO_GO.
+
+## VPS01 — dedicated VPS host readiness candidate
+
+Under #351 and INF09d, the owner-selected Contabo staging host is a separate
+candidate from home staging and the disposable VM lab. This does not replace
+the production hosting decision. The read-only inventory reuses the existing
+Docker, mount, empty-host, port and subnet checks, with an explicit VPS mode:
+
+```sh
+node scripts/staging-home-host.mjs first-install vps
+```
+
+Require Ubuntu 24.04 on Linux AMD64, at least four available logical CPUs,
+8 GiB of OS-visible memory (not advertised capacity), 40 GiB of available disk,
+and a canonical /var/lib/docker data root on the same ext4 root filesystem as
+/srv/ovranto/staging. Refuse existing containers, volumes, custom networks,
+occupied staging/dependency ports and overlapping staging subnets. Images
+already cached by digest are not deployment state.
+
+These are conservative candidate entry thresholds, not load-test evidence.
+Run elevated inventory only from a reviewed root-controlled installation.
+The result never authorizes deployment. VPS01 does not extend the privileged
+installer's accepted profiles, consume approvals, create secrets, start
+dependencies, alter firewall rules, enable the connector or authorize Beta.
+Signed release, restore, persistent service lifecycle and independent edge
+acceptance remain separate gates.

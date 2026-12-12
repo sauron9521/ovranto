@@ -169,3 +169,87 @@ test('explicit VM lab inventory retains common gates and is rejected by home pro
   ])
     assert.throws(() => validateHomeHostInventory({ ...inventory, ...change }, 'vm-lab'));
 });
+
+function vpsInventory() {
+  const { inventory } = fixture();
+  const mount = { target: '/', source: '/dev/test', fstype: 'ext4', 'maj:min': '8:1' };
+  return {
+    ...inventory,
+    dockerRoot: '/var/lib/docker',
+    canonicalDockerRoot: '/var/lib/docker',
+    srvMount: mount,
+    dockerMount: mount,
+    stagingMount: mount,
+    freeBytes: 40 * 1024 ** 3,
+    ports: [22],
+    containers: [],
+    volumes: [],
+    networks: ['bridge', 'host', 'none'],
+    host: {
+      platform: 'linux',
+      architecture: 'x64',
+      osId: 'ubuntu',
+      osVersion: '24.04',
+      cpus: 4,
+      memoryBytes: 8 * 1024 ** 3,
+    },
+  };
+}
+
+test('dedicated VPS inventory accepts boundary capacity but never authorizes installation', () => {
+  assert.deepEqual(validateHomeHostInventory(vpsInventory(), 'vps'), {
+    project: 'ovranto-staging-home',
+    firstInstallInventory: 'PASS',
+    deploymentAuthorized: false,
+  });
+  assert.throws(() => validateHomeHostInventory(vpsInventory(), 'home'));
+});
+
+test('VPS refuses unsuitable platform, insufficient resources and nonempty or conflicting host', () => {
+  for (const change of [
+    { platform: 'darwin' },
+    { architecture: 'arm64' },
+    { osId: 'debian' },
+    { osVersion: '26.04' },
+    { cpus: 3 },
+    { cpus: NaN },
+    { memoryBytes: 8 * 1024 ** 3 - 1 },
+  ]) {
+    const i = vpsInventory();
+    assert.throws(() => validateHomeHostInventory({ ...i, host: { ...i.host, ...change } }, 'vps'));
+  }
+  for (const change of [
+    { host: undefined },
+    { freeBytes: 40 * 1024 ** 3 - 1 },
+    { containers: ['unrelated'] },
+    { volumes: ['unrelated'] },
+    { networks: ['bridge', 'host', 'none', 'other'] },
+    { existingCidrs: ['172.30.240.0/24'] },
+    { ports: [22, 443] },
+    { ports: [22, 5432] },
+    { ports: [22, 6379] },
+    { ports: [22, 465] },
+    { ports: [22, 8025] },
+    { ports: [22, 20241] },
+  ]) {
+    assert.throws(() => validateHomeHostInventory({ ...vpsInventory(), ...change }, 'vps'));
+  }
+});
+
+test('VPS collector uses the dedicated data root and reads platform only for explicit VPS inventory', () => {
+  const f = fixture();
+  const expected = vpsInventory().host;
+  let reads = 0;
+  const platform = () => {
+    reads++;
+    return expected;
+  };
+  const run = (command, args) =>
+    command === 'docker' && args[2] === 'info' ? '/var/lib/docker' : f.run(command, args);
+  const observed = collectHomeHostInventory(run, f.filesystem, 'vps', platform);
+  assert.deepEqual(observed.host, expected);
+  assert.equal(observed.dockerRoot, '/var/lib/docker');
+  assert.equal(reads, 1);
+  collectHomeHostInventory(f.run, f.filesystem, 'home', platform);
+  assert.equal(reads, 1);
+});
