@@ -1,5 +1,9 @@
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeSharedAssignmentRead } from '../policies/shared-assignment-read-authorization.policy.js';
 import { Controller, Get, Param, Query, Version, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiBearerAuth, ApiCookieAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 
@@ -13,7 +17,6 @@ import {
   queryTrainingProgramAssignmentsSchema,
   trainingProgramAssignmentIdSchema,
   type QueryTrainingProgramAssignmentsDto,
-  type TrainingProgramActor,
 } from '#core/training-programs/public-api';
 
 @ApiTags('Training Programs')
@@ -22,7 +25,10 @@ import {
 @Controller('training-programs')
 @Authenticate()
 export class SharedTrainingProgramAssignmentsController {
-  constructor(private readonly trainingProgramsService: TrainingProgramsService) {}
+  constructor(
+    private readonly trainingProgramsService: TrainingProgramsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @StableHttpOperation(
     'TrainingProgramAssignmentsController',
@@ -32,11 +38,12 @@ export class SharedTrainingProgramAssignmentsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get('assignments')
   @ApiOkResponse({ schema: trainingAssignmentListResponseSchema })
-  findManyAssignments(
-    @CurrentUser() actor: TrainingProgramActor,
+  async findManyAssignments(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: queryTrainingProgramAssignmentsSchema })
     query: QueryTrainingProgramAssignmentsDto,
   ) {
+    const actor = await authorizeSharedAssignmentRead(this.authorization, principal);
     return this.trainingProgramsService.findManyAssignments(actor, query);
   }
 
@@ -48,13 +55,14 @@ export class SharedTrainingProgramAssignmentsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get('assignments/:assignmentId')
   @ApiOkResponse({ schema: trainingAssignmentPublicDetailsResponseSchema })
-  findOneAssignment(
+  async findOneAssignment(
     @Param('assignmentId', {
       schema: trainingProgramAssignmentIdSchema,
     })
     assignmentId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeSharedAssignmentRead(this.authorization, principal);
     return this.trainingProgramsService.findOneAssignmentDetails(assignmentId, actor);
   }
 }

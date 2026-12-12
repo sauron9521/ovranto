@@ -12,6 +12,10 @@ import {
 } from '@nestjs/common';
 
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeRelationshipParticipant } from '../policies/relationship-participant-authorization.policy.js';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -45,7 +49,10 @@ import {
 @Controller('trainer-athletes')
 @Authenticate()
 export class TrainerAthletesController {
-  constructor(private readonly trainerAthletesService: TrainerAthletesService) {}
+  constructor(
+    private readonly trainerAthletesService: TrainerAthletesService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
@@ -64,11 +71,12 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_findMany', summary: undefined })
   @RateLimit('read')
   @ApiOkResponse({ schema: trainerAthleteListResponseSchema })
-  findMany(
-    @CurrentUser() user: TrainerAthleteActor,
+  async findMany(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: queryTrainerAthletesSchema })
     query: QueryTrainerAthletesDto,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.findMany(user, query);
   }
 
@@ -77,10 +85,11 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_findOne', summary: undefined })
   @RateLimit('read')
   @ApiOkResponse({ schema: trainerAthletePublicResponseSchema })
-  findOne(
+  async findOne(
     @Param('id', { schema: trainerAthleteIdSchema }) id: string,
-    @CurrentUser() user: TrainerAthleteActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.findOne(id, user);
   }
 
@@ -89,10 +98,11 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_accept', summary: undefined })
   @ApiOkResponse({ schema: trainerAthleteResponseSchema })
   @HttpCode(HttpStatus.OK)
-  accept(
+  async accept(
     @Param('id', { schema: trainerAthleteIdSchema }) id: string,
-    @CurrentUser() user: TrainerAthleteActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.accept(id, user);
   }
 
@@ -101,10 +111,11 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_decline', summary: undefined })
   @ApiOkResponse({ schema: trainerAthleteResponseSchema })
   @HttpCode(HttpStatus.OK)
-  decline(
+  async decline(
     @Param('id', { schema: trainerAthleteIdSchema }) id: string,
-    @CurrentUser() user: TrainerAthleteActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.decline(id, user);
   }
 
@@ -113,12 +124,13 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_cancel', summary: undefined })
   @ApiOkResponse({ schema: trainerAthletePublicResponseSchema })
   @HttpCode(HttpStatus.OK)
-  cancel(
+  async cancel(
     @Param('id', { schema: trainerAthleteIdSchema }) id: string,
-    @CurrentUser() user: TrainerAthleteActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: terminateTrainerAthleteSchema })
     body: TerminateTrainerAthleteDto,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.cancel(id, user, body ?? {});
   }
 
@@ -127,12 +139,13 @@ export class TrainerAthletesController {
   @ApiOperation({ operationId: 'TrainerAthletesController_terminate', summary: undefined })
   @ApiOkResponse({ schema: trainerAthletePublicResponseSchema })
   @HttpCode(HttpStatus.OK)
-  terminate(
+  async terminate(
     @Param('id', { schema: trainerAthleteIdSchema }) id: string,
-    @CurrentUser() user: TrainerAthleteActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: terminateTrainerAthleteSchema })
     body: TerminateTrainerAthleteDto,
   ) {
+    const user = await authorizeRelationshipParticipant(this.authorization, principal);
     return this.trainerAthletesService.terminate(id, user, body ?? {});
   }
 }
