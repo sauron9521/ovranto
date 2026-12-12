@@ -1063,3 +1063,34 @@ AUTHZ08 worker review, owner/actor principal reconciliation,
 Admin session declarations, full global guard rehearsal and AUTHZ10
 acceptance remain outstanding. No production authority, dependency,
 schema, OpenAPI or global guard change. Rollback: revert this slice.
+
+### AUTHZ07.15 — Registered Admin session self-service
+
+Base `5d3c74b21e4caa9131a918e91871541ec5ca7da8`, after #1656.
+Opt in the two registered verified Admin session handlers (four OpenAPI
+operations, legacy and v1) through AdminSessionAuthorizationPolicy.
+Keep the dedicated cookie provider, AdminOriginGuard and
+AdminSessionPurposeGuard in their existing order; the local package
+guard follows them. The common principal resolver requires request-local
+cookie provenance and canonical provider-verified assurance. Self-service
+admits only the existing verified Admin realm with legacy-password or
+TOTP assurance. It is not an operator allowlist, business permission,
+step-up grant or membership-v2 cutover.
+
+Preserve the minimal session response and existing caller-scoped
+Admin session revoke-all command, cookie clearing, status and cache
+headers. No new database queries or transaction-time guarantees;
+existing storage and authentication rules remain authoritative.
+Public credential flows, pending-MFA sign-out and the unregistered
+persisted Admin endpoint mixins are unchanged. No activation of #290,
+#293, #294, #552 or membership authority. No schema, dependency,
+OpenAPI, core or global guard changes.
+
+Policy unit tests verify both existing assurances, guest/ordinary
+denials and unsupported assurance/role rejection. Metadata tests pin
+local guard ordering and the exact route declarations. Existing real
+PostgreSQL Admin session/realm/MFA and revocation regressions remain
+required in CI; no new expanded HTTP matrix. AUTHZ08, owner/actor
+principal reconciliation, global guard double-execution prevention
+and differential/staging acceptance remain open. Rollback: revert
+this slice.

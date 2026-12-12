@@ -1,3 +1,5 @@
+import { AuthorizationGuard } from '@nestjs/authorization';
+import { AdminSessionAuthorizationPolicy } from '#interfaces/admin/authentication/policies/admin-session-authorization.policy';
 import 'reflect-metadata';
 import { readFileSync } from 'node:fs';
 import { RequestMethod, VERSION_NEUTRAL } from '@nestjs/common';
@@ -138,7 +140,13 @@ describe('AUTHZ07 public, operational and Admin Auth route classification', () =
       Reflect.getMetadata(authPublic, action) ?? Reflect.getMetadata(authPublic, controller);
     expect(Reflect.getMetadata(anyone, controller)).toBeUndefined();
     expect(Reflect.getMetadata(can, controller)).toBeUndefined();
-    expect(Reflect.getMetadata(can, action)).toBeUndefined();
+    if (access === 'admin-session') {
+      expect(Reflect.getMetadata(can, action)).toEqual([
+        { policy: AdminSessionAuthorizationPolicy, ability: 'requireOwnSession' },
+      ]);
+    } else {
+      expect(Reflect.getMetadata(can, action)).toBeUndefined();
+    }
     expect(Reflect.getMetadata(anyone, action)).toBe(
       access === 'optional-catalog' ? true : undefined,
     );
@@ -154,6 +162,7 @@ describe('AUTHZ07 public, operational and Admin Auth route classification', () =
       expect(Reflect.getMetadata(GUARDS_METADATA, action)).toEqual([
         AdminOriginGuard,
         AdminSessionPurposeGuard,
+        AuthorizationGuard,
       ]);
     } else {
       expect(isPublic).toBe(true);

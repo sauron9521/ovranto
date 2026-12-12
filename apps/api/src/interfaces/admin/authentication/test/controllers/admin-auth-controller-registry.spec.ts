@@ -1,3 +1,6 @@
+import { AuthorizationGuard } from '@nestjs/authorization';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { AdminSessionAuthorizationPolicy } from '../../policies/admin-session-authorization.policy.js';
 import { createHash } from 'node:crypto';
 import { RequestMethod, type ExecutionContext } from '@nestjs/common';
 import type { ThrottlerGenerateKeyFunction } from '@nestjs/throttler';
@@ -28,7 +31,11 @@ describe('AdminAuthenticationApiModule controller registry', () => {
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminAuthenticationApiModule)).toEqual([
       AuthenticationModule,
+      ApiAuthorizationModule,
     ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, AdminAuthenticationApiModule)).toContain(
+      AdminSessionAuthorizationPolicy,
+    );
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AuthenticationModule)).not.toContain(
       AdminAuthController,
     );
@@ -107,7 +114,9 @@ describe('AdminAuthenticationApiModule controller registry', () => {
       expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
       expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(status);
       expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual(
-        privileged ? [AdminOriginGuard, AdminSessionPurposeGuard] : [AdminOriginGuard],
+        privileged
+          ? [AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard]
+          : [AdminOriginGuard],
       );
       expect(Reflect.getMetadata(ADMIN_COOKIE_ROUTE, handler)).toBe(privileged ? true : undefined);
       expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBeUndefined();

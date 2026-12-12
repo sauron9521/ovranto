@@ -1,4 +1,6 @@
 import { CurrentUser, Authenticate } from '@nestjs/authentication';
+import { AuthorizationGuard, Can } from '@nestjs/authorization';
+import { AdminSessionAuthorizationPolicy } from '../policies/admin-session-authorization.policy.js';
 import {
   Controller,
   Get,
@@ -32,7 +34,8 @@ export class AdminSessionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @AdminCookieRoute()
   @Authenticate({ providers: [AdminSessionCookieProvider] })
-  @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard)
+  @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard)
+  @Can(AdminSessionAuthorizationPolicy, 'requireOwnSession')
   @ApiCookieAuth('adminSessionCookie')
   @ApiOkResponse({ schema: adminSessionResponseSchema })
   adminSession(@CurrentUser('id') userId: string) {
@@ -50,7 +53,8 @@ export class AdminSessionsController {
   @HttpCode(204)
   @AdminCookieRoute()
   @Authenticate({ providers: [AdminSessionCookieProvider] })
-  @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard)
+  @UseGuards(AdminOriginGuard, AdminSessionPurposeGuard, AuthorizationGuard)
+  @Can(AdminSessionAuthorizationPolicy, 'requireOwnSession')
   @ApiCookieAuth('adminSessionCookie')
   @ApiNoContentResponse()
   async revokeAdminSessions(
