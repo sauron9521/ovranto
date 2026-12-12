@@ -170,3 +170,34 @@ approval is valid for longer. Review renewal and a manual failure recovery
 procedure before unattended use. Real systemd boot, socket activation,
 shutdown, revocation, network isolation and recovery acceptance remain
 mandatory on Contabo; no current deployment or Beta authorization.
+
+## VPS05a — independent recovery evidence
+
+Reuse the INF06 PostgreSQL PITR/pgBackRest, Redis multipart AOF and
+Restic coordinated media recovery candidates. Do not point the legacy
+production backup script at the staging host or treat its daily logical
+backup as the one-hour recovery point objective.
+
+The proposed VPS evidence contract supplements the existing mandatory
+first-install recovery review after local acceptance. It binds the exact
+VPS acceptance envelope, original review and independent restore-machine
+identity, encrypted off-host repository identity, common quiesced recovery
+point at or after local acceptance and three snapshot identities. A separate
+redacted report covers
+private inputs and independent key recovery. The existing one-hour RPO,
+four-hour RTO and seven-day freshness checks remain mandatory. A report
+digest is not proof of encryption, storage independence or actual restore.
+
+PostgreSQL is the business-state authority. Verify restored schema and
+migration ledger; Redis must preserve active security counters and TTLs,
+not just answer PING. Reconcile avatar references, hashes and current
+privacy tombstones before exposing restored data. Keep dispatch and
+ingress closed until delivery and authorization reconciliation is reviewed.
+Mailpit remains disposable and is excluded from durable backup scope.
+
+The owner must choose independent storage and key custody, define
+retention and schedule against measured recovery objectives, and review
+real restore evidence before activation. No paid provider, credentials,
+backup timer, actual snapshot, retention deletion, restore or deployment
+is introduced by this policy. Initial installation still requires the
+existing independent restore review, not an already-installed VPS receipt.

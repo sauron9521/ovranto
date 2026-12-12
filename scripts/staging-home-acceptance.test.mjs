@@ -1,3 +1,5 @@
+import { createHash as recoveryHash } from 'node:crypto';
+import { validateVpsRecoveryEvidence } from './staging-vps-recovery-policy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { mkdtempSync, readFileSync, lstatSync, rmSync, readdirSync } from 'node:fs';
@@ -638,4 +640,148 @@ test('VPS boot policy refuses stale, foreign or broadened approval and refuses f
   f.commands.caddyUid = () => 998;
   assert.throws(f.prepare);
   assert.ok(!f.events.includes('apply'));
+});
+
+function vpsRecoveryFixture() {
+  const f = vpsBootFixture();
+  f.vps.receipt.acceptedAt = new Date(f.now - 7_200_000).toISOString();
+  const hash = (bytes) => recoveryHash('sha256').update(bytes).digest('hex');
+  const iso = (offset) => new Date(f.now + offset).toISOString();
+  const reports = Object.fromEntries(
+    ['postgres', 'redis', 'media', 'privateInputs'].map((name) => [
+      name,
+      Buffer.from('synthetic redacted ' + name),
+    ]),
+  );
+  const review = {
+    schemaVersion: 1,
+    project: 'ovranto-staging-home',
+    release: f.vps.receipt.request,
+    reviewedAt: iso(-1000),
+    drillStartedAt: iso(-3600000),
+    drillCompletedAt: iso(-2000),
+    recoveryPointAt: iso(-3900000),
+    review: 'OWNER_REVIEWED_INDEPENDENT_RESTORE',
+    artifacts: Object.fromEntries(
+      ['postgres', 'redis', 'media'].map((name) => [
+        name,
+        {
+          sha256: hash(reports[name]),
+          storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+          result: 'ISOLATED_RESTORE_REVIEWED_PASS',
+        },
+      ]),
+    ),
+  };
+  const evidence = {
+    schemaVersion: 1,
+    profile: 'vps',
+    receiptSha256: vpsReceiptDigest(f.vps),
+    reviewSha256: hash(JSON.stringify(review)),
+    sourceMachineIdSha256: f.identity.machineIdSha256,
+    restoreMachineIdSha256: 'e'.repeat(64),
+    repositoryIdSha256: 'f'.repeat(64),
+    storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+    recoveryPointAt: review.recoveryPointAt,
+    snapshots: Object.fromEntries(
+      Object.entries({
+        postgres: 'DATABASE_AND_MIGRATIONS_VERIFIED',
+        redis: 'AOF_TTL_AND_SECURITY_STATE_VERIFIED',
+        media: 'REFERENCES_HASHES_AND_TOMBSTONES_VERIFIED',
+      }).map(([name, result]) => [
+        name,
+        {
+          snapshotIdSha256: hash(name),
+          pointAt: review.recoveryPointAt,
+          verifiedAt: iso(-3000),
+          result,
+        },
+      ]),
+    ),
+    consistency: 'QUIESCED_WRITERS_REVIEWED',
+    privateInputs: {
+      reportSha256: hash(reports.privateInputs),
+      result: 'SEPARATE_KEY_AND_PRIVATE_INPUT_RECOVERY_REVIEWED',
+      storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+    },
+    review: 'OWNER_REVIEWED_INDEPENDENT_RESTORE',
+  };
+  return {
+    ...f,
+    evidence,
+    review,
+    reports,
+    run: () => validateVpsRecoveryEvidence(evidence, f.vps, f.identity, review, reports, f.now),
+  };
+}
+
+test('VPS recovery evidence binds the accepted release, independent target and all four recovery reports without granting deployment', () => {
+  const f = vpsRecoveryFixture();
+  assert.deepEqual(f.run(), {
+    profile: 'vps',
+    reviewedAt: f.review.reviewedAt,
+    recoveryPointAt: f.review.recoveryPointAt,
+    operatorReviewed: true,
+    automatedRestoreProven: false,
+    deploymentAuthorized: false,
+    ingressAuthorized: false,
+  });
+});
+
+test('VPS recovery evidence rejects local-only or inconsistent restore and altered evidence', () => {
+  for (const mutate of [
+    (f) => {
+      f.evidence.restoreMachineIdSha256 = f.identity.machineIdSha256;
+    },
+    (f) => {
+      f.evidence.storage = 'LOCAL_SAME_DISK';
+    },
+    (f) => {
+      f.evidence.receiptSha256 = '0'.repeat(64);
+    },
+    (f) => {
+      f.evidence.reviewSha256 = '0'.repeat(64);
+    },
+    (f) => {
+      f.evidence.consistency = 'CONCURRENT_WRITERS';
+    },
+    (f) => {
+      f.evidence.snapshots.redis.result = 'PING_ONLY';
+    },
+    (f) => {
+      f.evidence.snapshots.media.pointAt = f.review.drillStartedAt;
+    },
+    (f) => {
+      f.evidence.snapshots.postgres.verifiedAt = f.review.recoveryPointAt;
+    },
+    (f) => {
+      delete f.reports.privateInputs;
+    },
+    (f) => {
+      f.reports.privateInputs = Buffer.from('tampered');
+    },
+    (f) => {
+      f.reports.postgres = Buffer.from('tampered');
+    },
+    (f) => {
+      f.evidence.privateInputs.storage = 'LOCAL_SAME_DISK';
+    },
+    (f) => {
+      f.review.drillCompletedAt = '2026-11-01T00:00:00.000Z';
+    },
+    (f) => {
+      f.evidence.ingressAuthorized = true;
+    },
+  ]) {
+    const f = vpsRecoveryFixture();
+    mutate(f);
+    assert.throws(f.run);
+  }
+});
+
+test('VPS post-acceptance recovery evidence refuses a point older than the accepted installation even with matching receipt digest', () => {
+  const f = vpsRecoveryFixture();
+  f.vps.receipt.acceptedAt = f.review.drillStartedAt;
+  f.evidence.receiptSha256 = vpsReceiptDigest(f.vps);
+  assert.throws(f.run);
 });
