@@ -849,3 +849,30 @@ including aliases) have explicit authorization opt-in. Shared assignment
 reads and collaboration routes remain for AUTHZ07. Full differential,
 performance, staging and Beta acceptance are not established.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.1–07.2 — Shared assignment reads and collaboration transitions
+
+Base `951bae7fbb2b32ad24a37122f7d4b066f3d9c01c`, after #1648.
+Begin Shared with assignment list/detail and relationship list/detail,
+accept, decline, cancel and terminate: eight handlers, 16 operations
+including v1 aliases. Use two feature-local participant admission
+policies after DTO validation. Both ordinary roles remain eligible;
+no trainer capability is granted by the transport policy. The existing
+services and repositories remain authoritative for current participant
+eligibility, trainer-filtered SQL pagination, participant/resource scope,
+full/restricted privacy projections, invitation side, lifecycle and
+transaction-time checks. Revoked trainers retain eligible historical
+read and relationship cleanup rights. Termination still atomically
+handles assignments, exercise copies and revocation.
+
+Relationship creation remains unchanged: its existing self-invitation
+400 precedes capability denial, requiring a separate parity review.
+Do not introduce a new precedence rule implicitly. No core changes,
+extra queries, schema, dependency, contract or global guard activation.
+
+Policy/controller tests cover both ordinary roles, invalid realm and
+policy rejection before service execution for all eight handlers.
+Existing HTTP/PostgreSQL fixtures and concurrency regressions remain
+required in CI; no new per-handler HTTP matrix is included. Full
+differential and staging acceptance remain outstanding.
+Rollback: revert this isolated batch.

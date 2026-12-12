@@ -1,3 +1,6 @@
+import { TrainingProgramsModule } from '#core/training-programs/training-programs.module';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { SharedAssignmentReadAuthorizationPolicy } from '../../policies/shared-assignment-read-authorization.policy.js';
 import { createHash } from 'node:crypto';
 import { RequestMethod, type ExecutionContext } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -11,6 +14,13 @@ describe('SharedTrainingProgramsApiModule controller registry', () => {
     expect(
       Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, SharedTrainingProgramsApiModule),
     ).toEqual([SharedTrainingProgramAssignmentsController]);
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedTrainingProgramsApiModule)).toEqual([
+      TrainingProgramsModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedTrainingProgramsApiModule)).toEqual(
+      [SharedAssignmentReadAuthorizationPolicy],
+    );
     expect(Reflect.getMetadata(PATH_METADATA, SharedTrainingProgramAssignmentsController)).toBe(
       'training-programs',
     );

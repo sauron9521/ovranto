@@ -1,3 +1,4 @@
+import { AuthorizationService } from '@nestjs/authorization';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { TrainerAthletesController } from '../../controllers/trainer-athletes.controller.js';
@@ -10,6 +11,7 @@ import {
 } from '#core/trainer-athlete-relationships/public-api';
 
 describe('TrainerAthletesController', () => {
+  const authorization = { authorize: vi.fn() };
   let controller: TrainerAthletesController;
 
   const trainerAthletesService = {
@@ -34,10 +36,12 @@ describe('TrainerAthletesController', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TrainerAthletesController],
       providers: [
+        { provide: AuthorizationService, useValue: authorization },
         {
           provide: TrainerAthletesService,
           useValue: trainerAthletesService,
@@ -114,7 +118,10 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.findMany.mockResolvedValue(response);
 
-      const result = await controller.findMany(trainer, query);
+      const result = await controller.findMany(
+        { ...trainer, role: 'TRAINER', realm: 'ordinary' },
+        query,
+      );
 
       expect(trainerAthletesService.findMany).toHaveBeenCalledWith(trainer, query);
       expect(result).toEqual(response);
@@ -130,7 +137,11 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.findOne.mockResolvedValue(relationship);
 
-      const result = await controller.findOne('relationship-1', athlete);
+      const result = await controller.findOne('relationship-1', {
+        ...athlete,
+        role: 'ATHLETE',
+        realm: 'ordinary',
+      });
 
       expect(trainerAthletesService.findOne).toHaveBeenCalledWith('relationship-1', athlete);
       expect(result).toEqual(relationship);
@@ -146,7 +157,11 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.accept.mockResolvedValue(relationship);
 
-      const result = await controller.accept('relationship-1', athlete);
+      const result = await controller.accept('relationship-1', {
+        ...athlete,
+        role: 'ATHLETE',
+        realm: 'ordinary',
+      });
 
       expect(trainerAthletesService.accept).toHaveBeenCalledWith('relationship-1', athlete);
       expect(result).toEqual(relationship);
@@ -162,7 +177,11 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.decline.mockResolvedValue(relationship);
 
-      const result = await controller.decline('relationship-1', athlete);
+      const result = await controller.decline('relationship-1', {
+        ...athlete,
+        role: 'ATHLETE',
+        realm: 'ordinary',
+      });
 
       expect(trainerAthletesService.decline).toHaveBeenCalledWith('relationship-1', athlete);
       expect(result).toEqual(relationship);
@@ -182,7 +201,11 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.cancel.mockResolvedValue(relationship);
 
-      const result = await controller.cancel('relationship-1', trainer, body);
+      const result = await controller.cancel(
+        'relationship-1',
+        { ...trainer, role: 'TRAINER', realm: 'ordinary' },
+        body,
+      );
 
       expect(trainerAthletesService.cancel).toHaveBeenCalledWith('relationship-1', trainer, body);
       expect(result).toEqual(relationship);
@@ -194,7 +217,11 @@ describe('TrainerAthletesController', () => {
         status: 'CANCELLED',
       });
 
-      await controller.cancel('relationship-1', trainer, undefined);
+      await controller.cancel(
+        'relationship-1',
+        { ...trainer, role: 'TRAINER', realm: 'ordinary' },
+        undefined,
+      );
 
       expect(trainerAthletesService.cancel).toHaveBeenCalledWith('relationship-1', trainer, {});
     });
@@ -213,7 +240,11 @@ describe('TrainerAthletesController', () => {
 
       trainerAthletesService.terminate.mockResolvedValue(relationship);
 
-      const result = await controller.terminate('relationship-1', athlete, body);
+      const result = await controller.terminate(
+        'relationship-1',
+        { ...athlete, role: 'ATHLETE', realm: 'ordinary' },
+        body,
+      );
 
       expect(trainerAthletesService.terminate).toHaveBeenCalledWith(
         'relationship-1',
@@ -229,7 +260,11 @@ describe('TrainerAthletesController', () => {
         status: 'TERMINATED',
       });
 
-      await controller.terminate('relationship-1', trainer, undefined);
+      await controller.terminate(
+        'relationship-1',
+        { ...trainer, role: 'TRAINER', realm: 'ordinary' },
+        undefined,
+      );
 
       expect(trainerAthletesService.terminate).toHaveBeenCalledWith('relationship-1', trainer, {});
     });
