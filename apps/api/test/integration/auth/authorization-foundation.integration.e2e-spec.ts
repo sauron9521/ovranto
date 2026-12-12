@@ -21,6 +21,8 @@ import { AdminSessionCookieProvider } from '#common/auth/admin-session-cookie.pr
 import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
@@ -71,7 +73,10 @@ class OrdinaryFixtureController {
   }
 }
 
-describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('AUTHZ03/09 foundation parity (actual AppModule + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   let userId = '';
@@ -79,6 +84,8 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
   let cookie = '';
   let bearer = '';
   const suffix = randomUUID();
+  const gate = new AuthorizationDeclarationGuard();
+  const gateChecks = vi.spyOn(gate, 'canActivate');
 
   beforeAll(async () => {
     useTestDatabase();
@@ -96,6 +103,8 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication({ logger: false });
+    // Test-only registration; production AppModule and vendor options stay unchanged.
+    if (candidate) app.useGlobalGuards(gate);
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -123,6 +132,64 @@ describe('AUTHZ03 foundation principal projection (actual AppModule + PostgreSQL
       }
     } finally {
       await app?.close();
+    }
+  }, 30_000);
+
+  it('preserves real public, optional and account-read behavior, validation order and single policy execution', async () => {
+    const http = request(app.getHttpServer());
+    await http.get('/health/live').expect(200, { status: 'ok' });
+    const ownerPolicy = vi.spyOn(
+      app.get(AccountOwnerAuthorizationPolicy),
+      'requireAccessOwnResource',
+    );
+    try {
+      for (const prefix of ['', '/v1']) {
+        await http.get(prefix + '/exercises/muscle-groups').expect(200);
+        await http
+          .get(prefix + '/exercises/muscle-groups')
+          .set('Cookie', cookie)
+          .expect(200);
+        await http
+          .get(prefix + '/users/me')
+          .expect('Cache-Control', 'no-store')
+          .expect(401);
+        for (const [header, value] of [
+          ['Cookie', cookie],
+          ['Authorization', bearer],
+        ] as const) {
+          gateChecks.mockClear();
+          ownerPolicy.mockClear();
+          const profile = await http
+            .get(prefix + '/users/me')
+            .set(header, value)
+            .expect('Cache-Control', 'no-store')
+            .expect(200);
+          expect(profile.body.id).toBe(userId);
+          expect(ownerPolicy).toHaveBeenCalledTimes(1);
+          expect(gateChecks).toHaveBeenCalledTimes(candidate ? 1 : 0);
+        }
+        const invalid = await http
+          .get(prefix + '/workout-analytics/exercises/not-a-uuid')
+          .set('Cookie', cookie)
+          .expect('Cache-Control', 'no-store')
+          .expect(400);
+        expect(invalid.body).toMatchObject({ statusCode: 400, code: 'BAD_REQUEST' });
+        expect(invalid.headers['x-request-id']).toBe(invalid.body.requestId);
+        const settingsConflict = await http
+          .get(prefix + '/users/me/notification-settings')
+          .set('Cookie', cookie)
+          .set('x-notification-owner', randomUUID())
+          .expect('Cache-Control', 'no-store')
+          .expect(409);
+        expect(settingsConflict.body).toMatchObject({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Notification account changed',
+        });
+        expect(settingsConflict.headers['x-request-id']).toBe(settingsConflict.body.requestId);
+      }
+    } finally {
+      ownerPolicy.mockRestore();
     }
   }, 30_000);
 
