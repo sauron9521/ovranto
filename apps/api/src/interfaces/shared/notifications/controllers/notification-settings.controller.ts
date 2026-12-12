@@ -11,6 +11,8 @@ import {
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeNotificationOwner } from '../policies/notification-owner-authorization.policy.js';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -96,7 +98,10 @@ const ApiSettingsOwner = () =>
 @Controller('users/me/notification-settings')
 @Authenticate()
 export class NotificationSettingsController {
-  constructor(private readonly service: NotificationSettingsService) {}
+  constructor(
+    private readonly service: NotificationSettingsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
@@ -106,12 +111,14 @@ export class NotificationSettingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse(response)
   get(
-    @CurrentUser() user: { id: string },
+    @CurrentUser('id') userId: string,
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-notification-owner') expectedOwner?: string,
   ) {
-    assertOwner(user.id, expectedOwner);
-    return this.service.get(user.id);
+    assertOwner(userId, expectedOwner);
+    return authorizeNotificationOwner(this.authorization, userId).then(() =>
+      this.service.get(userId),
+    );
   }
 
   @Patch()
@@ -121,12 +128,14 @@ export class NotificationSettingsController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse(response)
   patch(
-    @CurrentUser() user: { id: string },
+    @CurrentUser('id') userId: string,
     @Body({ schema: notificationSettingsPatchSchema }) body: NotificationSettingsPatch,
     @Query({ schema: emptyQuery }) _query: Record<string, never>,
     @Headers('x-notification-owner') expectedOwner?: string,
   ) {
-    assertOwner(user.id, expectedOwner);
-    return this.service.patch(user.id, body);
+    assertOwner(userId, expectedOwner);
+    return authorizeNotificationOwner(this.authorization, userId).then(() =>
+      this.service.patch(userId, body),
+    );
   }
 }

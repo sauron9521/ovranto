@@ -11,15 +11,20 @@ describe('NotificationInboxController', () => {
     markAllRead: vi.fn(),
   };
   const users = { getAccountCapabilities: vi.fn() };
+  const authorization = { authorize: vi.fn() };
   const controller = new NotificationInboxController(
     service as unknown as NotificationInboxService,
     users as unknown as UsersService,
+    authorization as never,
   );
-  const actor = 'authenticated-owner';
+  const actor = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
   const id = '11111111-1111-4111-8111-111111111111';
   const row = { id, readAt: null };
 
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
+  });
 
   it('lists only the authenticated owner with the validated query', async () => {
     const query = { limit: '20', unread: 'true' as const };

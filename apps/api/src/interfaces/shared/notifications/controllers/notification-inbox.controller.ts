@@ -1,4 +1,6 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeNotificationOwner } from '../policies/notification-owner-authorization.policy.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -102,6 +104,7 @@ export class NotificationInboxController {
   constructor(
     private readonly service: NotificationInboxService,
     private readonly users: UsersService,
+    private readonly authorization: AuthorizationService,
   ) {}
 
   private withAudience<T>(
@@ -134,7 +137,10 @@ export class NotificationInboxController {
     @Headers('x-inbox-audience') audience?: string,
   ) {
     assertExpectedOwner(userId, expectedOwner);
-    return this.withAudience(userId, audience, () => this.service.list(userId, query));
+    return this.withAudience(userId, audience, async () => {
+      await authorizeNotificationOwner(this.authorization, userId);
+      return this.service.list(userId, query);
+    });
   }
 
   @Version([VERSION_NEUTRAL, '1'])
@@ -151,7 +157,10 @@ export class NotificationInboxController {
     @Headers('x-inbox-audience') audience?: string,
   ) {
     assertExpectedOwner(userId, expectedOwner);
-    return this.withAudience(userId, audience, () => this.service.unreadCount(userId));
+    return this.withAudience(userId, audience, async () => {
+      await authorizeNotificationOwner(this.authorization, userId);
+      return this.service.unreadCount(userId);
+    });
   }
 
   @Version([VERSION_NEUTRAL, '1'])
@@ -169,7 +178,10 @@ export class NotificationInboxController {
     @Headers('x-inbox-audience') audience?: string,
   ) {
     assertExpectedOwner(userId, expectedOwner);
-    return this.withAudience(userId, audience, () => this.service.detail(userId, id));
+    return this.withAudience(userId, audience, async () => {
+      await authorizeNotificationOwner(this.authorization, userId);
+      return this.service.detail(userId, id);
+    });
   }
 
   @Patch(':id/read')
@@ -186,7 +198,10 @@ export class NotificationInboxController {
     @Headers('x-inbox-audience') audience?: string,
   ) {
     assertExpectedOwner(userId, expectedOwner);
-    return this.withAudience(userId, audience, () => this.service.markRead(userId, id));
+    return this.withAudience(userId, audience, async () => {
+      await authorizeNotificationOwner(this.authorization, userId);
+      return this.service.markRead(userId, id);
+    });
   }
 
   @Post('read-all')
@@ -203,6 +218,9 @@ export class NotificationInboxController {
     @Headers('x-inbox-audience') audience?: string,
   ) {
     assertExpectedOwner(userId, expectedOwner);
-    return this.withAudience(userId, audience, () => this.service.markAllRead(userId));
+    return this.withAudience(userId, audience, async () => {
+      await authorizeNotificationOwner(this.authorization, userId);
+      return this.service.markAllRead(userId);
+    });
   }
 }

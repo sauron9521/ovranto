@@ -903,3 +903,30 @@ invalid realm, policy denial and authenticated ID delegation. Existing
 PostgreSQL integration and composition tests remain required in CI; no
 expanded HTTP matrix is included. Global activation and final acceptance
 remain outstanding. Rollback: revert this isolated batch.
+
+### AUTHZ07.5–07.6 — Shared notification inbox and settings
+
+Base `57f8eacdd0a97d0916320a3006beb28ed973af66`, after #1650.
+Opt in all five USER inbox and two account settings handlers (14
+operations including v1 aliases) via NotificationOwnerAuthorizationPolicy.
+These routes are authenticated-owner contracts, not ordinary-role
+capability admission. Preserve existing ordinary credential access to
+the owner's resources, including legacy ADMIN-role accounts, without
+granting privileged Admin authority. Existing authentication providers
+remain responsible for session realm and active identity verification.
+
+The policy receives only a frozen, validated authenticated ID. DTO
+validation and cache-owner mismatch handling remain first; existing
+inbox audience validation and fresh trainer capability checks retain
+their precedence and behavior. SQL recipient and USER-scope predicates,
+visibility, expiry, read mutations, settings consent and account-lock
+transactions are unchanged. No extra queries, core, schema, dependency,
+contract, delivery or global guard changes.
+
+Owner-only identity reconciliation with the common principal adapter
+remains required before AUTHZ09, as for Body Measurements. Unit coverage
+includes all seven handlers, identity validation, owner fence and
+audience precedence, policy rejection and scoped delegation. Existing
+HTTP/PostgreSQL fixtures remain required in CI; no expanded HTTP matrix
+is included. Final differential and staging acceptance remain open.
+Rollback: revert this isolated batch.
