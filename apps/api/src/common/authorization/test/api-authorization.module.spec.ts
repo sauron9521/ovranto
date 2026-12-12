@@ -27,6 +27,7 @@ import { AdminCookieRoute } from '../../auth/admin-cookie-route.js';
 import { ApiAuthorizationModule } from '../api-authorization.module.js';
 import {
   readOrdinaryAuthorizationPrincipal,
+  readOrdinaryAccountAuthorizationPrincipal,
   resolveHttpAuthorizationPrincipal,
   type OrdinaryAuthorizationPrincipal,
 } from '../http-authorization-principal.js';
@@ -114,6 +115,41 @@ describe('ordinary authorization principal', () => {
     ]) {
       expect(readOrdinaryAuthorizationPrincipal(context({ user, session }))).toBeNull();
     }
+  });
+
+  it('classifies legacy ordinary ADMIN accounts separately without widening strict policy admission', () => {
+    const legacy = { ...user, role: 'ADMIN' };
+    for (const session of [
+      undefined,
+      { userId: id },
+      { sub: id, iat: 1700000000, exp: 1700000900 },
+    ]) {
+      const ctx = context({ user: legacy, session });
+      const principal = readOrdinaryAccountAuthorizationPrincipal(ctx);
+      expect(principal).toEqual({ id, realm: 'ordinary-legacy-admin', role: 'ADMIN' });
+      expect(Object.isFrozen(principal)).toBe(true);
+      expect(readOrdinaryAuthorizationPrincipal(ctx)).toBeNull();
+      expect(() => resolveHttpAuthorizationPrincipal(ctx)).toThrow('Insufficient permissions');
+    }
+    for (const session of [
+      { userId: id, metadata: { purpose: 'admin' } },
+      { userId: 'other' },
+      { userId: id, mfa: 'pending' },
+      { sub: 'other', iat: 1700000000, exp: 1700000900 },
+      {},
+    ]) {
+      expect(
+        readOrdinaryAccountAuthorizationPrincipal(context({ user: legacy, session })),
+      ).toBeNull();
+    }
+    expect(
+      readOrdinaryAccountAuthorizationPrincipal(context({ user: legacy }, PrivilegedController)),
+    ).toBeNull();
+    expect(
+      readOrdinaryAccountAuthorizationPrincipal(
+        context({ user: legacy }, OrdinaryController, 'rpc'),
+      ),
+    ).toBeNull();
   });
 
   it('distinguishes absent identity from a rejected authenticated identity', () => {

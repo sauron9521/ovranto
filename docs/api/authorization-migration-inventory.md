@@ -1157,3 +1157,44 @@ shutdown/recovery acceptance remain under existing BW gates. No new
 dependency, runtime behavior, job flag, schema, contract, production
 activation or global authorization change. Rollback: revert tests
 and inventory additions.
+
+### AUTHZ09.1 — Principal reconciliation foundation (no cutover)
+
+Base `7cd107d2e16030c3ab3c1af37e0b6faf0b5460d2`, after #1662.
+The original strict ordinary principal accepts ATHLETE/TRAINER only.
+Existing authenticated-owner routes and the remaining exercise and
+invitation actor contracts intentionally retain the legacy ordinary
+ADMIN-role account where the core already permits access. This is
+not a dedicated Admin cookie or a new privilege.
+
+Extract common immutable owner (UUID only) and actor (UUID and existing
+role only) projections. Reuse them in body measurements, account and
+deletion requests, authenticated Auth self-service, notifications,
+trainer applications, exercise mutations, invitations and share
+grant/content. Keep all existing feature policies, controller inputs,
+post-validation call positions, errors and repository/service authority.
+No credential, email, role claim or resource body is a new permission
+source. The projection functions validate identity shape only; they
+are not authentication and must receive provider-established identity.
+
+The ordinary account reader reuses the existing session/transport/realm
+validation and distinguishes ordinary ATHLETE/TRAINER from
+ordinary-legacy-admin. The latter is intentionally outside the strict
+HttpAuthorizationPrincipal union: the existing strict resolver still
+rejects it, and the dedicated Admin reader still requires cookie evidence.
+No global policy accepts the compatibility category. No existing
+owner/actor handler switches to a different request identity source in
+this slice. This avoids premature changes in error precedence, optional
+authentication or legacy access while preparing explicit route-scoped
+admission for subsequent review.
+
+Before AUTHZ09 activation, reconcile route-scoped compatibility admission
+and post-DTO policy execution with the global guard; do not introduce
+class-wide Anyone overrides, preempt owner conflict/validation errors,
+execute policies twice or broadly admit ADMIN to the ordinary realm.
+The global guard remains false. New tests cover common projections,
+legacy identity distinction and preservation of strict denial. Existing
+real-cookie/JWT, dedicated Admin, owner isolation and database acceptance
+remain required in CI. No new expanded HTTP matrix or global rehearsal
+in this slice. No core/schema/dependency/API changes. Rollback: revert
+this bounded refactor.

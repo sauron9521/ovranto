@@ -15,7 +15,7 @@ import {
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { ForbiddenException } from '@nestjs/common';
-import { z } from 'zod';
+import { projectAuthenticatedOwner } from '#common/authorization/authenticated-identity';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -46,8 +46,6 @@ import {
 
 import { BodyMeasurementOwnerAuthorizationPolicy } from '../policies/body-measurement-owner-authorization.policy.js';
 
-const ownerIdSchema = z.uuid();
-
 // This owner-only contract intentionally does not consume the Athlete
 // capability principal. @Authenticate and the existing ordinary providers
 // establish the identity. Never take the ID from a client-controlled field.
@@ -55,9 +53,8 @@ async function authorizeMeasurementOwner(
   authorization: AuthorizationService,
   authenticatedId: unknown,
 ): Promise<string> {
-  const parsed = ownerIdSchema.safeParse(authenticatedId);
-  if (!parsed.success) throw new ForbiddenException('Insufficient permissions');
-  const owner = Object.freeze({ id: parsed.data });
+  const owner = projectAuthenticatedOwner(authenticatedId);
+  if (!owner) throw new ForbiddenException('Insufficient permissions');
   await authorization.authorize(
     BodyMeasurementOwnerAuthorizationPolicy,
     'requireAccessOwnMeasurements',
