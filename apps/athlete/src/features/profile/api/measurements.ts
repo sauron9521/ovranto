@@ -30,23 +30,29 @@ async function checkOwner(owner: string, signal?: AbortSignal) {
   if (data.id !== owner) throw new MeasurementError(undefined, true);
 }
 
+export async function readMeasurementPage(
+  owner: string,
+  page: number,
+  limit: number,
+  signal: AbortSignal,
+) {
+  const { response, data } = await readCompatibleApiRoute('/v1/body-measurements', signal, (v1) =>
+    webApi.GET(v1 ? '/v1/body-measurements' : path, {
+      signal,
+      params: { query: { page, limit } },
+    }),
+  );
+  if (response.status !== 200 || !data || !Array.isArray(data.data) || !data.meta)
+    throw new MeasurementError(response.status);
+  await checkOwner(owner, signal);
+  return data;
+}
+
 export function historyOptions(owner: string, page: number) {
   return queryOptions({
     queryKey: [...measurementKey(owner), 'history', page],
     async queryFn({ signal }) {
-      const { response, data } = await readCompatibleApiRoute(
-        '/v1/body-measurements',
-        signal,
-        (v1) =>
-          webApi.GET(v1 ? '/v1/body-measurements' : path, {
-            signal,
-            params: { query: { page, limit: 10 } },
-          }),
-      );
-      if (response.status !== 200 || !data || !Array.isArray(data.data) || !data.meta)
-        throw new MeasurementError(response.status);
-      await checkOwner(owner, signal);
-      return data;
+      return readMeasurementPage(owner, page, 10, signal);
     },
     retry: false,
     gcTime: 0,

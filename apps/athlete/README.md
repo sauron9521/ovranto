@@ -186,6 +186,21 @@ gaps on the time axis. The latest reading is independent of the selected
 rolling cutoff. Missing comparisons display a dash. Body fat changes use
 percentage points. History includes all measurements, ten entries per page.
 
+Use **Download CSV** or **Download JSON** to save the entire signed-in
+owner's journal, independent of the visible page or chart window. The
+browser reads fresh pages of up to 100 entries in API order, checks the
+active account after each page and prepares the file locally. Cancel or
+leave the journal to stop. Access loss, inconsistent pagination, duplicate
+IDs and incomplete responses stop the download. The API uses offset
+pagination without a snapshot token, so avoid concurrent edits during
+export. Changes that preserve totals and ordering can go undetected.
+
+Both formats contain the measurement ID, UTC measurement, creation and
+update times, seven metrics (kg, cm, percent) and notes. JSON is an array
+with explicit nulls and the original notes. CSV uses UTF-8 with a BOM,
+comma delimiters, decimal points, blank cells for nulls and a leading
+apostrophe for formula-like text. Treat downloaded files as private.
+
 ## Profile forms (React Hook Form + Zod)
 
 The profile editor uses React Hook Form for field lifecycle, dirty state,
