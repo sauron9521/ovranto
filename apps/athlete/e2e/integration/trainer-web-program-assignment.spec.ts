@@ -8,7 +8,9 @@ const origin = 'http://localhost:3202';
 const programs = origin + '/workspace/programs';
 const password = 'BrowserTest123!';
 
-test('Trainer Web assigns a fixed published version from the library', async ({ page }) => {
+test('Trainer Web builds, reviews, publishes and assigns the exact saved version', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const email = 'trainer-assignment-' + randomUUID() + '@example.test';
   const reviewer = randomUUID();
@@ -99,73 +101,85 @@ test('Trainer Web assigns a fixed published version from the library', async ({ 
     await page.goto(programs + '/' + foreignProgram + '/versions');
     await expect(main.getByRole('heading', { name: 'Program not found' })).toBeVisible();
     const backend = origin + '/backend/v1/training-programs';
-    const created = await page.request.post(backend, {
-      headers: { origin },
-      data: { title, durationWeeks: 2 },
-    });
+    await page.goto(programs);
+    await main.getByRole('link', { name: 'Create a program draft' }).click();
+    await main.getByLabel('Program name').fill(title);
+    await main.getByLabel('Duration in weeks (optional)').fill('2');
+    const creation = page.waitForResponse(
+      (r) => r.url() === backend && r.request().method() === 'POST',
+    );
+    await main.getByRole('button', { name: 'Save draft', exact: true }).click();
+    const created = await creation;
     expect(created.status()).toBe(201);
     const program = (await created.json()) as { id: string; versions: Array<{ id: string }> };
     const versionId = program.versions[0]!.id;
     const detail = programs + '/' + program.id;
     const versionPath = backend + '/' + program.id + '/versions/' + versionId;
     const assignPath = detail + '/versions/' + versionId + '/assign';
-    await page.goto(assignPath);
-    await expect(
-      main.getByRole('heading', { name: 'This program cannot be assigned.' }),
-    ).toBeVisible();
-    await expect(main.getByText(athleteEmail)).toHaveCount(0);
+    // Check draft ineligibility separately without interrupting the editor journey.
+    const draftCheck = await page.context().newPage();
+    try {
+      await draftCheck.goto(assignPath);
+      await expect(
+        draftCheck.getByRole('heading', { name: 'This program cannot be assigned.' }),
+      ).toBeVisible();
+      await expect(draftCheck.getByText(athleteEmail)).toHaveCount(0);
+    } finally {
+      await draftCheck.close();
+    }
 
-    const catalog = await page.request.get(origin + '/backend/v1/exercises?search=bench&limit=20');
-    expect(catalog.status()).toBe(200);
-    const { data } = (await catalog.json()) as { data: Array<{ id: string; slug: string | null }> };
-    const exercise = data.find((item) => item.slug === 'barbell-bench-press');
-    expect(exercise).toBeDefined();
-    const day = await page.request.post(versionPath + '/workouts', {
-      headers: { origin },
-      data: { weekNumber: 1, dayNumber: 1, title: 'Upper body' },
+    await main.getByRole('link', { name: 'Open draft' }).click();
+    await main.getByRole('link', { name: 'Edit schedule' }).click();
+    const mutations: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.url().startsWith(versionPath + '/') &&
+        ['POST', 'PATCH', 'DELETE'].includes(request.method())
+      )
+        mutations.push(request.method() + ' ' + request.url().slice(versionPath.length));
     });
-    expect(day.status()).toBe(201);
-    const dayId = (await day.json()).workouts[0].id as string;
-    const exercisePath = versionPath + '/workouts/' + dayId + '/exercises';
-    const added = await page.request.post(exercisePath, {
-      headers: { origin },
-      data: { exerciseId: exercise!.id },
-    });
-    expect(added.status()).toBe(201);
-    const exerciseId = (await added.json()).workouts[0].exercises[0].id as string;
-    const addedSet = await page.request.post(exercisePath + '/' + exerciseId + '/sets', {
-      headers: { origin },
-      data: { plannedReps: 8, plannedWeightKg: 62.5, notes: 'Original prescription' },
-    });
-    expect(addedSet.status()).toBe(201);
-
-    const published = await page.request.post(versionPath + '/publish', { headers: { origin } });
-    expect(published.status()).toBe(200);
-    await page.goto(detail);
-    await main.getByRole('link', { name: 'Assign program', exact: true }).click();
+    await main.getByLabel('Day name').fill('Upper body');
+    await main.getByRole('button', { name: 'Apply day changes' }).click();
+    const panel = main.getByRole('region', { name: 'Day exercises' });
+    const name = 'Barbell Bench Press';
+    await panel.getByRole('searchbox', { name: 'Search the exercise catalog' }).fill(name);
+    await panel.getByRole('button', { name: 'Find exercises' }).click();
+    await panel.getByRole('button', { name: 'Add ' + name, exact: true }).click();
+    const sets = main.getByRole('group', { name: 'Sets — ' + name });
+    await sets.getByRole('button', { name: 'Add set' }).click();
+    await sets.getByLabel('Reps (1–1000)').fill('8');
+    await sets.getByLabel('Weight (kg) (0–999999.99)').fill('62.5');
+    await sets.getByLabel('Set notes').fill('Original prescription');
+    await sets.getByRole('button', { name: 'Apply set changes' }).click();
+    await expect(main.getByText('Local commands: 3/50')).toBeVisible();
+    expect(mutations).toEqual([]);
+    await main.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(main.getByText('Local commands: 0/50')).toBeVisible();
+    await main.getByRole('link', { name: 'Program preview' }).click();
+    await expect(main.getByText('Original prescription')).toBeVisible();
+    const validation = main.getByRole('region', { name: 'Pre-publication validation' });
+    await validation.getByRole('button', { name: 'Publish version' }).click();
+    await expect(validation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await validation.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(validation.getByRole('status')).toHaveText('Version published.');
+    expect(mutations).toEqual(['PATCH /draft-content', 'POST /publish-reviewed']);
+    const assign = validation.getByRole('link', { name: 'Assign program', exact: true });
+    await page.keyboard.press('Tab');
+    await expect(assign).toBeFocused();
+    await assign.press('Enter');
     await expect(page).toHaveURL(assignPath);
     const list = main.getByRole('list', { name: 'Active clients' });
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByText(athleteEmail)).toBeVisible();
     await expect(main.getByText(pendingAthlete + '@example.test')).toHaveCount(0);
     await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    // Simulate a concurrent newer draft while the client picker is open.
     const clone = await page.request.post(backend + '/' + program.id + '/versions/drafts', {
       headers: { origin },
     });
     expect(clone.status()).toBe(201);
     const cloned = (await clone.json()) as { id: string; version: number };
     expect(cloned.version).toBe(2);
-    await page.goto(detail + '/versions/' + cloned.id + '/assign');
-    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
-    await expect(main.getByText(athleteEmail)).toHaveCount(0);
-    await page.goto(assignPath + '?relationId=' + foreignRelation);
-    await expect(main.getByText(/client is unavailable on this page/)).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
-    await page.goto(assignPath + '?relationId=' + pendingRelation);
-    await expect(main.getByText(/client is unavailable on this page/)).toBeVisible();
-    await page.goto(detail + '/versions');
-    await main.getByRole('link', { name: 'View version 1' }).click();
-    await main.getByRole('link', { name: 'Assign program', exact: true }).click();
     await list.getByRole('link', { name: 'Select client' }).click();
     const confirmation = main.getByRole('region', { name: 'Confirm assignment' });
     await expect(confirmation.getByText('Selected client: ' + athleteEmail)).toBeVisible();
@@ -194,6 +208,18 @@ test('Trainer Web assigns a fixed published version from the library', async ({ 
       );
       expect(result.rows).toEqual([{ version_id: versionId, status: 'ACTIVE' }]);
     });
+    await page.goto(detail + '/versions/' + cloned.id + '/assign');
+    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    await expect(main.getByText(athleteEmail)).toHaveCount(0);
+    await page.goto(assignPath + '?relationId=' + foreignRelation);
+    await expect(main.getByText(/client is unavailable on this page/)).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    await page.goto(assignPath + '?relationId=' + pendingRelation);
+    await expect(main.getByText(/client is unavailable on this page/)).toBeVisible();
+    await page.goto(detail + '/versions');
+    await main.getByRole('link', { name: 'View version 1' }).click();
+    await main.getByRole('link', { name: 'Assign program', exact: true }).click();
+    await expect(page).toHaveURL(assignPath);
     await page.goto(assignPath + '?relationId=' + relation);
     await confirmation.getByRole('button', { name: 'Assign version to client' }).click();
     await expect(confirmation.getByRole('status')).toContainText('Conflict:');
