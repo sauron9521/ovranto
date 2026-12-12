@@ -153,11 +153,19 @@ test('collapsed invalid notes open and focus an associated error at 360px', asyn
 
 test('saving on a narrow viewport advances only after API acknowledgement', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 812 });
+  await page.route('**/backend/v1/users/me/preferences/workouts', (route) =>
+    route.fulfill({ json: { autoRestTimer: true, restDurationSeconds: 90 } }),
+  );
   const workout = await openActiveWorkout(page);
   let submissions = 0;
+  let release!: () => void;
+  const confirmation = new Promise<void>((resolve) => {
+    release = resolve;
+  });
 
   await page.route('**/backend/v1/workouts/' + workoutId + '/sets/*', async (route) => {
     submissions += 1;
+    await confirmation;
     const body = route.request().postDataJSON() as {
       status: 'COMPLETED';
       actualReps: number | null;
@@ -168,7 +176,7 @@ test('saving on a narrow viewport advances only after API acknowledgement', asyn
     saved.actualReps = body.actualReps;
     saved.actualWeightKg = body.actualWeightKg;
     saved.updatedAt = '2026-11-19T07:01:00.000Z';
-    await route.fulfill({ status: 200, json: saved });
+    await route.fulfill({ status: 200, json: { ...saved, restSeconds: 60 } });
   });
 
   await page.getByRole('button', { name: 'Записати результат' }).first().click();
@@ -176,11 +184,23 @@ test('saving on a narrow viewport advances only after API acknowledgement', asyn
   await form.getByRole('button', { name: 'Підставити план' }).click();
   await form.getByRole('button', { name: 'Зберегти й наступний' }).click();
 
+  await expect.poll(() => submissions).toBe(1);
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  release();
   await expect(page.locator('#workout-set-' + secondSetId)).toContainText('Робочий');
   const nextEditor = page.getByRole('form', { name: 'Запис результатів підходу' });
   await expect(nextEditor).toBeVisible();
   await expect(nextEditor.getByRole('textbox', { name: 'Повторення' })).toBeFocused();
   await expect(page.getByText('Опрацьовано 1 із 3')).toBeVisible();
+  const timer = page.getByRole('timer', { name: 'Відпочинок' });
+  await expect(timer).toHaveText(/^(01:00|00:5[0-9])$/);
+  await nextEditor.getByRole('textbox', { name: 'Повторення' }).fill('6');
+  await nextEditor.getByRole('button', { name: 'Заповнити порожні поля' }).click();
+  await expect(nextEditor.getByRole('textbox', { name: 'Повторення' })).toHaveValue('6');
+  await expect(nextEditor.getByRole('textbox', { name: 'Вага (кг)' })).toHaveValue('60.5');
+  await expectNoHorizontalPageOverflow(page);
+  await page.getByRole('button', { name: 'Пропустити відпочинок' }).click();
+  await expect(timer).toHaveCount(0);
   expect(submissions).toBe(1);
   await expectNoHorizontalPageOverflow(page);
 });

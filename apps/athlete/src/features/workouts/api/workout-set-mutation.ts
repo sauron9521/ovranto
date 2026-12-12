@@ -2,6 +2,8 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { useContext } from 'react';
+import { RestConfirmation } from '../model/rest-confirmation';
 import { webApi } from '@shared/api/client';
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 
@@ -28,6 +30,7 @@ type UpdateWorkoutSetInput = {
 export function useUpdateWorkoutSetMutation(workoutId: string) {
   const queryClient = useQueryClient();
   const onError = useAuthFailure();
+  const confirmed = useContext(RestConfirmation);
 
   return useMutation<WorkoutSetData, WorkoutSetMutationError, UpdateWorkoutSetInput>({
     mutationFn: async ({ setId, body }) => {
@@ -48,6 +51,7 @@ export function useUpdateWorkoutSetMutation(workoutId: string) {
       }
     },
     onSuccess: async (savedSet) => {
+      confirmed?.(savedSet);
       // PATCH returns the canonical persisted set. Update only that set in
       // the cached workout, without replacing unrelated exercises or records.
       // A background refetch reconciles the full workout with the server.

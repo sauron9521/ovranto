@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { WorkoutDetails } from '@features/workouts/details';
+import { WorkoutSession } from './workout-session';
 import { verifyServerSession } from '@shared/api/server-session';
 
 export const metadata: Metadata = {
@@ -39,5 +39,11 @@ export default async function WorkoutDetailsPage({ params }: { params: Promise<{
   }
 
   const { id } = await params;
-  return <WorkoutDetails id={id} />;
+  return (
+    <WorkoutSession
+      key={JSON.stringify([session.user.id, id])}
+      accountId={session.user.id}
+      id={id}
+    />
+  );
 }

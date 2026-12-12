@@ -44,7 +44,7 @@ export function WorkoutExercises({ workout, editingSetId, onEditSet }: Props) {
 
       {workout.exercises.map((exercise) => {
         const completed = exercise.sets.filter((set) => set.status === 'COMPLETED').length;
-        const titleId = `workout-exercise-${exercise.id}`;
+        const titleId = `workout-exercise-title-${exercise.id}`;
 
         return (
           <article
@@ -73,11 +73,20 @@ export function WorkoutExercises({ workout, editingSetId, onEditSet }: Props) {
               <p className="text-sm text-muted-foreground">Підходів ще немає.</p>
             ) : (
               <ol className="space-y-2" aria-label={`Підходи: ${exercise.exerciseNameSnapshot}`}>
-                {exercise.sets.map((set) => (
+                {exercise.sets.map((set, index) => (
                   <WorkoutSetCard
                     key={set.id}
                     workoutId={workout.id}
                     set={set}
+                    previous={
+                      editingSetId === set.id && set.status === 'PENDING'
+                        ? exercise.sets
+                            .slice(0, index)
+                            .findLast(
+                              (item) => item.status === 'COMPLETED' && item.setType === set.setType,
+                            )
+                        : undefined
+                    }
                     editable={workout.status === 'IN_PROGRESS'}
                     editing={editingSetId === set.id}
                     editingLocked={editingSetId !== null}
