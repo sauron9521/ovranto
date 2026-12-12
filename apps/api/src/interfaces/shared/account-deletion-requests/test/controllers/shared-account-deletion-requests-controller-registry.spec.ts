@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { DeletionRequestOwnerAuthorizationPolicy } from '../../policies/deletion-request-owner-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
 import {
   HTTP_CODE_METADATA,
@@ -20,7 +22,10 @@ describe('SharedAccountDeletionRequestsApiModule controller registry', () => {
     );
     expect(
       Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedAccountDeletionRequestsApiModule),
-    ).toEqual([AccountDeletionRequestsModule]);
+    ).toEqual([AccountDeletionRequestsModule, ApiAuthorizationModule]);
+    expect(
+      Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedAccountDeletionRequestsApiModule),
+    ).toEqual([DeletionRequestOwnerAuthorizationPolicy]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AccountDeletionRequestsModule)).toEqual(
       [],
     );

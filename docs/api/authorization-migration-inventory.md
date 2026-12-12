@@ -961,3 +961,29 @@ ID projection. Existing HTTP/PostgreSQL and multipart regressions
 remain required in CI; no new expanded HTTP matrix is included.
 Owner-only reconciliation before AUTHZ09 remains required.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.9–07.10 — Shared deletion intake and authenticated Auth routes
+
+Base `cb859f6afcecd8239284c229c37f65ad34b51ef7`, after #1652.
+Opt in deletion request receipt/intake, session list/revoke/sign-out
+everywhere, and authenticated verification resend: six handlers,
+12 operations including v1. Feature-local owner identity policies
+receive only a validated, frozen authenticated ID. Preserve owner-only
+semantics and existing authentication/session realm selection. Do not
+pass confirmation fields, email, tokens or session metadata to policies.
+
+Preserve the password-only intake restriction (#948), both quotas,
+password verification, locked account/credential/factor rechecks and
+idempotent receipt. Intake is not actual deletion. Preserve current
+package/store session scope and safe projection; do not infer a new
+purpose filter. Resend retains its route guard, account quota, verified
+email conflict and sanitized mail failure handling. No public or Admin
+Auth lifecycle changes, core/schema/dependency/contract changes or
+global guard activation.
+
+Policy/controller unit tests cover all six handlers, malformed identity,
+minimal owner projection, denial before delegation and existing resend
+conflict. Existing HTTP/PostgreSQL, Redis and MFA regressions remain
+required in CI. No expanded HTTP matrix is included. Owner-only
+reconciliation before AUTHZ09 remains required.
+Rollback: revert this isolated batch.

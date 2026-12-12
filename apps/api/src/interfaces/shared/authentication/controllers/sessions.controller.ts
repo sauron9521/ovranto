@@ -5,6 +5,8 @@ import {
   SignInService,
   type SessionRecord,
 } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeAuthOwner } from '../policies/auth-owner-authorization.policy.js';
 import {
   Controller,
   Delete,
@@ -28,6 +30,7 @@ export class SessionsController {
   constructor(
     private readonly sessionService: SessionService,
     private readonly signInService: SignInService,
+    private readonly authorization: AuthorizationService,
   ) {}
 
   @StableHttpOperation('SessionsController', 'list', 'Sessions')
@@ -41,7 +44,8 @@ export class SessionsController {
     @CurrentUser('id') userId: string,
     @CurrentSession() current: SessionRecord | undefined,
   ) {
-    const sessions = await this.sessionService.list(userId);
+    const ownerId = await authorizeAuthOwner(this.authorization, userId);
+    const sessions = await this.sessionService.list(ownerId);
 
     return sessions.map(({ id, createdAt, lastActiveAt, metadata }) => ({
       id,
@@ -58,7 +62,8 @@ export class SessionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async revoke(@CurrentUser('id') userId: string, @Param('id') id: string) {
-    if (!(await this.sessionService.revoke(id, { userId }))) {
+    const ownerId = await authorizeAuthOwner(this.authorization, userId);
+    if (!(await this.sessionService.revoke(id, { userId: ownerId }))) {
       throw new NotFoundException();
     }
   }
@@ -68,6 +73,7 @@ export class SessionsController {
   @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
   async signOutEverywhere(@CurrentUser('id') userId: string): Promise<void> {
-    await this.signInService.signOutEverywhere(userId);
+    const ownerId = await authorizeAuthOwner(this.authorization, userId);
+    await this.signInService.signOutEverywhere(ownerId);
   }
 }

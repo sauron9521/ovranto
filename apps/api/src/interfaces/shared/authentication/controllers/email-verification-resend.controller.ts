@@ -1,4 +1,6 @@
 import { CurrentUser, EmailVerificationService } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeAuthOwner } from '../policies/auth-owner-authorization.policy.js';
 import {
   ConflictException,
   Controller,
@@ -25,7 +27,10 @@ export class EmailVerificationResendController {
   // Preserve the existing log category for operational continuity.
   private readonly logger = new Logger('EmailVerificationController');
 
-  constructor(private readonly emailVerificationService: EmailVerificationService) {}
+  constructor(
+    private readonly emailVerificationService: EmailVerificationService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @UseGuards(VerificationResendRateLimitGuard)
   @StableHttpOperation('EmailVerificationController', 'resend', 'EmailVerification', {
@@ -40,6 +45,7 @@ export class EmailVerificationResendController {
     if (user.emailVerified) {
       throw new ConflictException('Email address already verified');
     }
+    await authorizeAuthOwner(this.authorization, user.id);
     try {
       await this.emailVerificationService.send(user);
     } catch {

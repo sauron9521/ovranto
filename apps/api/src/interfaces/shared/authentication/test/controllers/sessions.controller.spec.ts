@@ -15,6 +15,7 @@ describe('SessionsController', () => {
     const controller = new SessionsController(
       sessionService as unknown as SessionService,
       signInService as unknown as SignInService,
+      { authorize: vi.fn().mockResolvedValue(undefined) } as never,
     );
     return {
       controller,
@@ -27,7 +28,7 @@ describe('SessionsController', () => {
     const { controller, sessionService } = makeController();
     const current = {
       id: 'session-current',
-      userId: 'user-1',
+      userId: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
       createdAt: new Date('2026-10-30T10:00:00.000Z'),
       expiresAt: new Date('2026-11-06T10:00:00.000Z'),
       lastActiveAt: new Date('2026-10-30T10:30:00.000Z'),
@@ -40,30 +41,32 @@ describe('SessionsController', () => {
     } as unknown as SessionRecord;
     sessionService.list.mockResolvedValue([current, other]);
 
-    await expect(controller.list('user-1', current)).resolves.toEqual([
-      {
-        id: 'session-current',
-        createdAt: current.createdAt,
-        lastActiveAt: current.lastActiveAt,
-        userAgent: 'Test browser',
-        current: true,
-      },
-      {
-        id: 'session-other',
-        createdAt: other.createdAt,
-        lastActiveAt: other.lastActiveAt,
-        userAgent: null,
-        current: false,
-      },
-    ]);
-    expect(sessionService.list).toHaveBeenCalledWith('user-1');
+    await expect(controller.list('f09d7567-626e-45d8-99f1-829ce4204fbd', current)).resolves.toEqual(
+      [
+        {
+          id: 'session-current',
+          createdAt: current.createdAt,
+          lastActiveAt: current.lastActiveAt,
+          userAgent: 'Test browser',
+          current: true,
+        },
+        {
+          id: 'session-other',
+          createdAt: other.createdAt,
+          lastActiveAt: other.lastActiveAt,
+          userAgent: null,
+          current: false,
+        },
+      ],
+    );
+    expect(sessionService.list).toHaveBeenCalledWith('f09d7567-626e-45d8-99f1-829ce4204fbd');
   });
 
   it('marks every session as non-current for JWT-only authentication', async () => {
     const { controller, sessionService } = makeController();
     const record = {
       id: 'session-one',
-      userId: 'user-1',
+      userId: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
       createdAt: new Date('2026-11-10T10:00:00.000Z'),
       expiresAt: new Date('2026-11-17T10:00:00.000Z'),
       lastActiveAt: new Date('2026-11-10T10:10:00.000Z'),
@@ -75,7 +78,9 @@ describe('SessionsController', () => {
     } as SessionRecord;
     sessionService.list.mockResolvedValue([record]);
 
-    await expect(controller.list('user-1', undefined)).resolves.toEqual([
+    await expect(
+      controller.list('f09d7567-626e-45d8-99f1-829ce4204fbd', undefined),
+    ).resolves.toEqual([
       {
         id: record.id,
         createdAt: record.createdAt,
@@ -84,16 +89,20 @@ describe('SessionsController', () => {
         current: false,
       },
     ]);
-    expect(sessionService.list).toHaveBeenCalledExactlyOnceWith('user-1');
+    expect(sessionService.list).toHaveBeenCalledExactlyOnceWith(
+      'f09d7567-626e-45d8-99f1-829ce4204fbd',
+    );
   });
 
   it('revokes a session scoped to the authenticated user', async () => {
     const { controller, sessionService } = makeController();
     sessionService.revoke.mockResolvedValue(true);
 
-    await expect(controller.revoke('user-1', 'session-2')).resolves.toBeUndefined();
+    await expect(
+      controller.revoke('f09d7567-626e-45d8-99f1-829ce4204fbd', 'session-2'),
+    ).resolves.toBeUndefined();
     expect(sessionService.revoke).toHaveBeenCalledWith('session-2', {
-      userId: 'user-1',
+      userId: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
     });
   });
 
@@ -101,15 +110,19 @@ describe('SessionsController', () => {
     const { controller, sessionService } = makeController();
     sessionService.revoke.mockResolvedValue(false);
 
-    await expect(controller.revoke('user-1', 'someone-elses-session')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      controller.revoke('f09d7567-626e-45d8-99f1-829ce4204fbd', 'someone-elses-session'),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('signs the user out everywhere', async () => {
     const { controller, signInService } = makeController();
 
-    await expect(controller.signOutEverywhere('user-1')).resolves.toBeUndefined();
-    expect(signInService.signOutEverywhere).toHaveBeenCalledWith('user-1');
+    await expect(
+      controller.signOutEverywhere('f09d7567-626e-45d8-99f1-829ce4204fbd'),
+    ).resolves.toBeUndefined();
+    expect(signInService.signOutEverywhere).toHaveBeenCalledWith(
+      'f09d7567-626e-45d8-99f1-829ce4204fbd',
+    );
   });
 });
