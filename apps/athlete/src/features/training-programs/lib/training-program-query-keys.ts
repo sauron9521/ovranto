@@ -11,6 +11,8 @@ export const trainingProgramQueryKeys = {
   version: (programId: string, versionId: string) =>
     [...trainingProgramQueryKeys.versions(), programId, versionId] as const,
   assignments: () => [...trainingProgramQueryKeys.all, 'assignments'] as const,
+  assignmentPreview: (athleteId: string, id: string) =>
+    [...trainingProgramQueryKeys.assignments(), 'preview', athleteId, id] as const,
   assignmentList: (status: AssignmentStatusFilter, page: number) =>
     [...trainingProgramQueryKeys.assignments(), { status, page }] as const,
 };
