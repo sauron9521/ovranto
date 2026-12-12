@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { withDisposableDatabase } from '../support/real-api-accounts';
+import {
+  login,
+  register as registerAthlete,
+  origin as athleteOrigin,
+  withDisposableDatabase,
+} from '../support/real-api-accounts';
 
 const origin = 'http://localhost:3202';
 const programs = origin + '/workspace/programs';
@@ -10,18 +15,19 @@ const password = 'BrowserTest123!';
 
 test('Trainer Web builds, reviews, publishes and assigns the exact saved version', async ({
   page,
+  browser,
 }) => {
   test.setTimeout(180_000);
   const email = 'trainer-assignment-' + randomUUID() + '@example.test';
   const reviewer = randomUUID();
   const foreignTrainer = randomUUID();
   const foreignProgram = randomUUID();
-  const athlete = randomUUID();
+
   const pendingAthlete = randomUUID();
   const relation = randomUUID();
   const pendingRelation = randomUUID();
   const foreignRelation = randomUUID();
-  const athleteEmail = athlete + '@example.test';
+
   const title = 'Assignment program ' + randomUUID();
   const main = page.getByRole('main');
 
@@ -39,6 +45,12 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
   await page.context().clearCookies();
   await page.context().addCookies([{ name: 'gym-locale', value: 'en', url: origin }]);
 
+  const athleteContext = await browser.newContext({ baseURL: athleteOrigin, locale: 'uk-UA' });
+  const athletePage = await athleteContext.newPage();
+  const { id: athlete, email: athleteEmail } = await registerAthlete(
+    athletePage,
+    'assigned-athlete',
+  );
   try {
     await withDisposableDatabase(async (db) => {
       await db.query(
@@ -58,15 +70,8 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
         [randomUUID(), trainer, reviewer],
       );
       await db.query(
-        'INSERT INTO "users" ("id", "email", "password_hash", "role", "updated_at") VALUES ($1,$2,$3,$4,NOW()),($5,$6,$3,$4,NOW())',
-        [
-          athlete,
-          athleteEmail,
-          'no-usable-password',
-          'ATHLETE',
-          pendingAthlete,
-          pendingAthlete + '@example.test',
-        ],
+        'INSERT INTO "users" ("id", "email", "password_hash", "role", "updated_at") VALUES ($1,$2,$3,$4,NOW())',
+        [pendingAthlete, pendingAthlete + '@example.test', 'no-usable-password', 'ATHLETE'],
       );
       await db.query(
         'INSERT INTO "trainer_athletes" ("id","trainer_id","athlete_id","initiated_by_id","status","updated_at") VALUES ($1,$2,$3,$2,$4,NOW()),($5,$2,$6,$2,$7,NOW()),($8,$9,$2,$9,$4,NOW())',
@@ -208,6 +213,74 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
       );
       expect(result.rows).toEqual([{ version_id: versionId, status: 'ACTIVE' }]);
     });
+    const completed = main
+      .getByRole('region', { name: 'Completed workouts (30 days)' })
+      .getByText('0', { exact: true });
+    await expect(completed).toBeVisible();
+    await login(athletePage, athleteEmail, 'ATHLETE');
+    await athletePage.setViewportSize({ width: 390, height: 844 });
+    await athletePage.goto('/athlete/programs');
+    const card = athletePage.getByRole('article').filter({ hasText: title });
+    const openDays = card.getByRole('button', { name: 'Переглянути тренування' });
+    await openDays.click();
+    const plan = card.getByRole('button', {
+      name: /Запланувати тренування: Тиждень 1 · День 1 — Upper body/,
+    });
+    const keys: string[] = [];
+    // Lose a committed response. Reload must not replay a write.
+    await athletePage.route('**/backend/v1/workouts/from-program', async (route) => {
+      keys.push(route.request().headers()['idempotency-key']!);
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      if (keys.length === 1) await route.abort();
+      else await route.fulfill({ response });
+    });
+    await plan.click();
+    await expect(card.getByRole('alert')).toContainText('Результат не підтверджено');
+    await athletePage.reload();
+    await openDays.click();
+    await expect(plan).toBeVisible();
+    expect(keys).toHaveLength(1);
+    await plan.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await card.getByRole('link', { name: 'Відкрити тренування' }).click();
+    await expect(athletePage).toHaveURL(/\/workouts\/[\da-f-]+$/);
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    const workoutId = new URL(athletePage.url()).pathname.split('/').at(-1)!;
+    await athletePage.getByRole('button', { name: 'Розпочати тренування' }).click();
+    await athletePage.getByRole('button', { name: 'Записати результат' }).click();
+    const form = athletePage.getByRole('form', { name: 'Запис результатів підходу' });
+    await form.getByLabel('Повторення', { exact: true }).fill('7');
+    await form.getByLabel('Вага (кг)').fill('60');
+    await form.getByRole('button', { name: 'Позначити виконаним' }).click();
+    const finish = athletePage.getByRole('button', { name: 'Завершити тренування' });
+    await expect(finish).toBeVisible();
+    const refresh = main.getByRole('link', { name: 'Refresh progress' });
+    await refresh.click();
+    await expect(completed).toBeVisible();
+    await finish.click();
+    const finished = athletePage.waitForResponse(
+      (r) =>
+        r.url().endsWith('/workouts/' + workoutId + '/complete') && r.request().method() === 'POST',
+    );
+    await athletePage
+      .getByRole('group', { name: 'Підтвердження дії' })
+      .getByRole('button', { name: 'Підтвердити' })
+      .click();
+    expect((await finished).status()).toBe(200);
+    await withDisposableDatabase(async (db) => {
+      const rows = await db.query('SELECT id,status FROM workouts WHERE athlete_id=$1', [athlete]);
+      expect(rows.rows).toEqual([{ id: workoutId, status: 'COMPLETED' }]);
+    });
+    await refresh.click();
+    await expect(
+      main
+        .getByRole('region', { name: 'Completed workouts (30 days)' })
+        .getByText('1', { exact: true }),
+    ).toBeVisible();
     await page.goto(detail + '/versions/' + cloned.id + '/assign');
     await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
     await expect(main.getByText(athleteEmail)).toHaveCount(0);
@@ -238,6 +311,9 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
     await expect(confirmation.getByRole('status')).toContainText('Conflict:');
     await page.goto(assignPath + '?relationId=' + relation);
     await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    await page.goto(origin + '/workspace/clients/' + relation);
+    await expect(main.getByRole('region', { name: 'Completed workouts (30 days)' })).toHaveCount(0);
+    await expect(main.getByText(athleteEmail)).toHaveCount(0);
     const archive = await page.request.delete(backend + '/' + program.id, { headers: { origin } });
     expect(archive.status()).toBe(200);
     await page.goto(assignPath);
@@ -247,7 +323,9 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
     await page.goto(detail + '/versions/' + versionId);
     await expect(main.getByRole('link', { name: 'Assign program', exact: true })).toHaveCount(0);
   } finally {
+    await athleteContext.close();
     await withDisposableDatabase(async (db) => {
+      await db.query('DELETE FROM workouts WHERE athlete_id=$1', [athlete]);
       await db.query('DELETE FROM "training_program_assignments" WHERE "trainer_athlete_id"=$1', [
         relation,
       ]);
