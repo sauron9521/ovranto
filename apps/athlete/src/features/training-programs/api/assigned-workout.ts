@@ -5,11 +5,11 @@ import { webApi } from '@shared/api/client';
 import type { TrainingAssignmentItem } from '../lib/training-programs-list';
 import { trainingProgramQueryKeys } from '../lib/training-program-query-keys';
 
-type Source = Pick<TrainingAssignmentItem, 'id' | 'athleteId' | 'versionId'>;
+export type Source = Pick<TrainingAssignmentItem, 'id' | 'athleteId' | 'versionId'>;
 type Body =
   operations['WorkoutsController_createFromProgram_v1']['requestBody']['content']['application/json'];
 const uuid = z.string().uuid();
-const day = z.object({
+export const daySchema = z.object({
   id: uuid,
   versionId: uuid,
   weekNumber: z.number().int().positive(),
@@ -22,7 +22,7 @@ const detail = z.object({
   versionId: uuid,
   status: z.literal('ACTIVE'),
   trainerAthlete: z.object({ status: z.literal('ACTIVE'), athleteId: uuid }),
-  version: z.object({ id: uuid, status: z.literal('PUBLISHED'), workouts: z.array(day) }),
+  version: z.object({ id: uuid, status: z.literal('PUBLISHED'), workouts: z.array(daySchema) }),
 });
 
 export class AssignmentAccessError extends Error {

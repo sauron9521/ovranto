@@ -66,9 +66,11 @@ export function getProgramPageCount(totalPages: number): number {
   return Number.isSafeInteger(totalPages) && totalPages > 0 ? totalPages : 1;
 }
 
-export function formatProgramDate(value: string | null): string {
-  if (!value) return 'Не вказано';
+export function formatProgramDate(value: string | null, locale: 'uk' | 'en' = 'uk'): string {
+  if (!value) return locale === 'en' ? 'Not specified' : 'Не вказано';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Дата недоступна';
-  return new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' }).format(date);
+  if (Number.isNaN(date.getTime())) return locale === 'en' ? 'Date unavailable' : 'Дата недоступна';
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'uk-UA', {
+    dateStyle: 'medium',
+  }).format(date);
 }
