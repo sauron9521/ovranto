@@ -63,10 +63,10 @@ test('primary dashboard hero has a truthful create-workout destination', () => {
 
 test('shortcuts match verified athlete and trainer routes without privilege leaks', () => {
   expect(getDashboardShortcuts('ATHLETE', (key) => key).map((x) => x.href)).toEqual([
-    '/exercises',
-    '/profile',
     '/athlete/programs',
     '/athlete/trainers',
+    '/exercises',
+    '/profile',
   ]);
   expect(getDashboardShortcuts('TRAINER', (key) => key).map((x) => x.href)).toEqual([
     '/exercises',
@@ -106,7 +106,7 @@ test('sign-out pending and error states stay adjacent to the control', () => {
   expect(screen.getByRole('alert').textContent).toContain('Не вдалося завершити сесію.');
 });
 
-test('DashboardHome inserts optional private data section between hero and shortcuts', () => {
+test('DashboardHome inserts optional private data section after the hero and shortcuts', () => {
   const { container } = renderWithLocale(
     <DashboardHome
       displayName="Олексій"
@@ -124,7 +124,7 @@ test('DashboardHome inserts optional private data section between hero and short
   expect(main?.contains(child)).toBe(true);
   expect(
     child.compareDocumentPosition(screen.getByRole('heading', { name: 'Швидкий доступ' })),
-  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
 });
 
 test('a supplied live workout hero replaces the default create-workout hero', () => {

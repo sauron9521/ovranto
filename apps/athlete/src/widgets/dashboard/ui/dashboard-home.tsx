@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@ovranto/ui-web';
+import { Button } from '@ovranto/ui-web';
 
 import type { AuthenticatedUser } from '@shared/api/server-session';
 
@@ -56,7 +56,7 @@ export function getDashboardShortcuts(
   ];
 
   if (role === 'ATHLETE') {
-    shortcuts.push(
+    shortcuts.unshift(
       {
         href: '/athlete/programs',
         title: t('shortcuts.athleteProgramsTitle'),
@@ -105,13 +105,13 @@ export function DashboardHome({
   const shortcuts = getDashboardShortcuts(role, t);
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+    <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-4 sm:space-y-8 sm:px-6 sm:py-10 lg:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             OVRANTO · PERFORMANCE PLATFORM
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
             {t('greeting', { name: displayName })}
           </h1>
           <p className="break-all text-sm text-muted-foreground">{email}</p>
@@ -172,34 +172,36 @@ export function DashboardHome({
         </section>
       )}
 
-      {children}
-
-      <section aria-labelledby="dashboard-shortcuts" className="space-y-4">
-        <div className="space-y-1">
-          <h2 id="dashboard-shortcuts" className="text-xl font-semibold tracking-tight">
-            {t('shortcutsTitle')}
-          </h2>
-          <p className="text-sm text-muted-foreground">{t('shortcutsDescription')}</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <section aria-labelledby="dashboard-shortcuts" className="space-y-2">
+        <h2 id="dashboard-shortcuts" className="text-xl font-semibold tracking-tight">
+          {t('shortcutsTitle')}
+        </h2>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
           {shortcuts.map((shortcut) => (
-            <Card key={shortcut.href} className="flex h-full flex-col">
-              <CardHeader>
-                <CardTitle>{shortcut.title}</CardTitle>
-                <CardDescription>{shortcut.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="mt-auto">
-                <Link
-                  href={shortcut.href}
-                  className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  {t('shortcutLink', { title: shortcut.title.toLocaleLowerCase(locale) })}
-                </Link>
-              </CardContent>
-            </Card>
+            <div
+              key={shortcut.href}
+              className="relative flex min-h-11 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm [overflow-wrap:anywhere] hover:border-primary hover:bg-secondary lg:justify-start lg:p-4"
+            >
+              <Link
+                href={shortcut.href}
+                aria-label={t('shortcutLink', { title: shortcut.title.toLocaleLowerCase(locale) })}
+                aria-describedby={`shortcut-${shortcut.href}`}
+                className="font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
+              >
+                {shortcut.title}
+              </Link>
+              <span
+                id={`shortcut-${shortcut.href}`}
+                className="hidden text-muted-foreground sm:block"
+              >
+                {shortcut.description}
+              </span>
+            </div>
           ))}
         </div>
       </section>
+
+      {children}
     </main>
   );
 }
