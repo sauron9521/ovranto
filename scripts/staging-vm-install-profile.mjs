@@ -6,12 +6,14 @@ import { assessVmPair, collectVmGuestStorage } from './staging-vm-inventory.mjs'
 
 export const labProfile = 'vm-lab';
 export const homeProfile = 'home';
+export const vpsReceiptName = 'vps-acceptance.json';
 export const labReceiptName = 'vm-lab-acceptance.json';
 export const labHostObservationName = 'vm-lab-host-observation.json';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...keys].sort());
 
 export function validateInstallProfile(request, profile = homeProfile) {
+  if (profile === 'vps') return validateVpsInstallRequest(request);
   assert.ok(profile === homeProfile || profile === labProfile);
   const lab = profile === labProfile;
   exact(
@@ -37,10 +39,11 @@ export function validateInstallProfile(request, profile = homeProfile) {
   }
 }
 
-// VPS03a extends only the dependency-injected orchestration contract.
-// The privileged request validator and live entrypoint remain home/lab only.
 export function validateCandidateInstallProfile(request, profile = homeProfile) {
-  if (profile !== 'vps') return validateInstallProfile(request, profile);
+  return validateInstallProfile(request, profile);
+}
+
+function validateVpsInstallRequest(request) {
   exact(request, ['confirmation', 'directory', 'release', 'vps']);
   assert.equal(request.confirmation, 'INSTALL_SIGNED_VPS_STAGING_ONLY');
   assert.equal(request.directory, '/etc/ovranto/staging-home/inputs');

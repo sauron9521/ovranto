@@ -28,6 +28,7 @@ import {
   validateRunningAcceptance,
   firewallDigest,
   writeLocalAcceptance,
+  acceptancePublication,
 } from './staging-home-acceptance.mjs';
 const project = 'ovranto-staging-home';
 const services = ['postgres', 'redis', 'mailpit', 'api', 'landing', 'web', 'trainer', 'admin'];
@@ -457,4 +458,32 @@ test('VM lab receipt and action approval bind the whole wrapper, KVM identity an
       now,
     ),
   );
+});
+
+test('VPS acceptance is wrapped and published exclusively outside home and lab receipt paths', () => {
+  const f = fixture();
+  const record = buildLocalAcceptance(f.summary, f.request, f.observed, f.digest, 997);
+  const binding = {
+    machineIdSha256: 'a'.repeat(64),
+    bootId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    syntheticOnly: true,
+  };
+  const publication = acceptancePublication(record, { vps: binding });
+  assert.equal(publication.destination, '/etc/ovranto/staging-home/vps-acceptance.json');
+  assert.deepEqual(publication.record, {
+    profile: 'vps',
+    binding,
+    receipt: record,
+    homeLifecycleAuthorized: false,
+    ingressAuthorized: false,
+  });
+  assert.equal(
+    acceptancePublication(record).destination,
+    '/etc/ovranto/staging-home/local-acceptance.json',
+  );
+  assert.equal(
+    acceptancePublication(record, { lab: {} }).destination,
+    '/etc/ovranto/staging-home/vm-lab-acceptance.json',
+  );
+  assert.throws(() => acceptancePublication(record, { lab: {}, vps: binding }));
 });

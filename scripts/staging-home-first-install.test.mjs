@@ -8,6 +8,7 @@ const expected = [
   '/run/ovranto-staging-home-edge',
   hostPaths.private + '/local-acceptance.json',
   hostPaths.private + '/vm-lab-acceptance.json',
+  hostPaths.private + '/vps-acceptance.json',
 ];
 const absent = () => {
   throw Object.assign(new Error('missing'), { code: 'ENOENT' });
@@ -37,10 +38,13 @@ test('local first-install boundary requires both paths absent and rejects unexpe
 
 test('manual entrypoint refuses candidate checkout and arbitrary CLI arguments', async () => {
   await assert.rejects(firstInstallTrustedHome());
+  await assert.rejects(firstInstallTrustedHome(() => {}, 'vps'));
   for (const args of [
     [],
     ['install-local'],
     ['install-local-lab'],
+    ['install-local-vps'],
+    ['install-local-vps', '/tmp/request.json'],
     ['install-local-lab', '/tmp/request.json'],
     ['install-local', '/tmp/request.json'],
     ['resume-local'],

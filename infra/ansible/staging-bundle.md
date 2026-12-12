@@ -97,3 +97,23 @@ manual CLI still reject VPS activation. A subsequent reviewed slice must
 implement local observation, root-owned exact approval consumption,
 separate durable acceptance and negative activation tests before any
 actual deployment. No rollback, restore, Beta or production approval.
+
+## VPS03b — trusted manual installation boundary
+
+The separate VPS entrypoint now uses the existing reviewed root-owned code
+tree, exact one-shot approval, exclusive lock, signed release pair, recovery
+review and isolation adapters. It reads the local machine identity and boot
+ID from fixed host files and checks the binding and approval expiry at
+privileged command boundaries. Private input checks are delegated to VPS02.
+No raw machine ID, private inputs or rendered Compose config are published.
+
+VPS acceptance is written exclusively to vps-acceptance.json with the
+observed binding, projected runtime evidence and false home lifecycle and
+ingress flags. Existing VPS acceptance also blocks first-install retries.
+The normal home and VM lab receipts retain their own formats.
+
+This is a manual synthetic-only installation path, not permission to run
+it. The owner must review exact signed release, off-host recovery evidence,
+local and remote ingress closure and the installed code before approving
+any real execution. No boot lifecycle or Cloudflare activation is included.
+The live Contabo runtime and recovery gates remain unverified by this PR.

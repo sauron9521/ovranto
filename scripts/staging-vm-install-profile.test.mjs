@@ -59,7 +59,7 @@ test('live gate stops on reboot, disk changes, stale host data or low headroom',
   );
 });
 
-test('VPS host readiness does not admit a privileged installer profile', () => {
+test('VPS privileged installer rejects an incomplete request', () => {
   assert.throws(() => validateInstallProfile({}, 'vps'));
 });
 

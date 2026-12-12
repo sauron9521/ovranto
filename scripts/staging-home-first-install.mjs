@@ -25,17 +25,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [action, ...extra] = process.argv.slice(2);
     assert.deepEqual(extra, []);
-    assert.ok(action === 'install-local' || action === 'install-local-lab');
-    const profile = action === 'install-local-lab' ? 'vm-lab' : 'home';
+    assert.ok(['install-local', 'install-local-lab', 'install-local-vps'].includes(action));
+    const profile =
+      action === 'install-local-vps' ? 'vps' : action === 'install-local-lab' ? 'vm-lab' : 'home';
     const result = await firstInstallTrustedHome((stage) => {
       process.stderr.write('Home staging phase: ' + stage + '\n');
     }, profile);
     assert.equal(result.localInstallCompleted, true);
     assert.equal(result.ingressEnabled, false);
     process.stdout.write(
-      profile === 'vm-lab'
-        ? 'Signed VM lab installation PASS; home lifecycle and ingress remain closed.\n'
-        : 'Signed local home staging installation PASS; ingress remains closed.\n',
+      profile === 'vps'
+        ? 'Signed VPS installation PASS; home lifecycle and ingress remain closed.\n'
+        : profile === 'vm-lab'
+          ? 'Signed VM lab installation PASS; home lifecycle and ingress remain closed.\n'
+          : 'Signed local home staging installation PASS; ingress remains closed.\n',
     );
   } catch {
     // Do not emit exception bodies, credentials, or rendered Compose configuration.

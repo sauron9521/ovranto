@@ -1,5 +1,6 @@
 // HST07b.1: privileged command boundary; the separate manual CLI owns activation.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, realpathSync, readFileSync, readdirSync, constants } from 'node:fs';
 import { mkdir, rmdir, open, rename, lstat } from 'node:fs/promises';
@@ -10,6 +11,8 @@ import { homeComposePrefix, appFiles, integrationFiles, project } from './stagin
 import {
   validateInstallProfile,
   verifyVmLabCapacity,
+  verifyVpsHostBinding,
+  vpsReceiptName,
   labReceiptName,
   labHostObservationName,
 } from './staging-vm-install-profile.mjs';
@@ -181,6 +184,7 @@ export function assertFirstInstallClosed(inspect = lstatSync) {
     '/run/ovranto-staging-home-edge',
     join(hostPaths.private, 'local-acceptance.json'),
     join(hostPaths.private, labReceiptName),
+    join(hostPaths.private, vpsReceiptName),
   ]) {
     try {
       inspect(path);
@@ -218,8 +222,10 @@ async function claimHomeApproval(request, profile) {
     if (error.code !== 'ENOENT') throw error;
   }
   verifyOwnedPath(source, 'file');
-  validateApproval(await readApproval(source), request, Date.now(), profile);
+  const approval = await readApproval(source);
+  validateApproval(approval, request, Date.now(), profile);
   await rename(source, consumed);
+  return approval;
 }
 
 // Command shape enforcement is independent of root access. Reject all other
@@ -306,12 +312,24 @@ export function homeCommandEnvironment(
   };
 }
 
+// Only fixed local identity files are observed. Raw machine identity never
+// leaves this function; a boot change invalidates the one-shot approval.
+export function observeVpsIdentity(read = readFileSync) {
+  const machine = read('/etc/machine-id', 'utf8').trim();
+  const bootId = read('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+  assert.match(machine, /^[a-f0-9]{32}$/);
+  assert.notEqual(machine, '0'.repeat(32));
+  assert.match(bootId, /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+  return { machineIdSha256: createHash('sha256').update(machine).digest('hex'), bootId };
+}
+
 export function createTrustedHomeCommands(profile = 'home') {
-  assert.ok(profile === 'home' || profile === 'vm-lab');
+  assert.ok(['home', 'vm-lab', 'vps'].includes(profile));
   verifyTrustedHomePaths();
   let locked = false;
   let approved = false;
   let approvedRequest;
+  let consumedApproval;
   let isolation;
   let health;
   let recoveryReviewed = false;
@@ -341,11 +359,26 @@ export function createTrustedHomeCommands(profile = 'home') {
     );
     verifyVmLabCapacity(request.lab, observation);
   };
+  const observeLocalVps = () => {
+    assert.ok(profile === 'vps' && locked);
+    verifyTrustedHomePaths();
+    verifyOwnedPath('/etc/machine-id', 'file');
+    assertFirstInstallClosed();
+    return observeVpsIdentity();
+  };
+  const verifyVps = (request) => {
+    if (profile !== 'vps') return;
+    verifyVpsHostBinding(request.vps, observeLocalVps());
+  };
   const guard = () => {
     assert.ok(locked && approved, 'Active lock and consumed approval required');
     verifyTrustedHomePaths();
     assertFirstInstallClosed();
     verifyLab(approvedRequest);
+    if (profile === 'vps') {
+      validateApproval(consumedApproval, approvedRequest, Date.now(), profile);
+      verifyVps(approvedRequest);
+    }
   };
   function run(args, environment, mode) {
     try {
@@ -382,6 +415,7 @@ export function createTrustedHomeCommands(profile = 'home') {
         } finally {
           approved = false;
           approvedRequest = undefined;
+          consumedApproval = undefined;
           isolation = undefined;
           health = undefined;
           recoveryReviewed = false;
@@ -462,25 +496,33 @@ export function createTrustedHomeCommands(profile = 'home') {
       assert.ok(health);
       return health.probeWeb();
     },
+    observeVpsIdentity: observeLocalVps,
+    verifyVpsInputs: async (directory) => {
+      assert.ok(profile === 'vps' && locked);
+      assert.equal(directory, hostPaths.inputs);
+      verifyTrustedHomePaths();
+      const { checkVpsStorageInputs } = await import('./staging-vps-storage.mjs');
+      await checkVpsStorageInputs();
+    },
     recordAcceptance: (summary) => {
+      assert.notEqual(profile, 'vps');
+      return record(summary);
+    },
+    recordVpsAcceptance: (candidate) => {
       guard();
-      assert.ok(health && isolation && isolationCommands && recoveryReviewed);
-      return recordLocalAcceptance(summary, approvedRequest.release, {
-        guard,
-        verifyPath: verifyOwnedPath,
-        health,
-        isolation,
-        inspect: () =>
-          projectRuntime(
-            isolationCommands.network(),
-            isolationCommands.containers(),
-            isolationCommands.volumes(),
-          ),
-        readRules: isolationCommands.readRules,
-        caddyUid: isolationCommands.caddyUid,
-        expectedImages: acceptedImages,
-        lab: profile === 'vm-lab' ? approvedRequest.lab : undefined,
-      });
+      assert.equal(profile, 'vps');
+      exact(candidate, [
+        'profile',
+        'binding',
+        'summary',
+        'homeLifecycleAuthorized',
+        'ingressAuthorized',
+      ]);
+      assert.equal(candidate.profile, 'vps');
+      assert.ok(same(candidate.binding, approvedRequest.vps));
+      assert.equal(candidate.homeLifecycleAuthorized, false);
+      assert.equal(candidate.ingressAuthorized, false);
+      return record(candidate.summary);
     },
     verifyRelease: (request) =>
       createTrustedReleaseAdapter(request, {
@@ -496,9 +538,32 @@ export function createTrustedHomeCommands(profile = 'home') {
       assert.ok(locked && !approved);
       verifyInstallRequest(request, profile);
       verifyLab(request);
-      await claimHomeApproval(request, profile);
+      verifyVps(request);
+      consumedApproval = await claimHomeApproval(request, profile);
       approvedRequest = structuredClone(request);
       approved = true;
     },
   };
+
+  function record(summary) {
+    guard();
+    assert.ok(health && isolation && isolationCommands && recoveryReviewed);
+    return recordLocalAcceptance(summary, approvedRequest.release, {
+      guard,
+      verifyPath: verifyOwnedPath,
+      health,
+      isolation,
+      inspect: () =>
+        projectRuntime(
+          isolationCommands.network(),
+          isolationCommands.containers(),
+          isolationCommands.volumes(),
+        ),
+      readRules: isolationCommands.readRules,
+      caddyUid: isolationCommands.caddyUid,
+      expectedImages: acceptedImages,
+      lab: profile === 'vm-lab' ? approvedRequest.lab : undefined,
+      vps: profile === 'vps' ? approvedRequest.vps : undefined,
+    });
+  }
 }
