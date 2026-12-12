@@ -9,6 +9,10 @@ import type { HttpAuthorizationPrincipal } from '#common/authorization/http-auth
 import { TrainingProgramsModule } from '#core/training-programs/training-programs.module';
 import { TrainingProgramsController } from '../controllers/training-programs.controller.js';
 import { TrainingProgramVersionsController } from '../controllers/training-program-versions.controller.js';
+import { TrainingProgramWorkoutsController } from '../controllers/training-program-workouts.controller.js';
+import { TrainingProgramExercisesController } from '../controllers/training-program-exercises.controller.js';
+import { TrainingProgramSetsController } from '../controllers/training-program-sets.controller.js';
+import { TrainerTrainingProgramAssignmentsController } from '../controllers/training-program-assignments.controller.js';
 import { TrainerTrainingProgramsApiModule } from '../trainer-training-programs-api.module.js';
 import {
   TrainerProgramAuthorizationPolicy,
@@ -33,6 +37,20 @@ function fixture(authorization: AuthorizationService) {
     'saveDraftContent',
     'publishVersion',
     'publishReviewedVersion',
+    'createWorkout',
+    'duplicateWorkout',
+    'updateWorkout',
+    'deleteWorkout',
+    'addExercise',
+    'reorderExercises',
+    'updateExercise',
+    'removeExercise',
+    'addSet',
+    'reorderSets',
+    'updateSet',
+    'removeSet',
+    'cancelAssignment',
+    'assignVersionToAthlete',
   ] as const;
   const service = Object.fromEntries(methods.map((method) => [method, vi.fn()])) as Record<
     (typeof methods)[number],
@@ -40,6 +58,13 @@ function fixture(authorization: AuthorizationService) {
   >;
   const programs = new TrainingProgramsController(service as never, authorization);
   const versions = new TrainingProgramVersionsController(service as never, authorization);
+  const workouts = new TrainingProgramWorkoutsController(service as never, authorization);
+  const exercises = new TrainingProgramExercisesController(service as never, authorization);
+  const sets = new TrainingProgramSetsController(service as never, authorization);
+  const assignments = new TrainerTrainingProgramAssignmentsController(
+    service as never,
+    authorization,
+  );
   const calls = (principal: HttpAuthorizationPrincipal | null) => [
     () => programs.create(principal, { title: 'Program' }),
     () => programs.findMany(principal, { page: 1, limit: 10 }),
@@ -58,11 +83,26 @@ function fixture(authorization: AuthorizationService) {
       }),
     () => versions.publishVersion(id, id, principal),
     () => versions.publishReviewedVersion(id, id, principal, { expectedRevision: revision }),
+    () =>
+      workouts.createWorkout(id, id, principal, { title: 'Workout', weekNumber: 1, dayNumber: 1 }),
+    () => workouts.duplicateWorkout(id, id, id, principal, { weekNumber: 1, dayNumber: 2 }),
+    () => workouts.updateWorkout(id, id, id, principal, { title: 'Workout' }),
+    () => workouts.deleteWorkout(id, id, id, principal),
+    () => exercises.addExercise(id, id, id, principal, { exerciseId: id }),
+    () => exercises.reorderExercises(id, id, id, principal, { exerciseIds: [id] }),
+    () => exercises.updateExercise(id, id, id, id, principal, { notes: 'Notes' }),
+    () => exercises.removeExercise(id, id, id, id, principal),
+    () => sets.addSet(id, id, id, id, principal, { plannedReps: 8 }),
+    () => sets.reorderSets(id, id, id, id, principal, { setIds: [id] }),
+    () => sets.updateSet(id, id, id, id, id, principal, { plannedReps: 10 }),
+    () => sets.removeSet(id, id, id, id, id, principal),
+    () => assignments.cancelAssignment(id, principal, { reason: 'Rescheduled' }),
+    () => assignments.assignVersionToAthlete(id, id, principal, { trainerAthleteId: id }),
   ];
   return { methods, service, calls };
 }
 
-describe('Trainer program/version authorization batch', () => {
+describe('Trainer program authorization — all handlers', () => {
   let module: TestingModule;
   let authorization: AuthorizationService;
   beforeAll(async () => {
@@ -101,7 +141,7 @@ describe('Trainer program/version authorization batch', () => {
     },
   );
 
-  it('rejects invalid realms before all 13 service calls', async () => {
+  it('rejects invalid realms before all 27 service calls', async () => {
     const { service, calls } = fixture(authorization);
     for (const principal of [
       null,
@@ -121,7 +161,7 @@ describe('Trainer program/version authorization batch', () => {
     const { service, calls } = fixture({ authorize } as never);
     const principal = { realm: 'ordinary', id, role: 'TRAINER' } as const;
     for (const call of calls(principal)) await expect(call()).rejects.toThrow('denied');
-    expect(authorize).toHaveBeenCalledTimes(13);
+    expect(authorize).toHaveBeenCalledTimes(27);
     for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
     for (const args of authorize.mock.calls)
       expect(args).toEqual([TrainerProgramAuthorizationPolicy, 'requireManagePrograms', principal]);

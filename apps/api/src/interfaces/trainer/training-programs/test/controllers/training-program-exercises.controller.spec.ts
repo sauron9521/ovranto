@@ -16,12 +16,15 @@ describe('TrainingProgramExercisesController', () => {
     removeExercise: vi.fn(),
   };
   const actor: TrainingProgramActor = { id: 'trainer-1', role: 'TRAINER' };
+  const authorization = { authorize: vi.fn() };
   let controller: TrainingProgramExercisesController;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
     controller = new TrainingProgramExercisesController(
       service as unknown as TrainingProgramsService,
+      authorization as never,
     );
   });
 
@@ -33,7 +36,13 @@ describe('TrainingProgramExercisesController', () => {
 
     service.addExercise.mockResolvedValue({ id: 'program-exercise-1' });
 
-    await controller.addExercise('program-1', 'version-1', 'workout-1', actor, body);
+    await controller.addExercise(
+      'program-1',
+      'version-1',
+      'workout-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      body,
+    );
 
     expect(service.addExercise).toHaveBeenCalledWith(
       actor,
@@ -47,7 +56,13 @@ describe('TrainingProgramExercisesController', () => {
   it('delegates exercise reordering with original input', async () => {
     const body = { exerciseIds: ['exercise-a', 'exercise-b'] };
     service.reorderExercises.mockResolvedValue({ id: 'version-1' });
-    await controller.reorderExercises('program-1', 'version-1', 'workout-1', actor, body);
+    await controller.reorderExercises(
+      'program-1',
+      'version-1',
+      'workout-1',
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
+      body,
+    );
     expect(service.reorderExercises).toHaveBeenCalledWith(
       actor,
       'program-1',
@@ -65,7 +80,7 @@ describe('TrainingProgramExercisesController', () => {
       'version-1',
       'workout-1',
       'exercise-1',
-      actor,
+      { ...actor, role: 'TRAINER', realm: 'ordinary' },
       body,
     );
     expect(service.updateExercise).toHaveBeenCalledWith(
@@ -80,7 +95,11 @@ describe('TrainingProgramExercisesController', () => {
 
   it('delegates exercise removal without changing the actor', async () => {
     service.removeExercise.mockResolvedValue({ id: 'version-1' });
-    await controller.removeExercise('program-1', 'version-1', 'workout-1', 'exercise-1', actor);
+    await controller.removeExercise('program-1', 'version-1', 'workout-1', 'exercise-1', {
+      ...actor,
+      role: 'TRAINER',
+      realm: 'ordinary',
+    });
     expect(service.removeExercise).toHaveBeenCalledWith(
       actor,
       'program-1',

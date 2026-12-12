@@ -1,5 +1,9 @@
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTrainerProgram } from '../policies/trainer-program-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -29,7 +33,6 @@ import {
   trainingProgramVersionIdSchema,
   trainingProgramWorkoutIdSchema,
   type CreateTrainingProgramWorkoutDto,
-  type TrainingProgramActor,
   type UpdateTrainingProgramWorkoutDto,
   updateTrainingProgramWorkoutSchema,
 } from '#core/training-programs/public-api';
@@ -41,7 +44,10 @@ import {
 @Controller('training-programs')
 @Authenticate()
 export class TrainingProgramWorkoutsController {
-  constructor(private readonly trainingProgramsService: TrainingProgramsService) {}
+  constructor(
+    private readonly trainingProgramsService: TrainingProgramsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   // WORKOUTS INSIDE PROGRAM VERSION
 
@@ -49,15 +55,16 @@ export class TrainingProgramWorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/:versionId/workouts')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
-  createWorkout(
+  async createWorkout(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createTrainingProgramWorkoutSchema })
     body: CreateTrainingProgramWorkoutDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.createWorkout(actor, programId, versionId, body);
   }
 
@@ -65,14 +72,15 @@ export class TrainingProgramWorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Post(':programId/versions/:versionId/workouts/:workoutId/duplicate')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
-  duplicateWorkout(
+  async duplicateWorkout(
     @Param('programId', { schema: trainingProgramIdSchema }) programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema }) versionId: string,
     @Param('workoutId', { schema: trainingProgramWorkoutIdSchema }) workoutId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: duplicateTrainingProgramWorkoutSchema })
     body: DuplicateTrainingProgramWorkoutDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.duplicateWorkout(
       actor,
       programId,
@@ -86,17 +94,18 @@ export class TrainingProgramWorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':programId/versions/:versionId/workouts/:workoutId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
-  updateWorkout(
+  async updateWorkout(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
     @Param('workoutId', { schema: trainingProgramWorkoutIdSchema })
     workoutId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: updateTrainingProgramWorkoutSchema })
     body: UpdateTrainingProgramWorkoutDto,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.updateWorkout(actor, programId, versionId, workoutId, body);
   }
 
@@ -104,15 +113,16 @@ export class TrainingProgramWorkoutsController {
   @Version([VERSION_NEUTRAL, '1'])
   @Delete(':programId/versions/:versionId/workouts/:workoutId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
-  deleteWorkout(
+  async deleteWorkout(
     @Param('programId', { schema: trainingProgramIdSchema })
     programId: string,
     @Param('versionId', { schema: trainingProgramVersionIdSchema })
     versionId: string,
     @Param('workoutId', { schema: trainingProgramWorkoutIdSchema })
     workoutId: string,
-    @CurrentUser() actor: TrainingProgramActor,
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
   ) {
+    const actor = await authorizeTrainerProgram(this.authorization, principal);
     return this.trainingProgramsService.deleteWorkout(actor, programId, versionId, workoutId);
   }
 }
