@@ -1,4 +1,8 @@
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTemplateLibrary } from '../policies/template-library-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -59,14 +63,16 @@ const list = objectSchema({
   }),
 });
 const ordered = objectSchema({ data: arraySchema(folder) });
-type Actor = { id: string };
 @ApiTags('Workout Templates')
 @ApiCookieAuth('sessionCookie')
 @ApiBearerAuth('accessToken')
 @Authenticate()
 @Controller('template-folders')
 export class TemplateFoldersController {
-  constructor(private readonly service: TemplateFoldersService) {}
+  constructor(
+    private readonly service: TemplateFoldersService,
+    private readonly authorization: AuthorizationService,
+  ) {}
   @StableHttpOperation(
     'TemplateFoldersController',
     'list',
@@ -76,31 +82,46 @@ export class TemplateFoldersController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: list })
-  list(
-    @CurrentUser() actor: Actor,
+  async list(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: templateFolderListSchema }) query: TemplateFolderListDto,
   ) {
-    return this.service.list(actor.id, query);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.list(ownerId, query);
   }
   @StableHttpOperation('TemplateFoldersController', 'create', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Post()
   @ApiCreatedResponse({ schema: folder })
-  create(
-    @CurrentUser() actor: Actor,
+  async create(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createTemplateFolderSchema }) body: CreateTemplateFolderDto,
   ) {
-    return this.service.create(actor.id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.create(ownerId, body);
   }
   @StableHttpOperation('TemplateFoldersController', 'reorder', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Patch('reorder')
   @ApiOkResponse({ schema: ordered })
-  reorder(
-    @CurrentUser() actor: Actor,
+  async reorder(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: reorderTemplateFoldersSchema }) body: ReorderTemplateFoldersDto,
   ) {
-    return this.service.reorder(actor.id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.reorder(ownerId, body);
   }
   @StableHttpOperation(
     'TemplateFoldersController',
@@ -111,31 +132,46 @@ export class TemplateFoldersController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id')
   @ApiOkResponse({ schema: folder })
-  findOne(
-    @CurrentUser() actor: Actor,
+  async findOne(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: templateFolderIdSchema }) id: string,
   ) {
-    return this.service.findOne(actor.id, id);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.findOne(ownerId, id);
   }
   @StableHttpOperation('TemplateFoldersController', 'update', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':id')
   @ApiOkResponse({ schema: folder })
-  update(
-    @CurrentUser() actor: Actor,
+  async update(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: templateFolderIdSchema }) id: string,
     @Body({ schema: updateTemplateFolderSchema }) body: CreateTemplateFolderDto,
   ) {
-    return this.service.update(actor.id, id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.update(ownerId, id, body);
   }
   @StableHttpOperation('TemplateFoldersController', 'archive', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Delete(':id')
   @ApiOkResponse({ schema: folder })
-  archive(
-    @CurrentUser() actor: Actor,
+  async archive(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: templateFolderIdSchema }) id: string,
   ) {
-    return this.service.archive(actor.id, id);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.archive(ownerId, id);
   }
 }

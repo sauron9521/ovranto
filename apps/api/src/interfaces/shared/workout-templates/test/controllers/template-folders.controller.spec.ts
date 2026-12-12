@@ -10,17 +10,21 @@ describe('TemplateFoldersController', () => {
       archive: vi.fn(),
       reorder: vi.fn(),
     };
-    const controller = new TemplateFoldersController(service as unknown as TemplateFoldersService);
+    const authorization = { authorize: vi.fn().mockResolvedValue(undefined) };
+    const controller = new TemplateFoldersController(
+      service as unknown as TemplateFoldersService,
+      authorization as never,
+    );
     const actor = { id: 'authenticated-owner' };
     const body = { name: 'Strength' };
     const query = { page: 1, limit: 20, status: 'active' as const };
     const reorder = { expectedIds: ['folder'], folderIds: ['folder'] };
-    await controller.list(actor, query);
-    await controller.findOne(actor, 'folder');
-    await controller.create(actor, body);
-    await controller.update(actor, 'folder', body);
-    await controller.archive(actor, 'folder');
-    await controller.reorder(actor, reorder);
+    await controller.list({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, query);
+    await controller.findOne({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, 'folder');
+    await controller.create({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, body);
+    await controller.update({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, 'folder', body);
+    await controller.archive({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, 'folder');
+    await controller.reorder({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, reorder);
     expect(service.list).toHaveBeenCalledExactlyOnceWith(actor.id, query);
     expect(service.findOne).toHaveBeenCalledExactlyOnceWith(actor.id, 'folder');
     expect(service.create).toHaveBeenCalledExactlyOnceWith(actor.id, body);

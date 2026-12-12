@@ -13,8 +13,10 @@ describe('WorkoutTemplatesController', () => {
       archive: vi.fn(),
       reorder: vi.fn(),
     };
+    const authorization = { authorize: vi.fn().mockResolvedValue(undefined) };
     const controller = new WorkoutTemplatesController(
       service as unknown as WorkoutTemplatesService,
+      authorization as never,
     );
     const actor = { id: 'owner' },
       id = 'template',
@@ -27,14 +29,14 @@ describe('WorkoutTemplatesController', () => {
       archive = { expectedRevision },
       reorder = { folderId: null, expectedIds: [id], templateIds: [id] },
       query = { page: 1, limit: 20, status: 'active' as const };
-    await controller.list(actor, query);
-    await controller.findOne(actor, id);
-    await controller.create(actor, create);
-    await controller.update(actor, id, update);
-    await controller.move(actor, id, move);
-    await controller.clone(actor, id, clone);
-    await controller.archive(actor, id, archive);
-    await controller.reorder(actor, reorder);
+    await controller.list({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, query);
+    await controller.findOne({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, id);
+    await controller.create({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, create);
+    await controller.update({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, id, update);
+    await controller.move({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, id, move);
+    await controller.clone({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, id, clone);
+    await controller.archive({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, id, archive);
+    await controller.reorder({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, reorder);
     expect(service.list).toHaveBeenCalledExactlyOnceWith(actor.id, query);
     expect(service.findOne).toHaveBeenCalledExactlyOnceWith(actor.id, id);
     expect(service.create).toHaveBeenCalledExactlyOnceWith(actor.id, create);

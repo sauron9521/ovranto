@@ -1,5 +1,9 @@
 import { templateExerciseResponseSchema } from '../template-prescription.response.js';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTemplateLibrary } from '../policies/template-library-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -72,7 +76,10 @@ type Actor = { id: string };
 @Authenticate()
 @Controller('template-shares')
 export class TemplateSharesController {
-  constructor(private readonly service: TemplateSharesService) {}
+  constructor(
+    private readonly service: TemplateSharesService,
+    private readonly authorization: AuthorizationService,
+  ) {}
   @StableHttpOperation('TemplateSharesController', 'grant', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Post()
@@ -87,18 +94,31 @@ export class TemplateSharesController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: list })
-  list(
-    @CurrentUser() actor: Actor,
+  async list(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: templateShareListSchema }) query: TemplateShareListDto,
   ) {
-    return this.service.list(actor.id, query);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireManageShares',
+    );
+    return this.service.list(ownerId, query);
   }
   @StableHttpOperation('TemplateSharesController', 'revoke', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Delete(':id')
   @ApiOkResponse({ schema: receipt })
-  revoke(@CurrentUser() actor: Actor, @Param('id', { schema: templateShareIdSchema }) id: string) {
-    return this.service.revoke(actor.id, id);
+  async revoke(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
+    @Param('id', { schema: templateShareIdSchema }) id: string,
+  ) {
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireManageShares',
+    );
+    return this.service.revoke(ownerId, id);
   }
   @StableHttpOperation('TemplateSharesController', 'content', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
