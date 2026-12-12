@@ -86,9 +86,15 @@ test('real API: athlete sees only their own published program assignment', async
     expect((await otherPage.request.get(detailPath)).status()).toBe(404);
 
     await otherPage.goto('/athlete/programs/' + assignmentId);
-    await expect(otherPage.getByRole('main').getByRole('alert')).toBeVisible();
+    const deniedPreview = otherPage.getByRole('main');
+    await expect(deniedPreview.getByRole('alert')).toBeVisible();
     await expect(otherPage.getByText(program.title)).toHaveCount(0);
-    await expect(otherPage.getByRole('combobox')).toHaveCount(0);
+    await expect(deniedPreview.getByRole('combobox')).toHaveCount(0);
+    await expect(deniedPreview.getByRole('region')).toHaveCount(0);
+    await expect(deniedPreview.getByRole('button', { name: /Запланувати тренування/ })).toHaveCount(
+      0,
+    );
+    await expect(deniedPreview.locator('a[href^="/workouts/"]')).toHaveCount(0);
 
     await athletePage.goto('/trainer/programs');
     await expect(athletePage.getByRole('heading', { name: 'Доступ заборонено' })).toBeVisible();
