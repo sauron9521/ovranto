@@ -1094,3 +1094,66 @@ required in CI; no new expanded HTTP matrix. AUTHZ08, owner/actor
 principal reconciliation, global guard double-execution prevention
 and differential/staging acceptance remain open. Rollback: revert
 this slice.
+
+### AUTHZ08 — Worker system authority and execution-time boundaries
+
+Reviewed base `132c05bf744bf9a8c0a927ad8cd50497a81af8b8` after
+#1658. Related existing work: BW01–BW10, #569, #922, #923. The current
+three notification schedules and two API maintenance schedules are
+system work, not delegated user commands. No HTTP principal, session,
+bearer token, role snapshot or arbitrary user-supplied job permission
+is required to run a system batch. The process has only its configured
+job capabilities; individual effects still need the existing persisted
+source, eligibility, lifecycle and concurrency checks.
+
+| Execution surface               | Current authority and execution checks                                                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notification outbox             | Validated committed event and deterministic key, current authoritative aggregate and recipient checks, row lock, attempt/lease fence, deduplicated atomic Inbox write      |
+| Relationship and program events | Persisted transition actor/time, current participant and trainer capability/source eligibility, locked source and account rows                                             |
+| Review events                   | Committed review or revocation fact; a historical reviewer losing permission does not invalidate the committed decision. Current applicant eligibility is checked          |
+| Admin review-required fanout    | Current configured operator allowlist and active ADMIN accounts, pending application source and matching submitter; no business mutation or operator session impersonation |
+| Email delivery                  | Current recipient, verified address, source eligibility, consent epoch, quiet hours, TTL and claim fence rechecked before send admission; no automatic resend of UNKNOWN   |
+| Retention                       | Explicit off/preview/apply mode, read-only preview, bounded locked eligible candidates, transaction advisory lock, fresh recheck and atomic retirement marker              |
+| API token/session cleanup       | System-owned expired-record maintenance, bounded batches and advisory lock                                                                                                 |
+| API avatar orphan cleanup       | Aged keys and current reference recheck; filesystem/DB atomicity and multi-instance storage risks remain separate #921/#923                                                |
+
+Do not re-authorize the original business mutation when delivering a
+committed fact. In particular, a revoked reviewer's historical decision
+is not a grant to perform another review. A notification is not evidence
+of current resource access; the destination API must still authorize
+its reads. Email admission rechecks the eligible destination before
+external I/O, not a guarantee that consent cannot change after admission.
+Existing worker delivery and retention policies remain unchanged.
+
+The independent WorkerModule composition and one-shot entrypoint
+remain test-only. They must never import ApiAuthorizationModule or
+the vendor AuthorizationModule, resolve AuthorizationService or
+AuthorizationGuard, or depend on AuthenticationRegistry. Extend the
+existing PostgreSQL composition checks for both independent worker
+contexts, including when API-only composition is present simultaneously.
+The HTTP context must still resolve its own authentication registry
+and authorization service. Existing notification module boundary tests
+pin private providers and no HTTP controllers or exports.
+
+Future genuinely delegated commands (including user-requested exports
+or long-running mutations) are not covered by current system batches.
+Before introducing one, require an explicit typed job-specific actor
+and resource reference, current account/capability/resource authorization
+at execution and again at the authoritative write boundary as needed,
+scoped effect/idempotency, expiry and sanitized failure/audit evidence.
+Never serialize bearer tokens, cookies, passwords or stale permission
+snapshots as authority. No generic system superuser, synthetic HTTP
+context or fallback grant. A separate approved design and tests are
+required; no delegated job type or new service principal framework is
+introduced here.
+
+Existing PostgreSQL tests cover stale fences, recipient revocation,
+source mismatches, obsolete transitions, consent revocation and
+retention replay prevention. This slice adds composition isolation
+assertions only; it does not claim new database or external-delivery
+parity evidence beyond CI. Production process credentials, least-
+privilege database grants, independent deployment, capacity and
+shutdown/recovery acceptance remain under existing BW gates. No new
+dependency, runtime behavior, job flag, schema, contract, production
+activation or global authorization change. Rollback: revert tests
+and inventory additions.

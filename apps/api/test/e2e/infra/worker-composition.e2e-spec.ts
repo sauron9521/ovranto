@@ -4,6 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { ModulesContainer, NestFactory } from '@nestjs/core';
+import { AuthenticationRegistry } from '@nestjs/authentication';
+import {
+  AuthorizationGuard,
+  AuthorizationModule,
+  AuthorizationService,
+} from '@nestjs/authorization';
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
 import { CronExpression, SchedulerRegistry } from '@nestjs/schedule';
@@ -37,6 +44,19 @@ const fixture = {
   APP_URL: 'http://localhost:3000',
   CORS_ORIGINS: 'http://localhost:3000',
 };
+
+/** Both independent worker compositions must remain free of HTTP identity
+ * and policy providers, even when a separate HTTP context exists. */
+function expectWorkerAuthorizationIsolation(context: INestApplicationContext): void {
+  const modules = [...context.get(ModulesContainer).values()];
+  expect(modules.every((module) => module.controllers.size === 0)).toBe(true);
+  expect(modules.map((module) => module.metatype)).not.toContain(ApiAuthorizationModule);
+  expect(modules.map((module) => module.metatype)).not.toContain(AuthorizationModule);
+  for (const provider of [AuthenticationRegistry, AuthorizationGuard, AuthorizationService]) {
+    expect(modules.some((module) => module.providers.has(provider))).toBe(false);
+    expect(() => context.get(provider)).toThrow();
+  }
+}
 
 describe('Worker composition check (BW-R04)', () => {
   it('preserves validated off defaults', () => {
@@ -88,6 +108,7 @@ describe('Worker composition check (BW-R04)', () => {
       expect(names).not.toContain('AccountsModule');
       expect(names).not.toContain('NotificationsModule');
       expect(names).not.toContain('RateLimitStorageModule');
+      expectWorkerAuthorizationIsolation(context);
       expect(names.filter((name) => name === 'NotificationWorkerModule')).toHaveLength(1);
       expect(() => context.get(SchedulerRegistry)).toThrow();
 
@@ -188,8 +209,13 @@ describe('Independent API and Worker role compositions (BW-R04)', () => {
         expect(worker.get(provider)).toBeInstanceOf(provider);
         expect(() => api?.get(provider)).toThrow();
       }
+      expectWorkerAuthorizationIsolation(worker);
+      expect(api.get(AuthorizationService)).toBeInstanceOf(AuthorizationService);
+      expect(api.get(AuthenticationRegistry)).toBeInstanceOf(AuthenticationRegistry);
       expect(
-        [...worker.get(ModulesContainer).values()].every((m) => m.controllers.size === 0),
+        [...api.get(ModulesContainer).values()].some(
+          (module) => module.metatype === ApiAuthorizationModule,
+        ),
       ).toBe(true);
       expect(
         [...api.get(ModulesContainer).values()].some(
