@@ -10,6 +10,7 @@ import {
   AthleteAssignmentsListRequestError,
 } from '../api/athlete-assignments-list-query';
 import { Button } from '@shared/ui/button';
+import { AssignedWorkoutDays } from './assigned-workout-days';
 import {
   ASSIGNMENT_STATUSES,
   formatProgramDate,
@@ -165,6 +166,11 @@ export function AthleteProgramsList() {
                       Припинено: {formatProgramDate(assignment.endedAt)}
                     </p>
                   )}
+                  {assignment.status === 'ACTIVE' &&
+                    assignment.trainerAthlete.status === 'ACTIVE' &&
+                    assignment.version.status === 'PUBLISHED' && (
+                      <AssignedWorkoutDays assignment={assignment} />
+                    )}
                 </article>
               ))}
             </section>
