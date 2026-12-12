@@ -43,7 +43,7 @@ import {
 import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
 import { loadHomeModel, project } from './staging-home-model.mjs';
 import { createHomeHealth } from './staging-home-health.mjs';
-import { checkTrustedVpsBoot } from './staging-vps-boot-guardian.mjs';
+import { checkTrustedVpsBoot, checkTrustedVpsRecovery } from './staging-vps-boot-guardian.mjs';
 import { checkVpsStorageInputs } from './staging-vps-storage.mjs';
 import {
   verifyVmLabCapacity,
@@ -373,13 +373,14 @@ async function operateTrustedRuntime(profile, action) {
       }
       if (action === 'resume') verifyCapacity();
     }
-    if (action !== 'maintenance')
+    if (!isVps && action !== 'maintenance')
       verifyHomeRecoveryReview(record.request, {
         guard: verifyTrustedHomePaths,
         verifyPath: verifyOwnedPath,
         privateDirectory: hostPaths.private,
       });
     if (isVps) {
+      checkTrustedVpsRecovery(vps);
       await checkVpsStorageInputs();
       checkTrustedVpsBoot(vps);
     } else {
@@ -508,6 +509,7 @@ async function operateTrustedRuntime(profile, action) {
         assertIsolation: () => isolation.check(),
         executeDocker: async (args) => {
           await isolation.check();
+          if (isVps) checkTrustedVpsRecovery(vps, guard);
           if (isLab) {
             assertLiveBoot();
             if (action === 'resume') verifyCapacity();
@@ -532,6 +534,7 @@ async function operateTrustedRuntime(profile, action) {
           await health.probeWeb();
           health.assertComplete();
           await isolation.check();
+          if (isVps) checkTrustedVpsRecovery(vps, guard);
         },
       },
     );

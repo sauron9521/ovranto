@@ -201,3 +201,29 @@ real restore evidence before activation. No paid provider, credentials,
 backup timer, actual snapshot, retention deletion, restore or deployment
 is introduced by this policy. Initial installation still requires the
 existing independent restore review, not an already-installed VPS receipt.
+
+## VPS05b — post-acceptance recovery gate
+
+The initial installer retains its existing recovery-review contract.
+After local acceptance, unattended boot and VPS resume require the
+stronger VPS05a evidence instead, in a separate root-owned 0700 directory
+/etc/ovranto/staging-home/vps-recovery-review. The only allowed files are
+evidence.json, review.json, postgres.report, redis.report, media.report
+and privateInputs.report, each root-owned, single-link and mode 0600.
+Reports must be redacted. No backup archives, private keys or credentials
+belong in this evidence directory.
+
+The offline boot guardian, both Docker pre-start hooks, resume admission,
+each container start and the final runtime probe revalidate the review.
+Missing, stale, tampered or wrong-host evidence blocks new starts.
+The legacy home and VM lab recovery contracts are unchanged. This is not
+continuous runtime monitoring and does not stop already-running workloads.
+If recovery evidence expires, a new independently reviewed report is
+required; do not extend its timestamps or manufacture a report from CI.
+
+For first commissioning, keep the local synthetic installation isolated,
+perform the real independent backup and restore drill, then provision
+the reviewed VPS evidence before installing the automatic boot units.
+The provider, credentials, backup transport, scheduling, retention and
+actual restoration still require separate review and commissioning.
+No live backup engine or timer is activated by this slice.

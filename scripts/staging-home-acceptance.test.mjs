@@ -1,3 +1,4 @@
+import { verifyVpsRecoveryReview } from './staging-vps-recovery-gate.mjs';
 import { createHash as recoveryHash } from 'node:crypto';
 import { validateVpsRecoveryEvidence } from './staging-vps-recovery-policy.mjs';
 import assert from 'node:assert/strict';
@@ -784,4 +785,115 @@ test('VPS post-acceptance recovery evidence refuses a point older than the accep
   f.vps.receipt.acceptedAt = f.review.drillStartedAt;
   f.evidence.receiptSha256 = vpsReceiptDigest(f.vps);
   assert.throws(f.run);
+});
+
+function vpsGateFixture() {
+  const f = vpsRecoveryFixture();
+  const root = '/etc/ovranto/staging-home';
+  const directory = root + '/vps-recovery-review';
+  const bytes = {
+    'review.json': Buffer.from(JSON.stringify(f.review)),
+    'evidence.json': Buffer.from(JSON.stringify(f.evidence)),
+    ...Object.fromEntries(
+      Object.entries(f.reports).map(([name, value]) => [name + '.report', value]),
+    ),
+  };
+  const calls = [];
+  const adapters = {
+    privateDirectory: root,
+    guard: () => calls.push('guard'),
+    verifyPath: (path, kind) => {
+      assert.ok(kind === 'directory' ? path === directory : path.startsWith(directory + '/'));
+      calls.push(kind + ':' + path);
+    },
+    inspect: () => ({ mode: 0o700 }),
+    list: () => Object.keys(bytes),
+    read: (path, limit) => {
+      const name = path.slice(directory.length + 1);
+      assert.equal(limit, name.endsWith('.json') ? 32768 : 4 * 1024 * 1024);
+      calls.push('read:' + name);
+      return bytes[name];
+    },
+    clock: () => f.now,
+  };
+  return {
+    ...f,
+    bytes,
+    calls,
+    adapters,
+    check: () => verifyVpsRecoveryReview(f.vps, f.identity, adapters),
+  };
+}
+
+test('VPS privileged recovery gate consumes only the six fixed private evidence files', () => {
+  const f = vpsGateFixture();
+  assert.deepEqual(f.check(), f.run());
+  assert.deepEqual(
+    f.calls.filter((c) => c.startsWith('read:')),
+    [
+      'read:evidence.json',
+      'read:review.json',
+      'read:postgres.report',
+      'read:redis.report',
+      'read:media.report',
+      'read:privateInputs.report',
+    ],
+  );
+  assert.equal(f.calls.at(-1), 'guard');
+});
+
+test('VPS privileged recovery gate rejects untrusted paths, revoked guard, missing and altered reports with fixed error', () => {
+  for (const mutate of [
+    (f) => {
+      f.adapters.privateDirectory = '/tmp/recovery';
+    },
+    (f) => {
+      f.adapters.guard = () => {
+        throw new Error('revoked approval');
+      };
+    },
+    (f) => {
+      f.adapters.inspect = () => ({ mode: 0o755 });
+    },
+    (f) => {
+      f.adapters.verifyPath = () => {
+        throw new Error('unsafe owner');
+      };
+    },
+    (f) => {
+      delete f.bytes['privateInputs.report'];
+    },
+    (f) => {
+      f.bytes['extra.report'] = Buffer.from('extra');
+    },
+    (f) => {
+      f.bytes['redis.report'] = Buffer.from('tampered');
+    },
+    (f) => {
+      f.bytes['evidence.json'] = Buffer.from('invalid JSON');
+    },
+    (f) => {
+      f.adapters.clock = () => f.now + 8 * 86400000;
+    },
+    (f) => {
+      let reads = 0;
+      const original = f.adapters.guard;
+      f.adapters.guard = () => {
+        if (++reads > 3) throw new Error('revoked during read');
+        original();
+      };
+    },
+  ]) {
+    const f = vpsGateFixture();
+    mutate(f);
+    assert.throws(f.check, {
+      message: 'VPS post-acceptance recovery review rejected; operation blocked',
+    });
+  }
+  const f = vpsGateFixture();
+  f.adapters.guard = () => {
+    throw new Error('not approved');
+  };
+  assert.throws(f.check);
+  assert.deepEqual(f.calls, []);
 });
