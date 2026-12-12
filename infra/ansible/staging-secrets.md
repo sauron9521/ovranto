@@ -78,3 +78,39 @@ production-secret non-reuse and isolation of external storage and backups
 are not established by this test. No real credentials, server order,
 provider change or deployment is authorized. Production and Beta remain
 NO_GO.
+
+## VPS02 — persistent private input and storage readiness
+
+The dedicated VPS reuses the HST03 six-file private input contract and
+existing persistent home model under #351. Keep the reviewed code at
+/opt/ovranto/staging-home and private inputs at
+/etc/ovranto/staging-home/inputs, with root-owned ancestors and 0700 private
+directories. The read-only VPS check validates ownership, canonical paths,
+permissions, independent candidate credentials, Redis ACL and SMTPS trust
+through the existing validators. It prints only a fixed outcome.
+
+    node scripts/staging-vps-storage.mjs check-inputs
+
+Run this only from the reviewed, root-controlled installed tree, never from a
+user-writable checkout. It does not create or rotate inputs. No secret values
+belong in Git, CI output or chat. The existing input format remains synthetic
+staging only; actual input provisioning is a separate operator action.
+Mailpit remains restricted to the synthetic recipient; its HTTP API is not
+published. Review certificate renewal before the 14-day acceptance margin.
+
+The integrated model retains three project-local named volumes:
+
+| Volume        | Service  | Container target         |
+| ------------- | -------- | ------------------------ |
+| staging-db    | postgres | /var/lib/postgresql/data |
+| staging-redis | redis    | /data                    |
+| avatars       | api      | /app/uploads/avatars     |
+
+Validate exact writable mounts and refuse external, renamed, shared or
+redirected volumes. Mailpit remains disposable. Do not precreate the
+persistent volumes: the signed first-install gate requires an empty host.
+The installer will create them after independent recovery and release
+verification and owner approval. Never use down --volumes for routine
+operations. A separate encrypted off-host recovery and rotation policy,
+including the bootstrap superuser and SMTP key, remains required. This is
+not a backup, live credential provisioning, deployment or Beta approval.
