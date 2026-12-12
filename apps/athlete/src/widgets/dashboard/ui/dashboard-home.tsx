@@ -178,15 +178,25 @@ export function DashboardHome({
         </h2>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
           {shortcuts.map((shortcut) => (
-            <Link
+            <div
               key={shortcut.href}
-              href={shortcut.href}
-              aria-label={t('shortcutLink', { title: shortcut.title.toLocaleLowerCase(locale) })}
-              className="flex min-h-11 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm [overflow-wrap:anywhere] hover:border-primary hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:justify-start lg:p-4"
+              className="relative flex min-h-11 flex-col justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-sm [overflow-wrap:anywhere] hover:border-primary hover:bg-secondary lg:justify-start lg:p-4"
             >
-              <span className="font-semibold text-primary">{shortcut.title}</span>
-              <span className="hidden text-muted-foreground sm:block">{shortcut.description}</span>
-            </Link>
+              <Link
+                href={shortcut.href}
+                aria-label={t('shortcutLink', { title: shortcut.title.toLocaleLowerCase(locale) })}
+                aria-describedby={`shortcut-${shortcut.href}`}
+                className="font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
+              >
+                {shortcut.title}
+              </Link>
+              <span
+                id={`shortcut-${shortcut.href}`}
+                className="hidden text-muted-foreground sm:block"
+              >
+                {shortcut.description}
+              </span>
+            </div>
           ))}
         </div>
       </section>
