@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { ExerciseActorAuthorizationPolicy } from '../../policies/exercise-actor-authorization.policy.js';
 import { createHash } from 'node:crypto';
 import { RequestMethod, type ExecutionContext } from '@nestjs/common';
 import type { ThrottlerGenerateKeyFunction } from '@nestjs/throttler';
@@ -19,6 +21,10 @@ describe('SharedExercisesApiModule controller registry', () => {
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, ExercisesModule)).toEqual([]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedExercisesApiModule)).toEqual([
       ExercisesModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedExercisesApiModule)).toEqual([
+      ExerciseActorAuthorizationPolicy,
     ]);
     // Preserve the default authenticated guard, without a public/optional override.
     expect(Reflect.getMetadata('authentication:route', ExercisesController)).toBeUndefined();

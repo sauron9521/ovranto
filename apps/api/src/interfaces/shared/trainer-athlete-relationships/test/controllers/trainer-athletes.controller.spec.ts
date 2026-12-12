@@ -25,12 +25,12 @@ describe('TrainerAthletesController', () => {
   };
 
   const trainer: TrainerAthleteActor = {
-    id: 'trainer-1',
+    id: '11111111-1111-4111-8111-111111111111',
     role: 'TRAINER',
   };
 
   const athlete: TrainerAthleteActor = {
-    id: 'athlete-1',
+    id: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
     role: 'ATHLETE',
   };
 

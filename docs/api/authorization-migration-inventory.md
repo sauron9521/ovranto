@@ -987,3 +987,35 @@ conflict. Existing HTTP/PostgreSQL, Redis and MFA regressions remain
 required in CI. No expanded HTTP matrix is included. Owner-only
 reconciliation before AUTHZ09 remains required.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.11–07.13 — Remaining Shared resource mutations and share content
+
+Base `6af3dc4ed578ccca3116d565ef9c8f6516c69a4a`, after #1653.
+Opt in exercise create/update/archive, relationship invitation creation,
+and template share grant/content: six handlers, 12 operations including
+v1. This completes explicit admission coverage of Shared handlers.
+
+Exercise and invitation policies validate and project only the existing
+authenticated actor ID and role. They do not grant exercise moderation,
+Trainer capability or participant eligibility. Retain the existing
+legacy role compatibility, including global exercise management only
+where the core already permits it. Dedicated Admin-cookie authentication
+remains separate. Current capability reads, scoped resource predicates,
+locked write rechecks and exercise source/visibility rules are unchanged.
+Invitation admission does not preempt the existing self-invitation error;
+current participant capability, role direction, uniqueness and locked
+creation remain authoritative.
+
+Share grant and content use owner identity admission, not an early
+ordinary-role capability denial. Preserve the relationship-first grant
+lookup, recipient-only concealed content errors, revision, relationship,
+exercise eligibility and transactional locks. No extra queries,
+core/schema/dependency/contract or global guard changes.
+
+Owner/actor admission must be reconciled with the common principal
+before AUTHZ09; no new authority is conferred by these policies.
+Existing PostgreSQL integration and concurrency tests remain required
+in CI. New policy/controller unit tests cover authenticated actor
+projection, invalid identity, delegation and denial. No expanded HTTP
+matrix or final staging/differential acceptance is included.
+Rollback: revert this isolated batch.
