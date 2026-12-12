@@ -12,6 +12,7 @@ import {
   validateHomeCommand,
   homeCommandEnvironment,
   createTrustedHomeCommands,
+  observeVpsIdentity,
 } from './staging-home-executor.mjs';
 import { homeComposePrefix, loadHomeModel } from './staging-home-model.mjs';
 import { createHomeInputs } from './staging-home-inputs.mjs';
@@ -310,4 +311,51 @@ test('lab approval cannot be consumed as home approval or survive altered VM bin
       'vm-lab',
     ),
   );
+});
+
+test('VPS identity reads only fixed local identity files and rejects malformed observations', () => {
+  const machine = 'a'.repeat(32);
+  const bootId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  const reads = [];
+  const observed = observeVpsIdentity((path) => {
+    reads.push(path);
+    return path === '/etc/machine-id' ? machine + '\n' : bootId + '\n';
+  });
+  assert.deepEqual(reads, ['/etc/machine-id', '/proc/sys/kernel/random/boot_id']);
+  assert.match(observed.machineIdSha256, /^[a-f0-9]{64}$/);
+  assert.equal(observed.bootId, bootId);
+  assert.ok(!JSON.stringify(observed).includes(machine));
+  assert.throws(() => observeVpsIdentity(() => 'invalid'));
+  assert.throws(() => createTrustedHomeCommands('vps'));
+});
+
+test('VPS approval binds the exact host and cannot be used by other profiles', () => {
+  const r = request();
+  r.confirmation = 'INSTALL_SIGNED_VPS_STAGING_ONLY';
+  r.vps = {
+    machineIdSha256: 'a'.repeat(64),
+    bootId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    syntheticOnly: true,
+  };
+  const now = Date.parse('2026-12-01T20:00:00.000Z');
+  const approval = {
+    schemaVersion: 1,
+    project: 'ovranto-staging-home',
+    request: r,
+    issuedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
+  validateApproval(approval, r, now, 'vps');
+  for (const profile of ['home', 'vm-lab'])
+    assert.throws(() => validateApproval(approval, r, now, profile));
+  for (const change of [
+    { bootId: 'cccccccc-cccc-cccc-cccc-cccccccccccc' },
+    { machineIdSha256: 'b'.repeat(64) },
+    { syntheticOnly: false },
+  ]) {
+    assert.throws(() =>
+      validateApproval(approval, { ...r, vps: { ...r.vps, ...change } }, now, 'vps'),
+    );
+  }
+  assert.throws(() => validateApproval(approval, r, now + 1000, 'vps'));
 });

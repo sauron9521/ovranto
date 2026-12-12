@@ -16,6 +16,7 @@ import {
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAcceptedHome, validateExistingHome } from './staging-home-lifecycle.mjs';
+import { vpsReceiptName } from './staging-vm-install-profile.mjs';
 import { validateHomeReleaseRequest } from './staging-home-release.mjs';
 import {
   validateIsolationContainers,
@@ -264,10 +265,41 @@ export function readLocalAcceptance(destination, verifyPath) {
   }
 }
 
+// Select a profile-specific publication target. A VPS receipt is never
+// usable as an unwrapped home receipt, including after reboot.
+export function acceptancePublication(record, { lab, vps } = {}) {
+  assert.ok(!(lab && vps));
+  if (vps) {
+    return {
+      destination: join(dirname(path), vpsReceiptName),
+      record: {
+        profile: 'vps',
+        binding: vps,
+        receipt: record,
+        homeLifecycleAuthorized: false,
+        ingressAuthorized: false,
+      },
+    };
+  }
+  if (lab) {
+    return {
+      destination: join(dirname(path), 'vm-lab-acceptance.json'),
+      record: {
+        profile: 'INF09c-bounded-vm',
+        lab,
+        receipt: record,
+        homeLifecycleAuthorized: false,
+        ingressAuthorized: false,
+      },
+    };
+  }
+  return { destination: path, record };
+}
+
 export async function recordLocalAcceptance(
   summary,
   request,
-  { guard, verifyPath, health, isolation, inspect, readRules, caddyUid, expectedImages, lab },
+  { guard, verifyPath, health, isolation, inspect, readRules, caddyUid, expectedImages, lab, vps },
 ) {
   try {
     guard();
@@ -281,17 +313,8 @@ export async function recordLocalAcceptance(
     const record = buildLocalAcceptance(summary, request, observed, digest, await caddyUid());
     await isolation.check();
     guard();
-    if (lab) {
-      writeLocalAcceptance(join(dirname(path), 'vm-lab-acceptance.json'), {
-        profile: 'INF09c-bounded-vm',
-        lab,
-        receipt: record,
-        homeLifecycleAuthorized: false,
-        ingressAuthorized: false,
-      });
-    } else {
-      writeLocalAcceptance(path, record);
-    }
+    const publication = acceptancePublication(record, { lab, vps });
+    writeLocalAcceptance(publication.destination, publication.record);
   } catch {
     throw new Error('Local acceptance recording failed; no boot or ingress authorized');
   }
