@@ -1244,3 +1244,44 @@ once policy execution. No global guard or interceptor change, no new
 permission, no schema/dependency/OpenAPI changes. Global activation
 requires separate owner GO after differential and staging evidence.
 Rollback: revert this isolated metadata/test/docs slice.
+
+### AUTHZ09.3 — Candidate declaration gate (unregistered)
+
+Base `83aed461f1b26478cbc8d462be05ee8c5546dad1`, after #1664.
+The vendor 1.0.0 global AuthorizationGuard evaluates policies before
+parameter pipes and before route-local Admin origin/purpose guards.
+Simply setting globalGuard true would deny the 118 post-validation
+handlers without Can metadata and would repeat the six local policy
+guards. Adding broad Anyone overrides would hide missing declarations.
+
+Prepare an independent AuthorizationDeclarationGuard as a structural
+deny-by-default candidate. It rejects unsupported contexts, absent,
+conflicting or invalid declarations, class-level authorization overrides,
+incorrect optional-auth combinations, deferred realm mismatches and
+missing or repeated local package guards. The full existing inventory
+must classify correctly through this same function.
+
+The candidate is intentionally unregistered. It does not resolve
+credentials or invoke a policy. A valid declaration is not authorization
+to access a resource: the existing authentication guard, local guards,
+DTO validation, explicit handler policies and core checks remain
+authoritative. No change to ApiAuthorizationModule, global providers,
+configuration or business logic. The vendor global guard remains false.
+
+Isolated Nest HTTP fixtures register the candidate only in the test
+application. Verify an undeclared authenticated handler denies,
+public/optional routes retain authentication semantics, the local
+policy runs once, malformed DTO input precedes deferred authorization,
+and existing owner-only legacy ADMIN compatibility does not broaden
+strict principal admission. Structural tests cover conflicting and
+invalid declarations. This does not prove every handler actually
+executes its declared policy: metadata alone cannot detect a removed
+handler authorization call. That requires execution evidence and
+negative regression coverage. Do not treat this candidate as a complete
+replacement for the vendor's policy guard.
+
+Before activation, require real AppModule differential tests, Admin
+origin/purpose and credential parity, exact runtime execution checks,
+worker isolation, performance and staging acceptance, plus separate
+owner approval. No dependency, schema, OpenAPI or production changes.
+Rollback: revert this isolated candidate/test/docs slice.
