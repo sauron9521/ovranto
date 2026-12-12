@@ -1,8 +1,9 @@
 'use client';
 
 import { Button } from '@ovranto/ui-web';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { getTrainerCopy } from '@/shared/i18n/copy';
+import { programAssignmentHref } from '@/shared/lib/program-assignment-path';
 import {
   writeProgramLifecycle,
   type LifecycleIntent,
@@ -20,6 +21,15 @@ export function TrainerProgramLifecycle({
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<LifecycleResult | null>(null);
+  const actionButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const resultMessage = useRef<HTMLParagraphElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (result) resultMessage.current?.focus();
+    else if (confirming) cancelButton.current?.focus();
+    else if (restoreFocus.current) actionButton.current?.focus();
+  }, [confirming, result]);
   const publish = intent.kind === 'publish';
   const detail = '/workspace/programs/' + encodeURIComponent(intent.programId);
   const action = publish ? t.programPublishAction : t.programNextDraftAction;
@@ -46,7 +56,7 @@ export function TrainerProgramLifecycle({
   return (
     <div className="space-y-3 rounded-lg border border-border p-4">
       {!result && !confirming && (
-        <Button type="button" size="touch" onClick={() => setConfirming(true)}>
+        <Button type="button" size="touch" ref={actionButton} onClick={() => setConfirming(true)}>
           {action}
         </Button>
       )}
@@ -71,7 +81,11 @@ export function TrainerProgramLifecycle({
               variant="outline"
               size="touch"
               disabled={pending}
-              onClick={() => setConfirming(false)}
+              ref={cancelButton}
+              onClick={() => {
+                restoreFocus.current = true;
+                setConfirming(false);
+              }}
             >
               {t.programExerciseCancelNotes}
             </Button>
@@ -80,33 +94,44 @@ export function TrainerProgramLifecycle({
       )}
       {pending && <p role="status">{t.programDraftSaving}</p>}
       {result?.kind === 'saved' && (
-        <p role="status">{publish ? t.programPublishSaved : t.programNextDraftSaved}</p>
+        <p ref={resultMessage} tabIndex={-1} role="status">
+          {publish ? t.programPublishSaved : t.programNextDraftSaved}
+        </p>
       )}
       {result && result.kind !== 'saved' && (
-        <p role="alert">
+        <p ref={resultMessage} tabIndex={-1} role="alert">
           {messages[result.kind]} {t.programLifecycleNoRetry}
         </p>
       )}
       {result && (
-        <Button asChild variant="outline" size="touch">
-          <a
-            href={
-              result.kind === 'unauthenticated'
-                ? '/login'
+        <div className="flex flex-wrap gap-2">
+          {publish && result.kind === 'saved' && (
+            <Button asChild size="touch">
+              <a href={programAssignmentHref(intent.programId, result.versionId)}>
+                {t.programAssignChooseClient}
+              </a>
+            </Button>
+          )}
+          <Button asChild variant="outline" size="touch">
+            <a
+              href={
+                result.kind === 'unauthenticated'
+                  ? '/login'
+                  : result.kind === 'unavailable'
+                    ? '/workspace/programs'
+                    : publish && result.kind === 'conflict'
+                      ? detail + '/preview'
+                      : detail
+              }
+            >
+              {result.kind === 'unauthenticated'
+                ? t.loginLink
                 : result.kind === 'unavailable'
-                  ? '/workspace/programs'
-                  : publish && result.kind === 'conflict'
-                    ? detail + '/preview'
-                    : detail
-            }
-          >
-            {result.kind === 'unauthenticated'
-              ? t.loginLink
-              : result.kind === 'unavailable'
-                ? t.programLibraryBack
-                : t.programLifecycleReview}
-          </a>
-        </Button>
+                  ? t.programLibraryBack
+                  : t.programLifecycleReview}
+            </a>
+          </Button>
+        </div>
       )}
     </div>
   );
