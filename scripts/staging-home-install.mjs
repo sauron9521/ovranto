@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { loadHomeModel, project } from './staging-home-model.mjs';
 import { prepareHomeRelease } from './staging-home-release.mjs';
-import { validateInstallProfile } from './staging-vm-install-profile.mjs';
+import {
+  validateCandidateInstallProfile,
+  verifyVpsHostBinding,
+} from './staging-vm-install-profile.mjs';
 import { validateHomeHostInventory } from './staging-home-host.mjs';
 
 const dependencies = ['postgres', 'redis', 'mailpit'];
@@ -29,7 +32,20 @@ export async function installHomeCandidate(
   profile = 'home',
 ) {
   onStage('validate-request');
-  validateInstallProfile(request, profile);
+  validateCandidateInstallProfile(request, profile);
+  const vps = profile === 'vps';
+  if (vps) {
+    assert.equal(typeof adapters?.observeVpsIdentity, 'function');
+    assert.equal(typeof adapters?.verifyVpsInputs, 'function');
+    assert.equal(typeof adapters?.recordVpsAcceptance, 'function');
+  }
+  const binding = vps ? structuredClone(request.vps) : undefined;
+  const verifyTarget = async () => {
+    if (!vps) return;
+    onStage('vps-host-binding');
+    verifyVpsHostBinding(binding, await adapters.observeVpsIdentity());
+    await adapters.verifyVpsInputs(request.directory);
+  };
   for (const key of [
     'withLock',
     'verifyOwnerApproval',
@@ -44,14 +60,16 @@ export async function installHomeCandidate(
     'assertIsolation',
     'probeApi',
     'probeWeb',
-    'recordAcceptance',
+    ...(vps ? [] : ['recordAcceptance']),
   ]) {
     assert.equal(typeof adapters?.[key], 'function');
   }
   onStage('acquire-lock');
   return adapters.withLock(async () => {
+    await verifyTarget();
     onStage('owner-approval');
     await adapters.verifyOwnerApproval(request);
+    await verifyTarget();
     onStage('trusted-paths');
     await adapters.verifyTrustedPaths(request.directory);
     onStage('local-ingress-closed');
@@ -62,6 +80,7 @@ export async function installHomeCandidate(
     // restore drill and a fresh empty-target check, not a fabricated backup.
     onStage('recovery-review');
     await adapters.verifyRecovery(request.release);
+    await verifyTarget();
     onStage('signed-release-adapter');
     const plan = await prepareHomeRelease(
       request.release,
@@ -79,6 +98,7 @@ export async function installHomeCandidate(
       adapters.render,
     );
     const check = async () => {
+      await verifyTarget();
       await adapters.verifyTrustedPaths(request.directory);
       const current = await loadHomeModel(
         request.directory,
@@ -94,12 +114,14 @@ export async function installHomeCandidate(
       await check();
       onStage(stage + '-isolation-check');
       await adapters.assertIsolation();
+      await verifyTarget();
       onStage(stage);
       await adapters.docker([...context.prefix, ...args], context.environment);
     };
     // Pull only reviewed dependency digests; application images have already
     // been pulled and inspected by the existing signed verifier.
     for (const service of dependencies) {
+      await verifyTarget();
       onStage('pull-' + service);
       await docker(['pull', '--platform', 'linux/amd64', context.model.services[service].image]);
     }
@@ -109,6 +131,7 @@ export async function installHomeCandidate(
     // adapter establishes the actual bridge and firewall without app ports.
     onStage('post-pull-host-inventory');
     validateHomeHostInventory(await adapters.inventory(), profile);
+    await verifyTarget();
     onStage('prepare-isolation');
     await adapters.prepareIsolation(context.prefix, context.model, context.environment);
     await compose('start-dependencies', ...up(...dependencies));
@@ -125,12 +148,25 @@ export async function installHomeCandidate(
     await adapters.assertIsolation();
     // Only trusted projected evidence may be persisted; never raw config.
     onStage('record-acceptance');
-    await adapters.recordAcceptance({
+    await verifyTarget();
+    const summary = {
       project,
       sourceSha: plan.pair.target.sourceSha,
       images: plan.pair.target.images,
       rollback: plan.rollback,
-    });
+    };
+    if (vps) {
+      // A VPS acceptance must never be written as an ordinary home receipt.
+      await adapters.recordVpsAcceptance({
+        profile: 'vps',
+        binding,
+        summary,
+        homeLifecycleAuthorized: false,
+        ingressAuthorized: false,
+      });
+    } else {
+      await adapters.recordAcceptance(summary);
+    }
     return {
       project,
       sourceSha: plan.pair.target.sourceSha,

@@ -334,3 +334,125 @@ test('lab install requires explicit profile and retains recovery, migration and 
   assert.ok(f.events.indexOf('recovery') < f.events.indexOf('prepare-isolation'));
   assert.equal(f.receipt.length, 1);
 });
+
+function vpsFixture() {
+  const f = fixture();
+  const binding = {
+    machineIdSha256: 'a'.repeat(64),
+    bootId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  };
+  f.request.confirmation = 'INSTALL_SIGNED_VPS_STAGING_ONLY';
+  f.request.vps = { ...binding, syntheticOnly: true };
+  const mount = { target: '/', source: '/dev/test', fstype: 'ext4', 'maj:min': '259:8' };
+  Object.assign(f.inventory, {
+    dockerRoot: '/var/lib/docker',
+    canonicalDockerRoot: '/var/lib/docker',
+    srvMount: mount,
+    dockerMount: mount,
+    stagingMount: mount,
+    networks: ['bridge', 'host', 'none'],
+    host: {
+      platform: 'linux',
+      architecture: 'x64',
+      osId: 'ubuntu',
+      osVersion: '24.04',
+      cpus: 6,
+      memoryBytes: 12 * 1024 ** 3,
+    },
+  });
+  const vpsReceipt = [];
+  Object.assign(f.adapters, {
+    async observeVpsIdentity() {
+      f.events.push('vps-identity');
+      return { ...binding };
+    },
+    async verifyVpsInputs(directory) {
+      assert.equal(directory, f.request.directory);
+      f.events.push('vps-inputs');
+    },
+    async recordVpsAcceptance(record) {
+      vpsReceipt.push(record);
+      f.events.push('vps-record');
+    },
+  });
+  return {
+    ...f,
+    binding,
+    vpsReceipt,
+    runVps: () => installHomeCandidate(f.request, f.adapters, () => {}, 'vps'),
+  };
+}
+
+test('VPS orchestration retains signed release, recovery, migration and separate acceptance', async () => {
+  const f = vpsFixture();
+  await assert.rejects(f.run());
+  assert.deepEqual(f.events, []);
+  const result = await f.runVps();
+  assert.equal(result.ingressEnabled, false);
+  assert.equal(result.automaticRestore, false);
+  assert.equal(f.commands.filter((a) => a.includes('migrate')).length, 1);
+  assert.ok(f.events.indexOf('vps-inputs') < f.events.indexOf('owner'));
+  assert.ok(f.events.indexOf('recovery') < f.events.indexOf('prepare-isolation'));
+  assert.ok(f.events.indexOf('verify-target') < f.events.indexOf('docker'));
+  assert.deepEqual(f.receipt, []);
+  assert.equal(f.vpsReceipt.length, 1);
+  assert.equal(f.vpsReceipt[0].profile, 'vps');
+  assert.deepEqual(f.vpsReceipt[0].binding, f.request.vps);
+  assert.equal(f.vpsReceipt[0].homeLifecycleAuthorized, false);
+  assert.equal(f.vpsReceipt[0].ingressAuthorized, false);
+});
+
+test('VPS requires explicit identity, input and receipt adapters and refuses host drift', async () => {
+  for (const name of ['observeVpsIdentity', 'verifyVpsInputs', 'recordVpsAcceptance']) {
+    const f = vpsFixture();
+    delete f.adapters[name];
+    await assert.rejects(f.runVps());
+    assert.deepEqual(f.events, []);
+  }
+  const f = vpsFixture();
+  f.adapters.observeVpsIdentity = async () => ({ ...f.binding, bootId: 'changed' });
+  await assert.rejects(f.runVps());
+  assert.deepEqual(f.commands, []);
+  assert.deepEqual(f.vpsReceipt, []);
+  const g = vpsFixture();
+  g.adapters.verifyVpsInputs = async () => {
+    throw new Error('invalid private inputs');
+  };
+  await assert.rejects(g.runVps());
+  assert.deepEqual(g.commands, []);
+  assert.deepEqual(g.vpsReceipt, []);
+  const h = vpsFixture();
+  const original = h.adapters.docker;
+  h.adapters.docker = async (args) => {
+    await original(args);
+    if (args.includes('migrate'))
+      h.adapters.observeVpsIdentity = async () => ({ ...h.binding, bootId: 'changed' });
+  };
+  await assert.rejects(h.runVps());
+  assert.equal(h.commands.at(-1).at(-1), 'migrate');
+  assert.deepEqual(h.vpsReceipt, []);
+  assert.deepEqual(h.receipt, []);
+});
+
+test('VPS orchestration rejects insufficient resources, recovery and migration failures', async () => {
+  for (const stage of ['inventory', 'verifyRecovery', 'docker']) {
+    const f = vpsFixture();
+    if (stage === 'inventory') f.inventory.host.memoryBytes = 1;
+    else if (stage === 'verifyRecovery')
+      f.adapters.verifyRecovery = async () => {
+        throw new Error('missing recovery');
+      };
+    else {
+      const original = f.adapters.docker;
+      f.adapters.docker = async (args) => {
+        await original(args);
+        if (args.includes('migrate')) throw new Error('migration failure');
+      };
+    }
+    await assert.rejects(f.runVps());
+    assert.deepEqual(f.vpsReceipt, []);
+    assert.deepEqual(f.receipt, []);
+    if (stage !== 'docker') assert.deepEqual(f.commands, []);
+    else assert.equal(f.commands.at(-1).at(-1), 'migrate');
+  }
+});

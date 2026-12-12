@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { validateInstallProfile, verifyVmLabCapacity } from './staging-vm-install-profile.mjs';
+import {
+  validateInstallProfile,
+  validateCandidateInstallProfile,
+  verifyVpsHostBinding,
+  verifyVmLabCapacity,
+} from './staging-vm-install-profile.mjs';
 
 const GiB = 1024 ** 3;
 const uuid = '50450258-8a24-4678-be33-e068a5fa931e';
@@ -56,4 +61,16 @@ test('live gate stops on reboot, disk changes, stale host data or low headroom',
 
 test('VPS host readiness does not admit a privileged installer profile', () => {
   assert.throws(() => validateInstallProfile({}, 'vps'));
+});
+
+test('VPS host binding refuses unexpected observation fields and identity mismatch', () => {
+  const expected = { machineIdSha256: 'a'.repeat(64), bootId };
+  verifyVpsHostBinding(expected, { ...expected });
+  for (const observed of [
+    { ...expected, machineIdSha256: 'b'.repeat(64) },
+    { ...expected, bootId: uuid },
+    { ...expected, extra: true },
+  ])
+    assert.throws(() => verifyVpsHostBinding(expected, observed));
+  assert.throws(() => validateCandidateInstallProfile({}, 'vps'));
 });
