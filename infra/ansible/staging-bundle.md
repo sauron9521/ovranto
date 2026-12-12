@@ -227,3 +227,35 @@ the reviewed VPS evidence before installing the automatic boot units.
 The provider, credentials, backup transport, scheduling, retention and
 actual restoration still require separate review and commissioning.
 No live backup engine or timer is activated by this slice.
+
+## VPS06a — owner-only edge admission policy
+
+The dedicated VPS reuses the five exact staging routes, private Unix TLS
+origin, distinct Access audiences and existing read-only Access audit.
+It does not reuse VM lab approvals. A VPS connector launch is bound to
+the accepted runtime, current boot approval and machine/boot identity,
+owner-only Access review, CA, origin invocation and socket identity,
+reviewed unit/code/binary/config digests and dedicated connector UID.
+The VPS05b independent recovery evidence is required.
+
+The proposed launch window is at most five minutes and the renewable
+owner-reviewed lease at most 24 hours, never beyond the boot approval.
+No automatic renewal or start is introduced. Before launch, a trusted
+adapter must independently collect complete authenticated tunnel replica
+inventory and verify zero active connectors. During monitoring it must
+bind exactly one active replica to the locally observed worker ID.
+The policy checks the inventory on both sides of the five-route Access
+audit and rejects configuration drift, broader access and expiry.
+This does not establish global MFA, actual worker identity or cloud
+inventory completeness by itself.
+
+VPS06b must implement trusted local observation (including accepted
+running containers, firewall and recovery evidence), separate private
+origin approval, actual replica API collection, one-shot launch
+consumption, worker gate, ACL and egress lifecycle, bounded monitoring
+and fail-closed teardown. It must avoid using the boot guard's
+closed-origin assertion as an active-edge check. A subsequent live
+rehearsal must verify all five Access audiences, current MFA policy,
+origin TLS, BPF/port isolation, expiry, revocation and zero competing
+replicas before longer-lived operation. The proposed 24-hour limit is
+subject to owner review; no live connector or DNS change is authorized.

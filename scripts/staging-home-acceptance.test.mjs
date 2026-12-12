@@ -1,3 +1,9 @@
+import {
+  auditVpsConnectorAdmission,
+  validateVpsConnectorLease,
+  validateVpsEdgeContext,
+} from './staging-vps-edge-policy.mjs';
+import { homeRoutes, homeTunnelCandidate } from './staging-home-tunnel.mjs';
 import { verifyVpsRecoveryReview } from './staging-vps-recovery-gate.mjs';
 import { createHash as recoveryHash } from 'node:crypto';
 import { validateVpsRecoveryEvidence } from './staging-vps-recovery-policy.mjs';
@@ -896,4 +902,231 @@ test('VPS privileged recovery gate rejects untrusted paths, revoked guard, missi
   };
   assert.throws(f.check);
   assert.deepEqual(f.calls, []);
+});
+
+function vpsEdgeFixture() {
+  const f = vpsRecoveryFixture();
+  const hash = (value) => recoveryHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const iso = (offset) => new Date(f.now + offset).toISOString();
+  const hosts = Object.keys(homeRoutes);
+  const uuid = (i) => '00000000-0000-4000-8000-' + String(i).padStart(12, '0');
+  const review = {
+    accountId: 'a'.repeat(32),
+    tunnelId: uuid(99),
+    teamName: 'fixture',
+    audiences: Object.fromEntries(hosts.map((host, i) => [host, String(i + 1).repeat(64)])),
+    allowedEmails: Object.fromEntries(hosts.map((host) => [host, ['owner@example.test']])),
+  };
+  f.approval.receiptSha256 = vpsReceiptDigest(f.vps);
+  f.approval.issuedAt = iso(-10000);
+  f.approval.expiresAt = iso(2 * 86400000);
+  const context = {
+    receiptSha256: vpsReceiptDigest(f.vps),
+    bootApprovalSha256: hash(f.approval),
+    machineIdSha256: f.identity.machineIdSha256,
+    bootId: f.identity.bootId,
+    reviewSha256: hash(review),
+    firewallSha256: f.vps.receipt.firewallSha256,
+    configurationVersion: 1,
+    edgeInvocation: 'a'.repeat(32),
+    directory: { dev: '1', ino: '2' },
+    socket: { dev: '1', ino: '3' },
+    caddyUid: 997,
+    connectorUid: 998,
+    ...Object.fromEntries(
+      [
+        'caSha256',
+        'edgeConfigSha256',
+        'edgeUnitSha256',
+        'connectorUnitSha256',
+        'guardianUnitSha256',
+        'guardianCodeSha256',
+        'workerGateSha256',
+        'connectorBinarySha256',
+        'connectorConfigSha256',
+        'portPolicySha256',
+        'tokenSha256',
+      ].map((name) => [name, hash(name)]),
+    ),
+  };
+  const approval = {
+    schemaVersion: 1,
+    project: 'ovranto-staging-home',
+    profile: 'vps',
+    confirmation: 'START_OWNER_ONLY_SYNTHETIC_VPS_TUNNEL',
+    approvalId: uuid(42),
+    issuedAt: iso(-1000),
+    launchUntil: iso(1000),
+    leaseUntil: iso(3600000),
+    ownerOnly: true,
+    syntheticOnly: true,
+    productionAuthorized: false,
+    context: structuredClone(context),
+  };
+  const tunnel = {
+    account_id: review.accountId,
+    tunnel_id: review.tunnelId,
+    source: 'cloudflare',
+    version: 1,
+    config: homeTunnelCandidate(review),
+  };
+  const apps = hosts.map((host, i) => ({
+    id: uuid(i + 1),
+    type: 'self_hosted',
+    domain: host,
+    aud: review.audiences[host],
+  }));
+  const policies = [
+    {
+      id: uuid(100),
+      decision: 'allow',
+      include: [{ email: { email: 'owner@example.test' } }],
+      exclude: [],
+      require: [],
+    },
+  ];
+  const page = (rows) => ({
+    result: rows,
+    result_info: { page: 1, count: rows.length, total_count: rows.length, total_pages: 1 },
+  });
+  const events = [];
+  const inventory = {
+    accountId: review.accountId,
+    tunnelId: review.tunnelId,
+    complete: true,
+    activeConnectorIds: [],
+  };
+  const inputs = {
+    approval,
+    context,
+    vps: f.vps,
+    identity: f.identity,
+    bootApproval: f.approval,
+    review,
+    recovery: { evidence: f.evidence, review: f.review, reports: f.reports },
+    phase: 'launch',
+  };
+  const adapters = {
+    clock: () => f.now,
+    get: async (path) => {
+      events.push('GET');
+      if (path.endsWith('/configurations')) return { result: tunnel };
+      if (path.includes('/policies?')) return page(policies);
+      if (path.includes('/access/apps?')) return page(apps);
+      assert.fail('unexpected request');
+    },
+    observeReplicas: async (account, tunnelId) => {
+      assert.equal(account, review.accountId);
+      assert.equal(tunnelId, review.tunnelId);
+      events.push('replicas');
+      return structuredClone(inventory);
+    },
+  };
+  return {
+    f,
+    inputs,
+    adapters,
+    events,
+    inventory,
+    tunnel,
+    policies,
+    run: () => auditVpsConnectorAdmission(inputs, adapters),
+  };
+}
+
+test('VPS connector admission validates five Access routes and absent replicas without activation', async () => {
+  const f = vpsEdgeFixture();
+  assert.deepEqual(await f.run(), {
+    profile: 'vps',
+    phase: 'launch',
+    checkedHosts: 5,
+    configurationVersion: 1,
+    ownerOnly: true,
+    deploymentAuthorized: false,
+    activationAuthorized: false,
+  });
+  assert.equal(f.events[0], 'replicas');
+  assert.equal(f.events.at(-1), 'replicas');
+  assert.equal(f.events.filter((x) => x === 'GET').length, 7);
+  f.inputs.phase = 'monitor';
+  f.inputs.connectorId = '00000000-0000-4000-8000-000000000055';
+  f.inventory.activeConnectorIds = [f.inputs.connectorId];
+  assert.equal((await f.run()).phase, 'monitor');
+  f.inventory.activeConnectorIds.push('00000000-0000-4000-8000-000000000056');
+  await assert.rejects(f.run());
+});
+
+test('VPS connector lease refuses wrong profile, local drift, expired recovery and concurrent tunnel use', async () => {
+  for (const mutate of [
+    (f) => {
+      f.inputs.approval.profile = 'vm-lab';
+    },
+    (f) => {
+      f.inputs.approval.ownerOnly = false;
+    },
+    (f) => {
+      f.inputs.approval.launchUntil = new Date(f.f.now).toISOString();
+    },
+    (f) => {
+      f.inputs.approval.leaseUntil = new Date(f.f.now + 86400001).toISOString();
+    },
+    (f) => {
+      f.inputs.context.caSha256 = 'b'.repeat(64);
+    },
+    (f) => {
+      f.inputs.identity.bootId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    },
+    (f) => {
+      f.inputs.context.connectorUid = 997;
+    },
+    (f) => {
+      f.inputs.review.allowedEmails[Object.keys(homeRoutes)[0]].push('other@example.test');
+    },
+    (f) => {
+      f.inputs.recovery.reports.redis = Buffer.from('changed');
+    },
+    (f) => {
+      f.inventory.complete = false;
+    },
+    (f) => {
+      f.inventory.activeConnectorIds = ['00000000-0000-4000-8000-000000000055'];
+    },
+    (f) => {
+      f.tunnel.version = 2;
+    },
+    (f) => {
+      f.policies[0].decision = 'bypass';
+    },
+    (f) => {
+      f.tunnel.config.ingress[0].originRequest.noTLSVerify = true;
+    },
+  ]) {
+    const f = vpsEdgeFixture();
+    mutate(f);
+    await assert.rejects(f.run());
+  }
+  const g = vpsEdgeFixture();
+  let count = 0;
+  const original = g.adapters.observeReplicas;
+  g.adapters.observeReplicas = async (...args) => {
+    const result = await original(...args);
+    if (++count === 2) result.activeConnectorIds = ['00000000-0000-4000-8000-000000000055'];
+    return result;
+  };
+  await assert.rejects(g.run());
+});
+
+test('VPS monitor lease may outlive launch window but not boot approval or lease expiry', () => {
+  const f = vpsEdgeFixture();
+  const { approval, context, vps, identity, bootApproval, review } = f.inputs;
+  validateVpsEdgeContext(context, vps, identity, bootApproval, review, f.f.now);
+  validateVpsConnectorLease(approval, context, bootApproval, 'monitor', f.f.now + 2000);
+  assert.throws(() =>
+    validateVpsConnectorLease(approval, context, bootApproval, 'launch', f.f.now + 2000),
+  );
+  assert.throws(() =>
+    validateVpsConnectorLease(approval, context, bootApproval, 'monitor', f.f.now + 3600000),
+  );
+  const shortened = { ...bootApproval, expiresAt: new Date(f.f.now + 2000).toISOString() };
+  assert.throws(() => validateVpsConnectorLease(approval, context, shortened, 'monitor', f.f.now));
 });
