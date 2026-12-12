@@ -830,14 +830,24 @@
       "timezoneTooLong": "The time zone is too long.",
       "timezoneInvalid": "Enter a valid time zone, such as Europe/Kyiv."
     },
+    "workoutRest": {
+      "label": "Rest",
+      "done": "Rest complete",
+      "skip": "Skip rest",
+      "dismiss": "Dismiss",
+      "previous": "Set #{number}",
+      "reps": "Reps — {value}",
+      "weight": "{value} kg",
+      "fill": "Fill empty fields"
+    },
     "appSettings": {
       "title": "App settings",
       "back": "My profile",
       "description": "Manage preferences shared across your account.",
       "workouts": "Workouts",
-      "accountHint": "These settings sync with the mobile app. The web workout timer is not available yet.",
+      "accountHint": "These settings apply to web and mobile.",
       "autoRestTimer": "Automatic rest timer",
-      "autoHint": "Start the rest timer after completing a set in the mobile app.",
+      "autoHint": "Start resting after set completion is confirmed.",
       "restDuration": "Default rest duration",
       "seconds": "{seconds} s",
       "offline": "Offline. Reconnect to change account settings.",

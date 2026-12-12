@@ -8,6 +8,7 @@ import {
   getWorkoutSetTypeLabel,
   type WorkoutDetailsData,
 } from '../lib/workout-details';
+import { SetRest } from './workout-rest';
 import { SetMetric } from './workout-set-metric';
 import { WorkoutSetForm } from './workout-set-form';
 
@@ -16,6 +17,7 @@ type SetData = WorkoutDetailsData['exercises'][number]['sets'][number];
 type Props = {
   workoutId: string;
   set: SetData;
+  previous?: SetData;
   editable: boolean;
   editing: boolean;
   editingLocked: boolean;
@@ -35,6 +37,7 @@ const tones: Record<SetData['status'], { card: string; label: string }> = {
 export function WorkoutSetCard({
   workoutId,
   set,
+  previous,
   editable,
   editing,
   editingLocked,
@@ -85,6 +88,7 @@ export function WorkoutSetCard({
         </span>
       </div>
 
+      <SetRest setId={set.id} />
       {metrics.length > 0 ? (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {metrics.map(({ label, plan, actual, unit }) => (
@@ -111,6 +115,7 @@ export function WorkoutSetCard({
             key={set.updatedAt}
             workoutId={workoutId}
             set={set}
+            previous={previous}
             onSaved={() => onEditSet(null)}
             onSavedAndNext={
               nextPendingSetId

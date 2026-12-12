@@ -1,3 +1,4 @@
+import { WorkoutRestProvider } from '@features/workouts/details';
 import type { ReactNode } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { cookies } from 'next/headers';
@@ -36,7 +37,7 @@ export default async function ProtectedLayout({ children }: Readonly<{ children:
           { href: '/profile', label: t('profile') },
         ]}
       >
-        {children}
+        <WorkoutRestProvider>{children}</WorkoutRestProvider>
       </AthleteShell>
     </InboxSessionBoundary>
   );

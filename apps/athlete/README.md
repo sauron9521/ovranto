@@ -226,6 +226,21 @@ page. The calendar shows a chronological agenda on narrow screens and a Monday-f
 month grid on wide screens. Both use the same scheduled workouts, device-local
 dates, times and derived statuses. The current-month action resets month navigation.
 
+### Active workout rest and quick entry
+
+When editing a pending set, athletes can copy missing reps and weight from the
+last completed set of the same type in that exercise. This changes only the
+open form. Saving still requires an explicit action.
+
+The inline timer starts only after the API confirms a pending set as completed.
+A positive saved rest duration takes precedence over the account default. Zero
+means no rest. If settings are unavailable or auto-start is disabled, no new
+countdown starts. The timer follows the open editor, including Save and next.
+Skipping rest never changes a workout. The deadline survives client navigation
+inside the protected layout and is recalculated on foregrounding. Reloading the
+document or leaving the protected layout drops the in-memory timer. There is
+no background notification or cross-device countdown.
+
 ## Exercise library
 
 `/exercises` shows the searchable, paginated catalogue with type and taxonomy

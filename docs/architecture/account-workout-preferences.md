@@ -1,6 +1,6 @@
 # Account workout preferences — incremental rollout
 
-Status: proposed delivery contract; shared defaults merged in #898; server persistence and read/update merged in #899; conditional initialization merged in #900; mobile synchronization boundary merged in #901; mobile runtime integration merged in #902; Web account settings controls implemented in this slice. Native acceptance and release remain pending.
+Status: proposed delivery contract; shared defaults merged in #898; server persistence and read/update merged in #899; conditional initialization merged in #900; mobile synchronization boundary merged in #901; mobile runtime integration merged in #902; Web account settings and inline rest timer implemented. Native acceptance and release remain pending.
 Baseline: mobile Zustand settings (#895) and timer scope (#892, #893, #896).
 
 ## Ownership
@@ -81,9 +81,10 @@ fields remain untouched. A no-op import does not update the account timestamp.
      until an online canonical read; ambiguous writes reconcile by GET and
      are not replayed. Confirmed snapshots use a separate v2 key and serialize
      writes per account. Native acceptance remains a release gate.
-5. Web account settings controls at /profile/settings (this slice), using
-   the same GET/PATCH resource and domain presets. No Web countdown exists yet;
-   the controls explicitly configure shared mobile preferences. Theme and
+5. Web account settings controls at /profile/settings use the same GET/PATCH
+   resource and domain presets as the mobile app. The Web timer consumes these
+   preferences after a confirmed set completion and keeps one account- and
+   workout-scoped deadline in the protected React layout. Theme and
    locale retain their existing controls. Native acceptance and incremental
    rollout remain separate release gates.
 

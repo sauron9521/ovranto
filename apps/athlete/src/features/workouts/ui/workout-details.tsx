@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
+import type { WorkoutPreferences } from '@ovranto/domain';
+import { WorkoutRestScope } from './workout-rest';
 import { useAuthFailure } from '@shared/api/use-auth-failure';
 import { Button } from '@shared/ui/button';
 import {
@@ -22,7 +24,15 @@ type DetailsState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; workout: WorkoutDetailsData };
 
-export function WorkoutDetails({ id }: { id: string }) {
+export function WorkoutDetails({
+  id,
+  accountId,
+  preferences,
+}: {
+  id: string;
+  accountId: string;
+  preferences: WorkoutPreferences | null;
+}) {
   const onAuthFailure = useAuthFailure();
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [editingWorkout, setEditingWorkout] = useState(false);
@@ -129,11 +139,18 @@ export function WorkoutDetails({ id }: { id: string }) {
 
           {!editingWorkout && <WorkoutActions workout={state.workout} onReload={retry} />}
 
-          <WorkoutExercises
+          <WorkoutRestScope
             workout={state.workout}
+            accountId={accountId}
+            preferences={preferences}
             editingSetId={editingSetId}
-            onEditSet={setEditingSetId}
-          />
+          >
+            <WorkoutExercises
+              workout={state.workout}
+              editingSetId={editingSetId}
+              onEditSet={setEditingSetId}
+            />
+          </WorkoutRestScope>
         </>
       )}
     </main>

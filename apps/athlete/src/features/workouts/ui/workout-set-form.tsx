@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@shared/ui/button';
@@ -35,12 +36,14 @@ const additionalFields: ReadonlyArray<Field> = [
 export function WorkoutSetForm({
   workoutId,
   set,
+  previous,
   onSaved,
   onSavedAndNext,
   onClose,
 }: {
   workoutId: string;
   set: WorkoutSetData;
+  previous?: WorkoutSetData;
   onSaved: () => void;
   onSavedAndNext?: () => void;
   onClose: () => void;
@@ -63,6 +66,7 @@ export function WorkoutSetForm({
     register,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<WorkoutSetFormValues>({
     resolver: zodResolver(workoutSetFormSchema),
@@ -146,6 +150,16 @@ export function WorkoutSetForm({
     mutation.reset();
   }
 
+  function fillPrevious() {
+    if (!previous || busy || requestInFlight.current) return;
+    for (const name of ['actualReps', 'actualWeightKg'] as const) {
+      if (previous[name] != null && !getValues(name).trim()) {
+        setValue(name, String(previous[name]), { shouldDirty: true, shouldValidate: true });
+      }
+    }
+    mutation.reset();
+  }
+
   function renderField({ name, label, inputMode }: Field) {
     const errorId = `workout-set-${set.id}-${name}-error`;
     const fieldId = `workout-set-${set.id}-${name}`;
@@ -196,6 +210,9 @@ export function WorkoutSetForm({
             </Button>
           )}
         </div>
+        {previous && (previous.actualReps != null || previous.actualWeightKg != null) && (
+          <PreviousResult previous={previous} busy={busy} onApply={fillPrevious} />
+        )}
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           {primaryFields.map(renderField)}
         </div>
@@ -291,5 +308,39 @@ export function WorkoutSetForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function PreviousResult({
+  previous,
+  busy,
+  onApply,
+}: {
+  previous: WorkoutSetData;
+  busy: boolean;
+  onApply: () => void;
+}) {
+  const t = useTranslations('web.workoutRest');
+  const metrics = [
+    previous.actualReps != null ? t('reps', { value: previous.actualReps }) : null,
+    previous.actualWeightKg != null ? t('weight', { value: previous.actualWeightKg }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-2 text-sm">
+      <span>
+        {t('previous', { number: previous.setNumber })} {metrics}
+      </span>
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 h-auto whitespace-normal"
+        disabled={busy}
+        onClick={onApply}
+      >
+        {t('fill')}
+      </Button>
+    </div>
   );
 }
