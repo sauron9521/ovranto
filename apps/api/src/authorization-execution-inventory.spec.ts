@@ -9,6 +9,7 @@ import {
   PATH_METADATA,
   VERSION_METADATA,
 } from '@nestjs/common/constants';
+import { classifyAuthorizationDeclaration } from '#common/authorization/authorization-declaration.guard';
 import { AUTHORIZATION_EXECUTION } from '#common/authorization/authorization-execution.decorator';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { HttpMetricsController } from '#common/http-metrics/http-metrics.controller';
@@ -72,6 +73,7 @@ describe('AUTHZ09 explicit HTTP authorization execution inventory', () => {
         label,
       ).toHaveLength(1);
       const category = deferred ?? (policy ? 'local-guard' : optional ? 'optional' : 'public');
+      expect(classifyAuthorizationDeclaration(controller, action), label).toBe(category);
       counts[category] = (counts[category] ?? 0) + 1;
       expect(guards.includes(AuthorizationGuard), label).toBe(Boolean(policy));
       if (deferred) {
