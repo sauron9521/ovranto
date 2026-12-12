@@ -171,6 +171,21 @@ Client-side guards allow PNG/JPEG/WebP up to 2 MiB, while the API remains
 authoritative for image content validation and dimensions. No bearer tokens,
 image blobs, or arbitrary upstream errors are stored or logged. No new packages.
 
+## Body measurement history
+
+Open `/profile/measurements` from the signed-in profile. This owner-only
+journal is independent of the profile weight. Log one or more measurements
+using a comma or decimal point. Entry times use the device zone. Editing
+sends only changed fields, including explicit clears. Deletion requires
+confirmation. The client checks the active owner before writes and after
+reads. Ambiguous writes are never automatically retried.
+
+Charts use the last available reading per UTC calendar day and preserve
+gaps on the time axis. The latest reading is independent of the selected
+7/30/90-day chart. The API compares it with a baseline at or before the
+rolling cutoff. Missing comparisons display a dash. Body fat changes use
+percentage points. History includes all measurements, ten entries per page.
+
 ## Profile forms (React Hook Form + Zod)
 
 The profile editor uses React Hook Form for field lifecycle, dirty state,

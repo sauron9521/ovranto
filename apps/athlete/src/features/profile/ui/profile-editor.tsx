@@ -42,6 +42,7 @@ const emptyProfile: ProfileDraft = {
 
 export function ProfileEditor() {
   const t = useTranslations('web.profile');
+  const measurements = useTranslations('web.measurements');
   const schema = useMemo(
     () =>
       createProfileSchema({
@@ -142,12 +143,21 @@ export function ProfileEditor() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">{t('title')}</h1>
         {account && !unauthenticated && (
-          <Link
-            href="/profile/settings"
-            className="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            {t('appSettings')}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/profile/measurements"
+              prefetch={false}
+              className="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {measurements('title')}
+            </Link>
+            <Link
+              href="/profile/settings"
+              className="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {t('appSettings')}
+            </Link>
+          </div>
         )}
       </div>
       {loading && <p role="status">{t('loading')}</p>}
