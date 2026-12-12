@@ -876,3 +876,30 @@ Existing HTTP/PostgreSQL fixtures and concurrency regressions remain
 required in CI; no new per-handler HTTP matrix is included. Full
 differential and staging acceptance remain outstanding.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.3–07.4 — Shared template library and share receipts
+
+Base `4d83bbdd7e93a5da2954446151f4a8a526edfad1`, after #1649.
+Opt in all six folder and eight workout-template handlers and the share
+receipt list/revoke handlers (16 handlers, 32 operations including v1).
+Use a single feature-local TemplateLibraryAuthorizationPolicy with distinct
+existing library/sharing denial messages after DTO validation. Both ordinary
+roles remain eligible. Pass only the authenticated ID to the service.
+Current capability, owner-scoped queries, archive and revision rules, exact
+reordering, exercise eligibility, share receipt scope and transactional
+locks/invalidation remain authoritative and unchanged. No extra queries,
+core, schema, dependencies, contract or global guard changes.
+
+Defer share grant (relationship lookup precedes capability check) and
+received content (deliberately concealed not-found semantics) pending
+error-precedence parity review. Shared exercise mutations retain their
+legacy ADMIN/global exercise authority and management lookup semantics;
+do not replace them with the ordinary-realm adapter without a separate
+review coordinated with Admin identity and permissions. Relationship
+creation from the previous batch remains deferred.
+
+Unit coverage exercises all 16 opted-in handlers, both ordinary roles,
+invalid realm, policy denial and authenticated ID delegation. Existing
+PostgreSQL integration and composition tests remain required in CI; no
+expanded HTTP matrix is included. Global activation and final acceptance
+remain outstanding. Rollback: revert this isolated batch.

@@ -3,7 +3,11 @@ import type { TemplateSharesService } from '#core/workout-templates/public-api';
 describe('TemplateSharesController', () => {
   it('forwards authenticated identity and explicit intent', async () => {
     const service = { grant: vi.fn(), list: vi.fn(), revoke: vi.fn(), content: vi.fn() };
-    const controller = new TemplateSharesController(service as unknown as TemplateSharesService);
+    const authorization = { authorize: vi.fn().mockResolvedValue(undefined) };
+    const controller = new TemplateSharesController(
+      service as unknown as TemplateSharesService,
+      authorization as never,
+    );
     const actor = { id: 'actor' },
       input = {
         templateId: 'template',
@@ -12,8 +16,8 @@ describe('TemplateSharesController', () => {
       },
       query = { direction: 'received' as const, page: 1, limit: 20 };
     await controller.grant(actor, input);
-    await controller.list(actor, query);
-    await controller.revoke(actor, 'receipt');
+    await controller.list({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, query);
+    await controller.revoke({ ...actor, role: 'ATHLETE', realm: 'ordinary' }, 'receipt');
     await controller.content(actor, 'receipt');
     expect(service.content).toHaveBeenCalledExactlyOnceWith(actor.id, 'receipt');
     expect(service.grant).toHaveBeenCalledExactlyOnceWith(actor.id, input);

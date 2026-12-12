@@ -1,5 +1,9 @@
 import { templateExerciseResponseSchema } from '../template-prescription.response.js';
-import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Authenticate } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
+import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
+import { authorizeTemplateLibrary } from '../policies/template-library-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -77,7 +81,6 @@ const list = objectSchema({
   }),
 });
 const ordered = objectSchema({ data: arraySchema(summary) });
-type Actor = { id: string };
 
 @ApiTags('Workout Templates')
 @ApiCookieAuth('sessionCookie')
@@ -85,7 +88,10 @@ type Actor = { id: string };
 @Authenticate()
 @Controller('workout-templates')
 export class WorkoutTemplatesController {
-  constructor(private readonly service: WorkoutTemplatesService) {}
+  constructor(
+    private readonly service: WorkoutTemplatesService,
+    private readonly authorization: AuthorizationService,
+  ) {}
   @StableHttpOperation(
     'WorkoutTemplatesController',
     'list',
@@ -95,31 +101,46 @@ export class WorkoutTemplatesController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get()
   @ApiOkResponse({ schema: list })
-  list(
-    @CurrentUser() actor: Actor,
+  async list(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Query({ schema: workoutTemplateListSchema }) query: WorkoutTemplateListDto,
   ) {
-    return this.service.list(actor.id, query);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.list(ownerId, query);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'create', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Post()
   @ApiCreatedResponse({ schema: snapshot })
-  create(
-    @CurrentUser() actor: Actor,
+  async create(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: createWorkoutTemplateSchema }) body: CreateWorkoutTemplateDto,
   ) {
-    return this.service.create(actor.id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.create(ownerId, body);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'reorder', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Patch('reorder')
   @ApiOkResponse({ schema: ordered })
-  reorder(
-    @CurrentUser() actor: Actor,
+  async reorder(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Body({ schema: reorderWorkoutTemplatesSchema }) body: ReorderWorkoutTemplatesDto,
   ) {
-    return this.service.reorder(actor.id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.reorder(ownerId, body);
   }
   @StableHttpOperation(
     'WorkoutTemplatesController',
@@ -130,54 +151,79 @@ export class WorkoutTemplatesController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id')
   @ApiOkResponse({ schema: snapshot })
-  findOne(
-    @CurrentUser() actor: Actor,
+  async findOne(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: workoutTemplateIdSchema }) id: string,
   ) {
-    return this.service.findOne(actor.id, id);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.findOne(ownerId, id);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'update', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':id')
   @ApiOkResponse({ schema: snapshot })
-  update(
-    @CurrentUser() actor: Actor,
+  async update(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: workoutTemplateIdSchema }) id: string,
     @Body({ schema: updateWorkoutTemplateSchema }) body: UpdateWorkoutTemplateDto,
   ) {
-    return this.service.update(actor.id, id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.update(ownerId, id, body);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'move', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Patch(':id/move')
   @ApiOkResponse({ schema: snapshot })
-  move(
-    @CurrentUser() actor: Actor,
+  async move(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: workoutTemplateIdSchema }) id: string,
     @Body({ schema: moveWorkoutTemplateSchema }) body: MoveWorkoutTemplateDto,
   ) {
-    return this.service.move(actor.id, id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.move(ownerId, id, body);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'clone', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Post(':id/clone')
   @ApiCreatedResponse({ schema: snapshot })
-  clone(
-    @CurrentUser() actor: Actor,
+  async clone(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: workoutTemplateIdSchema }) id: string,
     @Body({ schema: cloneWorkoutTemplateSchema }) body: CloneWorkoutTemplateDto,
   ) {
-    return this.service.clone(actor.id, id, body);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.clone(ownerId, id, body);
   }
   @StableHttpOperation('WorkoutTemplatesController', 'archive', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
   @Delete(':id')
   @ApiOkResponse({ schema: snapshot })
-  archive(
-    @CurrentUser() actor: Actor,
+  async archive(
+    @CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null,
     @Param('id', { schema: workoutTemplateIdSchema }) id: string,
     @Query({ schema: archiveWorkoutTemplateSchema }) query: ArchiveWorkoutTemplateDto,
   ) {
-    return this.service.archive(actor.id, id, query);
+    const ownerId = await authorizeTemplateLibrary(
+      this.authorization,
+      principal,
+      'requireUseLibrary',
+    );
+    return this.service.archive(ownerId, id, query);
   }
 }
