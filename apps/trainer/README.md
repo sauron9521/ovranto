@@ -542,3 +542,9 @@ Retain active layer entrypoints and resolver mappings. The root developer
 command aliases and deployed origin/identity compatibility remain intentional
 under the naming acceptance policy; external usage is not established by an
 in-repository grep alone.
+
+### From reviewed draft to assignment
+
+After a confirmed publication, **Assign program** opens the client picker for the exact version returned by the reviewed write. **Review program** remains available. The picker checks current eligibility and requires a separate confirmation. Creating a new draft, receiving a conflict or losing the publication response never offers this shortcut. Keyboard focus starts on Cancel during confirmation, returns to the action on cancellation and moves to the result after submission.
+
+The [assignment journey](../athlete/e2e/integration/trainer-web-program-assignment.spec.ts) builds a day, exercise and set in the browser, saves one batch, checks the saved preview and publishes before selecting a client. A separate request creates a competing draft while the picker is open. The database assertion verifies the original published version. Account setup and competing changes use fixtures. This covers the local integration environment only. HTTPS staging and the legacy Athlete cutover remain separate.
