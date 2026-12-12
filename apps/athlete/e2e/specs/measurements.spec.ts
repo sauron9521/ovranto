@@ -1,0 +1,198 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectNoAxeWcagViolations } from '../support/axe-wcag';
+
+const url = '/profile/measurements';
+const api = '**/backend/v1/body-measurements';
+const timestamp = '2026-10-20T14:00:00.000Z';
+const initial = {
+  id: '00000000-0000-4000-8000-000000000031',
+  measuredAt: timestamp,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  weightKg: 80,
+  bodyFatPct: 0,
+  chestCm: null,
+  armCm: null,
+  waistCm: null,
+  hipsCm: null,
+  thighCm: null,
+  notes: 'First reading',
+};
+async function login(page: Page, baseURL: string | undefined, locale = 'en') {
+  const response = await page.request.post('/backend/v1/auth/login', {
+    data: { email: 'athlete@example.test', password: 'TestPassword123!' },
+  });
+  expect(response.ok()).toBe(true);
+  await page.context().addCookies([
+    { name: 'gym-locale', value: locale, url: new URL('/', baseURL).href },
+    {
+      name: 'ovranto-theme',
+      value: locale === 'uk' ? 'dark' : 'light',
+      url: new URL('/', baseURL).href,
+    },
+  ]);
+}
+async function mockStats(page: Page) {
+  await page.route(api + '/statistics?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const metric = params.get('metric');
+    const range = params.get('range')!;
+    const unit = metric === 'weightKg' ? 'kg' : metric === 'bodyFatPct' ? '%' : 'cm';
+    const latest = { measuredAt: timestamp, value: metric === 'weightKg' ? 80 : 0 };
+    return route.fulfill({
+      json: {
+        asOf: timestamp,
+        range,
+        unit,
+        metric,
+        latest,
+        changes: { [range]: { delta: metric === 'weightKg' ? -0.5 : 0 } },
+        series: [
+          { measuredAt: '2026-10-17T15:00:00Z', value: metric === 'weightKg' ? 80.5 : 0 },
+          latest,
+        ],
+      },
+    });
+  });
+}
+test('profile opens a responsive chart with UTC data and switches metric and range', async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await login(page, baseURL);
+  await mockStats(page);
+  await page.route(api + '?*', (route) =>
+    route.fulfill({
+      json: { data: [initial], meta: { total: 1, totalPages: 1, skip: 0, take: 10 } },
+    }),
+  );
+  await page.goto('/profile');
+  await page.getByRole('link', { name: 'Body measurements' }).click();
+  await expect(page.getByRole('img', { name: 'Weight over 90 days' })).toBeVisible();
+  await expect(page.getByText('-0.5 kg')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Trend' }).selectOption('bodyFatPct');
+  await page.getByRole('button', { name: '7 days', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Body fat over 7 days' })).toBeVisible();
+  await expect(page.getByText('0 pp')).toBeVisible();
+  await page.getByText('Daily values').click();
+  await expect(page.locator('main details time')).toHaveCount(2);
+  await expectNoAxeWcagViolations(page);
+  await page.getByRole('button', { name: 'Add measurement' }).click();
+  await expectNoAxeWcagViolations(page);
+  expect(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('create with decimal comma, edit only the changed fields and explicitly confirm deletion', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL, 'uk');
+  await mockStats(page);
+  const entries: Record<string, unknown>[] = [];
+  const writes: unknown[] = [];
+  await page.route(api + '?*', (route) =>
+    route.fulfill({
+      json: {
+        data: entries,
+        meta: { total: entries.length, totalPages: entries.length, skip: 0, take: 10 },
+      },
+    }),
+  );
+  await page.route(api, (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    const entry = { ...initial, bodyFatPct: null, notes: null, ...body };
+    entries.push(entry);
+    return route.fulfill({ status: 201, json: entry });
+  });
+  await page.route(api + '/' + initial.id, (route) => {
+    if (route.request().method() === 'DELETE') {
+      entries.pop();
+      writes.push('DELETE');
+      return route.fulfill({ status: 204 });
+    }
+    const patch = route.request().postDataJSON();
+    writes.push(patch);
+    const entry = { ...entries[0], ...patch };
+    entries[0] = entry;
+    return route.fulfill({ json: entry });
+  });
+  await page.goto(url);
+  await expect(page.getByText('Ще немає замірів.')).toBeVisible();
+  await page.getByRole('button', { name: 'Додати замір' }).click();
+  const save = page.getByRole('button', { name: 'Зберегти', exact: true });
+  await save.click();
+  await expect(page.getByText('Заповніть хоча б один показник.')).toBeVisible();
+  await page.getByLabel('Вага (кг)').fill('81,25');
+  await page.getByLabel('Талія (см)').fill('83');
+  await save.click();
+  await expect(page.getByRole('article')).toContainText('81,25 кг');
+  expect(writes).toEqual([{ weightKg: 81.25, waistCm: 83, measuredAt: expect.any(String) }]);
+  await page.getByRole('button', { name: /Редагувати/ }).click();
+  await page.getByLabel('Талія (см)').clear();
+  await page.getByLabel('Нотатки').fill('Ранок');
+  await save.click();
+  await expect(page.getByRole('article')).toContainText('Ранок');
+  expect(writes[1]).toEqual({ waistCm: null, notes: 'Ранок' });
+  await page.getByRole('button', { name: /Видалити/ }).click();
+  await page.getByRole('button', { name: 'Скасувати' }).click();
+  expect(writes).toHaveLength(2);
+  await page.getByRole('button', { name: /Видалити/ }).click();
+  await page.getByRole('button', { name: 'Так, видалити' }).click();
+  await expect(page.getByText('Ще немає замірів.')).toBeVisible();
+  expect(writes).toHaveLength(3);
+  expect(writes[2]).toBe('DELETE');
+});
+
+test('a rejected write keeps input without leaking server text or automatically resubmitting', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await mockStats(page);
+  await page.route(api + '?*', (route) =>
+    route.fulfill({ json: { data: [], meta: { total: 0, totalPages: 0, skip: 0, take: 10 } } }),
+  );
+  let requests = 0;
+  await page.route(api, (route) => {
+    requests++;
+    return route.fulfill({ status: 500, json: { message: 'private-message' } });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add measurement' }).click();
+  await page.getByLabel('Weight (kg)').fill('79');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/Could not confirm the change/)).toBeVisible();
+  await expect(page.getByLabel('Weight (kg)')).toHaveValue('79');
+  await expect(page.getByText('private-message')).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
+test('measurement history pages independently and hides private content on denial', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await mockStats(page);
+  let deny = false;
+  await page.route(api + '?*', (route) => {
+    if (deny) return route.fulfill({ status: 403, json: { message: 'private-message' } });
+    const second = new URL(route.request().url()).searchParams.get('page') === '2';
+    return route.fulfill({
+      json: {
+        data: [{ ...initial, notes: second ? 'Older reading' : 'Recent reading' }],
+        meta: { total: 11, totalPages: 2, skip: second ? 10 : 0, take: 10 },
+      },
+    });
+  });
+  await page.goto(url);
+  await expect(page.getByText('Recent reading')).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Older reading')).toBeVisible();
+  deny = true;
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(page.getByText('You do not have access to these measurements.')).toBeVisible();
+  await expect(page.locator('main article,main svg')).toHaveCount(0);
+  await expect(page.getByText('private-message')).toHaveCount(0);
+});
