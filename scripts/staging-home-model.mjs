@@ -15,6 +15,36 @@ export const integrationFiles = [
 ];
 const logging = { driver: 'local', options: { 'max-size': '10m', 'max-file': '3' } };
 
+// Persistent data ownership is independent of the release digest. A matching
+// baseline alone must not permit accidental volume reuse or a changed target.
+const persistentMounts = {
+  postgres: { source: 'staging-db', target: '/var/lib/postgresql/data' },
+  redis: { source: 'staging-redis', target: '/data' },
+  api: { source: 'avatars', target: '/app/uploads/avatars' },
+};
+
+export function validatePersistentStorage(model) {
+  assert.deepEqual(Object.keys(model.volumes).sort(), ['avatars', 'staging-db', 'staging-redis']);
+  for (const [name, volume] of Object.entries(model.volumes)) {
+    assert.equal(volume.name, project + '_' + name);
+    assert.ok(!volume.external && !volume.driver_opts);
+    assert.ok(volume.driver === undefined || volume.driver === 'local');
+  }
+  for (const [name, service] of Object.entries(model.services)) {
+    const mounts = (service.volumes ?? []).filter((mount) => mount.type === 'volume');
+    if (!Object.hasOwn(persistentMounts, name)) {
+      assert.equal(mounts.length, 0);
+      continue;
+    }
+    assert.equal(mounts.length, 1);
+    const [mount] = mounts;
+    assert.equal(mount.source, persistentMounts[name].source);
+    assert.equal(mount.target, persistentMounts[name].target);
+    assert.ok(!mount.read_only && !mount.volume?.subpath);
+  }
+  for (const name of Object.keys(persistentMounts)) assert.ok(Object.hasOwn(model.services, name));
+}
+
 export function validateHome(model, baseline) {
   // Only these explicitly enumerated lifecycle/edge changes are allowed.
   const expected = structuredClone(baseline);
@@ -40,11 +70,7 @@ export function validateHome(model, baseline) {
   assert.equal(model.networks.default.name, project + '_default');
   assert.equal(model.networks.default.internal, true);
   assert.ok(!model.networks.default.external);
-  assert.deepEqual(Object.keys(model.volumes).sort(), ['avatars', 'staging-db', 'staging-redis']);
-  for (const [key, volume] of Object.entries(model.volumes)) {
-    assert.equal(volume.name, project + '_' + key);
-    assert.ok(!volume.external && !volume.driver_opts);
-  }
+  validatePersistentStorage(model);
   for (const [name, service] of Object.entries(model.services)) {
     assert.match(service.image, /@sha256:[a-f0-9]{64}$/);
     assert.equal(service.pull_policy, 'never');
