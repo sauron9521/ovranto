@@ -1285,3 +1285,31 @@ origin/purpose and credential parity, exact runtime execution checks,
 worker isolation, performance and staging acceptance, plus separate
 owner approval. No dependency, schema, OpenAPI or production changes.
 Rollback: revert this isolated candidate/test/docs slice.
+
+### AUTHZ09.4a — Real AppModule declaration rehearsal parity
+
+Base `6c4ed3e6471f0b25d19e44f4913f75797b5e64b6`, after #1665.
+Run the existing real PostgreSQL foundation acceptance suite in two
+separate application contexts, baseline and candidate declaration gate.
+Both execute the same established realm and Admin business assertions.
+The candidate is registered only in the test application before init;
+production composition and vendor globalGuard remain unchanged.
+Use existing disposable test database and fixture cleanup requirements.
+The existing throttler override remains in the test fixture; this is
+not a claim of rate-limit or load parity.
+
+Add representative public health, optional catalog, authenticated
+self-profile, DTO validation and owner-fence conflict assertions for
+both modes and existing URI aliases where applicable. Verify successful
+self-profile reads invoke the existing owner policy exactly once and
+the candidate gate runs once only in the rehearsal context. Keep
+existing authorization, error envelope, cache and request-ID checks.
+No policy, controller, core, schema, dependency or contract changes.
+
+This is paired expected-behavior evidence, not exhaustive byte-for-byte
+differential comparison of every response or all 282 operations.
+The expanded execution/negative coverage, vendor interceptor
+differential regression, actual staging/performance evidence and
+separate owner cutover approval remain open. The new database-backed
+suite must pass CI; local unit and compile checks do not establish
+PostgreSQL parity. Rollback: revert this test/docs slice.
