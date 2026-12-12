@@ -1,4 +1,6 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeApplicantOwner } from '../policies/applicant-owner-authorization.policy.js';
 import { Body, Controller, Get, Patch, Post, Version, VERSION_NEUTRAL } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -22,15 +24,16 @@ import {
   TrainerApplicationsService,
 } from '#core/trainer-onboarding/public-api';
 
-type Actor = { id: string };
-
 @ApiTags('Trainer applications')
 @ApiBearerAuth('accessToken')
 @ApiCookieAuth('sessionCookie')
 @Controller('trainer-applications')
 @Authenticate()
 export class TrainerApplicationsController {
-  constructor(private readonly service: TrainerApplicationsService) {}
+  constructor(
+    private readonly service: TrainerApplicationsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @Get('me')
   @Version([VERSION_NEUTRAL, '1'])
@@ -39,8 +42,9 @@ export class TrainerApplicationsController {
   @ApiOkResponse({
     schema: objectSchema({ application: nullable(trainerApplicationOwnResponseSchema) }),
   })
-  async findMine(@CurrentUser() user: Actor) {
-    return { application: await this.service.findMine(user.id) };
+  async findMine(@CurrentUser('id') authenticatedId: string) {
+    const ownerId = await authorizeApplicantOwner(this.authorization, authenticatedId);
+    return { application: await this.service.findMine(ownerId) };
   }
 
   @Post()
@@ -48,11 +52,12 @@ export class TrainerApplicationsController {
   @ApiOperation({ operationId: 'TrainerApplicationsController_submit', summary: undefined })
   @RateLimit('auth')
   @ApiCreatedResponse({ schema: trainerApplicationOwnResponseSchema })
-  submit(
-    @CurrentUser() user: Actor,
+  async submit(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: trainerApplicationInputSchema }) input: TrainerApplicationInput,
   ) {
-    return this.service.submit(user.id, input);
+    const ownerId = await authorizeApplicantOwner(this.authorization, authenticatedId);
+    return this.service.submit(ownerId, input);
   }
 
   @Patch('me')
@@ -60,10 +65,11 @@ export class TrainerApplicationsController {
   @ApiOperation({ operationId: 'TrainerApplicationsController_updateMine', summary: undefined })
   @RateLimit('auth')
   @ApiOkResponse({ schema: trainerApplicationOwnResponseSchema })
-  updateMine(
-    @CurrentUser() user: Actor,
+  async updateMine(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: trainerApplicationInputSchema }) input: TrainerApplicationInput,
   ) {
-    return this.service.updateMine(user.id, input);
+    const ownerId = await authorizeApplicantOwner(this.authorization, authenticatedId);
+    return this.service.updateMine(ownerId, input);
   }
 }

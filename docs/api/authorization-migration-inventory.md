@@ -930,3 +930,34 @@ audience precedence, policy rejection and scoped delegation. Existing
 HTTP/PostgreSQL fixtures remain required in CI; no expanded HTTP matrix
 is included. Final differential and staging acceptance remain open.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.7–07.8 — Shared account and trainer applicant ownership
+
+Base `88ad6c78d5deb0298429803f155c927ed007de03`, after #1651.
+Opt in nine self-account handlers (profile, capabilities, locale,
+workout preferences, initialization and avatar upload/delete) and
+three trainer applicant handlers (read, submit, edit): 12 handlers,
+24 operations including v1. Two feature-local owner identity policies
+receive only a frozen UUID derived from the existing authenticated
+identity after request validation. Retain legacy owner-only access,
+including ordinary credentials of ADMIN-role accounts where previously
+allowed, without granting any privileged administrative authority.
+Trainer application mutations still require the existing fresh applicant
+eligibility checks, verified email, ATHLETE role and no active trainer
+profile. Do not broaden application eligibility.
+
+Preserve account predicates, partial preference initialization,
+avatar multipart limits, file validation, cleanup and replacement
+transactions, owner projections, pending application CAS, uniqueness
+and transactional outbox publication. No new transaction-time
+eligibility guarantee is claimed for trainer application submission.
+No extra queries, core, schema, dependency, contract or global guard
+changes. Account deletion requests and session lifecycle remain
+separate follow-up reviews.
+
+Unit policy/controller coverage exercises all 12 handlers, malformed
+identity, rejection before service delegation and minimal authenticated
+ID projection. Existing HTTP/PostgreSQL and multipart regressions
+remain required in CI; no new expanded HTTP matrix is included.
+Owner-only reconciliation before AUTHZ09 remains required.
+Rollback: revert this isolated batch.

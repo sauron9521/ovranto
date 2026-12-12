@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { ApplicantOwnerAuthorizationPolicy } from '../../policies/applicant-owner-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
 import {
   HTTP_CODE_METADATA,
@@ -21,7 +23,11 @@ describe('SharedTrainerOnboardingApiModule controller registry', () => {
     expect(controllers).toEqual([TrainerApplicationsController]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedTrainerOnboardingApiModule)).toEqual([
       TrainerOnboardingModule,
+      ApiAuthorizationModule,
     ]);
+    expect(
+      Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedTrainerOnboardingApiModule),
+    ).toEqual([ApplicantOwnerAuthorizationPolicy]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, TrainerOnboardingModule)).toEqual([]);
     expect(
       Reflect.getMetadata('authentication:route', TrainerApplicationsController),

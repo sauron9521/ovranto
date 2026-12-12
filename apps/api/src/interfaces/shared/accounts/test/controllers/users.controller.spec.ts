@@ -15,14 +15,17 @@ describe('UsersController', () => {
     upload: vi.fn(),
     delete: vi.fn(),
   };
-  const actor = { id: 'user-1' };
+  const actor = 'f09d7567-626e-45d8-99f1-829ce4204fbd';
+  const authorization = { authorize: vi.fn() };
   let controller: UsersController;
 
   beforeEach(() => {
     vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
     controller = new UsersController(
       usersService as unknown as UsersService,
       avatarService as unknown as AvatarSelfFacade,
+      authorization as never,
     );
   });
 
@@ -30,31 +33,31 @@ describe('UsersController', () => {
     const grants = { athlete: true, trainer: false, admin: false };
     usersService.getAccountCapabilities.mockResolvedValue(grants);
     await expect(controller.myCapabilities(actor)).resolves.toBe(grants);
-    expect(usersService.getAccountCapabilities).toHaveBeenCalledExactlyOnceWith(actor.id);
+    expect(usersService.getAccountCapabilities).toHaveBeenCalledExactlyOnceWith(actor);
   });
 
   it('reads the authenticated user profile without a client-provided user ID', async () => {
-    const profile = { id: actor.id, email: 'athlete@example.test', profile: null };
+    const profile = { id: actor, email: 'athlete@example.test', profile: null };
     usersService.getMyAccount.mockResolvedValue(profile);
 
     await expect(controller.me(actor)).resolves.toBe(profile);
-    expect(usersService.getMyAccount).toHaveBeenCalledExactlyOnceWith(actor.id);
+    expect(usersService.getMyAccount).toHaveBeenCalledExactlyOnceWith(actor);
   });
 
   it('delegates profile updates with the authenticated user ID and decimal weight', async () => {
     const body = { displayName: 'Athlete', weight: 81.25 };
-    const profile = { id: actor.id, profile: body };
+    const profile = { id: actor, profile: body };
     usersService.updateMe.mockResolvedValue(profile);
 
     await expect(controller.updateMe(actor, body)).resolves.toBe(profile);
-    expect(usersService.updateMe).toHaveBeenCalledExactlyOnceWith(actor.id, body);
+    expect(usersService.updateMe).toHaveBeenCalledExactlyOnceWith(actor, body);
   });
 
   it('updates preferences only for the authenticated actor', async () => {
     const body = { preferredLocale: 'uk' as const };
-    usersService.updateMyPreferences.mockResolvedValue({ id: actor.id, preferredLocale: 'uk' });
+    usersService.updateMyPreferences.mockResolvedValue({ id: actor, preferredLocale: 'uk' });
     await controller.updatePreferences(actor, body);
-    expect(usersService.updateMyPreferences).toHaveBeenCalledExactlyOnceWith(actor.id, body);
+    expect(usersService.updateMyPreferences).toHaveBeenCalledExactlyOnceWith(actor, body);
   });
 
   it('reads and changes only the authenticated actor workout preferences', async () => {
@@ -66,8 +69,8 @@ describe('UsersController', () => {
     await expect(
       controller.updateWorkoutPreferences(actor, { autoRestTimer: false }),
     ).resolves.toEqual(updated);
-    expect(usersService.getMyWorkoutPreferences).toHaveBeenCalledExactlyOnceWith(actor.id);
-    expect(usersService.updateMyWorkoutPreferences).toHaveBeenCalledExactlyOnceWith(actor.id, {
+    expect(usersService.getMyWorkoutPreferences).toHaveBeenCalledExactlyOnceWith(actor);
+    expect(usersService.updateMyWorkoutPreferences).toHaveBeenCalledExactlyOnceWith(actor, {
       autoRestTimer: false,
     });
   });
@@ -78,7 +81,7 @@ describe('UsersController', () => {
     usersService.initializeMyWorkoutPreferences.mockResolvedValue(canonical);
     await expect(controller.initializeWorkoutPreferences(actor, input)).resolves.toEqual(canonical);
     expect(usersService.initializeMyWorkoutPreferences).toHaveBeenCalledExactlyOnceWith(
-      actor.id,
+      actor,
       input,
     );
   });
@@ -89,7 +92,7 @@ describe('UsersController', () => {
     avatarService.upload.mockResolvedValue(result);
 
     await expect(controller.uploadAvatar(actor, file)).resolves.toBe(result);
-    expect(avatarService.upload).toHaveBeenCalledExactlyOnceWith(actor.id, file);
+    expect(avatarService.upload).toHaveBeenCalledExactlyOnceWith(actor, file);
   });
 
   it('preserves missing-file validation delegation to the avatar service', async () => {
@@ -97,7 +100,7 @@ describe('UsersController', () => {
     avatarService.upload.mockRejectedValue(error);
 
     await expect(controller.uploadAvatar(actor, undefined)).rejects.toBe(error);
-    expect(avatarService.upload).toHaveBeenCalledExactlyOnceWith(actor.id, undefined);
+    expect(avatarService.upload).toHaveBeenCalledExactlyOnceWith(actor, undefined);
   });
 
   it('deletes the avatar for the authenticated account only', async () => {
@@ -105,6 +108,6 @@ describe('UsersController', () => {
     avatarService.delete.mockResolvedValue(result);
 
     await expect(controller.deleteAvatar(actor)).resolves.toBe(result);
-    expect(avatarService.delete).toHaveBeenCalledExactlyOnceWith(actor.id);
+    expect(avatarService.delete).toHaveBeenCalledExactlyOnceWith(actor);
   });
 });
