@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   Body,
   ConflictException,
@@ -103,6 +104,7 @@ export class NotificationSettingsController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationSettingsController_get', summary: undefined })
@@ -121,6 +123,7 @@ export class NotificationSettingsController {
     );
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationSettingsController_patch', summary: undefined })

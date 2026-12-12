@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { CurrentUser, EmailVerificationService } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { authorizeAuthOwner } from '../policies/auth-owner-authorization.policy.js';
@@ -37,6 +38,7 @@ export class EmailVerificationResendController {
     limit: 3,
     ttl: 60_000,
   })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post('verification')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiAcceptedResponse({ description: 'Verification email request accepted; no response body.' })

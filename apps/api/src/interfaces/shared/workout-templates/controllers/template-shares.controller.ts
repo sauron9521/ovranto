@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { templateExerciseResponseSchema } from '../template-prescription.response.js';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -84,6 +85,7 @@ export class TemplateSharesController {
   ) {}
   @StableHttpOperation('TemplateSharesController', 'grant', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post()
   @ApiCreatedResponse({ schema: receipt })
   async grant(
@@ -99,6 +101,7 @@ export class TemplateSharesController {
   }
   @StableHttpOperation('TemplateSharesController', 'list', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @ApiOkResponse({ schema: list })
   async list(
@@ -114,6 +117,7 @@ export class TemplateSharesController {
   }
   @StableHttpOperation('TemplateSharesController', 'revoke', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':id')
   @ApiOkResponse({ schema: receipt })
   async revoke(
@@ -129,6 +133,7 @@ export class TemplateSharesController {
   }
   @StableHttpOperation('TemplateSharesController', 'content', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get(':id/content')
   @ApiOkResponse({ schema: content })
   async content(

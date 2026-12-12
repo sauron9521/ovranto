@@ -1198,3 +1198,49 @@ real-cookie/JWT, dedicated Admin, owner isolation and database acceptance
 remain required in CI. No new expanded HTTP matrix or global rehearsal
 in this slice. No core/schema/dependency/API changes. Rollback: revert
 this bounded refactor.
+
+### AUTHZ09.2 — Explicit route execution declarations (no cutover)
+
+Base `bc88b82808a438df89dc1ca78364dc59045e8028`, after #1663.
+Declare existing post-validation policy execution at method level with
+`AuthorizeAfterValidation`. This metadata is descriptive only; no guard
+consumes it and no permission, authentication bypass or deferred grant
+is created. The existing explicit authorization calls, errors, DTO and
+owner-fence ordering remain unchanged.
+
+| Existing execution category                                   | Handlers |
+| ------------------------------------------------------------- | -------: |
+| Local package authorization guard                             |        6 |
+| Post-validation strict ordinary principal                     |       73 |
+| Post-validation ordinary owner identity                       |       33 |
+| Post-validation ordinary actor identity                       |        4 |
+| Post-validation verified Admin principal                      |        8 |
+| Optional-auth catalogue                                       |        4 |
+| Public/auth/operational metadata (including internal metrics) |       15 |
+| Total                                                         |      143 |
+
+Add 118 method-level declarations. Keep the six local guard declarations,
+four optional-auth Anyone declarations and existing Public metadata.
+The compatibility owner/actor declarations do not admit legacy ordinary
+ADMIN identities into the strict resolver or privileged Admin realm.
+The public operational classification does not override the metrics
+configuration/token gate.
+
+The inventory test walks the registered audience leaf modules, Health
+and the excluded internal metrics controller. It rejects missing or
+overlapping categories, class-level authorization overrides and local
+guard/declaration mismatches. It reconciles all 282 OpenAPI method/path
+operations using effective method or controller URI version metadata,
+and the single excluded metrics handler. The counts are a reviewed
+baseline, not an automatically expanding allowlist. This is metadata
+and contract evidence, not proof of actual runtime authorization
+execution; the existing policy/controller and real PostgreSQL tests
+remain authoritative for those effects.
+
+AUTHZ09.3 must review how a global declaration guard composes with
+existing local authorization and authentication before activation.
+Preserve post-validation errors, Admin origin/purpose order and exactly
+once policy execution. No global guard or interceptor change, no new
+permission, no schema/dependency/OpenAPI changes. Global activation
+requires separate owner GO after differential and staging evidence.
+Rollback: revert this isolated metadata/test/docs slice.

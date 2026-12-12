@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
@@ -80,6 +81,7 @@ export class TemplateFoldersController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @ApiOkResponse({ schema: list })
   async list(
@@ -95,6 +97,7 @@ export class TemplateFoldersController {
   }
   @StableHttpOperation('TemplateFoldersController', 'create', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post()
   @ApiCreatedResponse({ schema: folder })
   async create(
@@ -110,6 +113,7 @@ export class TemplateFoldersController {
   }
   @StableHttpOperation('TemplateFoldersController', 'reorder', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch('reorder')
   @ApiOkResponse({ schema: ordered })
   async reorder(
@@ -130,6 +134,7 @@ export class TemplateFoldersController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':id')
   @ApiOkResponse({ schema: folder })
   async findOne(
@@ -145,6 +150,7 @@ export class TemplateFoldersController {
   }
   @StableHttpOperation('TemplateFoldersController', 'update', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':id')
   @ApiOkResponse({ schema: folder })
   async update(
@@ -161,6 +167,7 @@ export class TemplateFoldersController {
   }
   @StableHttpOperation('TemplateFoldersController', 'archive', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':id')
   @ApiOkResponse({ schema: folder })
   async archive(

@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { authorizeApplicantOwner } from '../policies/applicant-owner-authorization.policy.js';
@@ -35,6 +36,7 @@ export class TrainerApplicationsController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('me')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerApplicationsController_findMine', summary: undefined })
@@ -47,6 +49,7 @@ export class TrainerApplicationsController {
     return { application: await this.service.findMine(ownerId) };
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerApplicationsController_submit', summary: undefined })
@@ -60,6 +63,7 @@ export class TrainerApplicationsController {
     return this.service.submit(ownerId, input);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch('me')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerApplicationsController_updateMine', summary: undefined })

@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { authorizeNotificationOwner } from '../policies/notification-owner-authorization.policy.js';
@@ -123,6 +124,7 @@ export class NotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationInboxController_list', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get()
   @ApiInboxOwner()
   @ApiInboxAudience()
@@ -145,6 +147,7 @@ export class NotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationInboxController_unreadCount', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('unread-count')
   @ApiInboxOwner()
   @ApiInboxAudience()
@@ -165,6 +168,7 @@ export class NotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationInboxController_detail', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get(':id')
   @ApiInboxOwner()
   @ApiInboxAudience()
@@ -184,6 +188,7 @@ export class NotificationInboxController {
     });
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch(':id/read')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationInboxController_markRead', summary: undefined })
@@ -204,6 +209,7 @@ export class NotificationInboxController {
     });
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post('read-all')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'NotificationInboxController_markAllRead', summary: undefined })

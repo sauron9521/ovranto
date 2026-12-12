@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { authorizeInvitationActor } from '../policies/invitation-actor-authorization.policy.js';
 import {
   Body,
@@ -55,6 +56,7 @@ export class TrainerAthletesController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-actor')
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_create', summary: undefined })
@@ -68,6 +70,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.create(user, body);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_findMany', summary: undefined })
@@ -82,6 +85,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.findMany(user, query);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':id')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_findOne', summary: undefined })
@@ -95,6 +99,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.findOne(id, user);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/accept')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_accept', summary: undefined })
@@ -108,6 +113,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.accept(id, user);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/decline')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_decline', summary: undefined })
@@ -121,6 +127,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.decline(id, user);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/cancel')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_cancel', summary: undefined })
@@ -136,6 +143,7 @@ export class TrainerAthletesController {
     return this.trainerAthletesService.cancel(id, user, body ?? {});
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/terminate')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_terminate', summary: undefined })
