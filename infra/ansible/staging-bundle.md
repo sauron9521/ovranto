@@ -287,3 +287,30 @@ and local origin health still require host verification. The following
 slice must implement trusted active-origin observation, authenticated
 replica inventory, connector approval consumption, ACL/egress lifecycle
 and worker supervision. No Cloudflare or VPS activation is authorized.
+
+## VPS06b.2 — authenticated replica inventory adapter
+
+The read-only adapter implements the VPS06a observeReplicas contract
+using the dedicated Cloudflare Tunnel connections GET endpoint, scoped
+to the reviewed account and tunnel. See the
+[Cloudflare API contract](https://developers.cloudflare.com/api/tunnels/connections/methods/list/).
+Do not infer replica absence from the deprecated tunnel metadata
+connections field or the dashboard status. Multiple edge connections
+from one connector count as one replica, not competing hosts.
+
+The adapter rejects incomplete result metadata, duplicate IDs,
+unrecognized or empty connector connection sets, configuration-version
+drift and ambiguous pending reconnect state. It never ignores a
+competing connector based on the deprecated reconnect flag. Only an
+empty complete inventory may pass launch admission; monitoring requires
+the exact independently observed local connector ID. The reader uses
+a fixed GET URL, rejects redirects, bounds response size and time, and
+emits only a redacted projection or fixed failure.
+
+This is one read-only adapter, not a distributed lock or proof that a
+different host cannot connect immediately after the audit. Live
+response compatibility and locally observed connector identity must
+be verified before activation. Trusted active-origin observation,
+one-shot approval consumption, ACL and egress enforcement, worker
+supervision and teardown remain outstanding. No real token is read,
+no network request is sent in tests and no service is enabled.
