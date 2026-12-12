@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { authorizeExerciseActor } from '../policies/exercise-actor-authorization.policy.js';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import {
@@ -43,6 +44,7 @@ export class ExercisesController {
 
   @StableHttpOperation('ExercisesController', 'create', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-actor')
   @Post()
   @ApiCreatedResponse({ schema: exerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')
@@ -58,6 +60,7 @@ export class ExercisesController {
 
   @StableHttpOperation('ExercisesController', 'update', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-actor')
   @Patch(':id')
   @ApiOkResponse({ schema: exerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')
@@ -74,6 +77,7 @@ export class ExercisesController {
 
   @StableHttpOperation('ExercisesController', 'archive', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-actor')
   @Delete(':id')
   @ApiOkResponse({ schema: archivedExerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')

@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   Body,
   Controller,
@@ -117,6 +118,7 @@ export class UsersController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('me/capabilities')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_myCapabilities', summary: undefined })
@@ -139,6 +141,7 @@ export class UsersController {
     return this.usersService.getAccountCapabilities(ownerId);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('me')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_me', summary: undefined })
@@ -151,6 +154,7 @@ export class UsersController {
     return this.usersService.getMyAccount(ownerId);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch('me')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_updateMe', summary: undefined })
@@ -164,6 +168,7 @@ export class UsersController {
     return this.usersService.updateMe(ownerId, body);
   }
   /** Locale preference is account-scoped, not a mutable personal profile attribute. */
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch('me/preferences')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_updatePreferences', summary: undefined })
@@ -176,6 +181,7 @@ export class UsersController {
     return this.usersService.updateMyPreferences(ownerId, body);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('me/preferences/workouts')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_myWorkoutPreferences', summary: undefined })
@@ -187,6 +193,7 @@ export class UsersController {
     return this.usersService.getMyWorkoutPreferences(ownerId);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch('me/preferences/workouts')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_updateWorkoutPreferences', summary: undefined })
@@ -201,6 +208,7 @@ export class UsersController {
   }
 
   /** Retry-safe import of explicit device preferences; never replaces existing choices. */
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post('me/preferences/workouts/initialize')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_initializeWorkoutPreferences', summary: undefined })
@@ -216,6 +224,7 @@ export class UsersController {
   }
 
   /** Multipart field: file. Returns the versioned, API-relative avatar URL. */
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post('me/avatar')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_uploadAvatar', summary: undefined })
@@ -251,6 +260,7 @@ export class UsersController {
     return this.avatarService.upload(ownerId, file);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Delete('me/avatar')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_deleteAvatar', summary: undefined })

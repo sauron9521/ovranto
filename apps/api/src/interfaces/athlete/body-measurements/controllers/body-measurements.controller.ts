@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   Body,
   Controller,
@@ -75,6 +76,7 @@ export class BodyMeasurementsController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_create', summary: undefined })
@@ -92,6 +94,7 @@ export class BodyMeasurementsController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_findMany', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get()
   @ApiOkResponse({
     description: 'Paginated body measurement history.',
@@ -108,6 +111,7 @@ export class BodyMeasurementsController {
   /** Must appear before the dynamic :id route. */
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_statistics', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('statistics')
   @ApiOkResponse({
     description:
@@ -179,6 +183,7 @@ export class BodyMeasurementsController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_findOne', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get(':id')
   @ApiOkResponse({ description: 'Body measurement.', schema: bodyMeasurementResponseSchema })
   async findOne(
@@ -189,6 +194,7 @@ export class BodyMeasurementsController {
     return this.service.findOne(ownerId, id);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Patch(':id')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_update', summary: undefined })
@@ -205,6 +211,7 @@ export class BodyMeasurementsController {
     return this.service.update(ownerId, id, input);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Delete(':id')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'BodyMeasurementsController_remove', summary: undefined })

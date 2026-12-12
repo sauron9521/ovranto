@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   Body,
   Controller,
@@ -62,6 +63,7 @@ export class ExerciseTrainerAccessController {
   ) {}
 
   @StableHttpOperation('ExerciseTrainerAccessController', 'list', 'Exercises')
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOkResponse({ schema: exerciseTrainerAccessListResponseSchema })
@@ -75,6 +77,7 @@ export class ExerciseTrainerAccessController {
 
   @StableHttpOperation('ExerciseTrainerAccessController', 'grant', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ schema: exerciseTrainerAccessResponseSchema })
@@ -90,6 +93,7 @@ export class ExerciseTrainerAccessController {
 
   @StableHttpOperation('ExerciseTrainerAccessController', 'revoke', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':trainerId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async revoke(

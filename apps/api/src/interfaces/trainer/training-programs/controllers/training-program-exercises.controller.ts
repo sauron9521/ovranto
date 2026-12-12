@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -54,6 +55,7 @@ export class TrainingProgramExercisesController {
 
   @StableHttpOperation('TrainingProgramExercisesController', 'addExercise', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/:versionId/workouts/:workoutId/exercises')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
   async addExercise(
@@ -77,6 +79,7 @@ export class TrainingProgramExercisesController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId/workouts/:workoutId/exercises/reorder')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async reorderExercises(
@@ -102,6 +105,7 @@ export class TrainingProgramExercisesController {
 
   @StableHttpOperation('TrainingProgramExercisesController', 'updateExercise', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async updateExercise(
@@ -130,6 +134,7 @@ export class TrainingProgramExercisesController {
 
   @StableHttpOperation('TrainingProgramExercisesController', 'removeExercise', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async removeExercise(

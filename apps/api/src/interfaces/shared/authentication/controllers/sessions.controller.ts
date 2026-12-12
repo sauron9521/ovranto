@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   CurrentSession,
   CurrentUser,
@@ -34,6 +35,7 @@ export class SessionsController {
   ) {}
 
   @StableHttpOperation('SessionsController', 'list', 'Sessions')
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get('sessions')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOkResponse({
@@ -58,6 +60,7 @@ export class SessionsController {
 
   // A user may revoke only their own sessions.
   @StableHttpOperation('SessionsController', 'revoke', 'Sessions')
+  @AuthorizeAfterValidation('ordinary-owner')
   @Delete('sessions/:id')
   @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)
@@ -69,6 +72,7 @@ export class SessionsController {
   }
 
   @StableHttpOperation('SessionsController', 'signOutEverywhere', 'Sessions')
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post('sign-out-everywhere')
   @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(204)

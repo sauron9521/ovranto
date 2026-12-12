@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import {
@@ -53,6 +54,7 @@ export class TrainingProgramsController {
 
   @StableHttpOperation('TrainingProgramsController', 'create', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post()
   @ApiCreatedResponse({ schema: trainingProgramResponseSchema })
   async create(
@@ -71,6 +73,7 @@ export class TrainingProgramsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @ApiOkResponse({ schema: trainingProgramListResponseSchema })
   async findMany(
@@ -89,6 +92,7 @@ export class TrainingProgramsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
   async findOne(
@@ -102,6 +106,7 @@ export class TrainingProgramsController {
 
   @StableHttpOperation('TrainingProgramsController', 'archive', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':programId')
   @ApiOkResponse({ schema: trainingProgramResponseSchema })
   async archive(

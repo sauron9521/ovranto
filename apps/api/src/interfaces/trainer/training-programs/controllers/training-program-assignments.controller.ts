@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -52,6 +53,7 @@ export class TrainerTrainingProgramAssignmentsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post('assignments/:assignmentId/cancel')
   @ApiOkResponse({ schema: trainingAssignmentResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -74,6 +76,7 @@ export class TrainerTrainingProgramAssignmentsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/:versionId/assignments')
   @ApiCreatedResponse({ schema: trainingAssignmentResponseSchema })
   async assignVersionToAthlete(

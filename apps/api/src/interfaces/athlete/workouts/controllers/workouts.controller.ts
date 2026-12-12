@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import {
@@ -143,6 +144,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'create', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post()
   @ApiCreatedResponse({ schema: workoutResponseSchema })
   @ApiHeader({
@@ -162,6 +164,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'findMany', 'Workouts', RATE_LIMIT_POLICIES.read)
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @ApiQuery({
     name: 'view',
@@ -190,6 +193,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'findOne', 'Workouts', RATE_LIMIT_POLICIES.read)
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':id')
   @ApiOkResponse({ schema: workoutResponseSchema })
   async findOne(
@@ -207,6 +211,7 @@ export class WorkoutsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':id/export')
   @ApiOkResponse({ schema: workoutExportResponseSchema })
   async exportCompleted(
@@ -220,6 +225,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'update', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':id')
   @ApiOkResponse({ schema: workoutResponseSchema })
   async update(
@@ -234,6 +240,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'start', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/start')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -253,6 +260,7 @@ export class WorkoutsController {
     RATE_LIMIT_POLICIES.workoutSet,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':id/sets/:setId')
   @ApiOkResponse({ schema: workoutSetResponseSchema })
   async updateSet(
@@ -268,6 +276,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'complete', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/complete')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -281,6 +290,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'cancel', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/cancel')
   @ApiOkResponse({ schema: workoutResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -294,6 +304,7 @@ export class WorkoutsController {
 
   @StableHttpOperation('WorkoutsController', 'createFromProgram', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post('from-program')
   @ApiCreatedResponse({ schema: workoutResponseSchema })
   @ApiHeader({
@@ -312,6 +323,7 @@ export class WorkoutsController {
   }
   @StableHttpOperation('WorkoutsController', 'createFromTemplate', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post('from-template')
   @ApiCreatedResponse({ schema: workoutResponseSchema })
   @ApiHeader({
@@ -329,6 +341,7 @@ export class WorkoutsController {
   }
   @StableHttpOperation('WorkoutsController', 'createFromSharedTemplate', 'Workouts')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post('from-shared-template')
   @ApiCreatedResponse({ schema: workoutResponseSchema })
   @ApiHeader({

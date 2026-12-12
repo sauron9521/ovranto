@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { RateLimit } from '#common/rate-limit/rate-limit.policies';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -65,6 +66,7 @@ export class WorkoutAnalyticsController {
 
   @RateLimit('analytics')
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_summary', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('summary')
   @ApiOkResponse({ schema: workoutAnalyticsSummaryResponseSchema })
   async summary(
@@ -77,6 +79,7 @@ export class WorkoutAnalyticsController {
 
   @RateLimit('analytics')
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_personalRecords', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('personal-records')
   @ApiOkResponse({ schema: workoutAnalyticsPersonalRecordsResponseSchema })
   async personalRecords(
@@ -88,6 +91,7 @@ export class WorkoutAnalyticsController {
 
   @RateLimit('analytics')
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_previousSets', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('exercises/:exerciseId/previous-sets')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ schema: previousWorkoutSetsResponseSchema })
@@ -102,6 +106,7 @@ export class WorkoutAnalyticsController {
 
   @RateLimit('analytics')
   @ApiOperation({ operationId: 'WorkoutAnalyticsController_exercise', summary: undefined })
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('exercises/:exerciseId')
   @ApiOkResponse({ schema: workoutAnalyticsExerciseResponseSchema })
   async exercise(

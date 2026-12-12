@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import {
@@ -99,6 +100,7 @@ export class AdminNotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminNotificationInboxController_list', summary: undefined })
+  @AuthorizeAfterValidation('admin')
   @Get()
   @ApiInboxOwner()
   @RateLimit('read')
@@ -116,6 +118,7 @@ export class AdminNotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminNotificationInboxController_unreadCount', summary: undefined })
+  @AuthorizeAfterValidation('admin')
   @Get('unread-count')
   @ApiInboxOwner()
   @RateLimit('read')
@@ -131,6 +134,7 @@ export class AdminNotificationInboxController {
 
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminNotificationInboxController_detail', summary: undefined })
+  @AuthorizeAfterValidation('admin')
   @Get(':id')
   @ApiInboxOwner()
   @RateLimit('read')
@@ -145,6 +149,7 @@ export class AdminNotificationInboxController {
     return this.service.detail(userId, id);
   }
 
+  @AuthorizeAfterValidation('admin')
   @Patch(':id/read')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminNotificationInboxController_markRead', summary: undefined })
@@ -160,6 +165,7 @@ export class AdminNotificationInboxController {
     return this.service.markRead(userId, id);
   }
 
+  @AuthorizeAfterValidation('admin')
   @Post('read-all')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AdminNotificationInboxController_markAllRead', summary: undefined })

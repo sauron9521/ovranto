@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import {
   Controller,
   ForbiddenException,
@@ -55,6 +56,7 @@ export class TrainerDashboardController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('overview')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerDashboardController_overview', summary: undefined })
@@ -65,6 +67,7 @@ export class TrainerDashboardController {
     return this.dashboard.overview(user);
   }
 
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('clients/:relationId/progress')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerDashboardController_clientProgress', summary: undefined })

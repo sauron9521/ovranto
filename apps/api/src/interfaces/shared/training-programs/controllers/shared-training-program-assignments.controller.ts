@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -36,6 +37,7 @@ export class SharedTrainingProgramAssignmentsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('assignments')
   @ApiOkResponse({ schema: trainingAssignmentListResponseSchema })
   async findManyAssignments(
@@ -53,6 +55,7 @@ export class SharedTrainingProgramAssignmentsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get('assignments/:assignmentId')
   @ApiOkResponse({ schema: trainingAssignmentPublicDetailsResponseSchema })
   async findOneAssignment(

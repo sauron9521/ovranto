@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -55,6 +56,7 @@ export class TrainingProgramSetsController {
 
   @StableHttpOperation('TrainingProgramSetsController', 'addSet', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId/sets')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
   async addSet(
@@ -83,6 +85,7 @@ export class TrainingProgramSetsController {
 
   @StableHttpOperation('TrainingProgramSetsController', 'reorderSets', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId/sets/reorder')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async reorderSets(
@@ -111,6 +114,7 @@ export class TrainingProgramSetsController {
 
   @StableHttpOperation('TrainingProgramSetsController', 'updateSet', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId/sets/:setId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async updateSet(
@@ -142,6 +146,7 @@ export class TrainingProgramSetsController {
 
   @StableHttpOperation('TrainingProgramSetsController', 'removeSet', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':programId/versions/:versionId/workouts/:workoutId/exercises/:exerciseId/sets/:setId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async removeSet(

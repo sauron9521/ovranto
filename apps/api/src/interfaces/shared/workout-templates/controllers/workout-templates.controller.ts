@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { templateExerciseResponseSchema } from '../template-prescription.response.js';
 import { Authenticate } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -99,6 +100,7 @@ export class WorkoutTemplatesController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get()
   @ApiOkResponse({ schema: list })
   async list(
@@ -114,6 +116,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'create', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post()
   @ApiCreatedResponse({ schema: snapshot })
   async create(
@@ -129,6 +132,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'reorder', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch('reorder')
   @ApiOkResponse({ schema: ordered })
   async reorder(
@@ -149,6 +153,7 @@ export class WorkoutTemplatesController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':id')
   @ApiOkResponse({ schema: snapshot })
   async findOne(
@@ -164,6 +169,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'update', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':id')
   @ApiOkResponse({ schema: snapshot })
   async update(
@@ -180,6 +186,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'move', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':id/move')
   @ApiOkResponse({ schema: snapshot })
   async move(
@@ -196,6 +203,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'clone', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':id/clone')
   @ApiCreatedResponse({ schema: snapshot })
   async clone(
@@ -212,6 +220,7 @@ export class WorkoutTemplatesController {
   }
   @StableHttpOperation('WorkoutTemplatesController', 'archive', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Delete(':id')
   @ApiOkResponse({ schema: snapshot })
   async archive(

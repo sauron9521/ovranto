@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationGuard, AuthorizationService, Can } from '@nestjs/authorization';
 import {
@@ -76,6 +77,7 @@ export class TrainerReviewController {
     return this.service.findPending(reviewer);
   }
 
+  @AuthorizeAfterValidation('admin')
   @Post(':id/approve')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerReviewController_approve', summary: undefined })
@@ -91,6 +93,7 @@ export class TrainerReviewController {
     return this.service.decide(id, reviewer, 'APPROVE', body);
   }
 
+  @AuthorizeAfterValidation('admin')
   @Post(':id/reject')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerReviewController_reject', summary: undefined })
@@ -106,6 +109,7 @@ export class TrainerReviewController {
     return this.service.decide(id, reviewer, 'REJECT', body);
   }
 
+  @AuthorizeAfterValidation('admin')
   @Post(':id/revoke')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerReviewController_revoke', summary: undefined })

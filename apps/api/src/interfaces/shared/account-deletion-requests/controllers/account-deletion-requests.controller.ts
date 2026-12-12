@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { authorizeDeletionRequestOwner } from '../policies/deletion-request-owner-authorization.policy.js';
@@ -31,6 +32,7 @@ export class AccountDeletionRequestsController {
     private readonly authorization: AuthorizationService,
   ) {}
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AccountDeletionRequestsController_findOwn', summary: undefined })
@@ -41,6 +43,7 @@ export class AccountDeletionRequestsController {
     return this.requests.findOwn(ownerId);
   }
 
+  @AuthorizeAfterValidation('ordinary-owner')
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AccountDeletionRequestsController_submit', summary: undefined })

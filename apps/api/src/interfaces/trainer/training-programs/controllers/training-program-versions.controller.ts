@@ -1,3 +1,4 @@
+import { AuthorizeAfterValidation } from '#common/authorization/authorization-execution.decorator';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import { Authenticate } from '@nestjs/authentication';
@@ -67,6 +68,7 @@ export class TrainingProgramVersionsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':programId/versions')
   @ApiOkResponse({ schema: { type: 'array', items: trainingProgramVersionListItemSchema } })
   async findVersions(
@@ -85,6 +87,7 @@ export class TrainingProgramVersionsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':programId/published-versions')
   @ApiOkResponse({ schema: publishedTrainingProgramVersionsResponseSchema })
   async findPublishedVersions(
@@ -100,6 +103,7 @@ export class TrainingProgramVersionsController {
 
   @StableHttpOperation('TrainingProgramVersionsController', 'createNextDraft', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/drafts')
   @ApiCreatedResponse({ schema: trainingProgramVersionResponseSchema })
   async createNextDraft(
@@ -118,6 +122,7 @@ export class TrainingProgramVersionsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async findVersion(
@@ -137,6 +142,7 @@ export class TrainingProgramVersionsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   async updateDraftVersion(
@@ -159,6 +165,7 @@ export class TrainingProgramVersionsController {
     RATE_LIMIT_POLICIES.read,
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Get(':programId/versions/:versionId/draft-content')
   @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
   async findDraftContent(
@@ -172,6 +179,7 @@ export class TrainingProgramVersionsController {
 
   @StableHttpOperation('TrainingProgramVersionsController', 'saveDraftContent', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Patch(':programId/versions/:versionId/draft-content')
   @ApiOkResponse({ schema: trainingProgramDraftContentResponseSchema })
   async saveDraftContent(
@@ -186,6 +194,7 @@ export class TrainingProgramVersionsController {
 
   @StableHttpOperation('TrainingProgramVersionsController', 'publishVersion', 'Training Programs')
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/:versionId/publish')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   @HttpCode(HttpStatus.OK)
@@ -205,6 +214,7 @@ export class TrainingProgramVersionsController {
     'Training Programs',
   )
   @Version([VERSION_NEUTRAL, '1'])
+  @AuthorizeAfterValidation('ordinary-strict')
   @Post(':programId/versions/:versionId/publish-reviewed')
   @ApiOkResponse({ schema: trainingProgramVersionResponseSchema })
   @HttpCode(HttpStatus.OK)
