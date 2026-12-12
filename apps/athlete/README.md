@@ -241,6 +241,19 @@ inside the protected layout and is recalculated on foregrounding. Reloading the
 document or leaving the protected layout drops the in-memory timer. There is
 no background notification or cross-device countdown.
 
+## Exercise progress
+
+Athletes can open `/exercises/[id]/progress` from a strength exercise or a
+completed workout. The page checks the live athlete capability. The existing
+analytics API reports completed workouts grouped by UTC day over 7, 30 or
+90 days. The chart compares daily maximum recorded weights, including zeros.
+The change compares the latest two days with a known weight. No estimated
+one-rep max or lifetime record is inferred.
+
+The separate set breakdown loads on demand. It covers only the most recent
+occurrence in a completed workout in the last 90 days, independent of the
+selected chart period. Completing a workout invalidates cached analytics.
+
 ## Exercise library
 
 `/exercises` shows the searchable, paginated catalogue with type and taxonomy

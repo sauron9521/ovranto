@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import type { WorkoutDetailsData } from '../lib/workout-details';
 import { getNextPendingWorkoutSetId } from '../lib/workout-set-progress';
 import { WorkoutSetCard } from './workout-set-card';
@@ -69,6 +71,14 @@ export function WorkoutExercises({ workout, editingSetId, onEditSet }: Props) {
               </span>
             </header>
 
+            {workout.status === 'COMPLETED' &&
+              exercise.exerciseTypeSnapshot === 'STRENGTH' &&
+              exercise.exerciseId && (
+                <ProgressLink
+                  exerciseId={exercise.exerciseId}
+                  name={exercise.exerciseNameSnapshot}
+                />
+              )}
             {exercise.sets.length === 0 ? (
               <p className="text-sm text-muted-foreground">Підходів ще немає.</p>
             ) : (
@@ -100,5 +110,19 @@ export function WorkoutExercises({ workout, editingSetId, onEditSet }: Props) {
         );
       })}
     </section>
+  );
+}
+
+function ProgressLink({ exerciseId, name }: { exerciseId: string; name: string }) {
+  const t = useTranslations('web.exerciseProgress');
+  return (
+    <Link
+      href={`/exercises/${exerciseId}/progress`}
+      prefetch={false}
+      className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
+    >
+      {t('title')}
+      <span className="sr-only"> — {name}</span>
+    </Link>
   );
 }

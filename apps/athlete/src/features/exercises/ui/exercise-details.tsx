@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -27,6 +28,7 @@ type DetailsState =
   | { kind: 'ready'; exercise: ExerciseDetailsData };
 
 export function ExerciseDetails({ id, actor }: { id: string; actor: AuthenticatedUser }) {
+  const t = useTranslations('web.exerciseProgress');
   const router = useRouter();
   const queryClient = useQueryClient();
   const redirecting = useRef(false);
@@ -205,6 +207,13 @@ export function ExerciseDetails({ id, actor }: { id: string; actor: Authenticate
             </p>
             {state.exercise.description && (
               <p className="whitespace-pre-wrap text-sm">{state.exercise.description}</p>
+            )}
+            {state.exercise.exerciseType === 'STRENGTH' && !editing && (
+              <Button asChild size="touch" variant="outline">
+                <Link prefetch={false} href={`/exercises/${state.exercise.id}/progress`}>
+                  {t('title')}
+                </Link>
+              </Button>
             )}
           </header>
 
