@@ -12,6 +12,7 @@ import {
   loadTrainerClientAssignments,
   parseClientAssignmentsPage,
 } from '@/shared/api/trainer-client-assignments';
+import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 
 type TrainerCopy = ReturnType<typeof getTrainerCopy>;
@@ -69,7 +70,8 @@ export default async function TrainerClientProgressPage({
   params: Promise<{ relationId: string }>;
   searchParams: Promise<{ assignmentsPage?: string | string[] }>;
 }) {
-  const t = getTrainerCopy((await getLocale()) as Locale);
+  const locale = (await getLocale()) as Locale;
+  const t = getTrainerCopy(locale);
   const cookieHeader = (await headers()).get('cookie') ?? '';
   const access = await verifyTrainerAccess(cookieHeader);
 
@@ -119,6 +121,18 @@ export default async function TrainerClientProgressPage({
           </h1>
           <p className="break-all text-muted-foreground">{result.clientEmail}</p>
           <p className="text-sm text-muted-foreground">{t.clientProgressDescription}</p>
+          <div className="flex flex-wrap items-center gap-x-4 text-sm">
+            <span className="text-muted-foreground">
+              {t.programUpdatedAt}:{' '}
+              <time dateTime={result.asOf}>{formatProgramTimestamp(result.asOf, locale)}</time>
+            </span>
+            <a
+              href={`/workspace/clients/${encodeURIComponent(relationId)}?assignmentsPage=${pageNumber}`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4"
+            >
+              {locale === 'uk' ? 'Оновити прогрес' : 'Refresh progress'}
+            </a>
+          </div>
         </div>
         <TrainerSignOutButton />
       </div>

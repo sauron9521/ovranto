@@ -469,7 +469,21 @@ returned for each assigned program. Only the authenticated athlete's
 assignments are available from the API. Filtering and pagination use separate
 cache entries; stale results are revalidated on revisit. On HTTP 401, the
 query cache is cleared and private results are hidden before redirecting
-to /login. No assignment write actions are introduced in this PR.
+to /login.
+
+An active athlete can expand a program to fetch its published schedule on
+demand. Only matching active assignments, relationships and version days
+are actionable. Planning creates a separate personal workout with the v1
+from-program operation. The athlete explicitly opens it, starts it, records
+sets and confirms completion. This does not complete the entire assignment.
+
+A pending creation stores a random idempotency key in session storage scoped
+by athlete, assignment and day. A manual retry in the same tab reuses the key
+after a lost response, including across reloads. No automatic replay occurs.
+If the tab was closed or storage cleared, check existing workouts before
+planning again. A confirmed workout can be opened from its day card.
+Trainer progress shows the authorized aggregate after refresh, without
+exposing the athlete's set results. See the [browser journey](e2e/integration/trainer-web-program-assignment.spec.ts).
 
 Each training-program version's workouts also use a typed TanStack Query with a
 key scoped to both program and version IDs. The fetch is abortable, while
