@@ -140,3 +140,33 @@ boot guard, exclusive locking, persistent approval revocation, recovery
 review and existing-container start path before any live activation.
 No migration, image pull, volume recreation or automatic restore belongs
 in the boot path. Cloudflare remains a separate gate.
+
+## VPS04b — trusted boot guardian and resume candidates
+
+The boot guardian requires the exact VPS receipt and bounded reusable
+approval from VPS04a, fresh recovery review, root-owned inputs, a closed
+local edge and both effective Docker dependency edges. It holds the
+existing exclusive operation lock, refuses an active daemon or socket and
+remaining containerd tasks, verifies the accepted firewall digest, and
+publishes exclusive current-boot evidence in /run/ovranto-vps-boot.
+Both Docker entrypoints independently recheck the evidence, live firewall,
+machine identity and the still-present approval before starting.
+
+The candidate Docker service drop-in orders existing-container resume
+after daemon readiness. Resume rechecks approval and live isolation,
+requires independent recovery review and the VPS02 inputs, refuses
+unrelated resources and uses the existing exact container ID start and
+health sequence. It never runs migrations, recreates containers, pulls
+images or opens ingress. Approval revocation or expiry blocks new starts
+and subsequent resume steps, not already-running containers. A failed
+resume preserves state; no automatic destructive cleanup or retry.
+
+The two candidate units and both vendor drop-ins are an atomic deployment
+set requiring separate owner review and a dedicated host rehearsal.
+Do not install or enable them on an unaccepted host or copy a drop-in
+alone. The guardian is not continuous runtime firewall monitoring.
+Recovery evidence is valid for at most seven days, even if the reusable
+approval is valid for longer. Review renewal and a manual failure recovery
+procedure before unattended use. Real systemd boot, socket activation,
+shutdown, revocation, network isolation and recovery acceptance remain
+mandatory on Contabo; no current deployment or Beta authorization.
