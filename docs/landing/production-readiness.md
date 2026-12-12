@@ -25,12 +25,17 @@ evidence in this PR.
 - `Referrer-Policy: strict-origin-when-cross-origin` reduces cross-origin referrer detail.
 - `Permissions-Policy` denies camera, microphone and geolocation.
 - Next.js `X-Powered-By` is disabled.
-- The new browser test checks these HTTP responses under the Next.js test server.
+- CSP `frame-ancestors 'none'` and `X-Frame-Options: DENY` prevent embedding, including same-origin frames. Verify the home page, a public page and a 404 with the Website Playwright suite.
 
-**Not implemented:** Content Security Policy (CSP), HSTS, edge/CDN enforcement,
-consent UX or automated deployment. CSP requires verifying Next.js hydration
-and optional analytics. HSTS requires a deliberately configured HTTPS domain
-and hosting strategy. Do not claim these controls are in place.
+### Web application ownership and rollout (#393)
+
+Each Next.js app owns these response headers on all matched paths. Athlete and Trainer use the Website baseline. Admin uses `no-referrer` and `noindex, nofollow` globally and retains private, no-store rules for the user list, user detail, notifications and trainer applications. Do not apply private cache rules globally to immutable assets. API origin responses and CDN-generated errors need separate checks.
+
+Only framing is enforced by CSP. Admin also emits a resource policy in report-only mode. The `admin-local` group has no registered endpoint. Inspect browser violation events locally without collecting URLs, cookies or payloads. Do not register this group at the edge. The Admin browser test verifies that a diagnostic inline style still applies and triggers a report event.
+
+Before tightening the policy, review Next.js inline scripts and styles, local fonts, image previews, same-origin backend rewrites and optional Website analytics (script and ingestion origins). Test production hydration, sign-in, navigation, uploads and caching. Review nonce or hash support before enforcing script or style restrictions. Never promote the diagnostic policy verbatim.
+
+Verify final HTTPS responses for each origin on success, redirects, errors and backend rewrites. Check for duplicate or conflicting proxy headers. HSTS remains deferred to domain review. No CDN rollout, consent UX or deployment approval is implied.
 
 ## Rollback and incident response
 
