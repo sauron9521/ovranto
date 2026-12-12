@@ -6,16 +6,21 @@ import { EmailVerificationResendController } from '../../controllers/email-verif
 
 describe('EmailVerificationResendController', () => {
   const verification = { send: vi.fn(), verify: vi.fn() };
+  const authorization = { authorize: vi.fn() };
   const controller = new EmailVerificationResendController(
     verification as unknown as EmailVerificationService,
+    authorization as never,
   );
   const user: VerificationResendActor = {
-    id: 'user-1',
+    id: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
     email: 'member@example.test',
     emailVerified: false,
   };
 
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    authorization.authorize.mockResolvedValue(undefined);
+  });
 
   it('keeps the 202 accepted response on successful submission', async () => {
     verification.send.mockResolvedValue(undefined);

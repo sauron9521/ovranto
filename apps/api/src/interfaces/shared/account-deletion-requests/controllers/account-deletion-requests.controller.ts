@@ -1,4 +1,6 @@
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeDeletionRequestOwner } from '../policies/deletion-request-owner-authorization.policy.js';
 import { Body, Controller, Get, HttpCode, Post, Version, VERSION_NEUTRAL } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -24,15 +26,19 @@ import {
 @Controller('users/me/account-deletion-request')
 @Authenticate()
 export class AccountDeletionRequestsController {
-  constructor(private readonly requests: AccountDeletionRequestsService) {}
+  constructor(
+    private readonly requests: AccountDeletionRequestsService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @Get()
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'AccountDeletionRequestsController_findOwn', summary: undefined })
   @RateLimit('read')
   @ApiOkResponse({ schema: accountDeletionStatusResponseSchema })
-  findOwn(@CurrentUser('id') userId: string) {
-    return this.requests.findOwn(userId);
+  async findOwn(@CurrentUser('id') userId: string) {
+    const ownerId = await authorizeDeletionRequestOwner(this.authorization, userId);
+    return this.requests.findOwn(ownerId);
   }
 
   @Post()
@@ -41,10 +47,11 @@ export class AccountDeletionRequestsController {
   @HttpCode(200)
   @RateLimit('auth')
   @ApiOkResponse({ schema: accountDeletionReceiptResponseSchema })
-  submit(
+  async submit(
     @CurrentUser('id') userId: string,
     @Body({ schema: accountDeletionRequestSchema }) input: AccountDeletionRequestInput,
   ) {
-    return this.requests.submit(userId, input);
+    const ownerId = await authorizeDeletionRequestOwner(this.authorization, userId);
+    return this.requests.submit(ownerId, input);
   }
 }

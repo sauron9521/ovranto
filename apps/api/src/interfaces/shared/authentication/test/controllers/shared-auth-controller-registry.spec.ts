@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { AuthOwnerAuthorizationPolicy } from '../../policies/auth-owner-authorization.policy.js';
 import { createHash } from 'node:crypto';
 import { RequestMethod, type ExecutionContext } from '@nestjs/common';
 import type { ThrottlerGenerateKeyFunction } from '@nestjs/throttler';
@@ -25,6 +27,10 @@ describe('SharedAuthenticationApiModule controller registry', () => {
     );
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedAuthenticationApiModule)).toEqual([
       AuthenticationModule,
+      ApiAuthorizationModule,
+    ]);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedAuthenticationApiModule)).toEqual([
+      AuthOwnerAuthorizationPolicy,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AuthenticationModule)).not.toContain(
       EmailVerificationResendController,
