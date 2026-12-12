@@ -11,6 +11,7 @@ import {
   calendarMonthCells,
   calendarMonthStart,
   monthOf,
+  localCalendarDayKey,
   groupByCalendarDay,
   shiftCalendarMonth,
   type CalendarMonth,
@@ -76,10 +77,20 @@ export function WorkoutCalendar() {
     year: 'numeric',
   }).format(calendarMonthStart(month));
 
+  const today = new Date(now);
+  const todayKey = localCalendarDayKey(today);
+  const currentMonth = monthOf(today);
+  const dayLabel = new Intl.DateTimeFormat(locale, { dateStyle: 'full' });
+  const timeLabel = new Intl.DateTimeFormat(locale, { timeStyle: 'short' });
+  const thisMonth = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'month');
+
   if (unauthenticated) return null;
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6">
-      <Link href="/workouts" className="text-sm text-muted-foreground hover:underline">
+    <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-10">
+      <Link
+        href="/workouts"
+        className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:underline"
+      >
         ← {t('back')}
       </Link>
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -87,25 +98,44 @@ export function WorkoutCalendar() {
           <h1 className="text-3xl font-semibold">{t('title')}</h1>
           <p className="text-sm text-muted-foreground">{t('description')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              className="w-11 shrink-0 px-0"
+              onClick={() => setMonth((value) => shiftCalendarMonth(value, -1))}
+              aria-label={t('previous')}
+            >
+              ←
+            </Button>
+            <span
+              aria-live="polite"
+              className="min-w-0 text-center [overflow-wrap:anywhere] sm:min-w-36 font-medium capitalize"
+            >
+              {heading}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="touch"
+              className="w-11 shrink-0 px-0"
+              onClick={() => setMonth((value) => shiftCalendarMonth(value, 1))}
+              aria-label={t('next')}
+            >
+              →
+            </Button>
+          </div>
           <Button
             type="button"
+            size="touch"
             variant="outline"
-            onClick={() => setMonth((value) => shiftCalendarMonth(value, -1))}
-            aria-label={t('previous')}
+            className="capitalize"
+            disabled={currentMonth.year === month.year && currentMonth.month === month.month}
+            onClick={() => setMonth(monthOf(new Date()))}
           >
-            ←
-          </Button>
-          <span aria-live="polite" className="min-w-36 text-center font-medium capitalize">
-            {heading}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setMonth((value) => shiftCalendarMonth(value, 1))}
-            aria-label={t('next')}
-          >
-            →
+            {thisMonth}
           </Button>
         </div>
       </header>
@@ -133,7 +163,7 @@ export function WorkoutCalendar() {
       ) : null}
       {!query.isError && query.data && (
         <div
-          className="grid grid-cols-7 gap-1 sm:gap-2"
+          className="grid grid-cols-1 gap-3 lg:grid-cols-7 lg:gap-2"
           role="group"
           aria-label={`${t('title')}: ${heading}`}
         >
@@ -141,37 +171,52 @@ export function WorkoutCalendar() {
             <div
               key={key}
               aria-hidden="true"
-              className="p-2 text-center text-xs font-semibold text-muted-foreground"
+              className="hidden lg:block p-2 text-center text-xs font-semibold text-muted-foreground"
             >
               {t(key)}
             </div>
           ))}
-          {cells.map((cell) => (
-            <div
-              key={cell.key}
-              role="group"
-              aria-label={cell.key}
-              className={`min-h-24 space-y-2 overflow-hidden rounded-lg border p-1 sm:min-h-32 sm:p-2 ${cell.inMonth ? 'bg-card' : 'bg-muted/30 text-muted-foreground'}`}
-            >
-              <span className="text-xs font-medium">{cell.date.getDate()}</span>
-              {(days.get(cell.key) ?? []).map((workout) => {
-                const status = workoutCalendarStatus(workout, now);
-                return (
-                  <Link
-                    key={workout.id}
-                    href={`/workouts/${workout.id}`}
-                    className="block min-w-0 rounded-md bg-secondary px-1 py-1 text-[10px] font-medium break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-2 sm:text-xs"
-                    title={`${workout.title}: ${t(statusKeys[status])}`}
-                  >
-                    {workout.title}
-                    {status === 'MISSED' || status === 'COMPLETED_LATE' ? (
-                      <span className="block text-xs font-normal">{t(statusKeys[status])}</span>
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {cells.map((cell) => {
+            const workouts = days.get(cell.key) ?? [];
+            const date = dayLabel.format(cell.date);
+            return (
+              <div
+                key={cell.key}
+                role="group"
+                aria-label={date}
+                className={`min-w-0 space-y-2 rounded-lg border p-3 lg:min-h-32 lg:p-2 ${workouts.length ? '' : 'hidden lg:block'} ${cell.inMonth ? 'bg-card' : 'bg-muted/30 text-muted-foreground'}`}
+              >
+                <time
+                  dateTime={cell.key}
+                  aria-current={cell.key === todayKey ? 'date' : undefined}
+                  className="block text-sm font-medium aria-[current=date]:font-bold aria-[current=date]:underline"
+                >
+                  <span className="lg:hidden">{date}</span>
+                  <span className="hidden lg:inline">{cell.date.getDate()}</span>
+                </time>
+                {workouts.map((workout) => {
+                  const status = t(statusKeys[workoutCalendarStatus(workout, now)]);
+                  return (
+                    <Link
+                      key={workout.id}
+                      href={`/workouts/${workout.id}`}
+                      className="block min-h-11 space-y-1 rounded-md bg-secondary p-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="block">{workout.title}</span>
+                      <span className="flex flex-wrap gap-x-2 text-xs font-normal">
+                        {workout.scheduledAt && (
+                          <time dateTime={workout.scheduledAt}>
+                            {timeLabel.format(new Date(workout.scheduledAt))}
+                          </time>
+                        )}
+                        <span>{status}</span>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       )}
       {!query.isError && query.data?.length === 0 && (

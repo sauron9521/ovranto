@@ -221,6 +221,11 @@ correcting actual set results while it is IN_PROGRESS. These writes go through
 the typed same-origin API; the backend enforces ownership and state transitions.
 No browser token storage.
 
+When a status filter has no results, athletes can reset it and return to the first
+page. The calendar shows a chronological agenda on narrow screens and a Monday-first
+month grid on wide screens. Both use the same scheduled workouts, device-local
+dates, times and derived statuses. The current-month action resets month navigation.
+
 ## Exercise library
 
 `/exercises` shows the searchable, paginated catalogue with type and taxonomy
