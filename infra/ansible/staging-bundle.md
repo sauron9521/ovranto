@@ -77,3 +77,23 @@ installer's accepted profiles, consume approvals, create secrets, start
 dependencies, alter firewall rules, enable the connector or authorize Beta.
 Signed release, restore, persistent service lifecycle and independent edge
 acceptance remain separate gates.
+
+## VPS03a — signed installation orchestration contract
+
+The dedicated VPS candidate follows the existing signed release and
+recovery sequence under Epic #323, with #351 retained as historical evidence.
+The injected orchestration requires an explicit VPS-only confirmation,
+synthetic-only target, machine identity SHA-256 and current boot ID.
+A separately trusted adapter must observe local identity and validate
+private inputs before approval and before mutation stages. The existing
+empty-host inventory, recovery review, signed pair verification, exact
+Compose model, isolation, explicit migration and health gates remain.
+
+VPS acceptance uses a separate adapter and cannot be written as a normal
+home receipt. The candidate never authorizes home lifecycle or ingress.
+Tests use synthetic observations and mocked mutation adapters, not live
+host evidence. The privileged request validator, trusted executor and
+manual CLI still reject VPS activation. A subsequent reviewed slice must
+implement local observation, root-owned exact approval consumption,
+separate durable acceptance and negative activation tests before any
+actual deployment. No rollback, restore, Beta or production approval.

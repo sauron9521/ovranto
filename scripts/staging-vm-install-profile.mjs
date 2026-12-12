@@ -37,6 +37,28 @@ export function validateInstallProfile(request, profile = homeProfile) {
   }
 }
 
+// VPS03a extends only the dependency-injected orchestration contract.
+// The privileged request validator and live entrypoint remain home/lab only.
+export function validateCandidateInstallProfile(request, profile = homeProfile) {
+  if (profile !== 'vps') return validateInstallProfile(request, profile);
+  exact(request, ['confirmation', 'directory', 'release', 'vps']);
+  assert.equal(request.confirmation, 'INSTALL_SIGNED_VPS_STAGING_ONLY');
+  assert.equal(request.directory, '/etc/ovranto/staging-home/inputs');
+  validateHomeReleaseRequest(request.release);
+  exact(request.vps, ['machineIdSha256', 'bootId', 'syntheticOnly']);
+  assert.match(request.vps.machineIdSha256, /^[a-f0-9]{64}$/);
+  assert.match(request.vps.bootId, uuid);
+  assert.equal(request.vps.syntheticOnly, true);
+}
+
+// Identity observations come from a separately trusted local adapter, not
+// from request JSON or a CI fixture. Never include the raw machine ID.
+export function verifyVpsHostBinding(expected, observed) {
+  exact(observed, ['machineIdSha256', 'bootId']);
+  assert.equal(observed.machineIdSha256, expected.machineIdSha256);
+  assert.equal(observed.bootId, expected.bootId);
+}
+
 export function verifyVmLabCapacity(
   lab,
   host,
