@@ -2,6 +2,7 @@ import { StableHttpOperation } from '#common/http/stable-http-operation.decorato
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import { Controller, Get, Param, Query, Version, VERSION_NEUTRAL } from '@nestjs/common';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { ApiTags, ApiOkResponse } from '@nestjs/swagger';
 import {
   exerciseListResponseSchema,
@@ -36,6 +37,7 @@ export class PublicExercisesController {
   @Get()
   @ApiOkResponse({ schema: exerciseListResponseSchema })
   @Authenticate({ optional: true })
+  @Can.Anyone()
   async findMany(
     @CurrentUser() user: ExerciseActor | null,
     @Query({ schema: queryExercisesSchema })
@@ -59,6 +61,7 @@ export class PublicExercisesController {
   @Get('muscle-groups')
   @ApiOkResponse({ schema: exerciseTaxonomyListResponseSchema })
   @Authenticate({ optional: true })
+  @Can.Anyone()
   listMuscleGroups() {
     return this.exercisesService.listMuscleGroups();
   }
@@ -73,6 +76,7 @@ export class PublicExercisesController {
   @Get('equipment')
   @ApiOkResponse({ schema: exerciseTaxonomyListResponseSchema })
   @Authenticate({ optional: true })
+  @Can.Anyone()
   listEquipment() {
     return this.exercisesService.listEquipment();
   }
@@ -82,6 +86,7 @@ export class PublicExercisesController {
   @Get(':id')
   @ApiOkResponse({ schema: exerciseResponseSchema })
   @Authenticate({ optional: true })
+  @Can.Anyone()
   async findOne(
     @Param('id', { schema: exerciseIdSchema }) id: string,
     @CurrentUser() user: ExerciseActor | null,

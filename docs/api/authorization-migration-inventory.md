@@ -1019,3 +1019,47 @@ in CI. New policy/controller unit tests cover authenticated actor
 projection, invalid identity, delegation and denial. No expanded HTTP
 matrix or final staging/differential acceptance is included.
 Rollback: revert this isolated batch.
+
+### AUTHZ07.14 — Remaining Public, Operational and Admin Auth classification
+
+Base `51d30ccd1c391505b50ef8952b622bb410889b7f`, after #1654.
+Reconcile the remaining 38 OpenAPI operations (20 handlers) and one
+excluded metrics handler. The 244 previously opted-in operations are
+not equivalent to the entire runtime authorization coverage. Classify
+the remainder explicitly instead of adding broad permission grants.
+
+| Category                    | Handlers | OpenAPI operations | Admission and retained authority                                                                                                                           |
+| --------------------------- | -------: | -----------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public credential flows     |        9 |                 18 | Existing authentication Public metadata; registration, password proof, recovery/verification tokens, refresh/revoke and sign-out checks stay authoritative |
+| Public avatar               |        1 |                  2 | Public metadata; current active-account avatar lookup                                                                                                      |
+| Optional exercise catalogue |        4 |                  8 | Method-level Can.Anyone with unchanged optional authentication and visibility/relationship checks                                                          |
+| Admin credential flows      |        2 |                  4 | Existing Public metadata; origin, selected browser sign-in/sign-out and credential checks                                                                  |
+| Admin verified session      |        2 |                  4 | Existing dedicated provider, origin and purpose guards; no Anyone or Public override; separate explicit policy review required                             |
+| Health                      |        2 |                  2 | Existing Public metadata; dependency and draining readiness checks                                                                                         |
+| Internal metrics            |        1 |                  0 | Authentication Public metadata is not unrestricted telemetry; existing enable flag, token check and concealed 404, excluded from OpenAPI                   |
+
+The installed authorization 1.0.0 route checker recognizes authentication
+Public metadata. It treats method-level Can.Anyone as an authorization
+admission declaration, not an authentication bypass. Only the four
+optional catalogue methods gain this metadata, with no class-level
+override, new guard or change to authentication, visibility or resource
+queries. The existing public and credential-flow markers are not
+duplicated. Metrics token checks are not moved into a user policy.
+
+The four persisted Admin endpoint mixins (session read, revoke-all,
+activity and TOTP) remain outside the registered production Admin
+AuthenticationApiModule; existing integration test controllers exercise
+them. Do not activate them or change the selected legacy browser
+providers in this slice. Their cutover remains separately gated.
+The two registered verified Admin session handlers retain the current
+guards and require an explicit compatibility decision before AUTHZ09.
+The test inventory pins leaf controller membership, effective
+authentication and authorization metadata, session provider/guards,
+HTTP methods, URI aliases and exact operation IDs. This is static
+metadata/contract evidence, not full runtime parity or global
+activation approval.
+
+AUTHZ08 worker review, owner/actor principal reconciliation,
+Admin session declarations, full global guard rehearsal and AUTHZ10
+acceptance remain outstanding. No production authority, dependency,
+schema, OpenAPI or global guard change. Rollback: revert this slice.
