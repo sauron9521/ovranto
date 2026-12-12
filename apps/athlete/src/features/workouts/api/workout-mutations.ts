@@ -40,6 +40,9 @@ function useWorkoutMutationContext() {
 
   function updateDetails(workout: WorkoutDetailsData) {
     queryClient.setQueryData(workoutQueryKeys.detail(workout.id), workout);
+    if (workout.status === 'COMPLETED') {
+      void queryClient.invalidateQueries({ queryKey: ['workout-analytics'] });
+    }
     return markListsStale();
   }
 
