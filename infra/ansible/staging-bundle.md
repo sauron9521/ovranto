@@ -117,3 +117,26 @@ it. The owner must review exact signed release, off-host recovery evidence,
 local and remote ingress closure and the installed code before approving
 any real execution. No boot lifecycle or Cloudflare activation is included.
 The live Contabo runtime and recovery gates remain unverified by this PR.
+
+## VPS04a — bounded boot lifecycle policy
+
+The dedicated VPS may eventually resume only the previously accepted
+immutable containers. A proposed reusable owner boot approval binds the
+entire VPS acceptance envelope and machine identity, expires within 30 days
+and does not authorize ingress, migrations or a new release. The existing
+installation receipt stays unchanged. A different release, changed receipt,
+expired approval or different machine requires review and new approval.
+
+Before Docker starts on every boot, a separately trusted adapter must
+establish that Docker daemon and socket are inactive, containerd has no
+running tasks, ingress is closed and the boot gate is held. The injected
+policy reuses offline firewall preparation, refuses existing policy drift,
+and binds the resulting evidence to the exact approval, current boot ID
+and accepted firewall digest. Live firewall verification remains mandatory.
+
+No privileged adapter, systemd unit, automatic enablement or actual boot
+approval is introduced here. VPS04b must implement and test the trusted
+boot guard, exclusive locking, persistent approval revocation, recovery
+review and existing-container start path before any live activation.
+No migration, image pull, volume recreation or automatic restore belongs
+in the boot path. Cloudflare remains a separate gate.

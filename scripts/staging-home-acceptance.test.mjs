@@ -30,6 +30,13 @@ import {
   writeLocalAcceptance,
   acceptancePublication,
 } from './staging-home-acceptance.mjs';
+import {
+  validateVpsReceipt,
+  vpsReceiptDigest,
+  validateVpsBootApproval,
+  prepareVpsBootFirewall,
+  validateVpsBootPreparation,
+} from './staging-vps-lifecycle-policy.mjs';
 const project = 'ovranto-staging-home';
 const services = ['postgres', 'redis', 'mailpit', 'api', 'landing', 'web', 'trainer', 'admin'];
 const dependencies = {
@@ -486,4 +493,149 @@ test('VPS acceptance is wrapped and published exclusively outside home and lab r
     '/etc/ovranto/staging-home/vm-lab-acceptance.json',
   );
   assert.throws(() => acceptancePublication(record, { lab: {}, vps: binding }));
+});
+
+function vpsBootFixture() {
+  const f = fixture();
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const rules = JSON.stringify({
+    nftables: [
+      { table: { family: 'inet', name: 'ovranto_staging_home' } },
+      ...Array.from({ length: 10 }, (_, i) => ({
+        rule: { family: 'inet', table: 'ovranto_staging_home', expr: [{ fixture: i }] },
+      })),
+    ],
+  });
+  const record = buildLocalAcceptance(
+    f.summary,
+    f.request,
+    f.observed,
+    firewallDigest(rules),
+    997,
+    new Date(now - 2000),
+  );
+  const binding = {
+    machineIdSha256: 'a'.repeat(64),
+    bootId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    syntheticOnly: true,
+  };
+  const vps = acceptancePublication(record, { vps: binding }).record;
+  const identity = {
+    machineIdSha256: binding.machineIdSha256,
+    bootId: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+  };
+  const approval = {
+    schemaVersion: 1,
+    project,
+    confirmation: 'RESUME_ACCEPTED_VPS_ON_BOOT_ONLY',
+    receiptSha256: vpsReceiptDigest(vps),
+    machineIdSha256: identity.machineIdSha256,
+    approvalId: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+    issuedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 1000).toISOString(),
+  };
+  const events = [];
+  let present = false;
+  const commands = {
+    listTables: () => (present ? [{ family: 'inet', name: 'ovranto_staging_home' }] : []),
+    caddyUid: () => 997,
+    checkRules: (value) => {
+      assert.match(value, /create table inet ovranto_staging_home/);
+      events.push('check');
+    },
+    applyRules: () => {
+      events.push('apply');
+      present = true;
+    },
+    readRules: () => rules,
+  };
+  const offline = () => events.push('offline');
+  const prepare = () =>
+    prepareVpsBootFirewall(vps, approval, identity, commands, offline, () => now);
+  return { vps, identity, approval, now, rules, commands, events, prepare };
+}
+
+test('VPS boot policy binds the exact receipt and machine, allows a new boot only with fresh firewall evidence', () => {
+  const f = vpsBootFixture();
+  assert.equal(validateVpsReceipt(f.vps, f.identity), f.vps.receipt);
+  validateVpsBootApproval(f.approval, f.vps, f.identity, f.now);
+  const prepared = f.prepare();
+  assert.ok(f.events.indexOf('check') < f.events.indexOf('apply'));
+  assert.equal(prepared.dockerStarted, false);
+  assert.equal(prepared.ingressAuthorized, false);
+  assert.equal(
+    validateVpsBootPreparation(prepared, f.vps, f.approval, f.identity, f.rules, f.now),
+    f.vps.receipt,
+  );
+  f.prepare();
+  assert.equal(f.events.filter((e) => e === 'apply').length, 1);
+  assert.throws(() =>
+    validateVpsBootPreparation(
+      prepared,
+      f.vps,
+      f.approval,
+      {
+        ...f.identity,
+        bootId: f.vps.binding.bootId,
+      },
+      f.rules,
+      f.now,
+    ),
+  );
+  assert.throws(() =>
+    validateVpsBootPreparation(
+      prepared,
+      f.vps,
+      f.approval,
+      f.identity,
+      f.rules.replace('fixture":0', 'fixture":99'),
+      f.now,
+    ),
+  );
+  assert.throws(() =>
+    validateVpsBootPreparation(
+      prepared,
+      f.vps,
+      {
+        ...f.approval,
+        approvalId: f.identity.bootId,
+      },
+      f.identity,
+      f.rules,
+      f.now,
+    ),
+  );
+});
+
+test('VPS boot policy refuses stale, foreign or broadened approval and refuses firewall preparation while online', () => {
+  const f = vpsBootFixture();
+  for (const approval of [
+    { ...f.approval, confirmation: 'INSTALL_SIGNED_VPS_STAGING_ONLY' },
+    { ...f.approval, receiptSha256: 'b'.repeat(64) },
+    { ...f.approval, machineIdSha256: 'b'.repeat(64) },
+    { ...f.approval, expiresAt: new Date(f.now).toISOString() },
+    { ...f.approval, expiresAt: new Date(f.now + 31 * 86_400_000).toISOString() },
+    { ...f.approval, ingressAuthorized: true },
+  ])
+    assert.throws(() => validateVpsBootApproval(approval, f.vps, f.identity, f.now));
+  assert.throws(() => validateVpsReceipt({ ...f.vps, homeLifecycleAuthorized: true }, f.identity));
+  assert.throws(() =>
+    validateVpsReceipt(f.vps, { ...f.identity, machineIdSha256: 'b'.repeat(64) }),
+  );
+  assert.throws(() =>
+    prepareVpsBootFirewall(
+      f.vps,
+      f.approval,
+      f.identity,
+      f.commands,
+      () => {
+        throw new Error('Docker socket active');
+      },
+      () => f.now,
+    ),
+  );
+  assert.deepEqual(f.events, []);
+  f.commands.caddyUid = () => 998;
+  assert.throws(f.prepare);
+  assert.ok(!f.events.includes('apply'));
 });
