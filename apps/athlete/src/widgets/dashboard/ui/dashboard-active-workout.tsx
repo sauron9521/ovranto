@@ -44,13 +44,13 @@ export function DashboardActiveWorkout() {
   return (
     <section
       aria-labelledby="dashboard-next-step"
-      className="relative overflow-hidden rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8 lg:p-10"
+      className="relative overflow-hidden rounded-lg border border-border bg-card p-4 shadow-sm sm:p-8 lg:p-10"
     >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-secondary/60 blur-3xl"
       />
-      <div className="relative max-w-2xl space-y-4">
+      <div className="relative max-w-2xl space-y-3 sm:space-y-4">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           {t('nextStep')}
         </p>

@@ -55,6 +55,8 @@ succeeds. HTTP 401 redirects to `/login`; HTTP 403 shows an access error; networ
 failures are retryable. Sign-out calls `POST /auth/sign-out` and clears the
 server-side session (no JWTs or browser token storage).
 
+Dashboard shortcuts follow the workout action and precede analytics in keyboard order. Athletes see programs and trainers first. Compact screens keep the full tile clickable and hide secondary descriptions.
+
 For local development set OVRANTO_API_INTERNAL_URL=http://localhost:3001 in
 apps/athlete/.env.local, plus APP_URL=http://localhost:3000 and
 CORS_ORIGINS=http://localhost:3000 in the API environment.
