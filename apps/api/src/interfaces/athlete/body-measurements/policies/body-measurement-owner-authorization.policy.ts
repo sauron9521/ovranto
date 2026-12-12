@@ -1,18 +1,16 @@
 import { Policy } from '@nestjs/authorization';
 import { ForbiddenException } from '@nestjs/common';
-import { z } from 'zod';
+import { projectAuthenticatedOwner } from '#common/authorization/authenticated-identity';
 
 /** Identity only, projected from the authenticated owner on this ordinary
  * route. No role or capability grant and no administrative authority.
  * Resource ownership remains enforced by the existing service/repository. */
 export type BodyMeasurementOwner = Readonly<{ id: string }>;
 
-const ownerIdSchema = z.uuid();
-
 @Policy()
 export class BodyMeasurementOwnerAuthorizationPolicy {
   accessOwnMeasurements(owner: BodyMeasurementOwner | null): boolean {
-    return ownerIdSchema.safeParse(owner?.id).success;
+    return projectAuthenticatedOwner(owner?.id) !== null;
   }
 
   requireAccessOwnMeasurements(owner: BodyMeasurementOwner | null): boolean {

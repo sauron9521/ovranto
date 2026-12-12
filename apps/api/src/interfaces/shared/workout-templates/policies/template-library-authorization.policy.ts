@@ -1,7 +1,7 @@
 import { Policy } from '@nestjs/authorization';
 import type { AuthorizationService } from '@nestjs/authorization';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { z } from 'zod';
+import { projectAuthenticatedOwner } from '#common/authorization/authenticated-identity';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 
 /** Admission only. Persisted capability, ownership and transaction checks
@@ -9,7 +9,7 @@ import type { HttpAuthorizationPrincipal } from '#common/authorization/http-auth
 @Policy()
 export class TemplateLibraryAuthorizationPolicy {
   accessAsOwner(owner: Readonly<{ id: string }> | null): boolean {
-    return z.uuid().safeParse(owner?.id).success;
+    return projectAuthenticatedOwner(owner?.id) !== null;
   }
 
   requireShareGrantOwner(owner: Readonly<{ id: string }> | null): boolean {
@@ -65,13 +65,12 @@ export async function authorizeTemplateShareOwner(
   authenticatedId: unknown,
   action: 'requireShareGrantOwner' | 'requireShareContentOwner',
 ): Promise<string> {
-  const parsed = z.uuid().safeParse(authenticatedId);
-  if (!parsed.success) {
+  const owner = projectAuthenticatedOwner(authenticatedId);
+  if (!owner) {
     if (action === 'requireShareContentOwner')
       throw new NotFoundException('Shared template not found');
     throw new ForbiddenException('Template sharing is not available');
   }
-  const owner = Object.freeze({ id: parsed.data });
   await authorization.authorize(TemplateLibraryAuthorizationPolicy, action, owner);
   return owner.id;
 }

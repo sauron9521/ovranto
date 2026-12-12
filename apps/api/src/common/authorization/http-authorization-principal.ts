@@ -11,10 +11,7 @@ import { ADMIN_SESSION_PURPOSE } from '../auth/admin-session-purpose.guard.js';
 
 const adminIdentity = z.object({ id: z.uuid(), role: z.literal('ADMIN') });
 
-const ordinaryIdentity = z.object({
-  id: z.uuid(),
-  role: z.enum(['ATHLETE', 'TRAINER']),
-});
+import { projectAuthenticatedActor } from './authenticated-identity.js';
 
 /**
  * Minimal identity for ordinary HTTP policies, not a capability snapshot.
@@ -25,6 +22,18 @@ export type OrdinaryAuthorizationPrincipal = Readonly<{
   id: string;
   role: 'ATHLETE' | 'TRAINER';
 }>;
+
+/** Legacy ordinary credentials for an ADMIN-role account are not privileged
+ * Admin credentials. This distinct category is intentionally outside the
+ * strict HTTP policy principal union until route-by-route compatibility review. */
+export type LegacyOrdinaryAdminAccountPrincipal = Readonly<{
+  realm: 'ordinary-legacy-admin';
+  id: string;
+  role: 'ADMIN';
+}>;
+
+export type OrdinaryAccountAuthorizationPrincipal =
+  OrdinaryAuthorizationPrincipal | LegacyOrdinaryAdminAccountPrincipal;
 
 export type AdminAuthorizationPrincipal = Readonly<{
   realm: 'admin';
@@ -43,9 +52,9 @@ export type HttpAuthorizationPrincipal =
  * A separately reviewed Admin adapter must prove the dedicated cookie realm
  * and assurance; an ADMIN role or route marker alone cannot establish it.
  */
-export function readOrdinaryAuthorizationPrincipal(
+export function readOrdinaryAccountAuthorizationPrincipal(
   context: ExecutionContext,
-): OrdinaryAuthorizationPrincipal | null {
+): OrdinaryAccountAuthorizationPrincipal | null {
   if (context.getType() !== 'http') return null;
   const adminRoute = new Reflector().getAllAndOverride<boolean>(ADMIN_COOKIE_ROUTE, [
     context.getHandler(),
@@ -57,8 +66,8 @@ export function readOrdinaryAuthorizationPrincipal(
     user?: unknown;
     session?: unknown;
   }>();
-  const identity = ordinaryIdentity.safeParse(request.user);
-  if (!identity.success) return null;
+  const identity = projectAuthenticatedActor(request.user);
+  if (!identity) return null;
   const session = request.session;
   if (session != null) {
     // AuthenticationGuard mirrors the provider's session value: a cookie
@@ -77,12 +86,12 @@ export function readOrdinaryAuthorizationPrincipal(
     }
     if (value.mfa !== undefined && value.mfa !== 'verified') return null;
     if ('userId' in value) {
-      if ('sub' in value || value.userId !== identity.data.id) return null;
+      if ('sub' in value || value.userId !== identity.id) return null;
     } else {
       // The actual JwtBearerProvider has already verified the signature and
       // claims and resolved the current user. Never decode request headers here.
       if (
-        value.sub !== identity.data.id ||
+        value.sub !== identity.id ||
         typeof value.iat !== 'number' ||
         !Number.isFinite(value.iat) ||
         typeof value.exp !== 'number' ||
@@ -93,7 +102,18 @@ export function readOrdinaryAuthorizationPrincipal(
         return null;
     }
   }
-  return Object.freeze({ realm: 'ordinary', id: identity.data.id, role: identity.data.role });
+  if (identity.role === 'ADMIN') {
+    return Object.freeze({ realm: 'ordinary-legacy-admin', id: identity.id, role: identity.role });
+  }
+  return Object.freeze({ realm: 'ordinary', id: identity.id, role: identity.role });
+}
+
+/** Existing strict policy admission is deliberately unchanged. */
+export function readOrdinaryAuthorizationPrincipal(
+  context: ExecutionContext,
+): OrdinaryAuthorizationPrincipal | null {
+  const principal = readOrdinaryAccountAuthorizationPrincipal(context);
+  return principal?.realm === 'ordinary' ? principal : null;
 }
 
 /**
