@@ -43,6 +43,8 @@ import {
 import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
 import { loadHomeModel, project } from './staging-home-model.mjs';
 import { createHomeHealth } from './staging-home-health.mjs';
+import { checkTrustedVpsBoot } from './staging-vps-boot-guardian.mjs';
+import { checkVpsStorageInputs } from './staging-vps-storage.mjs';
 import {
   verifyVmLabCapacity,
   labHostObservationName,
@@ -259,18 +261,26 @@ export async function operateTrustedVmLab(action) {
   return operateTrustedRuntime('vm-lab', action);
 }
 
+export async function resumeTrustedVps() {
+  return operateTrustedRuntime('vps', 'resume');
+}
+
 async function operateTrustedRuntime(profile, action) {
   verifyTrustedHomePaths();
   const isLab = profile === 'vm-lab';
+  const isVps = profile === 'vps';
   return withExclusiveHomeLock(hostPaths.lock, async () => {
     let authorized = false;
+    const vps = isVps ? checkTrustedVpsBoot() : undefined;
     const identity = isLab ? vmIdentity() : undefined;
     const lab = isLab
       ? readLocalAcceptance(join(hostPaths.private, labReceiptName), verifyOwnedPath)
       : undefined;
-    const record = isLab
-      ? validateVmLabReceipt(lab, identity)
-      : readLocalAcceptance(join(hostPaths.private, 'local-acceptance.json'), verifyOwnedPath);
+    const record = isVps
+      ? vps.record
+      : isLab
+        ? validateVmLabReceipt(lab, identity)
+        : readLocalAcceptance(join(hostPaths.private, 'local-acceptance.json'), verifyOwnedPath);
     const closed = isLab ? assertLabClosed : assertClosed;
     closed();
     const bootId = readFileSync(bootIdPath, 'utf8').trim();
@@ -278,13 +288,17 @@ async function operateTrustedRuntime(profile, action) {
       hostPaths.private,
       isLab ? vmLabApprovalName : 'resume-approved.json',
     );
-    const approval = readApproval(approvalPath);
+    const approval = isVps ? undefined : readApproval(approvalPath);
     if (isLab) validateVmLabLifecycleApproval(approval, lab, identity, action);
-    else validateResumeApproval(approval, record, bootId);
+    else if (!isVps) validateResumeApproval(approval, record, bootId);
     const guard = () => {
       assert.ok(authorized);
       verifyTrustedHomePaths();
       closed();
+      if (isVps) {
+        checkTrustedVpsBoot(vps);
+        assert.equal(systemctl('docker.service', 'ActiveState'), 'active');
+      }
       if (isLab) {
         assert.deepEqual(vmIdentity(), identity);
         assert.ok(Date.now() < Date.parse(approval.expiresAt));
@@ -365,11 +379,16 @@ async function operateTrustedRuntime(profile, action) {
         verifyPath: verifyOwnedPath,
         privateDirectory: hostPaths.private,
       });
-    const consumed = join(
-      hostPaths.private,
-      (isLab ? 'vm-lab-lifecycle-consumed-' : 'resume-consumed-') + approval.approvalId + '.json',
-    );
-    consumeApproval(approvalPath, consumed);
+    if (isVps) {
+      await checkVpsStorageInputs();
+      checkTrustedVpsBoot(vps);
+    } else {
+      const consumed = join(
+        hostPaths.private,
+        (isLab ? 'vm-lab-lifecycle-consumed-' : 'resume-consumed-') + approval.approvalId + '.json',
+      );
+      consumeApproval(approvalPath, consumed);
+    }
     authorized = true;
     const commands = createTrustedIsolationCommands({
       guard: isLab && action === 'prepare-boot' ? assertOffline : guard,
@@ -390,7 +409,7 @@ async function operateTrustedRuntime(profile, action) {
     }
     const inspect = () => inspectResumeRuntime(record, commands);
     const isolation = createResumeIsolation(record, commands, inspect, closed, {
-      allowRestore: !isLab,
+      allowRestore: !isLab && !isVps,
     });
     const docker = (args, env, mode) => {
       guard();
@@ -441,8 +460,8 @@ async function operateTrustedRuntime(profile, action) {
       prefix: context.prefix,
       environment: context.environment,
     });
-    if (isLab) {
-      // Dedicated VM only; reject unrelated containers, volumes or networks.
+    if (isLab || isVps) {
+      // Dedicated hosts only; reject unrelated containers, volumes or networks.
       const acceptedIds = Object.values(record.accepted.containers)
         .map((c) => c.id)
         .sort();
@@ -526,6 +545,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (command === 'resume-local') {
       await resumeTrustedHome();
       process.stdout.write('Accepted local resume PASS; ingress remains closed.\n');
+    } else if (command === 'resume-vps') {
+      await resumeTrustedVps();
+      process.stdout.write('Accepted VPS resume PASS; ingress remains closed.\n');
     } else {
       const action = {
         'prepare-vm-boot': 'prepare-boot',

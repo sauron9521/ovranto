@@ -1,0 +1,30 @@
+# Candidate only: no independent enablement or daemon activation.
+[Unit]
+Description=OVRANTO VPS approved existing runtime resume
+Requisite=docker.service ovranto-vps-boot-guardian.service
+After=docker.service ovranto-vps-boot-guardian.service
+AssertPathExists=/run/ovranto-vps-boot/firewall-prepared.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ovranto/staging-home
+Environment=PATH=/usr/bin:/bin
+Environment=LANG=C
+Environment=LC_ALL=C
+UnsetEnvironment=NODE_OPTIONS NODE_PATH DOCKER_HOST DOCKER_CONTEXT
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/etc/ovranto/staging-home
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+ExecStart=/usr/local/bin/node /opt/ovranto/staging-home/scripts/staging-home-resume.mjs resume-vps
+TimeoutStartSec=1200s

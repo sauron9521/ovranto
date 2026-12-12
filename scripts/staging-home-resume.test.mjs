@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { test } from 'vitest';
 import {
   createResumeIsolation,
   validateResumeApproval,
   receiptDigest,
 } from './staging-home-resume.mjs';
+import { assertVpsBootWiring, assertVpsOffline } from './staging-vps-boot-guardian.mjs';
 import { firewallDigest } from './staging-home-acceptance.mjs';
 import { prepareVmLabFirewall } from './staging-vm-lifecycle-policy.mjs';
 
@@ -174,4 +176,78 @@ test('VM lab live lifecycle never restores a missing firewall', async () => {
   f.present(false);
   await assert.rejects(isolation.check());
   assert.deepEqual(f.events, []);
+});
+
+test('VPS offline guardian refuses missing socket or service ordering and any active runtime', () => {
+  const guardian = 'ovranto-vps-boot-guardian.service';
+  const show = (unit, property) =>
+    property === 'ActiveState' ? (unit === 'containerd.service' ? 'active' : 'inactive') : guardian;
+  assertVpsBootWiring(show);
+  assertVpsOffline(show, () => '');
+  for (const unit of ['docker.service', 'docker.socket']) {
+    for (const property of ['Requires', 'After']) {
+      assert.throws(() =>
+        assertVpsOffline(
+          (u, p) => (u === unit && p === property ? 'other.service' : show(u, p)),
+          () => assert.fail('must not inspect tasks after missing dependency'),
+        ),
+      );
+    }
+    assert.throws(() =>
+      assertVpsOffline(
+        (u, p) => (u === unit && p === 'ActiveState' ? 'active' : show(u, p)),
+        () => assert.fail('must not inspect tasks when Docker is active'),
+      ),
+    );
+  }
+  assert.throws(() => assertVpsOffline(show, () => 'running-task'));
+  assert.throws(() =>
+    assertVpsOffline(
+      (u, p) => (u === 'containerd.service' && p === 'ActiveState' ? 'inactive' : show(u, p)),
+      () => '',
+    ),
+  );
+});
+
+test('VPS candidate service and socket gates require guardian before either Docker entrypoint', () => {
+  const read = (name) =>
+    readFileSync(new URL('../infra/services/' + name, import.meta.url), 'utf8');
+  const guardian = read('ovranto-vps-boot-guardian.service');
+  const resume = read('ovranto-vps-resume.service');
+  assert.match(guardian, /^Before=docker.service docker.socket$/m);
+  assert.match(guardian, /^RuntimeDirectoryMode=0700$/m);
+  assert.match(guardian, /^RemainAfterExit=yes$/m);
+  assert.match(guardian, /^ExecStart=.*staging-vps-boot-guardian.mjs prepare-boot$/m);
+  assert.match(resume, /^Requisite=docker.service ovranto-vps-boot-guardian.service$/m);
+  assert.match(resume, /^After=docker.service ovranto-vps-boot-guardian.service$/m);
+  assert.match(resume, /^ExecStart=.*staging-home-resume.mjs resume-vps$/m);
+  for (const name of ['docker.service', 'docker.socket']) {
+    const drop = read('vps-boot/' + name + '.d/90-ovranto-vps-boot.conf');
+    assert.match(drop, /^Requires=ovranto-vps-boot-guardian.service$/m);
+    assert.match(drop, /^After=ovranto-vps-boot-guardian.service$/m);
+    assert.match(drop, /^ExecStartPre=.*staging-vps-boot-guardian.mjs check-prepared$/m);
+    assert.doesNotMatch(drop, /systemctl start|docker compose|migrate/);
+    if (name === 'docker.service') assert.match(drop, /^Wants=ovranto-vps-resume.service$/m);
+    else assert.doesNotMatch(drop, /Wants=ovranto-vps-resume/);
+  }
+  for (const unit of [guardian, resume])
+    assert.doesNotMatch(unit, /^\[Install\]|^Restart=|^ExecStop=/m);
+});
+
+test('VPS privileged entrypoints reject untrusted checkout and arbitrary arguments', () => {
+  for (const [script, args] of [
+    ['staging-vps-boot-guardian.mjs', ['prepare-boot']],
+    ['staging-vps-boot-guardian.mjs', ['check-prepared']],
+    ['staging-vps-boot-guardian.mjs', ['prepare-boot', '/tmp/approval']],
+    ['staging-home-resume.mjs', ['resume-vps']],
+    ['staging-home-resume.mjs', ['resume-vps', '/tmp/receipt']],
+  ]) {
+    const result = spawnSync(process.execPath, ['scripts/' + script, ...args], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /rejected/);
+  }
 });
