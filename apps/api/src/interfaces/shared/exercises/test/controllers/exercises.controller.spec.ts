@@ -1,3 +1,4 @@
+import { AuthorizationService } from '@nestjs/authorization';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { ExercisesController } from '../../controllers/exercises.controller.js';
@@ -18,7 +19,7 @@ describe('ExercisesController', () => {
   };
 
   const athlete: ExerciseActor = {
-    id: 'athlete-1',
+    id: 'f09d7567-626e-45d8-99f1-829ce4204fbd',
     role: 'ATHLETE',
   };
 
@@ -28,6 +29,10 @@ describe('ExercisesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ExercisesController],
       providers: [
+        {
+          provide: AuthorizationService,
+          useValue: { authorize: vi.fn().mockResolvedValue(undefined) },
+        },
         {
           provide: ExercisesService,
           useValue: exercisesService,

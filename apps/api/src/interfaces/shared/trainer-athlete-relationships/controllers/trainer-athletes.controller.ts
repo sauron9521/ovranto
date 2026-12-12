@@ -1,3 +1,4 @@
+import { authorizeInvitationActor } from '../policies/invitation-actor-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -58,11 +59,12 @@ export class TrainerAthletesController {
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'TrainerAthletesController_create', summary: undefined })
   @ApiCreatedResponse({ schema: trainerAthleteResponseSchema })
-  create(
-    @CurrentUser() user: TrainerAthleteActor,
+  async create(
+    @CurrentUser() authenticatedActor: TrainerAthleteActor,
     @Body({ schema: createTrainerAthleteSchema })
     body: CreateTrainerAthleteDto,
   ) {
+    const user = await authorizeInvitationActor(this.authorization, authenticatedActor);
     return this.trainerAthletesService.create(user, body);
   }
 

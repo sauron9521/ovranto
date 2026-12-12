@@ -3,7 +3,10 @@ import { Authenticate, CurrentUser } from '@nestjs/authentication';
 import { AuthorizationService } from '@nestjs/authorization';
 import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
-import { authorizeTemplateLibrary } from '../policies/template-library-authorization.policy.js';
+import {
+  authorizeTemplateLibrary,
+  authorizeTemplateShareOwner,
+} from '../policies/template-library-authorization.policy.js';
 import {
   Body,
   Controller,
@@ -68,7 +71,6 @@ const content = objectSchema({
   notes: nullable(stringSchema),
   exercises: arraySchema(templateExerciseResponseSchema),
 });
-type Actor = { id: string };
 
 @ApiTags('Workout Templates')
 @ApiCookieAuth('sessionCookie')
@@ -84,11 +86,16 @@ export class TemplateSharesController {
   @Version([VERSION_NEUTRAL, '1'])
   @Post()
   @ApiCreatedResponse({ schema: receipt })
-  grant(
-    @CurrentUser() actor: Actor,
+  async grant(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: grantTemplateShareSchema }) input: GrantTemplateShareDto,
   ) {
-    return this.service.grant(actor.id, input);
+    const ownerId = await authorizeTemplateShareOwner(
+      this.authorization,
+      authenticatedId,
+      'requireShareGrantOwner',
+    );
+    return this.service.grant(ownerId, input);
   }
   @StableHttpOperation('TemplateSharesController', 'list', 'Workout Templates')
   @Version([VERSION_NEUTRAL, '1'])
@@ -124,7 +131,15 @@ export class TemplateSharesController {
   @Version([VERSION_NEUTRAL, '1'])
   @Get(':id/content')
   @ApiOkResponse({ schema: content })
-  content(@CurrentUser() actor: Actor, @Param('id', { schema: templateShareIdSchema }) id: string) {
-    return this.service.content(actor.id, id);
+  async content(
+    @CurrentUser('id') authenticatedId: string,
+    @Param('id', { schema: templateShareIdSchema }) id: string,
+  ) {
+    const ownerId = await authorizeTemplateShareOwner(
+      this.authorization,
+      authenticatedId,
+      'requireShareContentOwner',
+    );
+    return this.service.content(ownerId, id);
   }
 }

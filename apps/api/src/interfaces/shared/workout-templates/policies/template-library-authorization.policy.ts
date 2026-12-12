@@ -1,12 +1,28 @@
 import { Policy } from '@nestjs/authorization';
 import type { AuthorizationService } from '@nestjs/authorization';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
 
 /** Admission only. Persisted capability, ownership and transaction checks
  * remain in the existing repositories. */
 @Policy()
 export class TemplateLibraryAuthorizationPolicy {
+  accessAsOwner(owner: Readonly<{ id: string }> | null): boolean {
+    return z.uuid().safeParse(owner?.id).success;
+  }
+
+  requireShareGrantOwner(owner: Readonly<{ id: string }> | null): boolean {
+    if (!this.accessAsOwner(owner))
+      throw new ForbiddenException('Template sharing is not available');
+    return true;
+  }
+
+  requireShareContentOwner(owner: Readonly<{ id: string }> | null): boolean {
+    if (!this.accessAsOwner(owner)) throw new NotFoundException('Shared template not found');
+    return true;
+  }
+
   useLibrary(principal: HttpAuthorizationPrincipal | null): boolean {
     return principal?.realm === 'ordinary';
   }
@@ -40,4 +56,22 @@ export async function authorizeTemplateLibrary(
   }
   await authorization.authorize(TemplateLibraryAuthorizationPolicy, action, principal);
   return principal.id;
+}
+
+/** These two routes deliberately retain the repository's error precedence.
+ * Authenticate identity only; never infer recipient or trainer authority. */
+export async function authorizeTemplateShareOwner(
+  authorization: AuthorizationService,
+  authenticatedId: unknown,
+  action: 'requireShareGrantOwner' | 'requireShareContentOwner',
+): Promise<string> {
+  const parsed = z.uuid().safeParse(authenticatedId);
+  if (!parsed.success) {
+    if (action === 'requireShareContentOwner')
+      throw new NotFoundException('Shared template not found');
+    throw new ForbiddenException('Template sharing is not available');
+  }
+  const owner = Object.freeze({ id: parsed.data });
+  await authorization.authorize(TemplateLibraryAuthorizationPolicy, action, owner);
+  return owner.id;
 }

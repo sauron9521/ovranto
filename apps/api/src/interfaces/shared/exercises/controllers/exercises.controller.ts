@@ -1,3 +1,4 @@
+import { authorizeExerciseActor } from '../policies/exercise-actor-authorization.policy.js';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import {
   Body,
@@ -10,6 +11,7 @@ import {
   VERSION_NEUTRAL,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
 import {
   ApiBearerAuth,
   ApiCookieAuth,
@@ -34,7 +36,10 @@ import {
 @ApiTags('Exercises')
 @Controller('exercises')
 export class ExercisesController {
-  constructor(private readonly exercisesService: ExercisesService) {}
+  constructor(
+    private readonly exercisesService: ExercisesService,
+    private readonly authorization: AuthorizationService,
+  ) {}
 
   @StableHttpOperation('ExercisesController', 'create', 'Exercises')
   @Version([VERSION_NEUTRAL, '1'])
@@ -42,11 +47,12 @@ export class ExercisesController {
   @ApiCreatedResponse({ schema: exerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')
   @ApiBearerAuth('accessToken')
-  create(
-    @CurrentUser() user: ExerciseActor,
+  async create(
+    @CurrentUser() authenticatedActor: ExerciseActor,
     @Body({ schema: createExerciseSchema })
     body: CreateExerciseDto,
   ) {
+    const user = await authorizeExerciseActor(this.authorization, authenticatedActor);
     return this.exercisesService.create(user, body);
   }
 
@@ -56,12 +62,13 @@ export class ExercisesController {
   @ApiOkResponse({ schema: exerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')
   @ApiBearerAuth('accessToken')
-  update(
+  async update(
     @Param('id', { schema: exerciseIdSchema }) id: string,
-    @CurrentUser() user: ExerciseActor,
+    @CurrentUser() authenticatedActor: ExerciseActor,
     @Body({ schema: updateExerciseSchema })
     body: UpdateExerciseDto,
   ) {
+    const user = await authorizeExerciseActor(this.authorization, authenticatedActor);
     return this.exercisesService.update(id, user, body);
   }
 
@@ -71,10 +78,11 @@ export class ExercisesController {
   @ApiOkResponse({ schema: archivedExerciseResponseSchema })
   @ApiCookieAuth('sessionCookie')
   @ApiBearerAuth('accessToken')
-  archive(
+  async archive(
     @Param('id', { schema: exerciseIdSchema }) id: string,
-    @CurrentUser() user: ExerciseActor,
+    @CurrentUser() authenticatedActor: ExerciseActor,
   ) {
+    const user = await authorizeExerciseActor(this.authorization, authenticatedActor);
     return this.exercisesService.archive(id, user);
   }
 }

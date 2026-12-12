@@ -1,3 +1,4 @@
+import { InvitationActorAuthorizationPolicy } from './policies/invitation-actor-authorization.policy.js';
 import { Module } from '@nestjs/common';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { RelationshipParticipantAuthorizationPolicy } from './policies/relationship-participant-authorization.policy.js';
@@ -6,7 +7,7 @@ import { TrainerAthletesController } from './controllers/trainer-athletes.contro
 
 @Module({
   imports: [TrainerAthleteRelationshipsModule, ApiAuthorizationModule],
-  providers: [RelationshipParticipantAuthorizationPolicy],
+  providers: [RelationshipParticipantAuthorizationPolicy, InvitationActorAuthorizationPolicy],
   controllers: [TrainerAthletesController],
 })
 export class SharedTrainerAthleteRelationshipsApiModule {}

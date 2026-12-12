@@ -1,3 +1,4 @@
+import { InvitationActorAuthorizationPolicy } from '../../policies/invitation-actor-authorization.policy.js';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { RelationshipParticipantAuthorizationPolicy } from '../../policies/relationship-participant-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
@@ -23,7 +24,7 @@ describe('SharedTrainerAthleteRelationshipsApiModule controller registry', () =>
     ).toEqual([TrainerAthleteRelationshipsModule, ApiAuthorizationModule]);
     expect(
       Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedTrainerAthleteRelationshipsApiModule),
-    ).toEqual([RelationshipParticipantAuthorizationPolicy]);
+    ).toEqual([RelationshipParticipantAuthorizationPolicy, InvitationActorAuthorizationPolicy]);
     expect(Reflect.getMetadata(PATH_METADATA, TrainerAthletesController)).toBe('trainer-athletes');
     expect(Reflect.getMetadata('authentication:route', TrainerAthletesController)).toMatchObject({
       public: false,
