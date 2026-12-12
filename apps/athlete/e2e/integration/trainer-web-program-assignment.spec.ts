@@ -235,9 +235,21 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
       if (keys.length === 1) await route.abort();
       else await route.fulfill({ response });
     });
-    await plan.click();
-    await expect(card.getByRole('alert')).toContainText('Результат не підтверджено');
+    await card.getByRole('link', { name: 'Деталі програми' }).click();
+    await expect(athletePage).toHaveURL(/\/athlete\/programs\/[a-f0-9-]+$/);
+    const previewUrl = athletePage.url();
+    const schedule = athletePage.getByRole('region', { name: 'Розклад' });
+    await expect(schedule.getByRole('heading', { name: 'Barbell Bench Press' })).toBeVisible();
+    await expect(schedule).toContainText('8 повт.');
+    await expect(schedule).toContainText('62.5 кг');
+    await expect(schedule).toContainText('Original prescription');
+    await schedule.getByRole('button', { name: /Запланувати тренування:/ }).click();
+    await expect(schedule.getByRole('alert')).toContainText('Результат не підтверджено');
     await athletePage.reload();
+    await expect(
+      athletePage.getByRole('region', { name: 'Мої тренування за програмою' }),
+    ).toContainText('Заплановано');
+    await athletePage.getByRole('link', { name: /← Мої програми/ }).click();
     await openDays.click();
     await expect(plan).toBeVisible();
     expect(keys).toHaveLength(1);
@@ -251,6 +263,11 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
     expect(keys).toEqual([keys[0], keys[0]]);
     const workoutId = new URL(athletePage.url()).pathname.split('/').at(-1)!;
     await athletePage.getByRole('button', { name: 'Розпочати тренування' }).click();
+    await expect(athletePage.getByRole('button', { name: 'Записати результат' })).toBeVisible();
+    await athletePage.goto(previewUrl);
+    const resume = athletePage.getByRole('link', { name: 'Продовжити: Upper body' });
+    await expect(resume).toHaveAttribute('href', '/workouts/' + workoutId);
+    await resume.click();
     await athletePage.getByRole('button', { name: 'Записати результат' }).click();
     const form = athletePage.getByRole('form', { name: 'Запис результатів підходу' });
     await form.getByLabel('Повторення', { exact: true }).fill('7');
@@ -271,6 +288,12 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
       .getByRole('button', { name: 'Підтвердити' })
       .click();
     expect((await finished).status()).toBe(200);
+    await athletePage.goto(previewUrl);
+    await expect(
+      athletePage.getByRole('region', { name: 'Мої тренування за програмою' }),
+    ).toContainText('Виконано');
+    await expect(resume).toHaveCount(0);
+    expect(keys).toHaveLength(2);
     await withDisposableDatabase(async (db) => {
       const rows = await db.query('SELECT id,status FROM workouts WHERE athlete_id=$1', [athlete]);
       expect(rows.rows).toEqual([{ id: workoutId, status: 'COMPLETED' }]);

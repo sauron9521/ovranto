@@ -4,7 +4,7 @@ Next.js App Router + TypeScript + Tailwind CSS 4 + shadcn/ui, managed by pnpm Wo
 
 ## Current product scope
 
-Athlete Web owns the athlete-facing experience. Current routes include `/dashboard`, `/workouts`, `/workouts/new`, `/workouts/[id]`, `/workouts/calendar`, `/exercises`, `/exercises/new`, `/exercises/[id]`, `/profile`, `/athlete/trainers` and `/athlete/programs`, plus public authentication and recovery routes.
+Athlete Web owns the athlete-facing experience. Current routes include `/dashboard`, `/workouts`, `/workouts/new`, `/workouts/[id]`, `/workouts/calendar`, `/exercises`, `/exercises/new`, `/exercises/[id]`, `/profile`, `/athlete/trainers`, `/athlete/programs` and `/athlete/programs/[assignmentId]`, plus public authentication and recovery routes.
 
 The existing `/trainer/athletes` and `/trainer/programs` route family still provides capability-gated legacy trainer workflows, including draft editing. The independent [Trainer Web](../trainer/README.md) already handles dashboard/client reads and published-version assignment. These are distinct implementation surfaces; ADR-005 governs incremental migration. Do not infer that all legacy Trainer routes have moved or that the new builder is released.
 
@@ -476,6 +476,16 @@ demand. Only matching active assignments, relationships and version days
 are actionable. Planning creates a separate personal workout with the v1
 from-program operation. The athlete explicitly opens it, starts it, records
 sets and confirms completion. This does not complete the entire assignment.
+
+The assignment detail page verifies the athlete capability on each server request.
+The account-scoped query checks the athlete, assignment, version and nested
+day, exercise and set references before displaying a schedule. It exposes
+no contact fields. Select a populated week and expand days to review the
+published prescription. History is per assignment. The API supplies no
+day ID on these history items, so never infer a day from titles or dates.
+In-progress links reopen existing workouts by ID. The planning action creates
+a new workout and is only available for active assignments and relationships.
+Historical records remain read-only in this view when access to planning ends.
 
 A pending creation stores a random idempotency key in session storage scoped
 by athlete, assignment and day. A manual retry in the same tab reuses the key
