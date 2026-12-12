@@ -1,3 +1,4 @@
+import { validateVpsOriginApproval, originRuntimeSeconds } from './staging-vps-private-edge.mjs';
 import {
   auditVpsConnectorAdmission,
   validateVpsConnectorLease,
@@ -1129,4 +1130,99 @@ test('VPS monitor lease may outlive launch window but not boot approval or lease
   );
   const shortened = { ...bootApproval, expiresAt: new Date(f.f.now + 2000).toISOString() };
   assert.throws(() => validateVpsConnectorLease(approval, context, shortened, 'monitor', f.f.now));
+});
+
+function vpsOriginFixture() {
+  const f = vpsEdgeFixture();
+  const { vps, identity, bootApproval } = f.inputs;
+  const observed = {
+    configSha256: 'a'.repeat(64),
+    unitSha256: 'b'.repeat(64),
+    binarySha256: 'c'.repeat(64),
+    caddyUid: 997,
+  };
+  const approval = {
+    schemaVersion: 1,
+    project: 'ovranto-staging-home',
+    profile: 'vps',
+    confirmation: 'START_VPS_PRIVATE_ORIGIN_ONLY',
+    approvalId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    issuedAt: new Date(f.f.now - 1000).toISOString(),
+    expiresAt: new Date(f.f.now + 1000).toISOString(),
+    receiptSha256: vpsReceiptDigest(vps),
+    bootApprovalSha256: recoveryHash('sha256').update(JSON.stringify(bootApproval)).digest('hex'),
+    machineIdSha256: identity.machineIdSha256,
+    bootId: identity.bootId,
+    observed: structuredClone(observed),
+    runtimeMaxSeconds: originRuntimeSeconds,
+    ingressAuthorized: false,
+  };
+  return {
+    approval,
+    vps,
+    identity,
+    bootApproval,
+    observed,
+    now: f.f.now,
+    run: () => validateVpsOriginApproval(approval, vps, identity, bootApproval, observed, f.f.now),
+  };
+}
+
+test('VPS private origin approval binds exact runtime, current boot and reviewed unit/config/binary without ingress authority', () => {
+  const f = vpsOriginFixture();
+  assert.equal(f.run(), f.vps.receipt);
+});
+
+test('VPS private origin approval refuses expired, foreign, broadened or drifted launch context', () => {
+  for (const mutate of [
+    (f) => {
+      f.approval.profile = 'vm-lab';
+    },
+    (f) => {
+      f.approval.confirmation = 'START_OWNER_ONLY_SYNTHETIC_VPS_TUNNEL';
+    },
+    (f) => {
+      f.approval.ingressAuthorized = true;
+    },
+    (f) => {
+      f.approval.receiptSha256 = '0'.repeat(64);
+    },
+    (f) => {
+      f.approval.bootApprovalSha256 = '0'.repeat(64);
+    },
+    (f) => {
+      f.identity.bootId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    },
+    (f) => {
+      f.observed.caddyUid = 998;
+    },
+    (f) => {
+      f.observed.configSha256 = 'd'.repeat(64);
+    },
+    (f) => {
+      f.observed.unitSha256 = 'd'.repeat(64);
+    },
+    (f) => {
+      f.observed.binarySha256 = 'd'.repeat(64);
+    },
+    (f) => {
+      f.approval.expiresAt = new Date(f.now).toISOString();
+    },
+    (f) => {
+      f.approval.expiresAt = new Date(f.now + 300001).toISOString();
+    },
+    (f) => {
+      f.approval.runtimeMaxSeconds = 86400;
+    },
+  ]) {
+    const f = vpsOriginFixture();
+    mutate(f);
+    assert.throws(f.run);
+  }
+  const f = vpsOriginFixture();
+  f.bootApproval.expiresAt = new Date(f.now + 10000).toISOString();
+  f.approval.bootApprovalSha256 = recoveryHash('sha256')
+    .update(JSON.stringify(f.bootApproval))
+    .digest('hex');
+  assert.throws(f.run);
 });

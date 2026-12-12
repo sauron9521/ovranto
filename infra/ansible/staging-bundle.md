@@ -259,3 +259,31 @@ rehearsal must verify all five Access audiences, current MFA policy,
 origin TLS, BPF/port isolation, expiry, revocation and zero competing
 replicas before longer-lived operation. The proposed 24-hour limit is
 subject to owner review; no live connector or DNS change is authorized.
+
+## VPS06b.1 — trusted manual private origin
+
+The VPS-specific private origin uses the exact existing private Unix TLS
+Caddyfile and a separate static systemd candidate. It requires an accepted
+running VPS, current boot preparation and live application firewall,
+post-acceptance recovery review, a closed connector boundary and a
+one-shot root-owned origin approval. The approval binds the current
+machine, boot, accepted receipt, boot approval, Caddy UID and exact unit,
+configuration and binary digests. It has a five-minute launch window;
+the isolated origin is limited to one hour and must fit inside the
+remaining boot approval. Approval consumption is exclusive and durable.
+
+The root pre-start check is specific to the activating private origin.
+It does not weaken the boot guardian's closed-origin assertion.
+The origin runs as Caddy, with a private runtime directory, persistent
+local CA state, Unix socket only, no connector ACL grant, no token and
+no automatic start. Stop it before runtime maintenance. The one-hour
+local origin rehearsal ceiling is not the proposed 24-hour connector
+lease; longer operation needs a separately reviewed guardian lifecycle.
+
+The existing manually staged VPS unit must not be used as an accepted
+origin: compare the installed unit and Caddyfile against reviewed code
+before commissioning. The actual TLS CA, socket ownership, BPF policy
+and local origin health still require host verification. The following
+slice must implement trusted active-origin observation, authenticated
+replica inventory, connector approval consumption, ACL/egress lifecycle
+and worker supervision. No Cloudflare or VPS activation is authorized.
