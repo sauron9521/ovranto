@@ -78,7 +78,7 @@ export function validateRecoveryReview(review, request, files, now = Date.now())
   };
 }
 
-function readPrivate(path, limit) {
+export function readPrivateRecoveryFile(path, limit) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = fstatSync(fd);
@@ -114,7 +114,7 @@ export function verifyHomeRecoveryReview(request, { guard, verifyPath, privateDi
     const read = (name, limit) => {
       const path = join(directory, name);
       verifyPath(path, 'file');
-      return readPrivate(path, limit);
+      return readPrivateRecoveryFile(path, limit);
     };
     const review = JSON.parse(read('review.json', 32_768).toString('utf8'));
     const files = Object.fromEntries(

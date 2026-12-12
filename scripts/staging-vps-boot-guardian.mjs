@@ -13,7 +13,7 @@ import {
 } from './staging-home-executor.mjs';
 import { readLocalAcceptance, writeLocalAcceptance } from './staging-home-acceptance.mjs';
 import { createTrustedIsolationCommands } from './staging-home-isolation.mjs';
-import { verifyHomeRecoveryReview } from './staging-home-recovery-gate.mjs';
+import { verifyVpsRecoveryReview } from './staging-vps-recovery-gate.mjs';
 import { vpsReceiptName } from './staging-vm-install-profile.mjs';
 import {
   prepareVpsBootFirewall,
@@ -127,6 +127,21 @@ export function checkTrustedVpsBoot(expected) {
   return context;
 }
 
+// Verify independent restore evidence again at each privileged start
+// boundary, not just the firewall preparation of an earlier boot.
+export function checkTrustedVpsRecovery(
+  context,
+  guard = () => {
+    assert.deepEqual(readVpsBootContext(), context);
+  },
+) {
+  return verifyVpsRecoveryReview(context.vps, context.identity, {
+    guard,
+    verifyPath: verifyOwnedPath,
+    privateDirectory: hostPaths.private,
+  });
+}
+
 export async function prepareTrustedVpsBoot() {
   verifyTrustedHomePaths();
   return withExclusiveHomeLock(hostPaths.lock, async () => {
@@ -137,11 +152,7 @@ export async function prepareTrustedVpsBoot() {
     };
     guard();
     missing(preparationPath);
-    verifyHomeRecoveryReview(context.record.request, {
-      guard,
-      verifyPath: verifyOwnedPath,
-      privateDirectory: hostPaths.private,
-    });
+    checkTrustedVpsRecovery(context, guard);
     const commands = createTrustedIsolationCommands({
       guard,
       verifyPath: verifyOwnedPath,
@@ -157,6 +168,7 @@ export async function prepareTrustedVpsBoot() {
     guard();
     writeLocalAcceptance(preparationPath, prepared);
     checkTrustedVpsBoot(context);
+    checkTrustedVpsRecovery(context, guard);
     return { firewallPrepared: true, dockerStarted: false, ingressAuthorized: false };
   });
 }
@@ -167,7 +179,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert.equal(extra.length, 0);
     assert.ok(['prepare-boot', 'check-prepared'].includes(action));
     if (action === 'prepare-boot') await prepareTrustedVpsBoot();
-    else checkTrustedVpsBoot();
+    else {
+      const context = checkTrustedVpsBoot();
+      checkTrustedVpsRecovery(context);
+      checkTrustedVpsBoot(context);
+    }
     process.stdout.write('VPS boot firewall gate PASS; no ingress authorized.\n');
   } catch {
     process.stderr.write('VPS boot firewall gate rejected; inspect state before retry.\n');
