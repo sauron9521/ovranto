@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoAxeWcagViolations } from '../support/axe-wcag';
 
@@ -195,4 +196,91 @@ test('measurement history pages independently and hides private content on denia
   await expect(page.getByText('You do not have access to these measurements.')).toBeVisible();
   await expect(page.locator('main article,main svg')).toHaveCount(0);
   await expect(page.getByText('private-message')).toHaveCount(0);
+});
+
+test('downloads both formats from the full journal, independent of the page and trend', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL, 'uk');
+  await mockStats(page);
+  const entries = Array.from({ length: 101 }, (_, index) => ({
+    ...initial,
+    id: '00000000-0000-4000-8000-' + String(101 - index).padStart(12, '0'),
+    measuredAt: new Date(Date.parse(timestamp) - index * 86400000).toISOString(),
+    notes: index === 100 ? '=приклад, "текст"\nрядок' : null,
+  }));
+  const pages: number[] = [];
+  await page.route(api + '?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const take = Number(params.get('limit'));
+    const current = Number(params.get('page'));
+    const skip = (current - 1) * take;
+    if (take === 100) pages.push(current);
+    return route.fulfill({
+      json: {
+        data: entries.slice(skip, skip + take),
+        meta: { take, skip, total: entries.length, totalPages: Math.ceil(entries.length / take) },
+      },
+    });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Далі', exact: true }).click();
+  await expect(page.getByText('2 / 11')).toBeVisible();
+  for (const format of ['JSON', 'CSV']) {
+    const waiting = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Завантажити ' + format }).click();
+    const file = await waiting;
+    expect(file.suggestedFilename()).toMatch(
+      /^ovranto-measurements-\d{4}-\d{2}-\d{2}\.(json|csv)$/,
+    );
+    const text = await readFile(await file.path(), 'utf8');
+    if (format === 'JSON') expect(JSON.parse(text)).toEqual(entries);
+    else {
+      expect(text.startsWith('\uFEFFid,measuredAt,weightKg,bodyFatPct,')).toBe(true);
+      expect(text).toContain('"\'=приклад, ""текст""\nрядок"');
+      expect(text.split('\r\n')).toHaveLength(103);
+      expect(text).toContain(',80,0,,,,,,');
+    }
+    await expect(page.getByText('2 / 11')).toBeVisible();
+  }
+  expect(pages).toEqual([1, 2, 1, 2]);
+});
+
+test('export can be cancelled and stops on access loss without downloading a file', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await mockStats(page);
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  let denied = false;
+  let resume!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(api + '?*', async (route) => {
+    const take = Number(new URL(route.request().url()).searchParams.get('limit'));
+    if (take === 100) {
+      if (denied) return route.fulfill({ status: 403, json: { message: 'private-message' } });
+      await hold;
+    }
+    return route.fulfill({
+      json: { data: [initial], meta: { take, skip: 0, total: 1, totalPages: 1 } },
+    });
+  });
+  await page.goto(url);
+  const request = page.waitForRequest((r) => r.url().includes('limit=100'));
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  await request;
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  denied = true;
+  resume();
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  await expect(page.getByText('You do not have access to these measurements.')).toBeVisible();
+  await expect(page.locator('main article,main svg')).toHaveCount(0);
+  await expect(page.getByText('private-message')).toHaveCount(0);
+  expect(downloads).toBe(0);
 });

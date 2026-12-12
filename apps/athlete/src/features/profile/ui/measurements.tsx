@@ -16,6 +16,7 @@ import {
 } from '../api/measurements';
 import { metrics, limits, type Measurement, type Metric, type Range } from '../lib/measurements';
 import { MeasurementForm } from './measurement-form';
+import { MeasurementExport } from './measurement-export';
 import { MeasurementChart } from './measurement-chart';
 
 type Editor = { kind: 'create' } | { kind: 'edit' | 'delete'; entry: Measurement };
@@ -30,6 +31,7 @@ export function Measurements({ accountId }: { accountId: string }) {
   const [range, setRange] = useState<Range>('90d');
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [exportDenied, setExportDenied] = useState<MeasurementError | null>(null);
   const live = useRef(false);
   const locked = useRef(false);
   useEffect(() => {
@@ -56,7 +58,7 @@ export function Measurements({ accountId }: { accountId: string }) {
     networkMode: 'always',
     gcTime: 0,
   });
-  const denied = [history.error, trend.error, mutation.error].find(
+  const denied = [history.error, trend.error, mutation.error, exportDenied].find(
     (e) => e instanceof MeasurementError && (e.changed || e.status === 401 || e.status === 403),
   );
   useEffect(() => {
@@ -209,6 +211,9 @@ export function Measurements({ accountId }: { accountId: string }) {
         <h2 id="history-heading" className="text-xl font-semibold">
           {t('history')}
         </h2>
+        {!editor && !history.isError && !!rows?.meta.total && (
+          <MeasurementExport owner={accountId} onDenied={setExportDenied} />
+        )}
         {history.isPending || history.isFetching ? (
           <p role="status">{t('loading')}</p>
         ) : history.isError ? (

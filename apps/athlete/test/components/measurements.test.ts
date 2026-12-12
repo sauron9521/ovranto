@@ -1,3 +1,4 @@
+import { exportMeasurements } from '@features/profile/api/measurement-export';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import {
@@ -158,4 +159,77 @@ test('scoped 404 and unknown outcomes never repeat a write', async () => {
     writeMeasurement(owner, { kind: 'create', body: { weightKg: 81 } }, current),
   ).rejects.toThrow();
   expect(post).toHaveBeenCalledOnce();
+});
+
+const journal = Array.from({ length: 101 }, (_, i) => ({
+  ...entry,
+  id: '00000000-0000-4000-8000-' + String(101 - i).padStart(12, '0'),
+}));
+function batch(data: Measurement[], skip = 0, total = 101) {
+  return {
+    response: { status: 200 },
+    data: { data, meta: { total, skip, take: 100, totalPages: Math.ceil(total / 100) } },
+  };
+}
+const download = (signal = new AbortController().signal) =>
+  exportMeasurements(owner, 'json', signal, vi.fn());
+test('serializes only public fields, in UTC with original notes, and validates every page owner', async () => {
+  const progress = vi.fn();
+  const note = '\t=так, "текст"\nрядок';
+  const first = {
+    ...journal[0],
+    notes: note,
+    measuredAt: '2025-02-01T00:12:48.355+02:00',
+    userId: 'private',
+  };
+  get
+    .mockResolvedValueOnce(batch([first, ...journal.slice(1, 100)]))
+    .mockResolvedValueOnce(batch(journal.slice(100), 100));
+  const file = await exportMeasurements(owner, 'json', new AbortController().signal, progress);
+  expect(JSON.parse(await file.text())).toEqual([
+    { ...journal[0], notes: note },
+    ...journal.slice(1),
+  ]);
+  expect(progress.mock.calls).toEqual([
+    [100, 101],
+    [101, 101],
+  ]);
+  expect(account).toHaveBeenCalledTimes(2);
+});
+test.each(['=1', ' +1', '\t-1', '\n@name', '\uFEFF＝1'])('protects CSV text %#', async (notes) => {
+  get.mockResolvedValueOnce(batch([{ ...journal[0], notes }], 0, 1));
+  const file = await exportMeasurements(owner, 'csv', new AbortController().signal, vi.fn());
+  expect(await file.text()).toContain('"\'' + notes + '"');
+});
+test.each([
+  batch(journal.slice(100), 99),
+  batch([], 100),
+  batch(journal.slice(100), 100, 102),
+  batch(journal.slice(0, 1), 100),
+  batch([{ ...journal[100], measuredAt: '2026-01-01T00:00:00Z' }], 100),
+  batch([{ ...journal[100], weightKg: NaN }], 100),
+  batch([{ ...journal[100], id: 'invalid' }], 100),
+  { response: { status: 429 } },
+  { response: { status: 500 } },
+])('discards an incomplete, changed or invalid export on page two %#', async (last) => {
+  get.mockResolvedValueOnce(batch(journal.slice(0, 100))).mockResolvedValueOnce(last);
+  await expect(download()).rejects.toThrow('Measurement request failed');
+  expect(get).toHaveBeenCalledTimes(2);
+});
+test('discards the full export if the owner changes on the last page', async () => {
+  get
+    .mockResolvedValueOnce(batch(journal.slice(0, 100)))
+    .mockResolvedValueOnce(batch(journal.slice(100), 100));
+  account
+    .mockResolvedValueOnce({ response: { status: 200 }, data: { id: owner } })
+    .mockResolvedValueOnce({ response: { status: 200 }, data: { id: 'other' } });
+  await expect(download()).rejects.toMatchObject({ changed: true });
+});
+test('does not start another page after cancellation', async () => {
+  get.mockResolvedValueOnce(batch(journal.slice(0, 100)));
+  const controller = new AbortController();
+  await expect(
+    exportMeasurements(owner, 'csv', controller.signal, () => controller.abort()),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(get).toHaveBeenCalledOnce();
 });
