@@ -26,6 +26,8 @@ import {
 import { restDurationPresets } from '@ovranto/domain';
 import { RateLimit } from '#common/rate-limit/rate-limit.policies';
 import { Authenticate, CurrentUser } from '@nestjs/authentication';
+import { AuthorizationService } from '@nestjs/authorization';
+import { authorizeAccountOwner } from '../policies/account-owner-authorization.policy.js';
 
 import {
   AvatarSelfFacade,
@@ -44,8 +46,6 @@ import {
   avatarUploadResponseSchema,
   avatarDeleteResponseSchema,
 } from '#infra/openapi/response-contracts';
-
-type UserActor = { id: string };
 
 const accountResponse = {
   description: 'Authenticated account and nullable profile. Never includes credentials.',
@@ -114,6 +114,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly avatarService: AvatarSelfFacade,
+    private readonly authorization: AuthorizationService,
   ) {}
 
   @Get('me/capabilities')
@@ -133,8 +134,9 @@ export class UsersController {
       },
     },
   })
-  myCapabilities(@CurrentUser() user: UserActor) {
-    return this.usersService.getAccountCapabilities(user.id);
+  async myCapabilities(@CurrentUser('id') authenticatedId: string) {
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.getAccountCapabilities(ownerId);
   }
 
   @Get('me')
@@ -144,31 +146,34 @@ export class UsersController {
   // navigation must not exhaust the stricter default mutation budget.
   @RateLimit('read')
   @ApiOkResponse(accountResponse)
-  me(@CurrentUser() user: UserActor) {
-    return this.usersService.getMyAccount(user.id);
+  async me(@CurrentUser('id') authenticatedId: string) {
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.getMyAccount(ownerId);
   }
 
   @Patch('me')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_updateMe', summary: undefined })
   @ApiOkResponse(accountResponse)
-  updateMe(
-    @CurrentUser() user: UserActor,
+  async updateMe(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: updateMyProfileSchema })
     body: UpdateMyProfileDto,
   ) {
-    return this.usersService.updateMe(user.id, body);
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.updateMe(ownerId, body);
   }
   /** Locale preference is account-scoped, not a mutable personal profile attribute. */
   @Patch('me/preferences')
   @Version([VERSION_NEUTRAL, '1'])
   @ApiOperation({ operationId: 'UsersController_updatePreferences', summary: undefined })
   @ApiOkResponse(accountResponse)
-  updatePreferences(
-    @CurrentUser() user: UserActor,
+  async updatePreferences(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: updateMyPreferencesSchema }) body: UpdateMyPreferencesDto,
   ) {
-    return this.usersService.updateMyPreferences(user.id, body);
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.updateMyPreferences(ownerId, body);
   }
 
   @Get('me/preferences/workouts')
@@ -177,8 +182,9 @@ export class UsersController {
   @RateLimit('read')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse(workoutPreferencesResponse)
-  myWorkoutPreferences(@CurrentUser() user: UserActor) {
-    return this.usersService.getMyWorkoutPreferences(user.id);
+  async myWorkoutPreferences(@CurrentUser('id') authenticatedId: string) {
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.getMyWorkoutPreferences(ownerId);
   }
 
   @Patch('me/preferences/workouts')
@@ -186,11 +192,12 @@ export class UsersController {
   @ApiOperation({ operationId: 'UsersController_updateWorkoutPreferences', summary: undefined })
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse(workoutPreferencesResponse)
-  updateWorkoutPreferences(
-    @CurrentUser() user: UserActor,
+  async updateWorkoutPreferences(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: updateMyWorkoutPreferencesSchema }) body: UpdateMyWorkoutPreferencesDto,
   ) {
-    return this.usersService.updateMyWorkoutPreferences(user.id, body);
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.updateMyWorkoutPreferences(ownerId, body);
   }
 
   /** Retry-safe import of explicit device preferences; never replaces existing choices. */
@@ -200,11 +207,12 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse(workoutPreferencesResponse)
-  initializeWorkoutPreferences(
-    @CurrentUser() user: UserActor,
+  async initializeWorkoutPreferences(
+    @CurrentUser('id') authenticatedId: string,
     @Body({ schema: updateMyWorkoutPreferencesSchema }) body: UpdateMyWorkoutPreferencesDto,
   ) {
-    return this.usersService.initializeMyWorkoutPreferences(user.id, body);
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.usersService.initializeMyWorkoutPreferences(ownerId, body);
   }
 
   /** Multipart field: file. Returns the versioned, API-relative avatar URL. */
@@ -235,8 +243,12 @@ export class UsersController {
       },
     }),
   )
-  uploadAvatar(@CurrentUser() user: UserActor, @UploadedFile() file?: AvatarUploadFile) {
-    return this.avatarService.upload(user.id, file);
+  async uploadAvatar(
+    @CurrentUser('id') authenticatedId: string,
+    @UploadedFile() file?: AvatarUploadFile,
+  ) {
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.avatarService.upload(ownerId, file);
   }
 
   @Delete('me/avatar')
@@ -248,7 +260,8 @@ export class UsersController {
   })
   @HttpCode(HttpStatus.OK)
   @RateLimit('avatar')
-  deleteAvatar(@CurrentUser() user: UserActor) {
-    return this.avatarService.delete(user.id);
+  async deleteAvatar(@CurrentUser('id') authenticatedId: string) {
+    const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
+    return this.avatarService.delete(ownerId);
   }
 }

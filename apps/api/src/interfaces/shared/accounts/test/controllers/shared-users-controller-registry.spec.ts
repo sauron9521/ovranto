@@ -1,3 +1,5 @@
+import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
+import { AccountOwnerAuthorizationPolicy } from '../../policies/account-owner-authorization.policy.js';
 import { RequestMethod } from '@nestjs/common';
 import {
   HTTP_CODE_METADATA,
@@ -19,13 +21,17 @@ describe('SharedAccountsApiModule controller registry', () => {
       SharedAccountsApiModule,
     );
     expect(registered).toEqual(controllers);
+    expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, SharedAccountsApiModule)).toEqual([
+      AccountOwnerAuthorizationPolicy,
+    ]);
     expect(Reflect.getMetadata(PATH_METADATA, UsersController)).toBe('users');
     expect(Reflect.getMetadata(MODULE_METADATA.CONTROLLERS, AccountsModule)).not.toContain(
       UsersController,
     );
-    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedAccountsApiModule)).toContain(
+    expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, SharedAccountsApiModule)).toEqual([
       AccountsModule,
-    );
+      ApiAuthorizationModule,
+    ]);
   });
 
   it.each([
