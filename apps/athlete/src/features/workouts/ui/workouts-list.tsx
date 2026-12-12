@@ -91,26 +91,41 @@ export function WorkoutsList() {
   if (unauthenticated) return null;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-7 px-6 py-12">
+    <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:space-y-7 sm:px-6 sm:py-12">
       <div className="space-y-2">
         <p className="text-sm font-medium text-muted-foreground">{t('journal')}</p>
         <h1 className="text-3xl font-semibold tracking-tight">{t('title')}</h1>
         <p className="text-sm text-muted-foreground">{t('description')}</p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Button asChild>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Button size="touch" className="h-auto min-h-11 whitespace-normal text-center px-2" asChild>
           <Link href="/workouts/new">{t('create')}</Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button
+          size="touch"
+          className="h-auto min-h-11 whitespace-normal text-center px-2"
+          asChild
+          variant="outline"
+        >
           <Link href="/workouts/calendar">{t('calendar')}</Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button
+          size="touch"
+          className="h-auto min-h-11 whitespace-normal text-center px-2"
+          asChild
+          variant="outline"
+        >
           <Link prefetch={false} href="/workouts/my-templates">
             {own('title')}
           </Link>
         </Button>
-        <Button asChild variant="outline">
+        <Button
+          size="touch"
+          className="h-auto min-h-11 whitespace-normal text-center px-2"
+          asChild
+          variant="outline"
+        >
           <Link prefetch={false} href="/workouts/templates">
             {templates('title')}
           </Link>
@@ -126,7 +141,7 @@ export function WorkoutsList() {
             id="workout-status"
             value={filter}
             onChange={(event) => selectFilter(event.target.value as WorkoutFilter)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-11 max-w-full rounded-md border border-input bg-background px-3 text-sm"
           >
             {WORKOUT_FILTERS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -163,26 +178,40 @@ export function WorkoutsList() {
           <p className="mt-2 text-sm text-muted-foreground">
             {filter === 'ALL' ? t('emptyAll') : t('emptyFilter')}
           </p>
+          {filter !== 'ALL' && (
+            <Button
+              type="button"
+              size="touch"
+              variant="outline"
+              className="mt-4"
+              onClick={() => selectFilter('ALL')}
+            >
+              {t('filterAll')}
+            </Button>
+          )}
         </section>
       )}
 
       {state.kind === 'ready' && state.workouts.length > 0 && (
         <section aria-label={t('list')} className="grid gap-4 sm:grid-cols-2">
           {state.workouts.map((workout) => (
-            <article key={workout.id} className="space-y-3 rounded-xl border bg-card p-5">
-              <div className="flex items-start justify-between gap-3">
+            <article
+              key={workout.id}
+              className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <h2 className="font-semibold">{workout.title}</h2>
-                <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
                   {t(statusTranslationKeys[workout.status])}
                 </span>
               </div>
               <dl className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
+                <div className="flex flex-wrap justify-between gap-2">
                   <dt className="text-muted-foreground">{t('date')}</dt>
                   <dd className="text-right">{formatWorkoutDate(workout.scheduledAt, locale)}</dd>
                 </div>
                 {'exerciseCount' in workout && typeof workout.exerciseCount === 'number' && (
-                  <div className="flex justify-between gap-3">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <dt className="text-muted-foreground">{t('exercises')}</dt>
                     <dd>{workout.exerciseCount}</dd>
                   </div>
@@ -190,7 +219,8 @@ export function WorkoutsList() {
               </dl>
               <Link
                 href={`/workouts/${workout.id}`}
-                className="inline-block text-sm font-medium underline-offset-4 hover:underline"
+                aria-label={`${t('details')}: ${workout.title}`}
+                className="mt-auto inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 {t('details')}
               </Link>
@@ -200,10 +230,11 @@ export function WorkoutsList() {
       )}
 
       {state.kind === 'ready' && state.totalPages > 1 && (
-        <nav aria-label={t('pages')} className="flex items-center justify-between gap-4">
+        <nav aria-label={t('pages')} className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="outline"
             type="button"
+            size="touch"
             disabled={page <= 1}
             onClick={() => changePage(page - 1)}
           >
@@ -215,6 +246,7 @@ export function WorkoutsList() {
           <Button
             variant="outline"
             type="button"
+            size="touch"
             disabled={page >= state.totalPages}
             onClick={() => changePage(page + 1)}
           >

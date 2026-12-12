@@ -61,8 +61,12 @@ describe('Web calendar derived status', () => {
       );
       expect(screen.getByText('Missed')).toBeTruthy();
       expect(screen.getByText('Completed late')).toBeTruthy();
-      expect(screen.getByRole('link', { name: 'Cancelled session' }).getAttribute('title')).toBe(
-        'Cancelled session: Cancelled',
+      const cancelled = screen.getByRole('link', { name: /Cancelled session.*Cancelled/ });
+      expect(cancelled.getAttribute('href')).toBe('/workouts/cancelled');
+      expect(cancelled.querySelector('time')?.dateTime).toBe(scheduledAt);
+      expect(screen.getByRole('group', { name: /Saturday, November 14, 2026/ })).toBeTruthy();
+      expect(document.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe(
+        '2026-11-15',
       );
       expect(rows.map((row) => row.status)).toEqual(['PLANNED', 'COMPLETED', 'CANCELLED']);
     } finally {
