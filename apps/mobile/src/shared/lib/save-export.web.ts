@@ -1,4 +1,4 @@
-import type { ExportFile } from './export-file';
+import type { ExportFile } from '@ovranto/api-client/history-export';
 
 export async function saveExport(file: ExportFile, current: () => boolean) {
   if (!current()) return;

@@ -1,3 +1,4 @@
+import { csvCell } from '@ovranto/api-client/history-export';
 import { z } from 'zod';
 import {
   measurementReading,
@@ -18,14 +19,6 @@ export const exportRow = measurementReading.safeExtend({
 const columns = ['id', 'measuredAt', ...metrics, 'notes', 'createdAt', 'updatedAt'] as const;
 
 export const csvHeader = '\uFEFF' + columns.join(',') + '\r\n';
-
-function csvCell(value: string | number | null) {
-  if (value === null) return '';
-  if (typeof value === 'number') return String(value);
-  // Quoting alone does not keep a spreadsheet from interpreting a note as a formula.
-  const text = /^[\s\p{Cf}]*[=+@\-＝＋＠－]/u.test(value) ? "'" + value : value;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
 
 export function csvRow(row: Measurement) {
   return columns.map((key) => csvCell(row[key])).join(',') + '\r\n';

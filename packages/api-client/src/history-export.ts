@@ -1,23 +1,20 @@
-import { readCompatibleApiRoute } from '@ovranto/api-client';
-import type { createMobileApi } from '@/shared/api/client';
-import type { ExportFile, ExportFormat } from '@/shared/lib/export-file';
-import {
-  csvHeader,
-  pageSchema,
-  pageSize,
-  recordedResults,
-  workoutCsv,
-} from '../lib/workout-export';
+import { readCompatibleApiRoute } from './errors';
+import type { GymApiClient } from './index';
+import type { ExportFile, ExportFormat } from './export-file';
+import { csvHeader, pageSchema, pageSize, recordedResults, workoutCsv } from './workout-export';
+
+export { csvCell, type ExportFormat, type ExportFile } from './export-file';
 
 export class HistoryExportError extends Error {
-  constructor(readonly code: number | 'changed' | 'invalid' | 'empty' | 'offline') {
+  constructor(readonly code: number | 'owner' | 'changed' | 'invalid' | 'empty' | 'offline') {
     super('Could not export workout history');
   }
 }
 
 type Request = {
   owner: string;
-  api: ReturnType<typeof createMobileApi>;
+  api: Pick<GymApiClient, 'GET'>;
+  verifyOwner?: (signal: AbortSignal) => Promise<void>;
   signal: AbortSignal;
   current: () => boolean;
   format: ExportFormat;
@@ -29,6 +26,7 @@ export async function prepareWorkoutHistory({
   api,
   signal,
   current,
+  verifyOwner,
   format,
   progress,
 }: Request): Promise<ExportFile> {
@@ -45,6 +43,7 @@ export async function prepareWorkoutHistory({
       check();
       return api.GET(versioned ? '/v1/workouts' : '/workouts', {
         signal,
+        cache: 'no-store',
         params: {
           query: {
             page,
@@ -72,8 +71,8 @@ export async function prepareWorkoutHistory({
     if (!total) throw new HistoryExportError('empty');
     for (const row of data.data) {
       const time = row.completedAt === null ? -Infinity : Date.parse(row.completedAt);
-      if (row.athleteId !== owner || ids.has(row.id) || time > previous)
-        throw new HistoryExportError('invalid');
+      if (row.athleteId !== owner) throw new HistoryExportError('owner');
+      if (ids.has(row.id) || time > previous) throw new HistoryExportError('invalid');
       previous = time;
       ids.add(row.id);
       const workout = recordedResults(row);
@@ -81,6 +80,9 @@ export async function prepareWorkoutHistory({
         format === 'json' ? JSON.stringify(workout) : workoutCsv(workout, ids.size, exportedAt),
       );
     }
+    // Web cookies can change in another tab, including during the last page.
+    if (verifyOwner) await verifyOwner(signal);
+    check();
     progress(ids.size, total);
     if (ids.size === total) break;
   }

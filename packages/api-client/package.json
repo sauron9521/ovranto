@@ -17,6 +17,10 @@
       "types": "./src/prescription-fields.ts",
       "default": "./src/prescription-fields.ts"
     },
+    "./history-export": {
+      "types": "./src/history-export.ts",
+      "default": "./src/history-export.ts"
+    },
     "./template-lifecycle": {
       "types": "./src/template-lifecycle.ts",
       "default": "./src/template-lifecycle.ts"

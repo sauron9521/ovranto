@@ -954,6 +954,13 @@
       "network": "Cannot reach the API. Try again later."
     },
     "workoutList": {
+      "exportTitle": "Export completed workouts",
+      "exportFile": "Download {format}",
+      "exportHint": "Includes completed workouts from every page and recorded sets, excluding targets and notes. Times are in UTC.",
+      "exportProgress": "Workouts prepared: {count} of {total}",
+      "exportCancel": "Cancel export",
+      "exportError": "Could not prepare the file. Refresh the list and try again.",
+      "accountChanged": "Your account changed. Reload the page to see your workouts.",
       "calendar": "Workout calendar",
       "journal": "Workout journal",
       "title": "My workouts",

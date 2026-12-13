@@ -1,4 +1,4 @@
-import { csvCell, type ExportFormat, type ExportFile } from '@/shared/lib/export-file';
+import { csvCell, type ExportFormat, type ExportFile } from '@ovranto/api-client/history-export';
 import { metrics, type Measurement } from '../lib/measurements';
 import { JournalError, type journalApi } from './measurement-api';
 

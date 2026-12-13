@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import type { Directory, File } from 'expo-file-system';
-import type { ExportFile } from './export-file';
+import type { ExportFile } from '@ovranto/api-client/history-export';
 
 const graceMs = 60000;
 function remove(file: File) {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { JournalError, type journalApi } from '../model/measurement-api';
-import type { ExportFormat } from '@/shared/lib/export-file';
+import type { ExportFormat } from '@ovranto/api-client/history-export';
 import { prepareMeasurements } from '../model/measurement-export';
 import { saveExport } from '@/shared/lib/save-export';
 import { Action, useJournalStyles, useJournalText } from './measurement-controls';

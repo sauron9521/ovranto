@@ -4,9 +4,12 @@ import { useFocusEffect } from 'expo-router';
 
 import { useAuth } from '@/features/auth';
 import { accountQueryKeys } from '@/shared/api/query-client';
-import type { ExportFormat } from '@/shared/lib/export-file';
+import {
+  HistoryExportError,
+  prepareWorkoutHistory,
+  type ExportFormat,
+} from '@ovranto/api-client/history-export';
 import { saveExport } from '@/shared/lib/save-export';
-import { HistoryExportError, prepareWorkoutHistory } from '@/features/workouts';
 
 export function useWorkoutExport(owner: string) {
   const { getScopedApi, signOut } = useAuth();

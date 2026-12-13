@@ -1,6 +1,6 @@
-import type { operations } from '@ovranto/api-client';
+import type { operations } from './generated/schema.js';
 import { z } from 'zod';
-import { csvCell } from '@/shared/lib/export-file';
+import { csvCell } from './export-file';
 
 type Workout =
   operations['WorkoutsController_exportCompleted_v1']['responses'][200]['content']['application/json']['workout'];
