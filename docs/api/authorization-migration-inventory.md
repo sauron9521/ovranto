@@ -1432,3 +1432,27 @@ not all nested program mutations, assignment/publication, Inbox, Admin
 writes or concurrent requests. No production composition, schema,
 contract, dependency or deployment change. Global guard stays disabled.
 Rollback: revert the test and documentation slice.
+
+### AUTHZ09.4h–4j — Program publication, assignments and Inbox mutation parity
+
+In both existing real AppModule modes and URI forms, exercise a valid
+program draft with a workout, exercise and set. Check guest and invalid
+input precedence, foreign approved Trainer rejection, assignment before
+publication denial, owner publication, repeated publication conflict,
+assignment creation and duplicate rejection, foreign cancellation
+denial, owner cancellation and repeated cancellation conflict. Assert
+the persisted version, program, assignment, ownership and two outbox
+events for the successful assignment transitions.
+
+For Shared Inbox, check mark-read and read-all with current credentials,
+invalid ID and stale owner fences, foreign recipient and ADMIN scope
+rejection, exact owner policy calls and persisted read timestamps. The
+bulk update must leave foreign and ADMIN rows unchanged and preserve
+previously read timestamps.
+
+Only deterministic denied requests are replayed for interceptor parity.
+This batch does not prove reviewed publication success, every assignment
+transition, outbox delivery, concurrency, performance or Admin write
+acceptance. The vendor global guard remains disabled; no runtime,
+schema, contract, dependency or deployment changes. Rollback: revert
+the test and documentation slice.
