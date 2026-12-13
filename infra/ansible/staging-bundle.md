@@ -414,3 +414,22 @@ publication, worker observation including the actual connector ID,
 bounded supervision and cleanup before removing that block. The
 local check is not a live acceptance or cloud audit. No unit is
 installed, no actual credential read and no tunnel started here.
+
+## VPS06b.4d — Guardian adapter composition and finalization
+
+The composition connects the reviewed durable approval, ACL and egress
+adapters to the bounded Guardian session. It publishes one-shot Worker
+Ready under the resource lock, then releases that lock before external
+systemd start so the worker pre-start gate can independently acquire it.
+Finalization requires stopped-worker evidence and no resource markers,
+archives the exact historical worker evidence, retains the consumed
+approval and removes active ownership last. Interrupted finalization
+can reuse the exclusive completion record without granting a new start.
+
+The composed trusted session still requires an actual independently
+reviewed host controller for admission collection, local connector ID,
+bounded systemd supervision and stopped-worker proof. The worker unit
+remains explicitly blocked. No live command, token, unit installation
+or host mutation is part of this change. Actual crash recovery including
+a stale operation lock, ambiguous kernel ownership and reboot remains
+subject to separate manual review and host acceptance.

@@ -1,4 +1,8 @@
 import {
+  finalizeVpsGuardianRecords,
+  composeVpsGuardianAdapters,
+} from './staging-vps-guardian-integration.mjs';
+import {
   createVpsWorkerReady,
   validateVpsWorkerReady,
   workerStartRecord,
@@ -1591,4 +1595,127 @@ test('VPS worker readiness is capped at 30 seconds and never extends the session
   const shorter = createVpsGuardianState(input, g.invocation, g.now + 5000, g.now);
   assert.equal(createVpsWorkerReady(shorter, input.approval, g.now).expiresAt, shorter.deadlineAt);
   assert.throws(() => createVpsWorkerReady(shorter, input.approval, g.now + 5000));
+});
+
+function guardianFinalizeFixture() {
+  const g = guardianStateFixture();
+  const state = g.run();
+  const consumed = g.f.inputs.approval;
+  const ready = createVpsWorkerReady(state, consumed, g.now);
+  const started = workerStartRecord(ready, state, consumed, 'd'.repeat(32), g.now);
+  g.files.set('vps-connector-worker-started.json', started);
+  const storage = {
+    ...g.storage,
+    exists: (name) => g.files.has(name),
+    remove: (name) => assert.ok(g.files.delete(name)),
+  };
+  const run = () =>
+    finalizeVpsGuardianRecords(
+      state,
+      storage,
+      () => {},
+      () => g.now + 1000,
+    );
+  return { g, state, ready, started, storage, run };
+}
+test('Guardian finalization retains consumed approval and archives exact worker evidence before clearing active ownership', () => {
+  const f = guardianFinalizeFixture();
+  const completed = f.run();
+  assert.deepEqual(completed.started, f.started);
+  assert.equal(completed.workerStopped, true);
+  assert.equal(f.g.files.has(activeName), false);
+  assert.equal(f.g.files.has('vps-connector-worker-started.json'), false);
+  assert.equal(f.g.files.has('vps-connector-consumed-' + f.state.approvalId + '.json'), true);
+  assert.deepEqual(
+    f.g.files.get('vps-connector-completed-' + f.state.approvalId + '.json'),
+    completed,
+  );
+});
+test('Guardian finalization refuses remaining resources, wrong worker state and unconfirmed shutdown', () => {
+  const f = guardianFinalizeFixture();
+  f.g.files.set('vps-connector-resource-firewall.json', {});
+  assert.throws(f.run);
+  assert.ok(f.g.files.has(activeName));
+  const g = guardianFinalizeFixture();
+  g.g.files.get('vps-connector-worker-started.json').workerInvocation = '0'.repeat(32);
+  assert.throws(g.run);
+  assert.ok(g.g.files.has(activeName));
+  const h = guardianFinalizeFixture();
+  assert.throws(() =>
+    finalizeVpsGuardianRecords(h.state, h.storage, () => assert.fail('worker alive')),
+  );
+  assert.ok(h.g.files.has(activeName));
+});
+test('Guardian finalization resumes after interruption between archive publication and active removal', () => {
+  const f = guardianFinalizeFixture();
+  const remove = f.storage.remove;
+  f.storage.remove = (name) => {
+    if (name === activeName) throw new Error('interrupted');
+    remove(name);
+  };
+  assert.throws(f.run);
+  assert.ok(f.g.files.has(activeName));
+  f.storage.remove = remove;
+  assert.deepEqual(f.run().started, f.started);
+  assert.ok(!f.g.files.has(activeName));
+});
+test('Guardian composition releases ready publication before external Worker start and maps exact resource transitions', async () => {
+  const names = [];
+  const state = { id: 'fixture' };
+  const control = Object.fromEntries(
+    [
+      'collectAdmission',
+      'get',
+      'observeReplicas',
+      'assertLocal',
+      'observeWorker',
+      'startWorker',
+      'stopWorker',
+      'assertWorkerStopped',
+      'wait',
+      'stopRequested',
+    ].map((name) => [
+      name,
+      async () => {
+        names.push(name);
+      },
+    ]),
+  );
+  const ops = {
+    grant: (kind) => names.push('grant:' + kind),
+    revoke: (kind) => names.push('revoke:' + kind),
+    verifyResources: () => names.push('verify'),
+  };
+  const adapters = composeVpsGuardianAdapters(control, {
+    consume: async () => state,
+    resources: async (s, fn) => {
+      assert.equal(s, state);
+      fn(ops);
+    },
+    publishReady: async (s) => {
+      assert.equal(s, state);
+      names.push('ready');
+    },
+    finalize: async (s) => {
+      assert.equal(s, state);
+      names.push('finalize');
+    },
+  });
+  await adapters.grantDirectory(state);
+  await adapters.grantSocket(state);
+  await adapters.verifyResources(state);
+  await adapters.startWorker(state);
+  await adapters.revokeSocket(state);
+  await adapters.revokeDirectory(state);
+  await adapters.finalize(state);
+  assert.deepEqual(names, [
+    'grant:directory',
+    'grant:socket',
+    'verify',
+    'ready',
+    'startWorker',
+    'revoke:socket',
+    'revoke:directory',
+    'finalize',
+  ]);
 });
