@@ -171,6 +171,30 @@ procedure before unattended use. Real systemd boot, socket activation,
 shutdown, revocation, network isolation and recovery acceptance remain
 mandatory on Contabo; no current deployment or Beta authorization.
 
+### VPS07d — cold-boot ordering regression
+
+The first dedicated VPS cold boot exposed an ordering cycle: the vendor
+Docker socket is ordered before `sockets.target`, which precedes
+`basic.target`, while the guardian requires containerd after basic boot.
+Systemd dropped the socket start job. The guardian prepared the firewall,
+but the automatic Docker/resume transaction did not complete. A later
+explicit Docker start used the unchanged guardian and pre-start gates.
+
+Treat the Docker socket as a late-boot socket with
+`DefaultDependencies=no` and explicit sysinit and shutdown ordering. Keep
+both guardian dependencies, both pre-start checks, and the daemon's
+dependency on its socket. The offline service fixture verifies the full
+default/sockets/multi-user target graph with vendor Docker/containerd
+units and both enabled-unit links. Removing the socket override must
+reproduce the original ordering cycle, including when systemd drops a
+job instead of returning a failure.
+
+The regression is parser evidence only. Install only reviewed signed
+candidate bytes; repeat actual cold boot, existing-container identity and
+health, socket activation, shutdown and revocation acceptance before
+marking autonomous boot ready. Do not restart or bypass the guardian
+to work around an ordering failure. Ingress remains separately gated.
+
 ## VPS05a — independent recovery evidence
 
 Reuse the INF06 PostgreSQL PITR/pgBackRest, Redis multipart AOF and

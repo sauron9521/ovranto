@@ -6,6 +6,7 @@ test ! -e /etc/ovranto/staging/edge-approved
 systemd-analyze --version
 # Parse the actual unit with the installed package units and their dependencies.
 systemd-analyze verify --man=no --generators=no /fixture/ovranto-staging-edge.service
+bash /fixture/verify-vps-boot-graph.sh
 # Confirm the required binaries exist; never launch their daemons.
 dockerd --validate --config-file /fixture/docker-daemon.candidate.json
 jq -e '. == {"log-driver":"local","log-opts":{"max-size":"10m","max-file":"3"},"log-level":"info"}' /fixture/docker-daemon.candidate.json
