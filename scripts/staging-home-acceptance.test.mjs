@@ -1,3 +1,11 @@
+import {
+  createVpsGuardianState,
+  validateVpsGuardianOwnership,
+  consumeVpsGuardianState,
+  readVpsGuardianOwnership,
+  approvalName,
+  activeName,
+} from './staging-vps-guardian-state.mjs';
 import { runVpsGuardianSession } from './staging-vps-guardian-session.mjs';
 import { validateVpsOriginApproval, originRuntimeSeconds } from './staging-vps-private-edge.mjs';
 import {
@@ -1414,4 +1422,115 @@ test('VPS guardian refuses a worker launch after the launch window closes during
   );
   assert.ok(!g.events.includes('start'));
   assert.ok(g.events.includes('finalize'));
+});
+
+function guardianStateFixture() {
+  const f = vpsEdgeFixture();
+  const invocation = 'c'.repeat(32);
+  const now = f.f.now;
+  const deadline = now + 780000;
+  const files = new Map([[approvalName, structuredClone(f.inputs.approval)]]);
+  const events = [];
+  const storage = {
+    read(name) {
+      assert.ok(files.has(name));
+      return structuredClone(files.get(name));
+    },
+    assertAbsent(name) {
+      assert.ok(!files.has(name));
+    },
+    consume(source, destination) {
+      assert.ok(files.has(source) && !files.has(destination));
+      files.set(destination, files.get(source));
+      files.delete(source);
+      events.push('consume');
+    },
+    publish(name, value) {
+      assert.ok(!files.has(name));
+      files.set(name, structuredClone(value));
+      events.push('publish');
+    },
+  };
+  const run = () => consumeVpsGuardianState(f.inputs, invocation, deadline, storage, () => now);
+  return { f, invocation, now, deadline, files, events, storage, run };
+}
+
+test('VPS Guardian consumes approval exclusively before publishing durable ownership', () => {
+  const g = guardianStateFixture();
+  const state = g.run();
+  assert.deepEqual(g.events, ['consume', 'publish']);
+  assert.ok(!g.files.has(approvalName));
+  assert.deepEqual(readVpsGuardianOwnership(g.storage, g.f.inputs.identity), state);
+  assert.throws(g.run);
+  assert.deepEqual(g.events, ['consume', 'publish']);
+});
+
+test('VPS Guardian ownership is historical, bound to exact approval, boot and deadline', () => {
+  const g = guardianStateFixture();
+  const state = g.run();
+  // Cleanup is allowed to identify historical ownership after lease expiry.
+  assert.deepEqual(
+    validateVpsGuardianOwnership(state, g.f.inputs.approval, g.f.inputs.identity),
+    state,
+  );
+  for (const mutate of [
+    (s) => {
+      s.approvalSha256 = '0'.repeat(64);
+    },
+    (s) => {
+      s.context.socket.ino = '99';
+    },
+    (s) => {
+      s.bootApproval.expiresAt = new Date(g.now + 10000).toISOString();
+    },
+    (s) => {
+      s.deadlineAt = new Date(g.deadline + 1).toISOString();
+    },
+    (s) => {
+      s.guardianInvocation = '0'.repeat(32);
+    },
+    (s) => {
+      s.profile = 'vm-lab';
+    },
+  ]) {
+    const changed = structuredClone(state);
+    mutate(changed);
+    assert.throws(() =>
+      validateVpsGuardianOwnership(changed, g.f.inputs.approval, g.f.inputs.identity),
+    );
+  }
+  assert.throws(() =>
+    readVpsGuardianOwnership(g.storage, {
+      ...g.f.inputs.identity,
+      bootId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    }),
+  );
+  assert.throws(() => createVpsGuardianState(g.f.inputs, g.invocation, g.deadline, g.now + 1001));
+});
+
+test('VPS Guardian interrupted publication burns approval and never returns ownership', () => {
+  const g = guardianStateFixture();
+  g.storage.publish = () => {
+    throw new Error('disk failure');
+  };
+  assert.throws(g.run);
+  assert.deepEqual(g.events, ['consume']);
+  assert.ok(!g.files.has(approvalName));
+  assert.ok(!g.files.has(activeName));
+  assert.throws(g.run);
+  assert.throws(() => readVpsGuardianOwnership(g.storage, g.f.inputs.identity));
+});
+
+test('VPS Guardian refuses replaced approval and preexisting consumed marker', () => {
+  const g = guardianStateFixture();
+  g.files.get(approvalName).ownerOnly = false;
+  assert.throws(g.run);
+  assert.deepEqual(g.events, []);
+  const h = guardianStateFixture();
+  h.files.set(
+    'vps-connector-consumed-' + h.f.inputs.approval.approvalId + '.json',
+    h.f.inputs.approval,
+  );
+  assert.throws(h.run);
+  assert.deepEqual(h.events, []);
 });

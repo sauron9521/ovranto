@@ -341,3 +341,27 @@ during slow cloud requests and bound every external operation. The
 session alone cannot recover from a process kill or guarantee cleanup.
 No actual credential, firewall change, unit installation, connector
 activation or automatic restart is authorized by this slice.
+
+## VPS06b.4a — durable Guardian ownership
+
+The VPS Guardian state adapter uses the trusted installed root, the
+existing operation lock and fixed root-owned private records. It consumes
+vps-connector-approved.json into an exclusive approval-ID-specific record
+before publishing vps-connector-active.json. Both records must be durable
+and verified before returning ownership to the session. A crash between
+records burns the approval without granting any resource mutation.
+Existing active or consumed records are never overwritten.
+
+Historical ownership binds the exact consumed approval, boot approval
+snapshot, machine and boot identity, Guardian invocation, context and
+bounded pilot deadline. It can be read after expiry to identify resources
+for cleanup, not to authorize a worker. A different boot, missing or
+altered record requires manual review. Ownership alone does not prove
+that an ACL or firewall table was created by this session; subsequent
+resource-specific records and live verification are still mandatory.
+
+The trusted adapter has no default observation collector or CLI.
+A future Guardian must supply fresh observations under the operation
+lock and implement resource-specific ownership, worker gates and
+idempotent teardown. This slice does not start or stop any services,
+modify ACLs or nftables, read credentials or activate ingress.
