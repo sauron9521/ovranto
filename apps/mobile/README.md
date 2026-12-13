@@ -365,6 +365,18 @@ cancel before sharing. Leaving the filter or screen cancels preparation.
 The API does not provide a snapshot across pages. Avoid concurrent edits
 and refresh the list before retrying an inconsistent export.
 
+## Export one completed workout
+
+Open a completed workout and select **Export results** to preview the English
+or Ukrainian summary. Review names and results before copying or sharing.
+TXT contains the preview. JSON also includes schema version 1 and structured
+results with exact decimal strings and nullable completion time. Neither file
+includes IDs, notes or planned targets. Leaving the screen closes the preview.
+
+Native file actions open the system share sheet. Expo web downloads files
+directly. Rebuild the native app with `expo-clipboard` before testing copy
+on iOS and Android. Verify clipboard, text sharing and file handoff on devices.
+
 ## Workout detail and lifecycle
 
 The authenticated workouts list now opens an individual workout route.

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
 
 import type { WorkoutPreferences } from '@ovranto/domain';
 import { WorkoutRestScope } from './workout-rest';
@@ -12,6 +13,7 @@ import {
   workoutDetailsQueryOptions,
   WorkoutDetailsRequestError,
 } from '../api/workout-details-query';
+import { WorkoutResultExport } from './workout-result-export';
 import { WorkoutActions } from './workout-actions';
 import { EditWorkoutForm } from './edit-workout-form';
 import { WorkoutExercises } from './workout-exercises';
@@ -34,6 +36,10 @@ export function WorkoutDetails({
   preferences: WorkoutPreferences | null;
 }) {
   const onAuthFailure = useAuthFailure();
+  const locale = useLocale();
+  const t = useTranslations('workouts');
+  const exportKey = JSON.stringify([accountId, id]);
+  const [exportDenied, setExportDenied] = useState<string | null>(null);
   const [editingSetId, setEditingSetId] = useState<string | null>(null);
   const [editingWorkout, setEditingWorkout] = useState(false);
   const query = useQuery(workoutDetailsQueryOptions(id));
@@ -70,6 +76,15 @@ export function WorkoutDetails({
 
   // Do not render cached private workout data after an HTTP 401.
   if (unauthenticated) return null;
+  if (exportDenied === exportKey)
+    return (
+      <main className="mx-auto max-w-5xl p-6">
+        <p role="alert">{t('resultExport.denied')}</p>
+        <Link className="underline" href="/workouts">
+          ← {t('title')}
+        </Link>
+      </main>
+    );
 
   return (
     <main className="mx-auto min-w-0 max-w-5xl space-y-6 px-4 py-6 sm:space-y-7 sm:px-6 sm:py-10">
@@ -127,6 +142,19 @@ export function WorkoutDetails({
               </p>
             )}
           </header>
+          {state.workout.status === 'COMPLETED' &&
+            state.workout.id === id &&
+            state.workout.athleteId === accountId && (
+              <WorkoutResultExport
+                key={exportKey + locale}
+                owner={accountId}
+                id={id}
+                onDenied={(status) => {
+                  setExportDenied(exportKey);
+                  onAuthFailure({ status });
+                }}
+              />
+            )}
 
           {editingWorkout && state.workout.status === 'PLANNED' && (
             <EditWorkoutForm

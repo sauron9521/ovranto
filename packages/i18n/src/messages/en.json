@@ -25,6 +25,26 @@
     "password": "Password"
   },
   "workouts": {
+    "resultExport": {
+      "open": "Export results",
+      "loading": "Preparing results…",
+      "hint": "Recorded sets without targets or notes. Review the text before sharing.",
+      "copy": "Copy text",
+      "copied": "Text copied.",
+      "share": "Share text",
+      "json": "Download JSON",
+      "txt": "Download TXT",
+      "saveJson": "Save JSON",
+      "saveTxt": "Save TXT",
+      "close": "Close",
+      "cancel": "Cancel",
+      "failed": "Could not load results. Try again.",
+      "denied": "You no longer have access to these workout results.",
+      "rate": "Too many requests. Try again later.",
+      "copyError": "Could not copy. Select and copy the text manually.",
+      "shareError": "Could not share results. Try again.",
+      "fileError": "Could not save the file. Try again."
+    },
     "title": "My workouts",
     "create": "Create workout",
     "active": "Active",

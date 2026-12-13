@@ -22,6 +22,25 @@ const setSchema = z.object({
   rpe: decimal,
   rir: count.nullable(),
 });
+export const singleWorkoutSchema = z.object({
+  schemaVersion: z.literal(1),
+  text: z.string().min(1),
+  workout: z.object({
+    title: z.string(),
+    completedAt: z.iso.datetime({ offset: true }).nullable(),
+    exercises: z.array(
+      z.object({
+        name: z.string(),
+        sets: setSchema
+          .omit({ status: true })
+          .array()
+          .min(1)
+          .refine((sets) => sets.every((set, i) => !i || set.setNumber > sets[i - 1]!.setNumber)),
+      }),
+    ),
+  }),
+});
+
 const exerciseSchema = z.object({
   exerciseNameSnapshot: z.string(),
   sets: setSchema
