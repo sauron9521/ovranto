@@ -1,10 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  inspectManifest,
-  registryReader,
-  reviewManifestGraph,
-} from './package-manifest-graph.mjs';
+import { inspectManifest, registryReader, reviewManifestGraph } from './package-manifest-graph.mjs';
 
 const name = 'ovranto-full-stack-runtime';
 const digest = (n) => 'sha256:' + n.repeat(64);
@@ -73,9 +69,7 @@ describe('PKG02b enumerated manifest graph', () => {
   });
 
   it('fails closed for unread manifests and missing graph targets', () => {
-    const records = new Map([
-      [ref('a'), { edges: [{ kind: 'index-child', digest: digest('c') }] }],
-    ]);
+    const records = new Map([[ref('a'), { edges: [{ kind: 'index-child', digest: digest('c') }] }]]);
     const graph = reviewManifestGraph(fixture([version('a'), version('b')]), records);
     expect(graph.unread).toEqual([ref('b')]);
     expect(graph.unresolved).toHaveLength(1);
