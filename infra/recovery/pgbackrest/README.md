@@ -73,3 +73,35 @@ backup system until equivalent or stronger recovery is demonstrated.
 
 No live credentials, storage accounts, services, timers, DNS or paid
 resources are created. Production and Beta remain NO_GO.
+
+## VPS08b.2 — inactive runtime image and signed candidate archive
+
+The runtime-compatible candidate uses the same pinned PostgreSQL 17 base
+and pgBackRest package as the original fixture but preserves the upstream
+entrypoint and default user transition. The required recovery fixture now
+exercises that candidate as an explicit nonroot user with no network and
+no host state. The distro package may also install a second PostgreSQL
+major; the image build checks the selected executable and exact versions.
+Transitive Alpine dependencies are still resolved at build time.
+
+The manual PostgreSQL recovery image candidate workflow requires explicit
+build confirmation and successful exact-source main CI. It rehearses the
+exact image, creates an SPDX inventory, blocks critical scan findings,
+binds evidence hashes and image identity in a manifest, and attests the
+archive and manifest. It does not publish an OCI package, change the
+six-component release contract, or authorize deployment.
+
+Backblaze compatibility was demonstrated in a separate owner-reported
+synthetic S3 named-point restore using PostgreSQL 17.12 and pgBackRest
+2.58.0. That rehearsal is not independent-host recovery evidence and
+does not establish realistic RPO/RTO. No account credentials or real
+database content belong in CI.
+
+Before GHCR publication, define a separate immutable database image
+contract, exact digest and provenance verification, inventory/retention
+protection and compatibility with accepted and previous runtime receipts.
+Before live adoption, review the existing volume and entrypoint behavior,
+locales, startup permissions, private configuration, egress isolation,
+WAL backlog/failure and capacity, coordinated recovery, and signed
+transition and rollback gates. Existing staging Compose, installer,
+boot guardian, and release/promotion contracts remain unchanged.
