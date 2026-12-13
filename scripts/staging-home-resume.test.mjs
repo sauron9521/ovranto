@@ -7,7 +7,12 @@ import {
   validateResumeApproval,
   receiptDigest,
 } from './staging-home-resume.mjs';
-import { assertVpsBootWiring, assertVpsOffline } from './staging-vps-boot-guardian.mjs';
+import {
+  assertVpsBootWiring,
+  assertVpsOffline,
+  assertVpsClosedUnits,
+  parseVpsBootUnitSnapshot,
+} from './staging-vps-boot-guardian.mjs';
 import { firewallDigest } from './staging-home-acceptance.mjs';
 import { prepareVmLabFirewall } from './staging-vm-lifecycle-policy.mjs';
 
@@ -207,6 +212,99 @@ test('VPS offline guardian refuses missing socket or service ordering and any ac
       () => '',
     ),
   );
+});
+
+const expectedBootUnits = [
+  'docker.service',
+  'docker.socket',
+  'caddy.service',
+  'cloudflared.service',
+  'ovranto-vps-private-edge.service',
+  'ovranto-vps-connector.service',
+  'ovranto-vps-connector-guardian.service',
+  'ovranto-vm-lab-private-edge.service',
+  'ovranto-vm-lab-connector.service',
+  'ovranto-vm-lab-live-connector.service',
+  'ovranto-vm-lab-connector-guardian.service',
+  'ovranto-vm-lab-connector-rehearsal.service',
+  'ovranto-vm-lab-connector-rehearsal-worker.service',
+];
+const bootGuardian = 'ovranto-vps-boot-guardian.service';
+function bootUnitRows() {
+  return expectedBootUnits.map((Id) => ({
+    Id,
+    Requires: Id.startsWith('docker.') ? bootGuardian + ' sysinit.target' : '',
+    After: Id.startsWith('docker.') ? 'basic.target ' + bootGuardian : '',
+    ActiveState: Id.startsWith('docker.') ? 'active' : 'inactive',
+  }));
+}
+const serializeUnits = (rows) =>
+  rows
+    .map((row) =>
+      Object.entries(row)
+        .map(([k, v]) => k + '=' + v)
+        .join('\n'),
+    )
+    .join('\n\n');
+
+test('VPS closed-unit gate uses one fresh complete batch per call and does not cache it', () => {
+  const rows = bootUnitRows();
+  let calls = 0;
+  const query = () => {
+    calls++;
+    return serializeUnits([...rows].reverse());
+  };
+  assertVpsClosedUnits(query);
+  assert.equal(calls, 1);
+  rows[2].ActiveState = 'active';
+  assert.throws(() => assertVpsClosedUnits(query));
+  assert.equal(calls, 2);
+  rows[2].ActiveState = 'inactive';
+  assertVpsClosedUnits(query);
+  assert.equal(calls, 3);
+  const show = parseVpsBootUnitSnapshot(query());
+  assert.equal(show('docker.socket', 'After'), rows[1].After);
+  assert.throws(() => show('other.service', 'ActiveState'));
+});
+
+test('VPS closed-unit batch rejects incomplete, ambiguous and malformed observations', () => {
+  const rows = bootUnitRows();
+  const good = serializeUnits(rows);
+  for (const output of [
+    '',
+    serializeUnits(rows.slice(1)),
+    serializeUnits([...rows, rows[0]]),
+    serializeUnits([...rows.slice(1), { ...rows[0], Id: 'other.service' }]),
+    good.replace('Id=docker.service', 'Id=docker.socket'),
+    good.replace('Requires=' + bootGuardian, 'Other=' + bootGuardian),
+    good.replace('ActiveState=active', 'ActiveState=active\nActiveState=inactive'),
+    good.replace('ActiveState=inactive', 'ActiveState='),
+    good.replace('ActiveState=inactive', 'ActiveState'),
+    good + '\nUnexpected=property',
+  ])
+    assert.throws(() => assertVpsClosedUnits(() => output));
+  assert.throws(() =>
+    assertVpsClosedUnits(() => {
+      throw new Error('systemctl failed');
+    }),
+  );
+});
+
+test('VPS batch rejects drift in either dependency edge or any closed service state', () => {
+  for (const unit of ['docker.service', 'docker.socket']) {
+    for (const property of ['Requires', 'After']) {
+      const rows = bootUnitRows();
+      rows.find((r) => r.Id === unit)[property] = 'other.service';
+      assert.throws(() => assertVpsClosedUnits(() => serializeUnits(rows)));
+    }
+  }
+  for (const unit of expectedBootUnits.slice(2)) {
+    for (const state of ['active', 'activating', 'deactivating', 'failed', 'unknown']) {
+      const rows = bootUnitRows();
+      rows.find((r) => r.Id === unit).ActiveState = state;
+      assert.throws(() => assertVpsClosedUnits(() => serializeUnits(rows)));
+    }
+  }
 });
 
 test('VPS candidate service and socket gates require guardian before either Docker entrypoint', () => {

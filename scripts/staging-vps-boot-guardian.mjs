@@ -80,26 +80,67 @@ export function assertVpsOffline(
   assert.equal(tasks(), '');
 }
 
+const closedUnits = Object.freeze([
+  'caddy.service',
+  'cloudflared.service',
+  'ovranto-vps-private-edge.service',
+  'ovranto-vps-connector.service',
+  'ovranto-vps-connector-guardian.service',
+  'ovranto-vm-lab-private-edge.service',
+  'ovranto-vm-lab-connector.service',
+  'ovranto-vm-lab-live-connector.service',
+  'ovranto-vm-lab-connector-guardian.service',
+  'ovranto-vm-lab-connector-rehearsal.service',
+  'ovranto-vm-lab-connector-rehearsal-worker.service',
+]);
+const bootUnits = Object.freeze(['docker.service', 'docker.socket', ...closedUnits]);
+const bootProperties = Object.freeze(['Id', 'Requires', 'After', 'ActiveState']);
+
+// One fresh bounded systemctl observation per closed() invocation. Never
+// retain a snapshot across guards or across a privileged start boundary.
+export function parseVpsBootUnitSnapshot(output) {
+  assert.equal(typeof output, 'string');
+  const records = new Map();
+  for (const block of output.trim().split(/\n\n+/)) {
+    const fields = new Map();
+    for (const line of block.split('\n')) {
+      const separator = line.indexOf('=');
+      assert.ok(separator > 0, 'Malformed systemd property');
+      const property = line.slice(0, separator);
+      assert.ok(bootProperties.includes(property) && !fields.has(property));
+      fields.set(property, line.slice(separator + 1));
+    }
+    assert.equal(fields.size, bootProperties.length);
+    const unit = fields.get('Id');
+    assert.ok(bootUnits.includes(unit) && !records.has(unit));
+    assert.ok(fields.get('ActiveState'));
+    records.set(unit, fields);
+  }
+  assert.equal(records.size, bootUnits.length);
+  return (unit, property) => {
+    assert.ok(records.has(unit) && bootProperties.includes(property));
+    return records.get(unit).get(property);
+  };
+}
+
+export function assertVpsClosedUnits(
+  query = () =>
+    fixedCommand('/usr/bin/systemctl', [
+      'show',
+      ...bootProperties.map((property) => '--property=' + property),
+      ...bootUnits,
+    ]),
+) {
+  const show = parseVpsBootUnitSnapshot(query());
+  assertVpsBootWiring(show);
+  for (const unit of closedUnits) assert.equal(show(unit, 'ActiveState'), 'inactive');
+}
+
 function closed() {
   verifyTrustedHomePaths();
-  assertVpsBootWiring();
   missing('/run/ovranto-staging-home-edge');
   assertVpsConnectorQuiescent();
-  for (const unit of [
-    'caddy.service',
-    'cloudflared.service',
-    'ovranto-vps-private-edge.service',
-    'ovranto-vps-connector.service',
-    'ovranto-vps-connector-guardian.service',
-    'ovranto-vm-lab-private-edge.service',
-    'ovranto-vm-lab-connector.service',
-    'ovranto-vm-lab-live-connector.service',
-    'ovranto-vm-lab-connector-guardian.service',
-    'ovranto-vm-lab-connector-rehearsal.service',
-    'ovranto-vm-lab-connector-rehearsal-worker.service',
-  ]) {
-    assert.equal(systemctl(unit, 'ActiveState'), 'inactive');
-  }
+  assertVpsClosedUnits();
   verifyOwnedPath(runtime, 'directory');
   assert.equal(lstatSync(runtime).mode & 0o7777, 0o700);
 }
