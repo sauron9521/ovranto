@@ -7,18 +7,30 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from './authorization-http-parity.js';
 
-describe('Auth no-store before guards (AppModule + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Auth no-store before guards (AppModule + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     // Mirror main.ts, which enables request validation during production boot.
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     enableUriVersioning(app);
@@ -30,20 +42,24 @@ describe('Auth no-store before guards (AppModule + PostgreSQL)', () => {
   }, 20_000);
 
   it('sets no-store on authentication guard rejection before controller interceptors', async () => {
-    const response = await request(app.getHttpServer()).get('/auth/sessions');
-
-    expect(response.status).toBe(401);
-    expect(response.headers['cache-control']).toBe('no-store');
+    const compare = compareAuthorizationResponses(app);
+    for (const prefix of ['', '/v1']) {
+      await compare(
+        () => request(app.getHttpServer()).get(prefix + '/auth/sessions'),
+        401,
+        'guard',
+      );
+    }
   });
 
   it.each(['/auth/token/refresh', '/v1/auth/token/refresh'])(
     'sets no-store when %s fails validation',
     async (path) => {
-      await request(app.getHttpServer())
-        .post(path)
-        .send({ refreshToken: '' })
-        .expect('Cache-Control', 'no-store')
-        .expect(400);
+      await compareAuthorizationResponses(app)(
+        () => request(app.getHttpServer()).post(path).send({ refreshToken: '' }),
+        400,
+        'handler',
+      );
     },
   );
 

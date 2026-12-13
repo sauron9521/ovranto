@@ -17,6 +17,7 @@ import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { TokenCleanupService } from '../../../src/core/authentication/services/token-cleanup.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
 type TokenPair = {
@@ -59,9 +60,18 @@ async function expectRefreshUnauthorized(refreshToken: string): Promise<void> {
   await request(app.getHttpServer()).post('/auth/token/refresh').send({ refreshToken }).expect(401);
 }
 
-describe('Auth token flow (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Auth token flow (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
 
     process.env.APP_URL ||= 'http://localhost:3000';
     if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
@@ -77,6 +87,7 @@ describe('Auth token flow (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
 
     enableUriVersioning(app);

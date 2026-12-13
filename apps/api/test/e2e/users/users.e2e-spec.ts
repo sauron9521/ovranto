@@ -21,8 +21,12 @@ import { AvatarPublicController } from '../../../src/interfaces/public/accounts/
 import { AvatarOrphanCleanupService } from '../../../src/core/accounts/avatar/avatar-orphan-cleanup.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Users /me (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Users /me (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   let athleteId: string;
@@ -57,6 +61,12 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
 
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
@@ -66,6 +76,7 @@ describe('Users /me (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();

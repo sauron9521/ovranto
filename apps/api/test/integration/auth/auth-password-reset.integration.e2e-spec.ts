@@ -22,6 +22,7 @@ import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { TokenCleanupService } from '../../../src/core/authentication/services/token-cleanup.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
 const originalEnv = {
   DATABASE_URL: process.env.DATABASE_URL,
@@ -32,7 +33,10 @@ const originalEnv = {
 const oldPassword = 'StrongPassword123!';
 const newPassword = 'UpdatedPassword456!';
 
-describe('Password reset security (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Password reset security (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   let passwordHasher: PasswordHasher;
@@ -89,6 +93,12 @@ describe('Password reset security (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
     process.env.APP_URL ||= 'http://localhost:3000';
     if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
       process.env.JWT_SECRET = randomUUID() + randomUUID();
@@ -105,6 +115,7 @@ describe('Password reset security (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     enableUriVersioning(app);
     await app.init();
