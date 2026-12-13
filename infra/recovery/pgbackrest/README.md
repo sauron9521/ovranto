@@ -115,3 +115,29 @@ only the SBOM, scan report and synthetic rehearsal log. It is not a
 release artifact. Signing and candidate upload remain success-only;
 no severity exceptions or unfixed-finding exclusions are introduced.
 Resolve verified findings in a subsequent reviewed image change.
+
+### VPS08b.3 — candidate security remediation
+
+Run 49154595668 retained the scanner evidence (artifact 16693202999).
+Grype reported six critical matches, including advisory aliases, all
+against Go 1.24.6 standard library embedded in /usr/local/bin/gosu.
+The report also identified outdated BusyBox and OpenSSL packages.
+The newer official PostgreSQL 17 Alpine image inspected on 2026-12-13
+still used gosu 1.20 built with Go 1.24.6.
+
+Keep the existing PostgreSQL base digest and update signed Alpine
+packages within the same distribution branch. Install Alpine su-exec
+0.3-r0 (a native C UID/GID transition helper), replace the exact gosu
+invocation in both upstream initialization scripts and remove the old
+executable from the final filesystem. The build fails if the expected
+invocations or PostgreSQL/pgBackRest versions differ. This is an actual
+runtime change, not a scanner exclusion; the historical base layer
+remains part of image provenance and must not be used standalone.
+
+The additional isolated entrypoint fixture proves fresh initialization,
+the final UID/GID 70 transition, a database write, clean stop, restart
+and retained data. It uses only disposable tmpfs storage and no network.
+The existing nonroot PITR rehearsal remains mandatory. The official
+entrypoint and CMD metadata are retained, but the scripts are patched;
+this is not identical to the unmodified upstream image. Full candidate
+security scan and later live-volume compatibility remain separate gates.
