@@ -229,3 +229,41 @@ boundary. Do not enable archive_mode, WAL archiving, backup schedules,
 egress changes or public connector as part of admission. Verify those
 in a separate owner-approved operational rollout. Beta and production
 remain NO_GO.
+
+### VPS08c.2 — manually gated PostgreSQL publisher
+
+The separate workflow `publish-postgres-recovery.yml` defaults to
+`VERIFY_ONLY`. It binds the publisher to the exact current main and its
+successful CI, independently checks the admitted builder run and its CI,
+validates the GitHub artifact metadata and ZIP hash, verifies both
+candidate attestations, then loads (never rebuilds) the exact Linux amd64
+image and verifies its config identity and labels. It generates a fresh
+SBOM and Grype report. Verification-only mode does not push images or
+issue publication attestations.
+
+The tracked `infra/release/postgres-recovery-security-review.json` is
+**HOLD**. Publication requires a separately reviewed change binding an
+approved historical risk disposition to the exact original scan and image,
+a fresh scan with no high or critical findings or ignored matches, and the
+manual `PUBLISH_INACTIVE_RECOVERY` confirmation. A successful
+verification-only run with `publicationAllowed: false` is not approval.
+
+After those gates, the publisher checks the unique tag through authenticated
+GHCR manifest lookup. Only an explicit MANIFEST_UNKNOWN or NAME_UNKNOWN
+response with HTTP 404 is accepted; existing tags, access failures and
+ambiguous responses stop publication. All publisher runs share one
+concurrency group; an external registry writer is not controlled by this
+workflow and must remain excluded during publication. The first package
+creation may require appropriate GHCR access; permission failure must not
+be treated as absence.
+
+It pushes the verified image without rebuild, independently verifies the
+raw manifest hash and config digest through both tag and immutable digest,
+and signs the OCI provenance, fresh SPDX and publication receipt. It verifies
+the exact publisher attestations before uploading the receipt. A partial
+push or failure after a registry write does not authorize deployment or
+automatic retry: preserve all registry evidence, reconcile the existing tag
+and obtain a separate reviewed recovery decision. The database namespace
+remains HOLD_ALL and excluded from application retirement; no deletion or
+deployment is authorized. First actual GHCR publication, inventory/root
+registration and live-copy admission remain separate acceptance gates.
