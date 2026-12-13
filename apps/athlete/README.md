@@ -278,6 +278,12 @@ a row for each workout without recorded sets. Formula-like text gets a
 leading apostrophe. Both formats omit identifiers, notes, planned targets
 and skipped or pending sets.
 
+For one completed workout, open its details and select **Export results**.
+The browser fetches the localized summary on demand and rechecks the account.
+Review the text before copying, sharing (when supported) or downloading TXT.
+JSON includes the same text, schema version 1 and structured recorded results.
+Workout and exercise names may identify you. Hiding the tab closes the preview.
+
 When a status filter has no results, athletes can reset it and return to the first
 page. The calendar shows a chronological agenda on narrow screens and a Monday-first
 month grid on wide screens. Both use the same scheduled workouts, device-local

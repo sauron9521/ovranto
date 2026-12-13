@@ -14,7 +14,7 @@ function remove(file: File) {
 function prune(directory: Directory) {
   for (const item of directory.list()) {
     if (
-      /^ovranto-(measurements|workouts)-.*\.(csv|json)$/.test(item.name) &&
+      /^ovranto-(measurements|workouts)-.*\.(csv|json|txt)$/.test(item.name) &&
       'write' in item &&
       item.lastModified != null &&
       item.lastModified < Date.now() - graceMs

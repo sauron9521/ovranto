@@ -20,6 +20,7 @@ import { RestTimer } from '@/features/workouts/timer-view';
 import { useWorkoutDetails } from '../model/use-workout-details';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 import { useAppSettings } from '@/features/app-settings';
+import { WorkoutResultExport } from './workout-result-export';
 import { WorkoutExerciseCard } from './workout-exercise-card';
 import { WorkoutSetRow } from './workout-set-row';
 
@@ -114,9 +115,19 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
     settleSetWrite,
     startRest,
   } = useWorkoutDetails(id);
+  const [denied, setDenied] = useState<string | null>(null);
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
   const autoCollapse = useAppSettings((state) => state.settings.autoCollapseExercises);
+  const exportKey = JSON.stringify([accountId, id]);
+  if (denied === exportKey)
+    return (
+      <View style={styles.content}>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {intl.formatMessage({ id: 'workouts.resultExport.denied' })}
+        </Text>
+      </View>
+    );
 
   return (
     <ScrollView
@@ -146,6 +157,17 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           <Text style={styles.title}>{workout.title}</Text>
           <Text style={styles.muted}>{workoutStatusLabel(workout.status)}</Text>
           {workout.notes ? <Text style={styles.muted}>{workout.notes}</Text> : null}
+          {workout.status === 'COMPLETED' &&
+            workout.id === id &&
+            accountId &&
+            workout.athleteId === accountId && (
+              <WorkoutResultExport
+                key={exportKey + intl.locale}
+                owner={accountId}
+                id={id}
+                onDenied={() => setDenied(exportKey)}
+              />
+            )}
           {workout.status === 'PLANNED' ? (
             <WorkoutTitleEditor
               key={`${id}:${workout.title}`}

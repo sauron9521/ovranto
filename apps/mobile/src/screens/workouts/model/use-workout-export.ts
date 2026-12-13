@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { focusManager, onlineManager, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 
 import { useAuth } from '@/features/auth';
-import { accountQueryKeys } from '@/shared/api/query-client';
+import { workoutExportScope } from './workout-export-scope';
 import {
   HistoryExportError,
   prepareWorkoutHistory,
@@ -31,15 +31,7 @@ export function useWorkoutExport(owner: string) {
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
-    const key = accountQueryKeys.me(owner);
-    const lookup = () => client.getQueryCache().find({ queryKey: key, exact: true });
-    const epoch = lookup();
-    const current = () =>
-      !signal.aborted &&
-      focusManager.isFocused() &&
-      !!epoch &&
-      epoch === lookup() &&
-      client.getQueryData<{ id: string }>(key)?.id === owner;
+    const current = workoutExportScope(client, owner, signal);
     setError(null);
     setProgress({ count: 0, total: 0 });
     try {

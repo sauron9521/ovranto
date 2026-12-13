@@ -112,3 +112,25 @@ it('downloads only for the active session on web and releases the URL', async ()
   vi.advanceTimersByTime(30000);
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:journal');
 });
+
+it('prunes abandoned workout text files without removing fresh or unrelated files', async () => {
+  const name = 'ovranto-workouts-result-2026-11-15.txt';
+  const stale = {
+    name,
+    exists: true,
+    write: vi.fn(),
+    delete: vi.fn(),
+    lastModified: Date.now() - 61000,
+  };
+  const fresh = { ...stale, delete: vi.fn(), lastModified: Date.now() };
+  const unrelated = { ...stale, delete: vi.fn(), name: 'other.txt' };
+  native.list.mockReturnValue([stale, fresh, unrelated]);
+  await saveExport({ name, content: 'Summary', mimeType: 'text/plain' }, () => true);
+  expect(stale.delete).toHaveBeenCalledOnce();
+  expect(fresh.delete).not.toHaveBeenCalled();
+  expect(unrelated.delete).not.toHaveBeenCalled();
+  expect(native.share).toHaveBeenCalledWith(
+    'file:///cache/ovranto-workouts-result-2026-11-15-random.txt',
+    { mimeType: 'text/plain' },
+  );
+});

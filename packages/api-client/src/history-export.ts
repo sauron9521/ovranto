@@ -1,7 +1,14 @@
 import { readCompatibleApiRoute } from './errors';
-import type { GymApiClient } from './index';
+import type { GymApiClient, operations } from './index';
 import type { ExportFile, ExportFormat } from './export-file';
-import { csvHeader, pageSchema, pageSize, recordedResults, workoutCsv } from './workout-export';
+import {
+  singleWorkoutSchema,
+  csvHeader,
+  pageSchema,
+  pageSize,
+  recordedResults,
+  workoutCsv,
+} from './workout-export';
 
 export { csvCell, type ExportFormat, type ExportFile } from './export-file';
 
@@ -98,5 +105,49 @@ export async function prepareWorkoutHistory({
         lines.join(',\n') +
         ']}'
       : '\uFEFF' + csvHeader + '\r\n' + lines.join('\r\n') + '\r\n',
+  };
+}
+
+export type WorkoutResult =
+  operations['WorkoutsController_exportCompleted_v1']['responses'][200]['content']['application/json'];
+
+export async function readWorkoutResult({
+  api,
+  id,
+  locale,
+  signal,
+  current,
+  verifyOwner,
+}: Pick<Request, 'api' | 'signal' | 'current' | 'verifyOwner'> & {
+  id: string;
+  locale: 'uk' | 'en';
+}): Promise<WorkoutResult> {
+  const check = () => {
+    if (signal.aborted || !current()) throw new HistoryExportError('changed');
+  };
+  const path = '/v1/workouts/' + encodeURIComponent(id) + '/export';
+  const result = await readCompatibleApiRoute(path, signal, (versioned) => {
+    check();
+    return api.GET(versioned ? '/v1/workouts/{id}/export' : '/workouts/{id}/export', {
+      signal,
+      cache: 'no-store',
+      params: { path: { id }, query: { locale } },
+    });
+  });
+  check();
+  if (result.response.status !== 200) throw new HistoryExportError(result.response.status);
+  const { data } = singleWorkoutSchema.safeParse(result.data);
+  if (!data) throw new HistoryExportError('invalid');
+  if (verifyOwner) await verifyOwner(signal);
+  check();
+  return data;
+}
+
+export function workoutResultFile(result: WorkoutResult, format: 'txt' | 'json'): ExportFile {
+  const date = result.workout.completedAt?.slice(0, 10);
+  return {
+    name: 'ovranto-workouts-result' + (date ? '-' + date : '') + '.' + format,
+    mimeType: format === 'json' ? 'application/json' : 'text/plain',
+    content: format === 'json' ? JSON.stringify(result, null, 2) : result.text,
   };
 }

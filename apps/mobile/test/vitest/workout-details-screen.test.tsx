@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render as nativeRender } from '@testing-library/react-native';
+import { act, waitFor, fireEvent, render as nativeRender } from '@testing-library/react-native';
 import { useEffect, type PropsWithChildren } from 'react';
 import { RestTimerProvider } from '@/features/workouts/model/rest-timer-provider';
-import { Alert } from 'react-native';
-import { focusManager, onlineManager } from '@tanstack/react-query';
+import { Alert, Share } from 'react-native';
+import { QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query';
+import { accountQueryKeys, createMobileQueryClient } from '@/shared/api/query-client';
 import { IntlProvider } from 'react-intl';
 import { getMobileMessages } from '@/shared/i18n/mobile-messages';
 
@@ -20,17 +21,28 @@ vi.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
 }));
 
+const api = vi.hoisted(() => ({ GET: vi.fn(), signOut: vi.fn(), copy: vi.fn(), save: vi.fn() }));
+vi.mock('@/features/auth', () => ({
+  useAuth: () => ({ getScopedApi: () => api, signOut: api.signOut }),
+}));
+vi.mock('expo-clipboard', () => ({ setStringAsync: api.copy }));
+vi.mock('@/shared/lib/save-export', () => ({ saveExport: api.save }));
+const client = createMobileQueryClient();
+const ownerKey = accountQueryKeys.me('athlete-a');
+
 function Wrapper({ children }: PropsWithChildren) {
   return (
-    <RestTimerProvider
-      accountId="athlete-a"
-      defaultDuration={120}
-      feedback={{ sound: true, vibration: true }}
-    >
-      <IntlProvider locale="uk" messages={getMobileMessages('uk')}>
-        {children}
-      </IntlProvider>
-    </RestTimerProvider>
+    <QueryClientProvider client={client}>
+      <RestTimerProvider
+        accountId="athlete-a"
+        defaultDuration={120}
+        feedback={{ sound: true, vibration: true }}
+      >
+        <IntlProvider locale="uk" messages={getMobileMessages('uk')}>
+          {children}
+        </IntlProvider>
+      </RestTimerProvider>
+    </QueryClientProvider>
   );
 }
 const render = (element: React.ReactElement) => nativeRender(element, { wrapper: Wrapper });
@@ -146,6 +158,8 @@ afterEach(() => {
 describe('WorkoutDetailsScreen (real React Native renderer)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    client.clear();
+    client.setQueryData(ownerKey, { id: 'athlete-a' });
     vi.mocked(usePreviousSetHints).mockReturnValue(new Map());
     collapsePreference.enabled = false;
   });
@@ -603,5 +617,84 @@ describe('WorkoutDetailsScreen editing and cancellation (native)', () => {
     expect(view.queryByTestId('workout-title-edit')).toBeNull();
     expect(view.queryByTestId('workout-cancel')).toBeNull();
     expect(view.queryByTestId('workout-status-action')).toBeNull();
+  });
+});
+
+describe('single workout export', () => {
+  const data = {
+    schemaVersion: 1,
+    text: 'Тренування: Жим',
+    workout: { title: 'Жим', completedAt: null, exercises: [] },
+  };
+  const success = { response: { status: 200 }, data };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(usePreviousSetHints).mockReturnValue(new Map());
+    client.clear();
+    client.setQueryData(ownerKey, { id: 'athlete-a' });
+    api.GET.mockResolvedValue(success);
+    api.copy.mockResolvedValue(true);
+    prepareWorkout('COMPLETED');
+  });
+  it.each(['IN_PROGRESS', 'PLANNED'] as const)('does not offer results for %s', async (status) => {
+    prepareWorkout(status);
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    expect(view.queryByText('Експорт результатів')).toBeNull();
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+  it('requires an explicit preview, then copies, shares or saves only the exported payload', async () => {
+    const share = vi
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ activityType: undefined, action: Share.sharedAction });
+    try {
+      const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+      expect(api.GET).not.toHaveBeenCalled();
+      await fireEvent.press(view.getByText('Експорт результатів'));
+      expect(await view.findByText(data.text)).toBeTruthy();
+      expect(api.GET).toHaveBeenCalledWith(
+        '/v1/workouts/{id}/export',
+        expect.objectContaining({
+          params: { path: { id: 'workout-123' }, query: { locale: 'uk' } },
+        }),
+      );
+      await fireEvent.press(view.getByText('Копіювати текст'));
+      await waitFor(() => expect(api.copy).toHaveBeenCalledWith(data.text));
+      expect(await view.findByText('Текст скопійовано.')).toBeTruthy();
+      await fireEvent.press(view.getByText('Поділитися текстом'));
+      expect(share).toHaveBeenCalledWith({ message: data.text });
+      await fireEvent.press(view.getByText('Зберегти JSON'));
+      await fireEvent.press(view.getByText('Зберегти TXT'));
+      expect(JSON.parse(api.save.mock.calls[0]![0].content)).toEqual(data);
+      expect(api.save.mock.calls[1]![0].content).toBe(data.text);
+      await act(async () => focusManager.setFocused(false));
+      expect(view.queryByText(data.text)).toBeNull();
+    } finally {
+      share.mockRestore();
+    }
+  });
+  it.each([401, 403, 404])(
+    'hides the workout after HTTP %i and only signs out on 401',
+    async (status) => {
+      api.GET.mockResolvedValueOnce({ response: { status } });
+      const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+      await fireEvent.press(view.getByText('Експорт результатів'));
+      expect(await view.findByText('Немає доступу до результатів цього тренування.')).toBeTruthy();
+      expect(view.queryByText('Тренування A')).toBeNull();
+      expect(api.signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    },
+  );
+  it.each(['cancel', 'session'])('ignores a late 401 after %s', async (kind) => {
+    const pending = Promise.withResolvers<unknown>();
+    api.GET.mockReturnValueOnce(pending.promise);
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    await fireEvent.press(view.getByText('Експорт результатів'));
+    if (kind === 'cancel') await fireEvent.press(view.getByText('Скасувати'));
+    else {
+      client.clear();
+      client.setQueryData(ownerKey, { id: 'athlete-a' });
+    }
+    await act(async () => pending.resolve({ response: { status: 401 } }));
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(view.queryByText(data.text)).toBeNull();
   });
 });
