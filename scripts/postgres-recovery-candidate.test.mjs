@@ -61,3 +61,21 @@ test('runtime image preserves upstream entrypoint and fixture remains isolated',
   assert.match(fixture, /src=\$work\/fixture\.sh,dst=\/fixture\.sh,readonly/);
   assert.match(fixture, /runtime\.Dockerfile/);
 });
+
+test('failed scans preserve diagnostics without allowing attestation or candidate upload', () => {
+  const scan = job.steps.find((step) => step.uses?.startsWith('anchore/scan-action@'));
+  const diagnostics = job.steps.find(
+    (step) => step.name === 'Preserve security diagnostics even on scan failure',
+  );
+  assert.equal(scan['continue-on-error'], undefined);
+  assert.equal(diagnostics.if, 'always()');
+  assert.equal(
+    diagnostics.with.path.trim(),
+    'release/candidate.spdx.json\nrelease/candidate.grype.json\nrelease/rehearsal.log',
+  );
+  assert.ok(diagnostics.with.name.startsWith('postgres-recovery-security-'));
+  for (const step of job.steps.slice(job.steps.indexOf(diagnostics) + 1)) {
+    assert.equal(step.if, undefined);
+    assert.equal(step['continue-on-error'], undefined);
+  }
+});

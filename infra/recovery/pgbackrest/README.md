@@ -105,3 +105,13 @@ locales, startup permissions, private configuration, egress isolation,
 WAL backlog/failure and capacity, coordinated recovery, and signed
 transition and rollback gates. Existing staging Compose, installer,
 boot guardian, and release/promotion contracts remain unchanged.
+
+The first manual candidate run (49152139648) passed the build, recovery
+rehearsal and SBOM generation, but Grype blocked critical findings.
+The original workflow did not retain the failed scan report, so the
+specific vulnerability IDs and affected packages were not established.
+The diagnostic upload now runs even after a failed scan and contains
+only the SBOM, scan report and synthetic rehearsal log. It is not a
+release artifact. Signing and candidate upload remain success-only;
+no severity exceptions or unfixed-finding exclusions are introduced.
+Resolve verified findings in a subsequent reviewed image change.
