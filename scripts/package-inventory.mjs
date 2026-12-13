@@ -73,7 +73,13 @@ export function projectVersions(name, pages) {
     }
     ids.add(id);
     digests.add(digest);
-    return { id, digest, createdAt: created_at, updatedAt: updated_at, tags: [...versionTags].sort() };
+    return {
+      id,
+      digest,
+      createdAt: created_at,
+      updatedAt: updated_at,
+      tags: [...versionTags].sort(),
+    };
   });
 }
 
@@ -168,7 +174,7 @@ function main() {
     );
     evidence = collectSignedRollbackEvidence(run, commissioning, execute);
   } catch {
-    console.error('Signed commissioning evidence unavailable; no cleanup assessment is authorized.');
+    console.error('Signed commissioning evidence unavailable; cleanup not authorized.');
   }
   const protectedRefs = new Set(
     evidence

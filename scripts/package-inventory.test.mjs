@@ -31,7 +31,8 @@ describe('PKG01 read-only package inventory', () => {
       [version(1, 'a', ['sha-release'])],
       [version(2, 'b'), version(3, 'c', ['sha256-' + 'a'.repeat(64) + '.sig'])],
     ]);
-    expect(classifyVersions(name, versions, new Set([ref('a')]), now).map((v) => v.review)).toEqual([
+    const reviews = classifyVersions(name, versions, new Set([ref('a')]), now).map((v) => v.review);
+    expect(reviews).toEqual([
       'KEEP_SIGNED_PAIR',
       'HOLD_POSSIBLE_OCI_DEPENDENCY',
       'HOLD_POSSIBLE_OCI_DEPENDENCY',
