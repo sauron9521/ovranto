@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../auth/authorization-http-parity.js';
 
-describe('Template folders (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Template folders (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication, prisma: PrismaService;
   let ownerId: string, otherId: string, ownerToken: string, otherToken: string, ownerCookie: string;
   const password = 'StrongPassword123!';
@@ -18,8 +24,18 @@ describe('Template folders (HTTP + PostgreSQL)', () => {
   const auth = (token = ownerToken) => 'Bearer ' + token;
   beforeAll(async () => {
     useTestDatabase();
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Template authorization rehearsal requires disposable loopback PostgreSQL');
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -86,19 +102,36 @@ describe('Template folders (HTTP + PostgreSQL)', () => {
     expect(own.body.data).toEqual([res.body]);
     const foreign = await http().get(prefix).set('Authorization', auth(otherToken)).expect(200);
     expect(foreign.body.data).toEqual([]);
-    await http()
-      .get(prefix + '/' + id)
-      .set('Authorization', auth(otherToken))
-      .expect(404);
-    await http()
-      .patch(prefix + '/' + id)
-      .set('Authorization', auth(otherToken))
-      .send({ name: 'Foreign edit' })
-      .expect(404);
-    await http()
-      .delete(prefix + '/' + id)
-      .set('Authorization', auth(otherToken))
-      .expect(404);
+    const compare = compareAuthorizationResponses(app);
+    const before = await prisma.templateFolder.findUniqueOrThrow({ where: { id } });
+    for (const base of ['/template-folders', prefix]) {
+      await compare(
+        () =>
+          http()
+            .get(base + '/' + id)
+            .set('Authorization', auth(otherToken)),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .patch(base + '/' + id)
+            .set('Authorization', auth(otherToken))
+            .send({ name: 'Foreign edit' }),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .delete(base + '/' + id)
+            .set('Authorization', auth(otherToken)),
+        404,
+        'handler',
+      );
+    }
+    expect(await prisma.templateFolder.findUniqueOrThrow({ where: { id } })).toEqual(before);
     await http()
       .patch(prefix + '/' + id)
       .set('Cookie', ownerCookie)

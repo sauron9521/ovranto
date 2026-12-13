@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../auth/authorization-http-parity.js';
 
-describe('Shared template application (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Shared template application (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication, prisma: PrismaService;
   let ownerId: string, otherId: string, ownerToken: string, otherToken: string, ownerCookie: string;
   let exerciseId: string, privateId: string, foreignExerciseId: string, archivedExerciseId: string;
@@ -19,8 +25,18 @@ describe('Shared template application (HTTP + PostgreSQL)', () => {
   const auth = (token = ownerToken) => 'Bearer ' + token;
   beforeEach(async () => {
     useTestDatabase();
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Template authorization rehearsal requires disposable loopback PostgreSQL');
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -174,7 +190,25 @@ describe('Shared template application (HTTP + PostgreSQL)', () => {
       .get(shares + '/' + receipt.id + '/content')
       .set('Cookie', ownerCookie)
       .expect(404);
-    await read(receipt.id, strangerToken).expect(404);
+    const compare = compareAuthorizationResponses(app);
+    for (const base of ['/template-shares', shares]) {
+      await compare(
+        () =>
+          http()
+            .get(base + '/' + receipt.id + '/content')
+            .set('Authorization', auth(strangerToken)),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .get(base + '/' + receipt.id + '/content')
+            .set('Authorization', auth(otherToken)),
+        200,
+        'handler',
+      );
+    }
     await read(randomUUID()).expect(404);
     const preview = await read(receipt.id).expect('Cache-Control', 'no-store').expect(200);
     expect(preview.body).toEqual({

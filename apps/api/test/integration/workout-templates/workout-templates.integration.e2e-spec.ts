@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../auth/authorization-http-parity.js';
 
-describe('Workout templates (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Workout templates (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication, prisma: PrismaService;
   let ownerId: string, otherId: string, ownerToken: string, otherToken: string, ownerCookie: string;
   let exerciseId: string, privateId: string, foreignExerciseId: string, archivedExerciseId: string;
@@ -18,8 +24,18 @@ describe('Workout templates (HTTP + PostgreSQL)', () => {
   const auth = (token = ownerToken) => 'Bearer ' + token;
   beforeAll(async () => {
     useTestDatabase();
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Template authorization rehearsal requires disposable loopback PostgreSQL');
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -175,24 +191,46 @@ describe('Workout templates (HTTP + PostgreSQL)', () => {
     const listing = await http().get(prefix).set('Authorization', auth()).expect(200);
     expect(listing.body.data).toHaveLength(1);
     expect(listing.body.data[0]).not.toHaveProperty('exercises');
-    await http()
-      .get(prefix + '/' + template.id)
-      .set('Authorization', auth(otherToken))
-      .expect(404);
-    await http()
-      .patch(prefix + '/' + template.id)
-      .set('Authorization', auth(otherToken))
-      .send({ ...content(), expectedRevision: revision })
-      .expect(404);
-    await http()
-      .post(prefix + '/' + template.id + '/clone')
-      .set('Authorization', auth(otherToken))
-      .send({ folderId: null, title: 'Forbidden copy', expectedRevision: revision })
-      .expect(404);
-    await http()
-      .delete(prefix + '/' + template.id + '?expectedRevision=' + revision)
-      .set('Authorization', auth(otherToken))
-      .expect(404);
+    const compare = compareAuthorizationResponses(app);
+    for (const base of ['/workout-templates', prefix]) {
+      const path = base + '/' + template.id;
+      await compare(() => http().get(path).set('Authorization', auth(otherToken)), 404, 'handler');
+      await compare(
+        () =>
+          http()
+            .patch(path)
+            .set('Authorization', auth(otherToken))
+            .send({ ...content(), expectedRevision: revision }),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .post(path + '/clone')
+            .set('Authorization', auth(otherToken))
+            .send({ folderId: null, title: 'Forbidden copy', expectedRevision: revision }),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .delete(path + '?expectedRevision=' + revision)
+            .set('Authorization', auth(otherToken)),
+        404,
+        'handler',
+      );
+    }
+    expect(
+      (
+        await http()
+          .get(prefix + '/' + template.id)
+          .set('Authorization', auth())
+          .expect(200)
+      ).body,
+    ).toEqual(res.body);
+    expect(await prisma.workoutTemplate.count({ where: { ownerId: otherId } })).toBe(0);
   });
   it('atomically replaces content with a revision guard, rejects stale concurrent writes and clones independent rows', async () => {
     const created = await http()

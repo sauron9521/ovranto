@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../auth/authorization-http-parity.js';
 
-describe('Template share metadata API (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Template share metadata API (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication, prisma: PrismaService;
   let ownerId: string, otherId: string, ownerToken: string, otherToken: string, ownerCookie: string;
   let exerciseId: string, privateId: string, foreignExerciseId: string, archivedExerciseId: string;
@@ -19,8 +25,18 @@ describe('Template share metadata API (HTTP + PostgreSQL)', () => {
   const auth = (token = ownerToken) => 'Bearer ' + token;
   beforeEach(async () => {
     useTestDatabase();
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Template authorization rehearsal requires disposable loopback PostgreSQL');
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = module.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -148,12 +164,26 @@ describe('Template share metadata API (HTTP + PostgreSQL)', () => {
       expectedRevision: source.revision,
     };
     await http().post(shares).send(body).expect(401);
-    await http().post(shares).set('Authorization', auth(strangerToken)).send(body).expect(404);
-    await http()
-      .post(shares)
-      .set('Authorization', auth())
-      .send({ ...body, athleteId: strangerId })
-      .expect(400);
+    const compare = compareAuthorizationResponses(app);
+    for (const base of ['/template-shares', shares]) {
+      await compare(
+        () => http().post(base).set('Authorization', auth(strangerToken)).send(body),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          http()
+            .post(base)
+            .set('Authorization', auth())
+            .send({ ...body, athleteId: strangerId }),
+        400,
+        'handler',
+      );
+    }
+    expect(
+      await prisma.workoutTemplateShare.count({ where: { templateId: source.template.id } }),
+    ).toBe(0);
     const issued = await grant(source).then((res) => {
       expect(res.status).toBe(201);
       return res.body;
