@@ -87,6 +87,7 @@ Run `pnpm --filter @ovranto/api architecture:deps` and
 ## Quality and operations
 
 - [AUTHZ01 authorization inventory and proposed adoption decision](authorization-migration-inventory.md) — #1608; no runtime activation
+- [AUTHZ02 isolated authorization experiment](authorization-poc-experiment.md) — experimental branch only, no adoption GO
 - [AUTHZ01.2 route classification and parity evidence](authorization-route-parity.md) — static evidence, runtime reconciliation pending
 - [Current endpoint permission and ownership matrix](permission-matrix.md) — #288 audit baseline; not a release/security GO
 - [Test and quality guide](testing.md)
