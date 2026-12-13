@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { metricInputs } from './set-metric-inputs';
 import type { operations } from '@ovranto/api-client';
 
 export const mobileWorkoutFormSchema = z.object({
@@ -47,27 +48,29 @@ export function resolveWorkoutCreationAttempt(
   return { fingerprint, key: createKey() };
 }
 
-/** Planned sets follow the API limits: 1–1000 reps, non-negative Decimal(8,2) kg. */
-const repsTextSchema = z.string().regex(/^\d+$/, 'Вкажіть ціле число повторень.');
-const plannedRepsSchema = repsTextSchema.refine(
-  (value) => Number(value) >= 1 && Number(value) <= 1000,
-  'Повторення: 1–1000.',
-);
+// Legacy weight inputs also accepted fractional values without a leading zero.
+const plannedWeightSchema = z
+  .string()
+  .trim()
+  .refine(
+    (text) => /^[.,]\d{1,2}$/.test(text) || metricInputs.weightKg.safeParse(text).success,
+    'invalidWeight',
+  );
 
-const weightFormat = /^\d*(?:[.,]\d{1,2})?$/;
-const weightTextSchema = z.string().trim().regex(weightFormat, 'Вага: до 2 знаків після коми.');
-
-function validWeight(value: string) {
-  if (value === '') return true;
-  return Number(value.replace(',', '.')) <= 999999.99;
-}
-
-const plannedWeightSchema = weightTextSchema.refine(validWeight, 'Вага завелика.');
-
-const plannedSetSchema = z.object({
-  reps: plannedRepsSchema,
-  weightKg: plannedWeightSchema,
-});
+const plannedSetSchema = z
+  .object({
+    reps: metricInputs.reps,
+    weightKg: plannedWeightSchema,
+    durationSeconds: metricInputs.durationSeconds.optional(),
+    distanceMeters: metricInputs.distanceMeters.optional(),
+    restSeconds: metricInputs.restSeconds.optional(),
+    targetRpe: metricInputs.rpe.optional(),
+    targetRir: metricInputs.rir.optional(),
+  })
+  .refine((set) => Boolean(set.reps || set.durationSeconds || set.distanceMeters), {
+    path: ['reps'],
+    message: 'missingPlan',
+  });
 
 const multiExerciseSchema = z.object({
   exerciseId: z.uuid('Оберіть вправу.'),
@@ -81,9 +84,8 @@ export const mobileMultiWorkoutFormSchema = z.object({
 
 export type MobileMultiWorkoutForm = z.infer<typeof mobileMultiWorkoutFormSchema>;
 
-function optionalWeight(weightKg: string) {
-  if (weightKg === '') return {};
-  return { plannedWeightKg: Number(weightKg.replace(',', '.')) };
+function decimal(text: string) {
+  return Number(text.replace(',', '.'));
 }
 
 export function buildMobileMultiWorkoutBody(form: MobileMultiWorkoutForm): CreateWorkoutBody {
@@ -93,8 +95,14 @@ export function buildMobileMultiWorkoutBody(form: MobileMultiWorkoutForm): Creat
       exerciseId: exercise.exerciseId,
       sets: exercise.sets.map((set) => ({
         setType: 'WORKING' as const,
-        plannedReps: Number(set.reps),
-        ...optionalWeight(set.weightKg),
+        // Preserve key order and omit blank fields for frozen draft request bodies.
+        ...(set.reps && { plannedReps: Number(set.reps) }),
+        ...(set.weightKg && { plannedWeightKg: decimal(set.weightKg) }),
+        ...(set.durationSeconds && { plannedDurationSeconds: Number(set.durationSeconds) }),
+        ...(set.distanceMeters && { plannedDistanceMeters: decimal(set.distanceMeters) }),
+        ...(set.restSeconds && { restSeconds: Number(set.restSeconds) }),
+        ...(set.targetRpe && { targetRpe: decimal(set.targetRpe) }),
+        ...(set.targetRir && { targetRir: Number(set.targetRir) }),
       })),
     })),
   };

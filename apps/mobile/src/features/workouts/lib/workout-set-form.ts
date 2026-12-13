@@ -1,29 +1,17 @@
 import { z } from 'zod';
+import { metricInputs } from './set-metric-inputs';
 import type { WorkoutDetails } from '../model/workout-details-query';
 
 type WorkoutSet = WorkoutDetails['exercises'][number]['sets'][number];
 
-function numericText(min: number, max: number, precision: 0 | 1 | 2, message: string) {
-  const pattern =
-    precision === 0 ? /^\d+$/ : precision === 1 ? /^\d+(?:[.,]\d)?$/ : /^\d+(?:[.,]\d{1,2})?$/;
-  return z
-    .string()
-    .trim()
-    .refine((text) => {
-      if (text === '') return true;
-      const value = Number(text.replace(',', '.'));
-      return pattern.test(text) && value >= min && value <= max;
-    }, message);
-}
-
 export const workoutSetFormSchema = z.object({
-  actualReps: numericText(1, 1000, 0, 'invalidReps'),
-  actualWeightKg: numericText(0, 999999.99, 2, 'invalidWeight'),
-  actualDurationSeconds: numericText(1, 604800, 0, 'invalidDuration'),
-  actualDistanceMeters: numericText(0, 99999999.99, 2, 'invalidDistance'),
-  restSeconds: numericText(0, 86400, 0, 'invalidRest'),
-  rpe: numericText(1, 10, 1, 'invalidRpe'),
-  rir: numericText(0, 10, 0, 'invalidRir'),
+  actualReps: metricInputs.reps,
+  actualWeightKg: metricInputs.weightKg,
+  actualDurationSeconds: metricInputs.durationSeconds,
+  actualDistanceMeters: metricInputs.distanceMeters,
+  restSeconds: metricInputs.restSeconds,
+  rpe: metricInputs.rpe,
+  rir: metricInputs.rir,
   notes: z.string().trim().max(5000, 'invalidNotes'),
 });
 

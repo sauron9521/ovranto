@@ -15,6 +15,9 @@ export const useWorkoutFormStyles = createThemedStyles((palette) =>
       paddingHorizontal: 14,
       color: palette.text,
     },
+    metric: { flexBasis: '46%', flexGrow: 1, minWidth: 108, gap: 5 },
+    disclosure: { minHeight: 44, justifyContent: 'center' },
+    hint: { color: palette.muted, fontSize: 13, lineHeight: 18 },
     group: { gap: 12, padding: 14, borderColor: palette.border, borderWidth: 1, borderRadius: 12 },
     set: { gap: 8, padding: 12, borderRadius: 10, backgroundColor: palette.surface },
     row: {

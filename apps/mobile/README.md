@@ -414,11 +414,24 @@ verified profile response.
 
 ## Create workout
 
-A protected `/workouts/new` route uses React Hook Form and Zod for a title, multiple exercise rows and multiple planned reps/weight sets. The shared searchable ExercisePicker loads accessible exercises; POST /workouts writes through the bearer client. Only verified success navigates back and invalidates the athlete's workout list. Access requires current athlete capability, not a legacy role label.
-A synchronous submit lock blocks duplicate presses. POST /workouts sends a
-stable Idempotency-Key for manual retries of the same canonical payload:
-a lost response must not create duplicate workouts. TanStack mutations are
-never automatically retried. Creation, cancellation and in-progress result editing remain separate operations with explicit user actions.
+The protected `/workouts/new` route requires current athlete capability. The
+exercise picker lists accessible exercises. Each working set starts with ten
+reps. Clear the reps field to plan a timed or distance-only set. Enter at
+least one of reps, seconds or metres. Optional targets include weight in
+kilograms, rest in seconds, RPE and RIR. Decimal inputs accept a comma or
+a point. Blank targets are omitted from the request and zeroes are preserved.
+
+The bearer client sends `POST /v1/workouts` under a synchronous submit lock.
+Manual retries of the same canonical request reuse its idempotency key. Only
+verified success returns to the previous screen and invalidates the workout
+list. The app does not automatically retry a write.
+
+Native drafts with extended targets use schema version 3 so older clients
+cannot silently drop those fields. Reps and weight alone retain version 1
+for review and version 2 for pending or acknowledged submissions. Before
+downgrading, resolve any pending draft on a compatible build. Reopening a
+pending submission shows the saved values read-only. An explicit, confirmed
+retry must use the original key and request body.
 
 ## Assigned training programs
 

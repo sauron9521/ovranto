@@ -1,3 +1,4 @@
+import { useIntl } from 'react-intl';
 import { Controller, FormProvider } from 'react-hook-form';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 
@@ -9,6 +10,8 @@ import { WorkoutDraftPanel } from './workout-draft-panel';
 import { WorkoutExerciseFields } from './workout-exercise-fields';
 
 export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLifecycle } = {}) {
+  const intl = useIntl();
+  const t = (key: string) => intl.formatMessage({ id: 'mobile.planning.' + key });
   const styles = { ...useStyles(), ...useWorkoutFormStyles() };
   const { palette } = useMobileTheme();
   const {
@@ -36,7 +39,9 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
         alwaysBounceVertical={false}
         testID="create-workout-scroll"
       >
-        <Text style={styles.heading}>Нове тренування</Text>
+        <Text style={styles.heading}>
+          {intl.formatMessage({ id: 'mobile.navigation.newWorkout' })}
+        </Text>
         <WorkoutDraftPanel
           draft={draft}
           disabled={disabled}
@@ -44,15 +49,15 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
         />
         {!draft.hideForm ? (
           <>
-            <Text style={styles.label}>Назва</Text>
+            <Text style={styles.label}>{t('title')}</Text>
             <Controller
               control={control}
               name="title"
               render={({ field }) => (
                 <TextInput
                   testID="workout-draft-title-input"
-                  accessibilityLabel="Назва тренування"
-                  placeholder="Тренування грудей"
+                  accessibilityLabel={t('titleLabel')}
+                  placeholder={t('titleHint')}
                   placeholderTextColor={palette.muted}
                   style={styles.input}
                   value={field.value}
@@ -64,7 +69,7 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
             />
             {errors.title?.message ? (
               <Text accessibilityRole="alert" style={styles.error}>
-                {errors.title.message}
+                {t('invalidTitle')}
               </Text>
             ) : null}
 
@@ -84,14 +89,14 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Додати вправу"
+              accessibilityLabel={t('addExercise')}
               accessibilityState={{ disabled: disabled || draft.readOnly || fields.length >= 50 }}
               testID="workout-exercise-add"
               disabled={disabled || draft.readOnly || fields.length >= 50}
               onPress={() => append({ exerciseId: '', sets: [{ reps: '10', weightKg: '' }] })}
               style={styles.secondary}
             >
-              <Text style={styles.text}>+ Додати вправу</Text>
+              <Text style={styles.text}>+ {t('addExercise')}</Text>
             </Pressable>
 
             {createWorkout.isError ? (
@@ -108,7 +113,7 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
               style={styles.button}
             >
               <Text style={styles.buttonText}>
-                {createWorkout.isPending ? 'Створюємо…' : 'Створити тренування'}
+                {t(createWorkout.isPending ? 'creating' : 'create')}
               </Text>
             </Pressable>
           </>

@@ -37,10 +37,10 @@ const ownerId = '22222222-2222-4222-8222-222222222222';
 const grants = { athlete: true, trainer: false, admin: false };
 const exerciseId = '11111111-1111-4111-8111-111111111111';
 
-const renderScreen = (lifecycle?: OfflineDraftLifecycle) =>
+const renderScreen = (lifecycle?: OfflineDraftLifecycle, locale: 'uk' | 'en' = 'uk') =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <IntlProvider locale="uk" messages={getMobileMessages('uk')}>
+      <IntlProvider locale={locale} messages={getMobileMessages(locale)}>
         <CreateWorkoutScreen lifecycle={lifecycle} />
       </IntlProvider>
     </QueryClientProvider>,
@@ -112,6 +112,144 @@ describe('Multi-exercise CreateWorkoutScreen (native)', () => {
       data: { id: '33333333-3333-4333-8333-333333333333', athleteId: ownerId },
     });
     prepare();
+  });
+
+  it('keeps targets attached to their set when deleting another set and submits without reps', async () => {
+    const view = await renderScreen();
+    await fireEvent.changeText(view.getByLabelText('Назва тренування'), 'Інтервали');
+    await fireEvent.press(view.getByTestId('workout-exercise-open'));
+    await fireEvent.press(view.getByRole('button', { name: 'Жим лежачи' }));
+    await fireEvent.press(view.getByTestId('workout-set-add-0'));
+    await fireEvent.press(view.getByTestId('workout-plan-more-0-1'));
+    const planned = {
+      reps: '',
+      durationSeconds: '60',
+      distanceMeters: '250,5',
+      restSeconds: '0',
+      targetRpe: '7,5',
+      targetRir: '0',
+    };
+    for (const [field, value] of Object.entries(planned)) {
+      await fireEvent.changeText(view.getByTestId('workout-plan-' + field + '-0-1'), value);
+    }
+    await fireEvent.press(view.getByTestId('workout-set-remove-0-0'));
+    expect(view.getByTestId('workout-plan-durationSeconds-0-0').props.value).toBe('60');
+    await fireEvent.press(view.getByTestId('create-workout-submit'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
+        title: 'Інтервали',
+        exercises: [{ exerciseId, sets: [{ ...planned, weightKg: '' }] }],
+      }),
+    );
+  });
+
+  it('keeps a prefilled target editable when replacing its entire value', async () => {
+    const view = await renderScreen();
+    await fireEvent.press(view.getByTestId('workout-plan-more-0-0'));
+    const distance = () => view.getByTestId('workout-plan-distanceMeters-0-0');
+    await fireEvent.changeText(distance(), '500');
+    await fireEvent.press(view.getByTestId('workout-plan-more-0-0'));
+    expect(view.queryByTestId('workout-plan-restSeconds-0-0')).toBeNull();
+    await fireEvent.changeText(distance(), '');
+    await fireEvent.changeText(distance(), '750');
+    expect(distance().props.value).toBe('750');
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('explains invalid targets in English and prevents an empty set from being sent', async () => {
+    const view = await renderScreen(undefined, 'en');
+    await fireEvent.changeText(view.getByLabelText('Workout title'), 'Intervals');
+    await fireEvent.press(view.getByTestId('workout-exercise-open'));
+    await fireEvent.press(view.getByRole('button', { name: 'Жим лежачи' }));
+    await fireEvent.changeText(view.getByLabelText('Reps, exercise 1, set 1'), '');
+    await fireEvent.press(view.getByTestId('create-workout-submit'));
+    await waitFor(() => expect(view.getByText('Enter reps, time or distance.')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('workout-plan-more-0-0'));
+    await fireEvent.changeText(view.getByLabelText('Time, s, exercise 1, set 1'), '30');
+    await fireEvent.changeText(view.getByTestId('workout-plan-targetRpe-0-0'), '11');
+    await fireEvent.press(view.getByTestId('create-workout-submit'));
+    await waitFor(() =>
+      expect(view.getByText('Enter 1–10 with up to one decimal place.')).toBeTruthy(),
+    );
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('restores rich draft targets after a lost response and requires review before same-key retry', async () => {
+    const h = await draftHarness();
+    const view = await renderScreen(h.lifecycle);
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      await waitFor(() =>
+        expect(view.getByTestId('workout-draft-save').props.accessibilityState.disabled).toBe(
+          false,
+        ),
+      );
+      await fireEvent.changeText(view.getByLabelText('Назва тренування'), 'Інтервали');
+      await fireEvent.press(view.getByTestId('workout-exercise-open'));
+      await fireEvent.press(view.getByRole('button', { name: 'Жим лежачи' }));
+      await fireEvent.press(view.getByTestId('workout-plan-more-0-0'));
+      const metrics = {
+        durationSeconds: '60',
+        distanceMeters: '250,5',
+        restSeconds: '0',
+        targetRpe: '7,5',
+        targetRir: '0',
+      };
+      for (const [field, value] of Object.entries({ reps: '', ...metrics })) {
+        await fireEvent.changeText(view.getByTestId('workout-plan-' + field + '-0-0'), value);
+      }
+      await fireEvent.press(view.getByTestId('workout-draft-save'));
+      await waitFor(() => expect(view.getByTestId('workout-draft-send')).toBeTruthy());
+      expect(JSON.parse(h.value!).schemaVersion).toBe(3);
+      expect(post).not.toHaveBeenCalled();
+      post.mockRejectedValueOnce(new Error('lost'));
+      await fireEvent.press(view.getByTestId('workout-draft-send'));
+      await confirmAlert();
+      await waitFor(() => expect(view.getByText('Повторити надсилання')).toBeTruthy());
+      expect(post).toHaveBeenCalledExactlyOnceWith('/v1/workouts', {
+        headers: { 'Idempotency-Key': 'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+        body: {
+          title: 'Інтервали',
+          exercises: [
+            {
+              exerciseId,
+              sets: [
+                {
+                  setType: 'WORKING',
+                  plannedDurationSeconds: 60,
+                  plannedDistanceMeters: 250.5,
+                  restSeconds: 0,
+                  targetRpe: 7.5,
+                  targetRir: 0,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await view.unmount();
+      const restored = await draftHarness(h.value);
+      const next = await renderScreen(restored.lifecycle);
+      await waitFor(() => expect(next.getByTestId('workout-draft-restore')).toBeTruthy());
+      await fireEvent.press(next.getByTestId('workout-draft-restore'));
+      await confirmAlert();
+      await waitFor(() => expect(next.getByText('Повторити надсилання')).toBeTruthy());
+      for (const [field, value] of Object.entries(metrics)) {
+        const input = next.getByTestId('workout-plan-' + field + '-0-0');
+        expect(input.props.value).toBe(value);
+        expect(input.props.editable).toBe(false);
+      }
+      await fireEvent.press(next.getByTestId('workout-draft-send'));
+      expect(post).toHaveBeenCalledOnce();
+      await confirmAlert();
+      await waitFor(() => expect(next.getByText('Тренування створено на сервері.')).toBeTruthy());
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+      expect(JSON.parse(restored.value!).schemaVersion).toBe(3);
+    } finally {
+      alert.mockRestore();
+    }
   });
 
   it('adds and removes nested exercises and sets without deleting the final item', async () => {
