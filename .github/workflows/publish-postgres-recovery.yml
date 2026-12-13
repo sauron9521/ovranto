@@ -1,0 +1,183 @@
+name: Verify or publish PostgreSQL recovery candidate
+on:
+  workflow_dispatch:
+    inputs:
+      publisher_sha:
+        description: Exact reviewed current main SHA (publisher code)
+        required: true
+        type: string
+      confirm:
+        description: Verification only or explicitly approved inactive publication
+        required: true
+        type: choice
+        default: VERIFY_ONLY
+        options:
+          - VERIFY_ONLY
+          - PUBLISH_INACTIVE_RECOVERY
+permissions:
+  contents: read
+concurrency:
+  group: postgres-recovery-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'sauron9521/ovranto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: write
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    env:
+      PUBLISHER_SHA: ${{ inputs.publisher_sha }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Verify exact publisher and builder CI, metadata, archive and signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PUBLISHER_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$PUBLISHER_SHA"
+          test "$CONFIRM" = VERIFY_ONLY || test "$CONFIRM" = PUBLISH_INACTIVE_RECOVERY
+          bash scripts/require-release-ci.sh "$PUBLISHER_SHA"
+          record=infra/release/postgres-recovery-admission.json
+          source=$(jq -er .sourceSha "$record")
+          run=$(jq -er .runId "$record")
+          artifact=$(jq -er .artifactId "$record")
+          [[ "$source" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$run" =~ ^[1-9][0-9]{0,15}$ ]]
+          [[ "$artifact" =~ ^[1-9][0-9]{0,15}$ ]]
+          bash scripts/require-release-ci.sh "$source"
+          mkdir release publication
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/candidate-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$RUNNER_TEMP/candidate-artifact.json"
+          node scripts/postgres-recovery-publisher.mjs metadata "$RUNNER_TEMP/candidate-run.json" "$RUNNER_TEMP/candidate-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/candidate.zip"
+          printf '%s  %s\n' "$(jq -er .zipSha256 "$record")" "$RUNNER_TEMP/candidate.zip" | sha256sum -c
+          python3 - "$RUNNER_TEMP/candidate.zip" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          expected = {'image.tar.gz', 'manifest.json', 'candidate.spdx.json', 'candidate.grype.json', 'rehearsal.log'}
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert set(z.namelist()) == expected and len(z.infolist()) == len(expected)
+              for name in expected:
+                  assert z.getinfo(name).file_size <= (512 if name == 'image.tar.gz' else 16) * 1024 * 1024
+                  with z.open(name) as src, Path('release', name).open('xb') as dst:
+                      import shutil
+                      shutil.copyfileobj(src, dst)
+          PY
+          for file in release/image.tar.gz release/manifest.json; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-postgres-recovery-candidate.yml" \
+              --source-ref refs/heads/main --source-digest "$source"
+          done
+          node scripts/postgres-recovery-admission.mjs "$record" "$RUNNER_TEMP/candidate.zip" release
+          docker load -i release/image.tar.gz
+          tag="ovranto-postgres-recovery-candidate:$source"
+          docker image inspect "$tag" > "$RUNNER_TEMP/candidate-image.json"
+          node scripts/postgres-recovery-publisher.mjs image "$RUNNER_TEMP/candidate-image.json"
+          echo "CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Generate fresh SPDX inventory
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.CANDIDATE_TAG }}
+          format: spdx-json
+          output-file: publication/fresh.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Fresh critical security scan
+        uses: anchore/scan-action@v7
+        with:
+          sbom: publication/fresh.spdx.json
+          fail-build: true
+          severity-cutoff: critical
+          output-format: json
+          output-file: publication/fresh.grype.json
+      - name: Evaluate reviewed security disposition
+        run: node scripts/postgres-recovery-publisher.mjs security publication
+      - name: Preserve preflight and fresh scan evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgres-recovery-publication-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: publication/
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Publish only after explicit approval and absent tag
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM" = PUBLISH_INACTIVE_RECOVERY
+          jq -e '.publicationAllowed == true' publication/security.json >/dev/null
+          record=infra/release/postgres-recovery-admission.json
+          source=$(jq -er .sourceSha "$record")
+          run=$(jq -er .runId "$record")
+          attempt=$(jq -er .runAttempt "$record")
+          name=$(jq -er .packageName "$record")
+          test "$name" = ghcr.io/sauron9521/ovranto-postgres-recovery
+          tag="$name:sha-$source-run-$run-attempt-$attempt"
+          node scripts/postgres-recovery-publisher.mjs absent
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker image inspect "$CANDIDATE_TAG" > "$RUNNER_TEMP/candidate-image.json"
+          node scripts/postgres-recovery-publisher.mjs image "$RUNNER_TEMP/candidate-image.json"
+          docker tag "$CANDIDATE_TAG" "$tag"
+          docker push "$tag"
+          node scripts/postgres-recovery-publisher.mjs receipt "$GITHUB_OUTPUT"
+      - name: Attest inactive OCI provenance
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.published.outputs.name }}
+          subject-digest: ${{ steps.published.outputs.digest }}
+          push-to-registry: true
+      - name: Attest inactive OCI SPDX
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.published.outputs.name }}
+          subject-digest: ${{ steps.published.outputs.digest }}
+          sbom-path: publication/fresh.spdx.json
+          push-to-registry: true
+      - name: Attest publication receipt
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        uses: actions/attest@v4
+        with:
+          subject-path: publication/receipt.json
+      - name: Verify exact publisher attestations
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OCI_REF: ${{ steps.published.outputs.ref }}
+        run: |
+          set -euo pipefail
+          signer="$GITHUB_REPOSITORY/.github/workflows/publish-postgres-recovery.yml"
+          gh attestation verify publication/receipt.json --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$signer" --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
+          for predicate in https://slsa.dev/provenance/v1 https://spdx.dev/Document; do
+            gh attestation verify "oci://$OCI_REF" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$signer" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+              --predicate-type "$predicate"
+          done
+      - name: Preserve signed publication receipt
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgres-recovery-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: publication/
+          if-no-files-found: error
+          retention-days: 30

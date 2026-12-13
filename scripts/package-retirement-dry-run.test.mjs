@@ -86,5 +86,8 @@ describe('PKG04a blocked retirement dry-run', () => {
     const other = fixture();
     other.inventory.packages[0].name = 'gym-api-nestjs';
     expect(() => buildDryRun(other)).toThrow();
+    const recovery = fixture();
+    recovery.inventory.packages[0].name = 'ovranto-postgres-recovery';
+    expect(() => buildDryRun(recovery)).toThrow();
   });
 });
