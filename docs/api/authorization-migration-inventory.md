@@ -1367,3 +1367,25 @@ successful mutation effects, multi-instance behavior or performance.
 Complete the remaining execution and rollout evidence, including staging
 and rollback rehearsal, before requesting a global switch. Reverting this
 test and documentation change leaves runtime behavior unchanged.
+
+### AUTHZ09.4c — Personal workout mutation parity
+
+Extend the existing real AppModule/PostgreSQL foundation suite in baseline
+and candidate declaration-rehearsal modes. Exercise both neutral and v1
+routes with cookie and bearer credentials. Check that guest and invalid
+DTO requests stop before the corresponding creation/edit policy, and that
+a foreign athlete reaches the edit policy but cannot change the owner's
+workout. Compare deterministic denied responses across the vendor error
+interceptor boundary.
+
+For successful creation and editing, assert exact policy arguments and
+persisted ownership, title, status, exercise and set data. Explicitly retry
+creation with the same idempotency key and body, checking the returned ID
+and database row count. Do not replay successful edits for interceptor
+comparison. Use isolated fixtures and remove them after the test.
+
+This is a bounded manual workout creation/edit sample, not exhaustive
+mutation, concurrent retry, lifecycle, multi-instance, or performance
+evidence. The vendor global guard remains disabled. Staging rehearsal,
+rollback evidence, and owner approval remain required before cutover.
+Rollback: revert the test and documentation changes.

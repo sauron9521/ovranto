@@ -29,6 +29,8 @@ import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { AdminSessionAuthorizationPolicy } from '#interfaces/admin/authentication/policies/admin-session-authorization.policy';
 import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
 import { AdminInboxAuthorizationPolicy } from '#interfaces/admin/notifications/policies/admin-inbox-authorization.policy';
+import { WorkoutCreationAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-creation-authorization.policy';
+import { WorkoutEditAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-edit-authorization.policy';
 import { WorkoutReadAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-read-authorization.policy';
 import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
 import { ExerciseActorAuthorizationPolicy } from '#interfaces/shared/exercises/policies/exercise-actor-authorization.policy';
@@ -316,6 +318,128 @@ describe.each([
       strict.mockRestore();
       actor.mockRestore();
       await prisma.workout.deleteMany({ where: { id: workoutId } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: otherId } });
+    }
+  }, 30_000);
+
+  it('preserves workout mutation ownership, policy execution and idempotent creation', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const otherId = randomUUID();
+    const exerciseId = randomUUID();
+    const createPolicy = vi.spyOn(
+      app.get(WorkoutCreationAuthorizationPolicy),
+      'requireCreatePersonalWorkout',
+    );
+    const editPolicy = vi.spyOn(
+      app.get(WorkoutEditAuthorizationPolicy),
+      'requireEditPersonalWorkout',
+    );
+    const principal = { realm: 'ordinary', id: userId, role: 'ATHLETE' };
+    try {
+      await prisma.user.create({
+        data: {
+          id: otherId,
+          email: 'authz-write-other-' + suffix + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ATHLETE',
+        },
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      await prisma.exercise.create({
+        data: { id: exerciseId, name: 'AUTHZ write fixture ' + suffix, source: 'GLOBAL' },
+      });
+      for (const prefix of ['', '/v1']) {
+        const key = randomUUID();
+        const body = {
+          title: 'Authorization write fixture',
+          exercises: [{ exerciseId, sets: [{ plannedReps: 8 }] }],
+        };
+        const where = { athleteId: userId, idempotencyKey: key };
+        const create = () => http.post(prefix + '/workouts').set('Idempotency-Key', key);
+        await compare(() => create().send(body), 401, 'guard');
+        await compare(
+          () =>
+            create()
+              .set('Cookie', cookie)
+              .send({ ...body, exercises: [] }),
+          400,
+          'handler',
+        );
+        expect(createPolicy).not.toHaveBeenCalled();
+        expect(await prisma.workout.count({ where })).toBe(0);
+
+        const created = await create().set('Cookie', cookie).send(body).expect(201);
+        expect(createPolicy).toHaveBeenCalledExactlyOnceWith(principal);
+        createPolicy.mockClear();
+        const workoutId = created.body.id as string;
+        const persisted = await prisma.workout.findUniqueOrThrow({
+          where: { id: workoutId },
+          include: { exercises: { include: { sets: true } } },
+        });
+        expect(persisted).toMatchObject({
+          athleteId: userId,
+          createdById: userId,
+          title: body.title,
+          status: 'PLANNED',
+          idempotencyKey: key,
+        });
+        expect(persisted.exercises).toHaveLength(1);
+        expect(persisted.exercises[0].sets).toHaveLength(1);
+        expect(persisted.exercises[0].sets[0].plannedReps).toBe(8);
+
+        // Intentional idempotency retry, not a generic interceptor replay of a write.
+        const replay = await create().set('Authorization', bearer).send(body).expect(201);
+        expect(replay.body.id).toBe(workoutId);
+        expect(createPolicy).toHaveBeenCalledExactlyOnceWith(principal);
+        createPolicy.mockClear();
+        expect(await prisma.workout.count({ where })).toBe(1);
+
+        const patch = (id: string) => http.patch(prefix + '/workouts/' + id);
+        const changed = { title: 'Updated by owner' };
+        await compare(() => patch(workoutId).send(changed), 401, 'guard');
+        await compare(() => patch(workoutId).set('Cookie', cookie).send({}), 400, 'handler');
+        expect(editPolicy).not.toHaveBeenCalled();
+        await compare(
+          () => patch(workoutId).set('Authorization', other).send(changed),
+          404,
+          'handler',
+          (response) => {
+            expect(response.body.message).toBe('Workout not found');
+            expect(editPolicy).toHaveBeenCalledExactlyOnceWith({
+              realm: 'ordinary',
+              id: otherId,
+              role: 'ATHLETE',
+            });
+            editPolicy.mockClear();
+          },
+        );
+        expect(await prisma.workout.findUniqueOrThrow({ where: { id: workoutId } })).toMatchObject({
+          title: body.title,
+          athleteId: userId,
+        });
+
+        const updated = await patch(workoutId)
+          .set('Authorization', bearer)
+          .send(changed)
+          .expect(200);
+        expect(updated.body).toMatchObject({ id: workoutId, title: changed.title });
+        expect(editPolicy).toHaveBeenCalledExactlyOnceWith(principal);
+        editPolicy.mockClear();
+        expect(await prisma.workout.findUniqueOrThrow({ where: { id: workoutId } })).toMatchObject({
+          title: changed.title,
+          athleteId: userId,
+          createdById: userId,
+        });
+      }
+    } finally {
+      createPolicy.mockRestore();
+      editPolicy.mockRestore();
+      await prisma.workout.deleteMany({
+        where: { athleteId: userId, exercises: { some: { exerciseId } } },
+      });
+      await prisma.exercise.deleteMany({ where: { id: exerciseId } });
       await app.get(TokenService).revokeAll(otherId);
       await prisma.user.deleteMany({ where: { id: otherId } });
     }
