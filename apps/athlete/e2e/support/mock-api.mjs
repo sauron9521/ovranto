@@ -252,6 +252,24 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && (route === '/notifications' || route === '/v1/notifications')) {
       return send(response, 200, { data: [], nextCursor: null });
     }
+    // Signed-in accounts start with an empty journal. Specs can supply their own history.
+    if (request.method === 'GET' && route === '/v1/body-measurements') {
+      const take = Number(url.searchParams.get('limit') ?? 20);
+      return send(response, 200, { data: [], meta: { total: 0, totalPages: 0, skip: 0, take } });
+    }
+    if (request.method === 'GET' && route === '/v1/body-measurements/statistics') {
+      const metric = url.searchParams.get('metric');
+      const range = url.searchParams.get('range') ?? '30d';
+      return send(response, 200, {
+        asOf: '2026-11-19T09:00:00.000Z',
+        metric,
+        range,
+        unit: metric === 'weightKg' ? 'kg' : metric === 'bodyFatPct' ? '%' : 'cm',
+        latest: null,
+        series: [],
+        changes: { [range]: { delta: null } },
+      });
+    }
     if (request.method === 'GET' && (route === '/users/me' || route === '/v1/users/me')) {
       return send(response, 200, accountResponse(session));
     }

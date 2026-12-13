@@ -798,6 +798,10 @@
     },
     "measurements": {
       "title": "Body measurements",
+      "openJournal": "Open measurement journal",
+      "recent": "Recent measurements",
+      "noWeight": "No weight recorded yet.",
+      "retrySummary": "Retry loading measurements",
       "back": "My profile",
       "add": "Add measurement",
       "edit": "Edit",

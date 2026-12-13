@@ -1,27 +1,19 @@
 import { z } from 'zod';
-import { limits, metrics, type Metric, type Measurement } from './measurements';
+import {
+  measurementReading,
+  measurementTimestamp,
+  metrics,
+  type Measurement,
+} from './measurements';
 
 export type ExportFormat = 'csv' | 'json';
 
-const timestamp = z.iso.datetime({ offset: true }).transform((raw) => new Date(raw).toISOString());
-const numericFields = Object.fromEntries(
-  metrics.map((key) => {
-    const [min, max] = limits[key];
-    return [key, z.number().min(min).max(max).nullable()];
-  }),
-) as Record<Metric, z.ZodNullable<z.ZodNumber>>;
-
 // Only include fields in the public measurement contract, even if the API adds more.
-export const exportRow = z
-  .object({
-    id: z.uuid(),
-    measuredAt: timestamp,
-    ...numericFields,
-    notes: z.string().max(500).nullable(),
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  })
-  .refine((row) => metrics.some((key) => row[key] !== null));
+export const exportRow = measurementReading.safeExtend({
+  notes: z.string().max(500).nullable(),
+  createdAt: measurementTimestamp,
+  updatedAt: measurementTimestamp,
+});
 
 const columns = ['id', 'measuredAt', ...metrics, 'notes', 'createdAt', 'updatedAt'] as const;
 

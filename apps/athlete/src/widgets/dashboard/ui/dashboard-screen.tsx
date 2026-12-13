@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { classifySessionCheck } from '@features/auth/session';
+import { MeasurementSummary } from '@features/profile/client';
 import { readWebAccount } from '@shared/api/account-read';
 import { webApi } from '@shared/api/client';
 import { Button } from '@shared/ui/button';
@@ -21,7 +22,7 @@ type DashboardState =
   | { kind: 'loading' }
   | { kind: 'forbidden' }
   | { kind: 'error' }
-  | { kind: 'ready'; email: string; displayName: string };
+  | { kind: 'ready'; email: string; displayName: string; athleteId?: string };
 
 export function DashboardScreen({ initialUser }: { initialUser: AuthenticatedUser }) {
   const router = useRouter();
@@ -59,6 +60,7 @@ export function DashboardScreen({ initialUser }: { initialUser: AuthenticatedUse
         setState({
           kind: 'ready',
           email: data.email,
+          athleteId: data.role === 'ATHLETE' ? data.id : undefined,
           displayName: data.profile?.displayName || data.profile?.firstName || data.email,
         });
       })
@@ -139,6 +141,9 @@ export function DashboardScreen({ initialUser }: { initialUser: AuthenticatedUse
         <>
           <DashboardWorkoutStats />
           <DashboardVolumeChart />
+          {!isSigningOut && state.athleteId === initialUser.id && (
+            <MeasurementSummary key={initialUser.id} accountId={initialUser.id} />
+          )}
           <DashboardPlannedWorkouts />
           <DashboardCompletedSessions />
         </>
