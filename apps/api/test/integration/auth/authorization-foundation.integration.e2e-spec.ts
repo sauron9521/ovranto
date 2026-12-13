@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
+import { Authenticate, PasswordHasher, SessionService, TokenService } from '@nestjs/authentication';
 import { AuthorizationGuard, AuthorizationService, Can, Policy } from '@nestjs/authorization';
 import {
   Controller,
@@ -39,9 +39,16 @@ import { ExerciseActorAuthorizationPolicy } from '#interfaces/shared/exercises/p
 import { NotificationOwnerAuthorizationPolicy } from '#interfaces/shared/notifications/policies/notification-owner-authorization.policy';
 import { TrainerProgramAuthorizationPolicy } from '#interfaces/trainer/training-programs/policies/trainer-program-authorization.policy';
 import { TrainerDashboardAuthorizationPolicy } from '#interfaces/trainer/trainer-athlete-relationships/policies/trainer-dashboard-authorization.policy';
+import { ADMIN_MEMBERSHIP_READER, type AdminMembershipReader } from '#core/accounts/public-api';
+import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
+import { AdminMfaChallengeService } from '../../../src/core/authentication/services/admin-mfa-challenge.service.js';
+import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
+import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
+import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 import { compareAuthorizationResponses } from './authorization-http-parity.js';
 
 @Policy()
@@ -1790,6 +1797,183 @@ describe.each([
       await prisma.user.deleteMany({ where: { id: { in: [id, otherId] } } });
     }
   }, 30_000);
+
+  it('preserves real TOTP assurance and rejects pending, recovery and dormant membership credentials', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const config = app.get(ConfigService);
+    const previousKeyring = config.get('MFA_ENCRYPTION_KEYS');
+    const previousAllowlist = config.get('SUPERADMIN_USER_IDS');
+    const legacyId = randomUUID();
+    const membershipId = randomUUID();
+    const ids = [legacyId, membershipId];
+    const password = 'Test-only authorization MFA password';
+    const passwords = app.get(PasswordHasher);
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const enrollment = app.get(AdminMfaEnrollmentService);
+    const challenge = app.get(AdminMfaChallengeService);
+    const own = vi.spyOn(app.get(AdminSessionAuthorizationPolicy), 'requireOwnSession');
+    const inbox = vi.spyOn(app.get(AdminInboxAuthorizationPolicy), 'requireReadInbox');
+    const principal = { realm: 'admin', id: legacyId, role: 'ADMIN', assurance: 'totp' };
+    const noPolicy = () => {
+      expect(own).not.toHaveBeenCalled();
+      expect(inbox).not.toHaveBeenCalled();
+    };
+    const checkOwn = () => {
+      expect(own).toHaveBeenCalledExactlyOnceWith(principal);
+      own.mockClear();
+    };
+    const checkInbox = () => {
+      expect(inbox).toHaveBeenCalledExactlyOnceWith(principal);
+      inbox.mockClear();
+    };
+    const cookieFor = (token: string) => '__Host-admin-sid=' + token;
+    const deny = async (credential: string) => {
+      for (const prefix of ['', '/v1']) {
+        await compare(
+          () => http.get(prefix + '/auth/admin-session').set('Cookie', credential),
+          401,
+          'guard',
+        );
+        await compare(
+          () => http.get(prefix + '/admin/notifications/unread-count').set('Cookie', credential),
+          401,
+          'guard',
+        );
+      }
+      noPolicy();
+    };
+    try {
+      config.set(
+        'MFA_ENCRYPTION_KEYS',
+        createHash('sha256').update('authorization MFA test fixture').digest('base64url'),
+      );
+      config.set('SUPERADMIN_USER_IDS', legacyId + ',' + membershipId);
+      const passwordHash = await passwords.hash(password);
+      await prisma.user.createMany({
+        data: ids.map((id) => ({
+          id,
+          email: 'authz-real-mfa-' + id + '@example.test',
+          passwordHash,
+          role: 'ADMIN' as const,
+        })),
+      });
+      const enroll = async (userId: string) => {
+        const issued = await sessions.create(userId, { metadata: { purpose: 'admin' } });
+        const actor = { userId, sessionId: issued.session.id };
+        const started = await enrollment.begin(actor, password);
+        const confirmed = await confirmPreviousTotpStep(started.secret, (code) =>
+          enrollment.confirm(actor, code),
+        );
+        if (!confirmed) throw new Error('AUTHZ test enrollment failed');
+        return { secret: started.secret, recoveryCode: confirmed.recoveryCodes[0]! };
+      };
+      const legacy = await enroll(legacyId);
+      const pending = await challenge.begin(legacyId, password);
+      if (!pending) throw new Error('AUTHZ legacy challenge failed');
+      await deny(cookieFor(pending.token));
+      const verified = await challenge.complete(pending.token, { code: codeAt(legacy.secret) });
+      if (!verified) throw new Error('AUTHZ legacy proof failed');
+      expect(verified.session.metadata).toMatchObject({
+        adminMfaFlow: 'challenge-v1',
+        adminMfaMethod: 'totp',
+      });
+      expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).toBeNull();
+      await deny(cookieFor(pending.token));
+      const credential = cookieFor(verified.token);
+      for (const prefix of ['', '/v1']) {
+        await compare(
+          () => http.get(prefix + '/auth/admin-session').set('Cookie', credential),
+          200,
+          'handler',
+          (response) => {
+            expect(response.body).toEqual({ id: legacyId, role: 'ADMIN' });
+            checkOwn();
+          },
+        );
+        await compare(
+          () => http.get(prefix + '/admin/notifications/unread-count').set('Cookie', credential),
+          200,
+          'handler',
+          checkInbox,
+        );
+        config.set('SUPERADMIN_USER_IDS', membershipId);
+        await compare(
+          () => http.get(prefix + '/admin/notifications/unread-count').set('Cookie', credential),
+          403,
+          'handler',
+          checkInbox,
+        );
+        await http
+          .get(prefix + '/auth/admin-session')
+          .set('Cookie', credential)
+          .expect(200);
+        checkOwn();
+        config.set('SUPERADMIN_USER_IDS', legacyId + ',' + membershipId);
+        await compare(() => http.get(prefix + '/users/me').set('Cookie', credential), 401, 'guard');
+        await compare(
+          () => http.get(prefix + '/users/me').set('Cookie', '__Host-sid=' + verified.token),
+          401,
+          'guard',
+        );
+        noPolicy();
+      }
+
+      // Membership-v2 is intentionally NOT registered as live HTTP authority.
+      // Produce a real isolated proof, not a forged session metadata fixture.
+      await prisma.adminMembership.create({
+        data: {
+          userId: membershipId,
+          role: 'SUPER_ADMIN',
+          status: 'ACTIVE',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: legacyId,
+        },
+      });
+      const member = await enroll(membershipId);
+      const dormant = new PersistedAdminMfaChallengeService(
+        prisma,
+        app.get<AdminMembershipReader>(ADMIN_MEMBERSHIP_READER),
+        app.get(PrismaMfaStore),
+        passwords,
+        app.get(AuthAccountThrottleService),
+        config,
+      );
+      const memberPending = await dormant.begin(membershipId, password);
+      if (!memberPending) throw new Error('AUTHZ membership challenge failed');
+      const memberVerified = await dormant.complete(memberPending.token, codeAt(member.secret));
+      if (!memberVerified) throw new Error('AUTHZ membership proof failed');
+      expect(memberVerified.session.metadata).toMatchObject({
+        adminMfaFlow: 'membership-v2',
+        adminMfaMethod: 'totp',
+      });
+      await deny(cookieFor(memberVerified.token));
+      expect(
+        await prisma.session.findUnique({ where: { id: memberVerified.session.id } }),
+      ).toMatchObject({ mfa: 'verified', userId: membershipId });
+
+      const recoveryPending = await challenge.begin(legacyId, password);
+      if (!recoveryPending) throw new Error('AUTHZ recovery challenge failed');
+      const recovery = await challenge.complete(recoveryPending.token, {
+        recoveryCode: legacy.recoveryCode,
+      });
+      if (!recovery) throw new Error('AUTHZ recovery proof failed');
+      expect(recovery.session.metadata).toMatchObject({ adminMfaMethod: 'recovery' });
+      await deny(cookieFor(recovery.token));
+      await deny(credential);
+      expect(await prisma.session.findUnique({ where: { id: verified.session.id } })).toBeNull();
+    } finally {
+      own.mockRestore();
+      inbox.mockRestore();
+      config.set('MFA_ENCRYPTION_KEYS', previousKeyring);
+      config.set('SUPERADMIN_USER_IDS', previousAllowlist);
+      await prisma.outboxEvent.deleteMany({ where: { actorUserId: { in: ids } } });
+      await prisma.mfaLifecycleAudit.deleteMany({ where: { userId: { in: ids } } });
+      await prisma.adminMembership.deleteMany({ where: { userId: membershipId } });
+      await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    }
+  }, 60_000);
 
   it('preserves realm and operator denial across all 24 live Admin business operations', async () => {
     const admin = await prisma.user.create({

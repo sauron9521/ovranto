@@ -1483,3 +1483,29 @@ legacy password-assurance Admin sessions and the current operator
 allowlist; they do not prove persisted membership-v2 or TOTP cutover,
 cross-account step-up (#293), concurrency or performance. The vendor
 global guard remains disabled. Rollback: revert this test/docs slice.
+
+### AUTHZ09.4n–4o — Real MFA assurance and dormant authority isolation
+
+In both real AppModule foundation modes, enroll a disposable Admin using
+the existing internal enrollment service, complete a real challenge-v1
+TOTP proof, and verify both URI forms. Pending/rotated cookies must fail
+before policy execution; the verified cookie must project exactly the
+provider-issued TOTP assurance. Console eligibility remains separate from
+operator Inbox permission when the allowlist is withdrawn. Neither Admin
+cookie transport nor its token renamed as an ordinary cookie may enter
+the ordinary account realm.
+
+Independently enroll a second disposable account with an active persisted
+SUPER_ADMIN membership and obtain a genuine membership-v2 TOTP proof
+through the unregistered internal challenge service. The current live
+Admin HTTP routes must reject it even with an allowlist entry. This is
+negative isolation evidence, not a membership-v2 browser cutover.
+Complete a genuine challenge-v1 recovery proof and assert that recovery
+credentials and the invalidated earlier TOTP credential cannot authorize
+normal Admin routes. Test keyring and allowlist are restored in finally.
+
+Existing dedicated membership-v2 browser, enrollment and transaction
+suites remain the owners of their respective positive acceptance evidence.
+No new live MFA routes, global guard, permission source, schema, contract,
+dependency or deployment change. This is not performance, multi-instance,
+cross-account step-up or staging acceptance. Rollback: revert test/docs.
