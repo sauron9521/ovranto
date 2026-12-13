@@ -4,12 +4,14 @@ import { useForm } from 'react-hook-form';
 import { Keyboard } from 'react-native';
 
 import {
+  workoutSetDefaults,
   workoutSetFormSchema,
   workoutSetPayload,
   type WorkoutSetFormValues,
 } from '../lib/workout-set-form';
 import type { WorkoutDetails } from './workout-details-query';
 import {
+  WorkoutSetRequestError,
   WorkoutSetRateLimitError,
   WorkoutSetOutcomeUnknownError,
   useWorkoutSetMutation,
@@ -83,24 +85,8 @@ export function useWorkoutSetRow({
     formState: { errors, isSubmitting },
   } = useForm<WorkoutSetFormValues>({
     resolver: zodResolver(workoutSetFormSchema),
-    defaultValues: {
-      actualReps: String(set.actualReps ?? set.plannedReps ?? ''),
-      actualWeightKg: String(set.actualWeightKg ?? set.plannedWeightKg ?? ''),
-    },
+    values: workoutSetDefaults(visibleSet),
   });
-
-  useEffect(() => {
-    reset({
-      actualReps: String(visibleSet.actualReps ?? visibleSet.plannedReps ?? ''),
-      actualWeightKg: String(visibleSet.actualWeightKg ?? visibleSet.plannedWeightKg ?? ''),
-    });
-  }, [
-    reset,
-    visibleSet.actualReps,
-    visibleSet.actualWeightKg,
-    visibleSet.plannedReps,
-    visibleSet.plannedWeightKg,
-  ]);
 
   useEffect(() => {
     if (retryAt === null) return;
@@ -145,7 +131,7 @@ export function useWorkoutSetRow({
         Keyboard.dismiss();
         const updated = await mutation.mutateAsync({
           setId: set.id,
-          body: workoutSetPayload(values),
+          body: workoutSetPayload(values, visibleSet),
         });
         setConfirmedResult({
           previousUpdatedAt: set.updatedAt,
@@ -184,7 +170,10 @@ export function useWorkoutSetRow({
     let requiredReadVersion: number | null = null;
     try {
       Keyboard.dismiss();
-      const updated = await mutation.mutateAsync({ setId: set.id, body: { status: 'SKIPPED' } });
+      const updated = await mutation.mutateAsync({
+        setId: set.id,
+        body: { status: 'SKIPPED', expectedRevision: visibleSet.revision },
+      });
       setConfirmedResult({
         previousUpdatedAt: set.updatedAt,
         snapshotAt: canonicalSnapshotAt,
@@ -205,10 +194,7 @@ export function useWorkoutSetRow({
   const savingDisabled = !editable || saving || limited || writingBlocked;
 
   const cancelEditing = () => {
-    reset({
-      actualReps: String(visibleSet.actualReps ?? visibleSet.plannedReps ?? ''),
-      actualWeightKg: String(visibleSet.actualWeightKg ?? visibleSet.plannedWeightKg ?? ''),
-    });
+    reset(workoutSetDefaults(visibleSet));
     setEditing(false);
     onEditEnd?.(set.id);
   };
@@ -216,8 +202,13 @@ export function useWorkoutSetRow({
     ? mutation.error instanceof WorkoutSetOutcomeUnknownError &&
       (mutation.error.canonicalStateVerified ||
         (unverifiedReadVersion !== null && !uncertainWriteUnverified))
-      ? 'Стан отримано із сервера. Перевірте підхід перед новою дією.'
-      : mutation.error.message
+      ? 'verified'
+      : mutation.error instanceof WorkoutSetRequestError
+        ? mutation.error.code
+        : mutation.error instanceof WorkoutSetOutcomeUnknownError ||
+            mutation.error instanceof WorkoutSetRateLimitError
+          ? null
+          : 'failed'
     : null;
 
   return {

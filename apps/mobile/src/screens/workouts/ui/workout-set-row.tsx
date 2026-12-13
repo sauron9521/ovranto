@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import type { PreviousSetHint } from '@/features/workouts/previous-sets';
 import { Controller } from 'react-hook-form';
@@ -32,8 +33,60 @@ function HistoricalSetHint({ hint, setId }: { hint: PreviousSetHint; setId: stri
   );
 }
 
+const fields = [
+  ['actualReps', 'reps', 'number-pad'],
+  ['actualWeightKg', 'weight', 'decimal-pad'],
+  ['actualDurationSeconds', 'duration', 'number-pad'],
+  ['actualDistanceMeters', 'distance', 'decimal-pad'],
+  ['restSeconds', 'rest', 'number-pad'],
+  ['rpe', 'rpe', 'decimal-pad'],
+  ['rir', 'rir', 'number-pad'],
+  ['notes', 'notes', 'default'],
+] as const;
+
+function SetSummary({ set, plan }: { set: WorkoutSetRowOptions['set']; plan: boolean }) {
+  const intl = useIntl();
+  const styles = useStyles();
+  const metrics = [
+    ['reps', plan ? set.plannedReps : set.actualReps],
+    ['weight', plan ? set.plannedWeightKg : set.actualWeightKg],
+    ['duration', plan ? set.plannedDurationSeconds : set.actualDurationSeconds],
+    ['distance', plan ? set.plannedDistanceMeters : set.actualDistanceMeters],
+    ['rpe', plan ? set.targetRpe : set.rpe],
+    ['rir', plan ? set.targetRir : set.rir],
+    ['rest', plan ? null : set.restSeconds],
+  ] as const;
+  const values = metrics.flatMap(([key, raw]) => {
+    if (raw == null) return [];
+    const value = intl.formatNumber(Number(raw), { maximumFractionDigits: 2 });
+    if (key === 'rpe' || key === 'rir') return [key.toUpperCase() + ' ' + value];
+    return [intl.formatMessage({ id: 'mobile.set.' + key + 'Value' }, { value })];
+  });
+  return (
+    <>
+      {values.length > 0 ? (
+        <Text style={styles.caption}>
+          {intl.formatMessage(
+            { id: plan ? 'mobile.set.plan' : 'mobile.set.result' },
+            { values: values.join(' · ') },
+          )}
+        </Text>
+      ) : null}
+      {!plan && set.notes ? (
+        <Text selectable style={styles.caption}>
+          {set.notes}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: PreviousSetHint }) {
   const styles = useStyles();
+  const intl = useIntl();
+  const t = (key: string, values?: Record<string, string | number>) =>
+    intl.formatMessage({ id: 'mobile.set.' + key }, values);
+  const [expanded, setExpanded] = useState(false);
   const { set, editable, reconciling = false } = options;
   const {
     visibleSet,
@@ -54,6 +107,45 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
     cancelEditing,
     errorMessage,
   } = useWorkoutSetRow(options);
+  const hasEndurance =
+    visibleSet.plannedDurationSeconds != null ||
+    visibleSet.plannedDistanceMeters != null ||
+    visibleSet.actualDurationSeconds != null ||
+    visibleSet.actualDistanceMeters != null;
+  const hasStrength =
+    !hasEndurance ||
+    visibleSet.plannedReps != null ||
+    visibleSet.plannedWeightKg != null ||
+    visibleSet.actualReps != null ||
+    visibleSet.actualWeightKg != null;
+  const primary = {
+    reps: hasStrength,
+    weight: hasStrength,
+    duration: hasEndurance,
+    distance: hasEndurance,
+    rpe: visibleSet.targetRpe != null || visibleSet.rpe != null,
+    rir: visibleSet.targetRir != null || visibleSet.rir != null,
+    rest: visibleSet.restSeconds != null,
+    notes: Boolean(visibleSet.notes),
+  };
+  const hasExtra = fields.some(([, key]) => !primary[key]);
+  const invalidExtra = fields.some(([name, key]) => !primary[key] && errors[name]);
+  // Keep the input mounted as soon as the user corrects a hidden validation error.
+  if (invalidExtra && !expanded) setExpanded(true);
+  const showExtra = expanded || invalidExtra;
+  const status = saving
+    ? 'saving'
+    : uncertainWriteUnverified
+      ? 'check'
+      : reconciling
+        ? 'checking'
+        : limited
+          ? 'wait'
+          : visibleSet.status === 'PENDING'
+            ? 'pending'
+            : visibleSet.status === 'COMPLETED'
+              ? 'completed'
+              : 'skipped';
   return (
     <View
       style={[
@@ -63,7 +155,7 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
       ]}
     >
       <View style={styles.headingRow}>
-        <Text style={styles.title}>Підхід {set.setNumber}</Text>
+        <Text style={styles.title}>{t('title', { n: set.setNumber })}</Text>
         <Text
           testID={`set-status-${set.id}`}
           accessibilityLiveRegion="polite"
@@ -75,96 +167,77 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
                 : styles.caption
           }
         >
-          {saving
-            ? 'Зберігаємо…'
-            : uncertainWriteUnverified
-              ? 'Потрібна перевірка'
-              : reconciling
-                ? 'Перевіряємо…'
-                : limited
-                  ? 'Зачекайте'
-                  : visibleSet.status === 'PENDING'
-                    ? 'Очікує'
-                    : visibleSet.status === 'COMPLETED'
-                      ? '✓ Збережено'
-                      : '✓ Пропущено'}
+          {t(status)}
         </Text>
       </View>
-      <Text style={styles.caption}>
-        План: {set.plannedReps ?? '—'} повт. · {set.plannedWeightKg ?? '—'} кг
-      </Text>
+      <SetSummary set={visibleSet} plan />
       {editable && !isSaved && options.previousHint ? (
         <HistoricalSetHint hint={options.previousHint} setId={set.id} />
       ) : null}
-      {isSaved ? (
-        <Text style={styles.caption}>
-          Результат: {visibleSet.actualReps ?? '—'} повт. · {visibleSet.actualWeightKg ?? '—'} кг
-        </Text>
-      ) : null}
+      {isSaved ? <SetSummary set={visibleSet} plan={false} /> : null}
       {editable && isSaved && !editing ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Редагувати підхід ${set.setNumber}`}
+          accessibilityLabel={t('editLabel', { n: set.setNumber })}
           testID={`set-edit-${set.id}`}
           disabled={savingDisabled}
           onPress={beginEditing}
           style={styles.editButton}
         >
-          <Text style={styles.editText}>Редагувати результат</Text>
+          <Text style={styles.editText}>{t('edit')}</Text>
         </Pressable>
       ) : null}
       {editable && isEditing ? (
         <>
           <View style={styles.inputs}>
-            <View style={styles.field}>
-              <Text style={styles.caption}>Повторення</Text>
-              <Controller
-                control={control}
-                name="actualReps"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <TextInput
-                    accessibilityLabel={`Повторення, підхід ${set.setNumber}`}
-                    testID={`set-reps-${set.id}`}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="number-pad"
-                    editable={!savingDisabled}
-                    style={styles.input}
+            {fields.map(([name, key, keyboardType]) => {
+              if (!primary[key] && !showExtra) return null;
+              const error = errors[name]?.message;
+              const notes = key === 'notes';
+              return (
+                <View key={name} style={[styles.field, notes && styles.notesField]}>
+                  <Text style={styles.caption}>{t(key)}</Text>
+                  <Controller
+                    control={control}
+                    name={name}
+                    render={({ field: { value, onChange, onBlur } }) => (
+                      <TextInput
+                        accessibilityLabel={t('fieldLabel', {
+                          field: t(key === 'weight' ? 'weightLabel' : key),
+                          n: set.setNumber,
+                        })}
+                        testID={`set-${key}-${set.id}`}
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        keyboardType={keyboardType}
+                        multiline={notes}
+                        editable={!savingDisabled}
+                        style={[styles.input, notes && styles.notesInput]}
+                      />
+                    )}
                   />
-                )}
-              />
-              {errors.actualReps?.message ? (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {errors.actualReps.message}
-                </Text>
-              ) : null}
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.caption}>Вага, кг</Text>
-              <Controller
-                control={control}
-                name="actualWeightKg"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <TextInput
-                    accessibilityLabel={`Вага, підхід ${set.setNumber}`}
-                    testID={`set-weight-${set.id}`}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="decimal-pad"
-                    editable={!savingDisabled}
-                    style={styles.input}
-                  />
-                )}
-              />
-              {errors.actualWeightKg?.message ? (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {errors.actualWeightKg.message}
-                </Text>
-              ) : null}
-            </View>
+                  {error ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {t(error)}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
           </View>
+          {hasExtra ? (
+            <Pressable
+              testID={`set-more-${set.id}`}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showExtra, disabled: savingDisabled || invalidExtra }}
+              disabled={savingDisabled || invalidExtra}
+              style={styles.editButton}
+              onPress={() => setExpanded(!showExtra)}
+            >
+              <Text style={styles.editText}>{t(showExtra ? 'less' : 'more')}</Text>
+            </Pressable>
+          ) : null}
           <View style={styles.actions}>
             <Pressable
               testID={`set-complete-${set.id}`}
@@ -175,7 +248,7 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
               onPress={() => void saveCompleted()}
             >
               <Text style={styles.buttonText}>
-                {submitting === 'complete' ? 'Підтверджуємо…' : 'Підтвердити підхід'}
+                {submitting === 'complete' ? t('confirming') : t('confirm')}
               </Text>
             </Pressable>
             <Pressable
@@ -187,7 +260,7 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
               onPress={() => void skipSet()}
             >
               <Text style={styles.secondaryText}>
-                {submitting === 'skip' ? 'Пропускаємо…' : 'Пропустити'}
+                {submitting === 'skip' ? t('skipping') : t('skip')}
               </Text>
             </Pressable>
           </View>
@@ -198,25 +271,25 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
               disabled={savingDisabled}
               onPress={cancelEditing}
             >
-              <Text style={styles.caption}>Скасувати редагування</Text>
+              <Text style={styles.caption}>{t('cancel')}</Text>
             </Pressable>
           ) : null}
         </>
       ) : null}
       {uncertainWriteUnverified ? (
         <Text accessibilityRole="alert" testID={`set-uncertain-${set.id}`} style={styles.error}>
-          Запис міг бути збережений. Повторне надсилання заблоковано до перевірки стану із сервера.
+          {t('unverified')}
         </Text>
       ) : null}
       {limited ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          Ліміт запитів вичерпано. Повторне збереження тимчасово заблоковано.
+          {t('limited')}
         </Text>
       ) : null}
-      {saving ? <ActivityIndicator accessibilityLabel="Зберігаємо підхід" /> : null}
+      {saving ? <ActivityIndicator accessibilityLabel={t('savingLabel')} /> : null}
       {errorMessage !== null ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {errorMessage}
+          {t(errorMessage)}
         </Text>
       ) : null}
     </View>
@@ -242,8 +315,10 @@ const useStyles = createThemedStyles((palette) =>
     editButton: { alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 12 },
     editText: { color: palette.primary, fontWeight: '600' },
     caption: { fontSize: 13, color: palette.muted },
-    inputs: { flexDirection: 'row', gap: 12 },
-    field: { flex: 1, minWidth: 0, gap: 4 },
+    inputs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    field: { flexGrow: 1, flexBasis: '45%', minWidth: 104, gap: 4 },
+    notesField: { flexBasis: '100%' },
+    notesInput: { minHeight: 80, textAlignVertical: 'top', paddingVertical: 10 },
     input: {
       borderWidth: 1,
       borderColor: palette.border,

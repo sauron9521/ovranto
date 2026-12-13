@@ -31,8 +31,17 @@ test('write flow selectors track the actual multi-exercise workout UI', () => {
   expect(create).toContain('testID="create-workout-submit"');
   expect(picker).toContain('testID="workout-exercise-search"');
   expect(details).toContain('testID="workout-status-action"');
-  expect(sets).toContain('Повторення, підхід ${set.setNumber}');
-  expect(sets).toContain('Вага, підхід ${set.setNumber}');
+  const messages = read('../src/shared/i18n/mobile-messages.ts');
+  expect(sets).toContain("t('fieldLabel'");
+  expect(messages).toContain('{field}, підхід {n}');
+  for (const field of ['Повторення', 'Вага']) {
+    expect(messages).toContain("'" + field + "'");
+    expect(flow).toContain('tapOn: ' + field + ', підхід 1');
+  }
   expect(flow).toContain('eraseText: 20');
-  expect(flow).toContain('assertVisible: Підхід 1 · Виконано');
+  expect(flow).toContain('tapOn: Підтвердити підхід');
+  expect(flow).toContain('visible: ✓ Збережено');
+  expect(details).toContain('testID="workout-confirm-completion"');
+  expect(flow).toContain('id: workout-confirm-completion');
+  expect(flow).toContain('assertVisible: Результат.*8 повт.*40 кг');
 });

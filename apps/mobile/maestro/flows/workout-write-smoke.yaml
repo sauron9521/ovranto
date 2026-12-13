@@ -26,15 +26,27 @@ appId: ${APP_ID}
 - hideKeyboard
 - assertVisible: ${E2E_EXERCISE_NAME}
 - tapOn: ${E2E_EXERCISE_NAME}
+- scrollUntilVisible:
+    element:
+      id: create-workout-submit
+    direction: DOWN
 - tapOn:
     id: create-workout-submit
 - assertVisible: Мої тренування
 - assertVisible: ${E2E_WORKOUT_TITLE}
 - tapOn: ${E2E_WORKOUT_TITLE}
+- scrollUntilVisible:
+    element:
+      id: workout-status-action
+    direction: DOWN
 - assertVisible: Почати тренування
 - tapOn:
     id: workout-status-action
 - assertVisible: Завершити тренування
+- scrollUntilVisible:
+    element:
+      text: Повторення, підхід 1
+    direction: UP
 - tapOn: Повторення, підхід 1
 - eraseText: 20
 - inputText: '8'
@@ -43,9 +55,30 @@ appId: ${APP_ID}
 - eraseText: 20
 - inputText: '40'
 - hideKeyboard
-- tapOn: Виконано
-- assertVisible: Підхід 1 · Виконано
+- scrollUntilVisible:
+    element:
+      text: Підтвердити підхід
+    direction: DOWN
+- tapOn: Підтвердити підхід
+- extendedWaitUntil:
+    visible: ✓ Збережено
+    timeout: 15000
+- assertVisible: Результат.*8 повт.*40 кг
+- scrollUntilVisible:
+    element:
+      id: workout-status-action
+    direction: DOWN
 - tapOn:
     id: workout-status-action
+- scrollUntilVisible:
+    element:
+      id: workout-confirm-completion
+    direction: DOWN
+- tapOn:
+    id: workout-confirm-completion
+- scrollUntilVisible:
+    element:
+      text: Завершено
+    direction: UP
 - assertVisible: Завершено
 - assertNotVisible: Завершити тренування
