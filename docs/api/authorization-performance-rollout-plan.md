@@ -1,0 +1,76 @@
+# AUTHZ09.5 — Performance and rollout acceptance plan
+
+Refs [#1608](https://github.com/sauron9521/ovranto/issues/1608). Status: **NO-GO for cutover**. This document is a test and operational plan, not measured performance evidence or permission to deploy.
+
+## Evidence at the review point
+
+Reviewed main: `bb170d15f557975da036cd2febeac60f41fe3532`. PR #1708 was merged after successful [CI](https://github.com/sauron9521/ovranto/actions/runs/49124052324) and [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/49124052271) at its PR head. These runs are not performance or live staging receipts.
+
+The [migration inventory](authorization-migration-inventory.md) records AUTHZ09.1–4o. The structural test in `apps/api/src/authorization-execution-inventory.spec.ts` reconciles 282 OpenAPI operations plus the internal metrics route; its 143 handlers comprise 6 local-guard, 8 admin, 73 ordinary-strict, 33 ordinary-owner, 4 ordinary-actor, 4 optional and 15 public declarations. This is declaration coverage, not exhaustive behavioral coverage. The vendor global guard is disabled. The declaration rehearsal gate is test-only and does not evaluate feature policies itself.
+
+| Area                       | Existing evidence                                                     | Remaining work                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP declaration inventory | All live operations structurally reconciled                           | Verify actual registered composition at candidate SHA                                                                           |
+| Ordinary resource policies | Representative workout, profile, Trainer and Inbox parity             | Explicit mapping of remaining exercise, measurement, template, relationship, assignment and account mutations to existing tests |
+| Admin                      | Legacy operator allowlist, real challenge-v1 TOTP and realm isolation | Keep membership-v2, step-up and cross-account changes on their separately approved paths                                        |
+| Public and operational     | Public health and optional catalog samples                            | Login, recovery, throttling, internal metrics and health contract review                                                        |
+| Worker                     | Independent composition                                               | Delegated-action reauthorization evidence where applicable; no coupled rollout                                                  |
+| Performance                | Existing generic API profiles                                         | AUTHZ-specific paired observations                                                                                              |
+| Operations                 | Existing staging and signed rollback runbooks                         | Actual execution receipts at pinned release identities                                                                          |
+
+## AUTHZ09.5a — Paired performance harness
+
+Implementation and execution: **pending**. Build a new integration test using actual AppModule, ordinary authentication and existing policies. Compare baseline and a test-only declaration rehearsal. The vendor global guard stays false in both. Do not compare the rehearsal against a hypothetical enabled vendor guard or claim the result measures the entire migration from its pre-adoption revision.
+
+Use disposable loopback PostgreSQL with the existing `useTestDatabase()` guard, isolated synthetic accounts, current schema, identical runtime configuration and fixture data, and no production credentials. Use the same account capabilities and valid cookie/bearer credentials in both modes. Separate setup/cleanup from measurement. Warm the application and database pools. Alternate A/B then B/A within each scenario, serially, without concurrent mutation or background activity in the measured request. Exclude two warmups; collect 25 samples per scenario and mode. Repeat three independent runs for review; these small samples are diagnostic rather than a production SLO.
+
+| Scenario                                 | Credential                 | Expected status |
+| ---------------------------------------- | -------------------------- | --------------- |
+| GET /health/live                         | Guest                      | 200             |
+| GET /users/me                            | Athlete cookie             | 200             |
+| GET /v1/users/me                         | Athlete bearer             | 200             |
+| GET /v1/workouts?view=summary&limit=20   | Athlete bearer             | 200             |
+| GET /training-programs?limit=20          | Approved Trainer bearer    | 200             |
+| GET /v1/notifications/unread-count       | Athlete cookie             | 200             |
+| GET /auth/admin-session                  | Admin cookie               | 200             |
+| GET /v1/admin/notifications/unread-count | Authorized operator cookie | 200             |
+| GET /users/me                            | Guest                      | 401             |
+| GET /v1/auth/admin-session               | Ordinary bearer            | 401             |
+
+Reuse the real request-scoped counters emitted by `RequestContextMiddleware` and `RequestTimedPrismaPg`; correlate transiently using the server request ID. These count completed driver query/execute calls (including transaction control visible to the adapter), **not necessarily individual SQL statements**. Do not substitute process-global query events as request attribution. If exact Prisma event counts are needed, run a separate serial test with an explicitly instrumented client as in [performance-baseline.md](performance-baseline.md) and label the different methodology.
+
+Record min/p50/p95/max of full HTTP elapsed milliseconds, adapter calls and cumulative adapter time, status, count of errors, Node/PostgreSQL versions, fixture recipe, commit SHA and host class. The report contains numeric summaries and fixed scenario labels only; no SQL, bind values, credentials, request IDs, email addresses or response bodies. Verify actual status and response equivalence in memory, normalizing only dynamic request IDs/timestamps on errors. Keep latency informational on shared CI, not a noisy absolute gate.
+
+Proposed review criteria, requiring owner approval:
+
+- Zero unexpected response/status differences, zero unexpected 5xx, no missing policy or duplicated policy execution.
+- No increase in warmed p50/p95 adapter-call count on any matched scenario; explain any session-maintenance or transaction-control outlier, rerun with equivalent fixture state. Do not relax a security check to improve a metric.
+- Investigate any repeatable p95 HTTP regression greater than both 10% and 2 ms across three matched local runs. This is a proposed diagnostic threshold, not an approved production SLO.
+- Extend to representative populated fixtures and matched negative/mutation cases separately, and use the established load profile to assess concurrency. Never replay a successful non-idempotent mutation just to measure parity.
+
+## AUTHZ09.5b — Staging rehearsal and rollback
+
+Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr-monorepo.md](../operations/staging-ghcr-monorepo.md), [staging-two-release-rollback.md](../operations/staging-two-release-rollback.md) and [production-observability.md](../operations/production-observability.md).
+
+1. Record current main CI, separate staging identity, signed runtime and migration digests, database/Redis isolation, secret separation and backup/restore receipt. Require owner-approved rehearsal candidate; this plan does not enable the gate in a release.
+2. Establish baseline with existing staging runtime and synthetic fixtures. Health smoke alone is not authorization evidence.
+3. Use an isolated candidate build only after a reviewed change explicitly selects the intended declaration gate. Verify authentication-before-authorization ordering, unchanged local execution, public/optional behavior, ordinary and Admin realm separation and error/cache contracts. Run the negative matrix and representative writes with fresh fixtures. Never add a permissive fallback.
+4. Verify revocation across at least two independently running API instances against the same isolated staging PostgreSQL and Redis: ordinary logout/revocation, current Trainer capability withdrawal, Admin permission withdrawal and dedicated session revocation. Record which authority source is shared; configuration allowlist changes require coordinated configuration on both instances, not an invented distributed grant service.
+5. Capture matched request/DB metrics and sanitized audit records, health, error rate, readiness and rate-limit observations. Use actual observed SLO criteria already defined in the operations documents. Do not infer a performance win from green CI.
+6. Stop the rehearsal on any authorization escalation, data leak, unexpected 401/403, repeated policy execution, significant measured regression or inconsistent revocation. Preserve sanitized evidence and isolate the candidate; do not change permissions to force a pass.
+7. Rehearse runtime-only rollback to the previous signed immutable digest using the existing two-release workflow. No reverse Prisma migration, destructive reset, production restore or mutable tag. Verify health, old-session compatibility, representative denied/allowed requests and unchanged synthetic data after rollback. Without two signed releases and an actual successful rollback receipt, this gate is not satisfied.
+
+## Owner decision record
+
+| Gate                                      | Status                         |
+| ----------------------------------------- | ------------------------------ |
+| AUTHZ-specific performance implementation | Pending                        |
+| Three matched performance reports         | Pending                        |
+| Residual behavioral coverage mapping      | Pending                        |
+| Multi-instance revocation                 | Pending                        |
+| Signed staging rehearsal                  | Pending                        |
+| Signed runtime rollback                   | Pending                        |
+| Global declaration/guard decision         | HOLD — separate owner approval |
+| AUTHZ10 / Beta acceptance                 | NO-GO                          |
+
+Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
