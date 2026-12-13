@@ -67,6 +67,7 @@ jobs:
           image="$(docker image inspect --format '{{.Id}}' "$tag")"
           bash infra/recovery/pgbackrest/verify.sh "$image" | tee release/rehearsal.log
           grep -Fq 'pgBackRest PASS:' release/rehearsal.log
+          grep -Fxq 'POSTGRES_ENTRYPOINT_UID_RESTART_PASS' release/rehearsal.log
           docker save "$tag" | gzip -n -6 > release/image.tar.gz
       - name: Generate candidate SPDX inventory
         uses: anchore/sbom-action@v0

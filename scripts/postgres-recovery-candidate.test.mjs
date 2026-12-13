@@ -29,6 +29,7 @@ test('database candidate is manual, exact-source and cannot publish packages or 
 
 test('exact rehearsed image is archived, scanned and signed', () => {
   assert.match(commands, /verify\.sh "\$image" \| tee release\/rehearsal\.log/);
+  assert.match(commands, /POSTGRES_ENTRYPOINT_UID_RESTART_PASS/);
   assert.match(commands, /docker save "\$tag"/);
   assert.match(commands, /validateSpdx/);
   assert.match(commands, /validateGrype/);
@@ -48,10 +49,15 @@ test('exact rehearsed image is archived, scanned and signed', () => {
   assert.equal(attest.with['subject-path'].trim(), 'release/image.tar.gz\nrelease/manifest.json');
 });
 
-test('runtime image preserves upstream entrypoint and fixture remains isolated', () => {
+test('runtime image replaces vulnerable UID helper and fixtures remain isolated', () => {
   const dockerfile = read('infra/recovery/pgbackrest/runtime.Dockerfile');
   assert.match(dockerfile, /^FROM postgres:17-alpine@sha256:[a-f0-9]{64}$/m);
   assert.match(dockerfile, /pgbackrest=2\.58\.0-r0/);
+  assert.match(dockerfile, /apk upgrade --no-cache/);
+  assert.match(dockerfile, /su-exec=0\.3-r0/);
+  assert.match(dockerfile, /rm \/usr\/local\/bin\/gosu/);
+  assert.match(dockerfile, /docker-ensure-initdb\.sh/);
+
   assert.match(dockerfile, /\/usr\/local\/bin\/postgres/);
   assert.doesNotMatch(dockerfile, /^(USER|ENTRYPOINT|CMD|ENV)\b/m);
   const fixture = read('infra/recovery/pgbackrest/verify.sh');
@@ -60,6 +66,11 @@ test('runtime image preserves upstream entrypoint and fixture remains isolated',
   assert.match(fixture, /--security-opt no-new-privileges/);
   assert.match(fixture, /src=\$work\/fixture\.sh,dst=\/fixture\.sh,readonly/);
   assert.match(fixture, /runtime\.Dockerfile/);
+  assert.match(fixture, /--network none --read-only --user root/);
+  assert.match(fixture, /entrypoint-fixture\.sh/);
+  const entrypoint = read('infra/recovery/pgbackrest/entrypoint-fixture.sh');
+  assert.match(entrypoint, /POSTGRES_ENTRYPOINT_UID_RESTART_PASS/);
+  assert.match(entrypoint, /SELECT id FROM entrypoint_fixture/);
 });
 
 test('failed scans preserve diagnostics without allowing attestation or candidate upload', () => {
