@@ -141,3 +141,91 @@ The existing nonroot PITR rehearsal remains mandatory. The official
 entrypoint and CMD metadata are retained, but the scripts are patched;
 this is not identical to the unmodified upstream image. Full candidate
 security scan and later live-volume compatibility remain separate gates.
+
+### VPS08c.1 — independently reviewed candidate and admission boundary
+
+Candidate run 49157221689, attempt 1, artifact 16694161937, source
+`c707be0b91709f479c65c06aecc064919a3152fb` passed all gates. The
+operator downloaded the GitHub ZIP, matched its API SHA-256, independently
+verified both archive and manifest attestations against the exact main
+source and signer workflow, then verified all four manifest-bound file
+hashes. The image config ID is
+`sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76`.
+This is **not** an OCI manifest digest. The reviewed identity is recorded
+in [postgres-recovery-admission.json](../../release/postgres-recovery-admission.json).
+The ZIP expires on 2027-01-12; preserve the verified archive and evidence
+in restricted operator storage before expiry.
+
+The read-only content validator is run after verifying both GitHub
+attestations and extracting the hash-verified ZIP in a private directory:
+
+```sh
+node scripts/postgres-recovery-admission.mjs \
+  infra/release/postgres-recovery-admission.json candidate.zip evidence
+```
+
+It checks exact source, run, image identity, archive and evidence hashes,
+SPDX and Grype structure, zero critical and ignored findings, and both
+rehearsal markers. This is not a signature verifier, registry publisher
+or live-volume admission command.
+
+The scan reported zero critical, one high, seven medium and one low
+match. CVE-2026-59850 is reported for libssh2 1.11.1-r4 through a
+libssh CPE with unknown version constraint; the advisory description
+refers to libssh, not libssh2. No fixed version was returned. Treat this
+as a suspected CPE mismatch, not a confirmed false positive or approved
+exception. Compare upstream/vendor package advisories and a fresh scan
+before publication; retain the finding and require explicit risk review.
+
+#### Publication and retention contract (not enabled)
+
+Reserve a separate package name
+`ghcr.io/sauron9521/ovranto-postgres-recovery`. Do not add the database
+image to the six-component application release or reuse its receipt.
+A future manually authorized publisher must verify the exact builder run,
+ZIP hash, archive and manifest attestations, evidence and loaded config
+ID before pushing. Use a unique source/run/attempt tag; refuse an
+existing tag with different identity. Verify the registry manifest by
+digest, resolve its config descriptor to the accepted image ID, attest
+the registry subject and produce a signed receipt binding the original
+candidate and registry digest. A tag or config ID is not a deployment
+reference. Do not publish or deploy from this change.
+
+All versions of the reserved database package, including untagged
+children, signatures and SBOM/referrers, are HOLD_ALL. No deletion
+automation exists. The current 16-package application inventory is a
+fixed historical scope, not a database inventory. Before any future
+publication, implement separate database inventory and immutable root
+registration with graph closure; any future retirement tooling must
+reject this package and unknown namespaces by default unless a separately
+reviewed database retirement contract exists.
+
+#### Private VPS transition acceptance (not executed)
+
+Read-only VPS inspection: current PostgreSQL 17.12 uses the same upstream
+base image, a named data volume, a staging-role init script, libc
+en_US.utf8 locale, wal_level=replica and archive_mode=off. All eight
+containers were healthy; about 32 MB of databases and 85 GB free disk.
+This is a point-in-time observation, not a restore test.
+
+Before cutover, obtain an explicitly approved consistent physical copy
+(e.g. authenticated pg_basebackup with WAL streaming), not a filesystem
+copy of a running PGDATA. Keep it on the private VPS in a restricted
+disposable volume. Validate PG_VERSION, UID/GID, locale/collation and
+extension compatibility, then boot the exact verified candidate against
+the copy in an isolated no-network container, with no host port or
+application traffic. Verify query and restart results, role/data
+integrity and absence of unexpected initialization. Do not attach the
+candidate to the active volume during rehearsal. Never export real data
+or credentials to CI. Record only sanitized acceptance evidence.
+
+Require an approved signed transition receipt, verified backup and
+independent recovery, explicit maintenance window, stopped writers,
+prior immutable image/config/volume recovery evidence, and operator
+rollback triggers. Preserve the previous image and data; after a failed
+transition stop the candidate, do not run two servers on one volume,
+and restore the verified previous state with a reviewed data-loss
+boundary. Do not enable archive_mode, WAL archiving, backup schedules,
+egress changes or public connector as part of admission. Verify those
+in a separate owner-approved operational rollout. Beta and production
+remain NO_GO.
