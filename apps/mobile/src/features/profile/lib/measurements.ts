@@ -42,11 +42,11 @@ const measurementReading = z
   .refine((row) => metrics.some((key) => row[key] !== null));
 
 export const historySchema = z.object({
-  data: measurementReading.array().max(10),
+  data: measurementReading.array().max(100),
   meta: z.object({
     total: z.number().int().nonnegative(),
     skip: z.number().int().nonnegative(),
-    take: z.literal(10),
+    take: z.number().int().min(1).max(100),
     totalPages: z.number().int().nonnegative(),
   }),
 });

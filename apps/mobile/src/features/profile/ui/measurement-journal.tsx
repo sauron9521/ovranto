@@ -1,15 +1,12 @@
-import { type ComponentRef, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { limits, metrics, type Measurement, type Metric, type Range } from '../lib/measurements';
-import {
-  journalApi,
-  JournalError,
-  type Change,
-  type JournalSession,
-} from '../model/measurement-api';
+import { JournalError, type Change, type JournalSession } from '../model/measurement-api';
+import { useJournalApi, journalKey } from '../model/use-journal-api';
 import { Action, useJournalStyles, useJournalText } from './measurement-controls';
 import { MeasurementChart } from './measurement-chart';
+import { MeasurementExport } from './measurement-export';
 import { MeasurementForm } from './measurement-form';
 
 type Editor = { kind: 'create' } | { kind: 'edit' | 'delete'; entry: Measurement };
@@ -35,12 +32,8 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
   const [metric, setMetric] = useState<Metric>('weightKg');
   const [range, setRange] = useState<Range>('30d');
   const [page, setPage] = useState(1);
-  const api = useMemo(
-    () => journalApi(client, { owner, getScopedApi, signOut }),
-    [client, owner, getScopedApi, signOut],
-  );
-  useLayoutEffect(() => api.attach(), [api]);
-  const key = ['account', owner, 'measurements'] as const;
+  const api = useJournalApi({ owner, getScopedApi, signOut });
+  const key = journalKey(owner);
   const options = { retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: true };
   const history = useQuery({
     ...options,
@@ -58,7 +51,8 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
     networkMode: 'always',
     gcTime: 0,
   });
-  const blocked = [history.error, trend.error, mutation.error].find(
+  const [exportDenied, setExportDenied] = useState<JournalError | null>(null);
+  const blocked = [history.error, trend.error, mutation.error, exportDenied].find(
     (e) => e instanceof JournalError && (e.code === 401 || e.code === 403 || e.code === 'changed'),
   );
 
@@ -220,6 +214,9 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
           <Text style={styles.heading} accessibilityRole="header">
             {t('history')}
           </Text>
+          {!history.isError && !!history.data?.meta.total && (
+            <MeasurementExport api={api} onDenied={setExportDenied} />
+          )}
           {history.isPaused ? (
             <Text style={styles.muted}>{t('offline')}</Text>
           ) : history.isPending || history.isFetching ? (

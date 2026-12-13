@@ -22,7 +22,10 @@ vi.mock('@/features/workouts/lib/use-rest-feedback', () => ({
 }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/features/auth', () => ({ useAuth: vi.fn() }));
-vi.mock('@/features/profile', () => ({ useAccountQuery: vi.fn() }));
+vi.mock('@/features/profile', async (original) => ({
+  ...(await original<typeof import('@/features/profile')>()),
+  useAccountQuery: vi.fn(),
+}));
 vi.mock('@/features/programs/model/program-assignments-query', () => ({
   useProgramAssignments: vi.fn(),
 }));
@@ -33,12 +36,15 @@ vi.mock('@/features/workouts/model/workouts-query', () => ({
   useWorkoutsQuery: vi.fn(),
 }));
 
+const getMeasurements = vi.fn();
 const refetchWorkouts = vi.fn();
 const refetchSummary = vi.fn();
 const refetchPrograms = vi.fn();
 
 function setAccount(role: 'ATHLETE' | 'TRAINER') {
   vi.mocked(useAuth).mockReturnValue({
+    signOut: vi.fn(),
+    getScopedApi: () => ({ GET: getMeasurements }),
     capabilities: { athlete: role === 'ATHLETE', trainer: role === 'TRAINER', admin: false },
     account: {
       id: 'account-1',
@@ -87,6 +93,7 @@ function SeedWorkout() {
 
 function renderHome(active = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(['account', 'me', 'account-1'], { id: 'account-1' });
   return render(
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="uk" messages={getMobileMessages('uk')}>
@@ -108,6 +115,20 @@ describe('HomeScreen real athlete dashboard', () => {
     vi.clearAllMocks();
     const profileQuery = { data: undefined } as ReturnType<typeof useAccountQuery>;
     vi.mocked(useAccountQuery).mockReturnValue(profileQuery);
+    getMeasurements.mockImplementation(async (path: string) => ({
+      response: { status: 200 },
+      data: path.endsWith('/statistics')
+        ? {
+            metric: 'weightKg',
+            unit: 'kg',
+            range: '30d',
+            asOf: '2026-10-01T12:00:00Z',
+            series: [],
+            latest: null,
+            changes: {},
+          }
+        : { data: [], meta: { total: 0, skip: 0, take: 3, totalPages: 0 } },
+    }));
     prepareAthlete();
   });
 
@@ -124,6 +145,13 @@ describe('HomeScreen real athlete dashboard', () => {
     });
     await fireEvent.press(view.getByTestId('home-create-workout'));
     expect(push).toHaveBeenCalledWith('/workouts/new');
+  });
+
+  it('opens the journal for an athlete with no measurements', async () => {
+    const view = await renderHome();
+    expect(await view.findByText('Ще немає замірів.')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('home-measurement-journal'));
+    expect(push).toHaveBeenCalledWith('/profile/measurements');
   });
 
   it('shows the local active workout shortcut and countdown on Home', async () => {
@@ -143,6 +171,8 @@ describe('HomeScreen real athlete dashboard', () => {
     expect(useWorkoutSummary).not.toHaveBeenCalled();
     expect(view.queryByTestId('home-create-workout')).toBeNull();
     expect(view.queryByTestId('home-progress')).toBeNull();
+    expect(view.queryByTestId('home-measurements')).toBeNull();
+    expect(getMeasurements).not.toHaveBeenCalled();
     await fireEvent.press(view.getByTestId('home-profile'));
     expect(push).toHaveBeenCalledWith('/profile');
   });

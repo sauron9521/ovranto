@@ -440,6 +440,22 @@ review the refreshed history before entering another change. A stale
 response cannot end a newer session. HTTP 403 hides the journal without
 signing out.
 
+Home shows the 30-day weight trend and three most recent entries for
+athletes. The summary cache excludes notes. Open the journal for all metrics.
+
+Choose CSV or JSON in a nonempty journal to export the full history,
+including private notes and UTC timestamps. Select a trusted destination.
+CSV uses a UTF-8 BOM and prefixes formula-like text with an apostrophe.
+JSON preserves the original notes and null values. The app reads pages of
+100 into memory and lets you cancel during preparation. Retry if the count
+changes or a page is inconsistent. Avoid editing during export because
+the API cannot guarantee a single snapshot across pages.
+
+Expo Web downloads the file. Android and iOS open the system share sheet
+and require a native build with `expo-sharing`. Temporary cache files are
+removed on a best-effort basis. Android allows a minute for the receiving
+app to open the file. A later export retries cleanup of older files.
+
 ## Editing the athlete or trainer profile
 
 The authenticated `/profile/edit` route offers display name, first and last

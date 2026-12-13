@@ -5,6 +5,7 @@ import type { createMobileApi } from '@/shared/api/client';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import {
   historySchema,
+  metrics,
   limits,
   statisticsSchema,
   utcDay,
@@ -69,21 +70,23 @@ export function journalApi(client: QueryClient, session: JournalSession) {
     return result;
   }
 
-  async function history(page: number, signal: AbortSignal) {
+  async function history(page: number, signal: AbortSignal, limit: 3 | 10 | 100 = 10) {
     const result = await request(200, signal, (api) =>
       readCompatibleApiRoute('/v1/body-measurements', signal, (v1) =>
         api.GET(v1 ? '/v1/body-measurements' : '/body-measurements', {
           signal,
-          params: { query: { page, limit: 10 } },
+          params: { query: { page, limit } },
         }),
       ),
     );
     const { data } = historySchema.safeParse(result.data);
     if (
       !data ||
-      data.meta.skip !== (page - 1) * 10 ||
-      data.meta.totalPages !== Math.ceil(data.meta.total / 10) ||
-      data.data.length !== Math.max(0, Math.min(10, data.meta.total - data.meta.skip)) ||
+      data.meta.take !== limit ||
+      data.meta.skip !== (page - 1) * limit ||
+      data.meta.totalPages !== Math.ceil(data.meta.total / limit) ||
+      data.data.length !== Math.max(0, Math.min(limit, data.meta.total - data.meta.skip)) ||
+      data.data.some((row, i, rows) => i > 0 && row.measuredAt > rows[i - 1]!.measuredAt) ||
       new Set(data.data.map((row) => row.id)).size !== data.data.length
     )
       throw new JournalError('invalid');
@@ -115,6 +118,24 @@ export function journalApi(client: QueryClient, session: JournalSession) {
     )
       throw new JournalError('invalid');
     return data;
+  }
+
+  async function summary(signal: AbortSignal) {
+    const [recent, weight] = await Promise.all([
+      history(1, signal, 3),
+      trend('weightKg', '30d', signal),
+    ]);
+    if (!current() || signal.aborted) throw new JournalError('changed');
+    // Do not place journal notes or audit fields in the Home query cache.
+    const readings = recent.data.map((row) => ({
+      id: row.id,
+      measuredAt: row.measuredAt,
+      values: metrics.flatMap((metric) => {
+        const value = row[metric];
+        return value === null ? [] : [{ metric, value }];
+      }),
+    }));
+    return { readings, weight };
   }
 
   async function write(change: Change) {
@@ -149,5 +170,5 @@ export function journalApi(client: QueryClient, session: JournalSession) {
     if (result.data?.id !== change.id) throw new JournalError('invalid');
   }
 
-  return { history, trend, write, current, attach };
+  return { history, summary, trend, write, current, attach };
 }
