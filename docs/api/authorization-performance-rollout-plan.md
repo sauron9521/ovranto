@@ -115,17 +115,30 @@ This test configures loopback Redis and does not reset its state, but throttling
 pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-cross-instance.integration.e2e-spec.ts
 ```
 
+### Separate-process HTTP rehearsal (opt-in)
+
+The same-process suite was accepted at PR #1712 ([CI](https://github.com/sauron9521/ovranto/actions/runs/49128661075), [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/49128661067)). The additional `authorization-process.integration.e2e-spec.ts` suite runs the baseline in the test process and a separately started, compiled AppModule with the declaration guard in a distinct child PID, both listening on ephemeral loopback ports. Real HTTP requests cross the process boundary. The child starts with an explicitly supplied test environment in an empty temporary directory, receives no production configuration or credentials, disables dispatch/email/retention and is stopped by the test owner. Both apps retain real PostgreSQL-backed session, token and feature policy execution. Redis is configured; this is not Redis failover or distributed cache invalidation evidence.
+
+From a clean checkout at the exact candidate SHA, generate Prisma, prepare the usual migrated disposable loopback test database and Redis, build the API, then explicitly run:
+
+```sh
+pnpm --filter @ovranto/api build
+AUTHZ_PROCESS_REHEARSAL=1 pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-process.integration.e2e-spec.ts
+```
+
+Require all three tests and teardown to pass. The scenarios cover ordinary logout through the child, immediate session/refresh-family denial from both processes (with the documented access-JWT TTL), Trainer capability withdrawal in the parent DB connection, and Admin-only session revocation through the baseline. They do not establish live configuration propagation, distributed load, signed candidate identity or rollback. Use original run output and the exact clean build SHA as evidence; the ordinary hosted E2E run skips this opt-in suite, so green CI alone does not satisfy this gate. No staging or production deployment is authorized by this test.
+
 ## Owner decision record
 
-| Gate                                      | Status                                                      |
-| ----------------------------------------- | ----------------------------------------------------------- |
-| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                      |
-| Three matched performance reports         | First CI receipt only; matched review pending               |
-| Residual behavioral coverage mapping      | Pending                                                     |
-| Multi-instance revocation                 | Two-app test added; CI and separate-process staging pending |
-| Signed staging rehearsal                  | Pending                                                     |
-| Signed runtime rollback                   | Pending                                                     |
-| Global declaration/guard decision         | HOLD — separate owner approval                              |
-| AUTHZ10 / Beta acceptance                 | NO-GO                                                       |
+| Gate                                      | Status                                                          |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                          |
+| Three matched performance reports         | First CI receipt only; matched review pending                   |
+| Residual behavioral coverage mapping      | Pending                                                         |
+| Multi-instance revocation                 | Two-app CI passed; opt-in process execution and staging pending |
+| Signed staging rehearsal                  | Pending                                                         |
+| Signed runtime rollback                   | Pending                                                         |
+| Global declaration/guard decision         | HOLD — separate owner approval                                  |
+| AUTHZ10 / Beta acceptance                 | NO-GO                                                           |
 
 Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
