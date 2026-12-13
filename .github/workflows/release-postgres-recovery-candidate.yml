@@ -84,6 +84,18 @@ jobs:
           severity-cutoff: critical
           output-format: json
           output-file: release/candidate.grype.json
+      # Diagnostic evidence is not a signed candidate and grants no publication authority.
+      - name: Preserve security diagnostics even on scan failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgres-recovery-security-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            release/candidate.spdx.json
+            release/candidate.grype.json
+            release/rehearsal.log
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Bind exact image and evidence in candidate manifest
         run: |
           set -euo pipefail
