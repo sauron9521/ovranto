@@ -40,5 +40,5 @@ export default async function WorkoutsPage() {
     );
   }
 
-  return <WorkoutsList />;
+  return <WorkoutsList key={session.user.id} owner={session.user.id} />;
 }

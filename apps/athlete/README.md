@@ -266,6 +266,18 @@ correcting actual set results while it is IN_PROGRESS. These writes go through
 the typed same-origin API; the backend enforces ownership and state transitions.
 No browser token storage.
 
+On **Workouts → Completed**, use **Download CSV** or **Download JSON** to
+save all completed workouts, including those outside the current page. The
+browser reads fresh pages of 20, checks the signed-in account after every
+page and prepares the file in memory. Cancel, change filters or leave the
+page to stop. The API does not guarantee a snapshot across concurrent edits.
+
+Web and Mobile use the same version 1 format. Times are UTC. JSON preserves
+exact decimal strings and nulls. CSV includes one row per recorded set and
+a row for each workout without recorded sets. Formula-like text gets a
+leading apostrophe. Both formats omit identifiers, notes, planned targets
+and skipped or pending sets.
+
 When a status filter has no results, athletes can reset it and return to the first
 page. The calendar shows a chronological agenda on narrow screens and a Monday-first
 month grid on wide screens. Both use the same scheduled workouts, device-local

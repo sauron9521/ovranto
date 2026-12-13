@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { prepareWorkoutHistory } from '@/features/workouts/model/workout-history-export';
+import { prepareWorkoutHistory } from '@ovranto/api-client/history-export';
 
 const owner = '115c15a1-9a08-4817-bcca-0ec0111353cf';
 const result = {
@@ -189,7 +189,7 @@ it.each([
       break;
   }
   GET.mockResolvedValueOnce(batch()).mockResolvedValueOnce(last);
-  await expect(prepare()).rejects.toMatchObject({ code: 'invalid' });
+  await expect(prepare()).rejects.toMatchObject({ code: kind === 'foreign' ? 'owner' : 'invalid' });
 });
 it('handles an empty journal without emitting a file', async () => {
   GET.mockResolvedValueOnce(batch(0, 0));

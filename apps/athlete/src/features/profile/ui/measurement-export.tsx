@@ -1,22 +1,10 @@
+import { downloadFile } from '@shared/lib/download-file';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@shared/ui/button';
 import { exportMeasurements } from '../api/measurement-export';
 import { MeasurementError } from '../api/measurements';
 import type { ExportFormat } from '../lib/measurement-export';
-
-function download(blob: Blob, format: ExportFormat) {
-  const link = document.createElement('a');
-  link.download = 'ovranto-measurements-' + new Date().toISOString().slice(0, 10) + '.' + format;
-  link.href = URL.createObjectURL(blob);
-  try {
-    document.body.append(link);
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
-  }
-}
 
 export function MeasurementExport({
   owner,
@@ -48,7 +36,11 @@ export function MeasurementExport({
       const file = await exportMeasurements(owner, format, request.signal, (count, total) =>
         setProgress({ count, total }),
       );
-      if (!request.signal.aborted) download(file, format);
+      if (!request.signal.aborted)
+        downloadFile(
+          file,
+          'ovranto-measurements-' + new Date().toISOString().slice(0, 10) + '.' + format,
+        );
     } catch (cause) {
       if (request.signal.aborted) return;
       if (cause instanceof MeasurementError) {

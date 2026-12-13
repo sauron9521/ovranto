@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 
 import { workoutListQueryOptions, WorkoutListRequestError } from '../api/workouts-list-query';
+import { WorkoutHistoryExport } from './workout-history-export';
 import { Button } from '@shared/ui/button';
 import {
   formatWorkoutDate,
@@ -37,7 +38,7 @@ type WorkoutsState =
   | { kind: 'error'; key: ReturnType<typeof getWorkoutListErrorKey> }
   | { kind: 'ready'; workouts: WorkoutListItem[]; total: number; totalPages: number };
 
-export function WorkoutsList() {
+export function WorkoutsList({ owner }: { owner: string }) {
   const t = useTranslations('web.workoutList');
   const templates = useTranslations('web.receivedTemplates');
   const own = useTranslations('web.ownTemplates');
@@ -48,15 +49,17 @@ export function WorkoutsList() {
   const [page, setPage] = useState(1);
   const query = useQuery(workoutListQueryOptions(filter, page));
 
+  const [denied, setDenied] = useState<401 | 403 | 'owner' | null>(null);
   const unauthenticated =
-    query.error instanceof WorkoutListRequestError && query.error.status === 401;
+    denied === 401 ||
+    (query.error instanceof WorkoutListRequestError && query.error.status === 401);
 
   useEffect(() => {
+    if (unauthenticated || denied) queryClient.clear();
     if (unauthenticated) {
-      queryClient.clear();
       router.replace('/login');
     }
-  }, [unauthenticated, queryClient, router]);
+  }, [unauthenticated, denied, queryClient, router]);
 
   function selectFilter(next: WorkoutFilter) {
     setFilter(next);
@@ -89,6 +92,15 @@ export function WorkoutsList() {
 
   // No cached private content is rendered after the server responds with 401.
   if (unauthenticated) return null;
+  if (denied)
+    return (
+      <main className="mx-auto max-w-5xl space-y-4 p-6">
+        <p role="alert">{denied === 'owner' ? t('accountChanged') : t('errorForbidden')}</p>
+        <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+          {t('retry')}
+        </Button>
+      </main>
+    );
 
   return (
     <main className="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:space-y-7 sm:px-6 sm:py-12">
@@ -156,6 +168,10 @@ export function WorkoutsList() {
           </p>
         )}
       </div>
+
+      {state.kind === 'ready' && filter === 'COMPLETED' && state.workouts.length > 0 && (
+        <WorkoutHistoryExport key={page} owner={owner} onDenied={setDenied} />
+      )}
 
       {state.kind === 'loading' && (
         <p role="status" className="rounded-xl border bg-card p-6 text-muted-foreground">
