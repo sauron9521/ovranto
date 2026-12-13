@@ -13,8 +13,12 @@ import { NotificationWorkerModule } from '../../../src/core/notifications/notifi
 import { OutboxDispatchRepository } from '../../../src/core/notifications/repositories/outbox-dispatch.repository.js';
 import { OutboxDispatchService } from '../../../src/core/notifications/services/outbox-dispatch.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Notification inbox HTTP + PostgreSQL', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Notification inbox HTTP + PostgreSQL: $mode', ({ candidate }) => {
   const path = '/notifications';
   const v1Path = '/v1' + path;
   const owner = randomUUID();
@@ -63,11 +67,18 @@ describe('Notification inbox HTTP + PostgreSQL', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Authorization rehearsal requires disposable loopback PostgreSQL');
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ThrottlerGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = module.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     enableUriVersioning(app);
     await app.init();
