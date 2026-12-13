@@ -20,7 +20,7 @@ The [migration inventory](authorization-migration-inventory.md) records AUTHZ09.
 
 ## AUTHZ09.5a — Paired performance harness
 
-Implementation and execution: **pending**. Build a new integration test using actual AppModule, ordinary authentication and existing policies. Compare baseline and a test-only declaration rehearsal. The vendor global guard stays false in both. Do not compare the rehearsal against a hypothetical enabled vendor guard or claim the result measures the entire migration from its pre-adoption revision.
+Implementation: test source in `apps/api/test/integration/auth/authorization-performance.integration.e2e-spec.ts`; execution and review of three matched runs remain **pending**. The suite uses actual AppModule, ordinary authentication and existing policies. Compare baseline and a test-only declaration rehearsal. The vendor global guard stays false in both. Do not compare the rehearsal against a hypothetical enabled vendor guard or claim the result measures the entire migration from its pre-adoption revision.
 
 Use disposable loopback PostgreSQL with the existing `useTestDatabase()` guard, isolated synthetic accounts, current schema, identical runtime configuration and fixture data, and no production credentials. Use the same account capabilities and valid cookie/bearer credentials in both modes. Separate setup/cleanup from measurement. Warm the application and database pools. Alternate A/B then B/A within each scenario, serially, without concurrent mutation or background activity in the measured request. Exclude two warmups; collect 25 samples per scenario and mode. Repeat three independent runs for review; these small samples are diagnostic rather than a production SLO.
 
@@ -48,6 +48,16 @@ Proposed review criteria, requiring owner approval:
 - Investigate any repeatable p95 HTTP regression greater than both 10% and 2 ms across three matched local runs. This is a proposed diagnostic threshold, not an approved production SLO.
 - Extend to representative populated fixtures and matched negative/mutation cases separately, and use the established load profile to assess concurrency. Never replay a successful non-idempotent mutation just to measure parity.
 
+### Collect and review reports
+
+From the monorepo root, with the usual migrated disposable loopback test PostgreSQL and test Redis configuration:
+
+```sh
+AUTHZ_PERF_REPORT=1 pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-performance.integration.e2e-spec.ts
+```
+
+The existing CI profile flag also emits one `AUTHZ_PERF_REPORT` JSON summary. The test registers the candidate only in one of two test-created AppModule instances; both keep the production adapter and local authorization. Two warmups and 25 recorded samples per mode across ten scenarios yield 540 requests per invocation, with alternating order. The fixture has three synthetic accounts, an approved Trainer profile and empty owned lists/inboxes; it does not represent a populated production workload. The throttler is replaced only in this isolated test to avoid rate-limit distortion. Each pair asserts response equality and the expected fixture projection; warmed p50/p95 database-call counts must match. Latency is diagnostic. The report records PostgreSQL version, Node version, host class and CI workflow SHA when available. Record the exact source SHA and host specification separately for local runs. The request-scoped adapter calls may include session maintenance and transaction control; they are not raw SQL statement counts.
+
 ## AUTHZ09.5b — Staging rehearsal and rollback
 
 Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr-monorepo.md](../operations/staging-ghcr-monorepo.md), [staging-two-release-rollback.md](../operations/staging-two-release-rollback.md) and [production-observability.md](../operations/production-observability.md).
@@ -62,15 +72,15 @@ Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr
 
 ## Owner decision record
 
-| Gate                                      | Status                         |
-| ----------------------------------------- | ------------------------------ |
-| AUTHZ-specific performance implementation | Pending                        |
-| Three matched performance reports         | Pending                        |
-| Residual behavioral coverage mapping      | Pending                        |
-| Multi-instance revocation                 | Pending                        |
-| Signed staging rehearsal                  | Pending                        |
-| Signed runtime rollback                   | Pending                        |
-| Global declaration/guard decision         | HOLD — separate owner approval |
-| AUTHZ10 / Beta acceptance                 | NO-GO                          |
+| Gate                                      | Status                           |
+| ----------------------------------------- | -------------------------------- |
+| AUTHZ-specific performance implementation | Implemented; CI evidence pending |
+| Three matched performance reports         | Pending                          |
+| Residual behavioral coverage mapping      | Pending                          |
+| Multi-instance revocation                 | Pending                          |
+| Signed staging rehearsal                  | Pending                          |
+| Signed runtime rollback                   | Pending                          |
+| Global declaration/guard decision         | HOLD — separate owner approval   |
+| AUTHZ10 / Beta acceptance                 | NO-GO                            |
 
 Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
