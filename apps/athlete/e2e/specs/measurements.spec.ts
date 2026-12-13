@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
+import { mockVisualDashboardAnalytics } from '../support/mock-visual-dashboard-analytics';
 import { expectNoAxeWcagViolations } from '../support/axe-wcag';
 
 const url = '/profile/measurements';
@@ -283,4 +284,122 @@ test('export can be cancelled and stops on access loss without downloading a fil
   await expect(page.locator('main article,main svg')).toHaveCount(0);
   await expect(page.getByText('private-message')).toHaveCount(0);
   expect(downloads).toBe(0);
+});
+
+test('dashboard shows the 30-day trend and three recent readings without notes', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockVisualDashboardAnalytics(page);
+  await mockStats(page);
+  const entries = [
+    {
+      ...initial,
+      id: '00000000-0000-4000-8000-000000000033',
+      measuredAt: '2026-10-20T17:00:00Z',
+      weightKg: null,
+      waistCm: 81.25,
+    },
+    initial,
+    {
+      ...initial,
+      id: '00000000-0000-4000-8000-000000000030',
+      measuredAt: '2026-10-17T15:00:00Z',
+      weightKg: 80.5,
+    },
+  ];
+  await page.route(api + '?*', (route) => {
+    const take = Number(new URL(route.request().url()).searchParams.get('limit'));
+    return route.fulfill({
+      json: { data: entries, meta: { total: 3, skip: 0, take, totalPages: 1 } },
+    });
+  });
+  await page.goto('/dashboard');
+  const summary = page.getByRole('region', { name: 'Body measurements' });
+  await expect(summary.getByRole('img', { name: 'Weight over 30 days' })).toBeVisible();
+  await expect(summary.getByText('-0.5 kg')).toBeVisible();
+  await expect(summary.locator('ol li')).toHaveCount(3);
+  await expect(summary.getByText('81.25 cm')).toBeVisible();
+  await expect(summary.getByText('0 %').first()).toBeVisible();
+  await expect(summary.getByText('First reading')).toHaveCount(0);
+  expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expectNoAxeWcagViolations(page);
+  const link = summary.getByRole('link', { name: 'Open measurement journal' });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/profile\/measurements$/);
+  await expect(page.getByText('First reading').first()).toBeVisible();
+});
+
+test('empty dashboard journal in Ukrainian never substitutes the profile weight', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL, 'uk');
+  await mockVisualDashboardAnalytics(page);
+  await page.goto('/dashboard');
+  const summary = page.getByRole('region', { name: 'Заміри тіла' });
+  await expect(summary.getByText('Ще немає замірів.')).toBeVisible();
+  await expect(summary.getByRole('img')).toHaveCount(0);
+  await expect(summary.getByRole('link', { name: 'Відкрити журнал замірів' })).toBeVisible();
+});
+
+test('dashboard retries a rate limited summary and hides both panels if access is denied', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await mockVisualDashboardAnalytics(page);
+  await mockStats(page);
+  let status = 429;
+  await page.route(api + '?*', (route) =>
+    route.fulfill({ status, json: { message: 'private-message' } }),
+  );
+  await page.goto('/dashboard');
+  const summary = page.getByRole('region', { name: 'Body measurements' });
+  await expect(summary.getByRole('alert')).toContainText('Too many requests');
+  await expect(summary.getByRole('img')).toHaveCount(0);
+  status = 403;
+  await summary.getByRole('button', { name: 'Retry loading measurements' }).click();
+  await expect(summary).toHaveCount(0);
+  await expect(page.getByText('private-message')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Quick access' })).toBeVisible();
+});
+
+test('trainer dashboard makes no measurement requests', async ({ page }) => {
+  const response = await page.request.post('/backend/v1/auth/login', {
+    data: { email: 'trainer@example.test', password: 'TestPassword123!' },
+  });
+  expect(response.ok()).toBe(true);
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/body-measurements')) calls.push(r.url());
+  });
+  await page.goto('/dashboard');
+  await expect(page.locator('#dashboard-shortcuts')).toBeVisible();
+  await expect(page.locator('#dashboard-measurements')).toHaveCount(0);
+  expect(calls).toEqual([]);
+});
+
+test('dashboard shows circumference readings even when no weight has been logged', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL, 'uk');
+  await mockVisualDashboardAnalytics(page);
+  await page.route(api + '?*', (route) =>
+    route.fulfill({
+      json: {
+        data: [{ ...initial, weightKg: null, bodyFatPct: null, waistCm: 82.25 }],
+        meta: { total: 1, take: 3, skip: 0, totalPages: 1 },
+      },
+    }),
+  );
+  await page.goto('/dashboard');
+  const summary = page.getByRole('region', { name: 'Заміри тіла' });
+  await expect(summary.getByText('Вагу ще не записано.')).toBeVisible();
+  await expect(summary.getByText('82,25 см')).toBeVisible();
+  await expect(summary.getByRole('img')).toHaveCount(0);
 });

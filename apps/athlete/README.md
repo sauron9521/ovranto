@@ -171,6 +171,21 @@ Client-side guards allow PNG/JPEG/WebP up to 2 MiB, while the API remains
 authoritative for image content validation and dimensions. No bearer tokens,
 image blobs, or arbitrary upstream errors are stored or logged. No new packages.
 
+## Dashboard measurements
+
+The Athlete dashboard pairs a 30-day weight chart with the three most
+recent journal entries, including entries without a weight. It uses the
+journal's UTC daily series and rolling baseline. Recent entries use device
+time. The last recorded weight may predate the chart window. The profile
+weight is independent and never fills gaps in the journal.
+
+The dashboard requests one bounded history page and one weight series
+after the browser account matches the server athlete. It checks the
+account again after both reads. Only the validated readings and trend
+enter the owner-scoped query cache. Notes stay in the journal. Refetching
+hides stale readings, and access loss hides both panels. The journal link
+opens `/profile/measurements` for the full history, edits and downloads.
+
 ## Body measurement history
 
 Open `/profile/measurements` from the signed-in profile. This owner-only

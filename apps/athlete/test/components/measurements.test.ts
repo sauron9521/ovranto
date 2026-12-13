@@ -9,7 +9,12 @@ import {
   type Measurement,
   type Trend,
 } from '@features/profile/lib/measurements';
-import { historyOptions, trendOptions, writeMeasurement } from '@features/profile/api/measurements';
+import {
+  historyOptions,
+  measurementSummaryOptions,
+  trendOptions,
+  writeMeasurement,
+} from '@features/profile/api/measurements';
 
 const { account, get, post, patch, remove } = vi.hoisted(() => ({
   account: vi.fn(),
@@ -232,4 +237,73 @@ test('does not start another page after cancellation', async () => {
     exportMeasurements(owner, 'csv', controller.signal, () => controller.abort()),
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(get).toHaveBeenCalledOnce();
+});
+
+const summaryTrend = {
+  ...trend,
+  latest: trend.series.at(-1),
+  range: '30d',
+  changes: { '30d': { delta: null } },
+};
+function mockSummary(data: unknown[], total = data.length) {
+  get.mockImplementation(async (path: string) => ({
+    response: { status: 200 },
+    data: path.endsWith('/statistics')
+      ? summaryTrend
+      : { data, meta: { skip: 0, take: 3, total, totalPages: Math.ceil(total / 3) } },
+  }));
+}
+test('dashboard requests a bounded first page and one 30-day weight series, keeping private notes out of cache', async () => {
+  mockSummary(journal.slice(0, 3), 101);
+  const options = measurementSummaryOptions(owner);
+  const result = await client.fetchQuery(options);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(get).toHaveBeenCalledWith(
+    '/v1/body-measurements',
+    expect.objectContaining({ params: { query: { page: 1, limit: 3 } } }),
+  );
+  expect(get).toHaveBeenCalledWith(
+    '/v1/body-measurements/statistics',
+    expect.objectContaining({ params: { query: { metric: 'weightKg', range: '30d' } } }),
+  );
+  expect(result.recent).toHaveLength(3);
+  expect(result.recent[0]).toMatchObject({ weightKg: 81.25, bodyFatPct: 0 });
+  expect(result.recent[0]).not.toHaveProperty('notes');
+  expect(result.recent[0]).not.toHaveProperty('updatedAt');
+  expect(result.trend.latest).toEqual(summaryTrend.latest);
+  expect(account).toHaveBeenCalledOnce();
+  expect(client.getQueryData(measurementSummaryOptions('other').queryKey)).toBeUndefined();
+});
+
+test('dashboard rejects a different owner before caching any readings', async () => {
+  mockSummary([journal[0]]);
+  account.mockResolvedValue({ response: { status: 200 }, data: { id: 'switched' } });
+  const options = measurementSummaryOptions(owner);
+  await expect(client.fetchQuery(options)).rejects.toMatchObject({ changed: true });
+  expect(client.getQueryData(options.queryKey)).toBeUndefined();
+});
+
+test.each([401, 403, 429])(
+  'dashboard propagates account recheck failure %i without a partial result',
+  async (status) => {
+    mockSummary([journal[0]]);
+    account.mockResolvedValue({ response: { status } });
+    const options = measurementSummaryOptions(owner);
+    await expect(client.fetchQuery(options)).rejects.toMatchObject({ status });
+    expect(client.getQueryData(options.queryKey)).toBeUndefined();
+  },
+);
+
+test.each([
+  { rows: journal.slice(0, 4), total: 4 },
+  { rows: [journal[0]], total: 2 },
+  { rows: [journal[0], journal[0]], total: 2 },
+  { rows: [journal[0], { ...journal[1], measuredAt: '2025-02-01T00:00:00Z' }], total: 2 },
+  { rows: [{ ...journal[0], measuredAt: 'yesterday' }], total: 1 },
+  { rows: [{ ...journal[0], weightKg: 700 }], total: 1 },
+])('dashboard rejects malformed or incomplete recent entries %#', async ({ rows, total }) => {
+  mockSummary(rows, total);
+  await expect(client.fetchQuery(measurementSummaryOptions(owner))).rejects.toThrow(
+    'Measurement request failed',
+  );
 });

@@ -20,6 +20,25 @@ export const limits = {
 } as const satisfies Record<Metric, readonly [number, number, Statistics['unit']]>;
 export const metrics = Object.keys(limits) as Metric[];
 
+export const measurementTimestamp = z.iso
+  .datetime({ offset: true })
+  .transform((raw) => new Date(raw).toISOString());
+const numericFields = Object.fromEntries(
+  metrics.map((key) => {
+    const [min, max] = limits[key];
+    return [key, z.number().min(min).max(max).nullable()];
+  }),
+) as Record<Metric, z.ZodNullable<z.ZodNumber>>;
+
+// The dashboard only needs the time, row identity and measured values.
+export const measurementReading = z
+  .object({
+    id: z.uuid(),
+    measuredAt: measurementTimestamp,
+    ...numericFields,
+  })
+  .refine((row) => metrics.some((key) => row[key] !== null));
+
 export function localMinute(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
