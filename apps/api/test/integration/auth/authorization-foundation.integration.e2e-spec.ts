@@ -31,6 +31,7 @@ import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/p
 import { AdminInboxAuthorizationPolicy } from '#interfaces/admin/notifications/policies/admin-inbox-authorization.policy';
 import { WorkoutCreationAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-creation-authorization.policy';
 import { WorkoutEditAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-edit-authorization.policy';
+import { WorkoutLifecycleAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-lifecycle-authorization.policy';
 import { WorkoutReadAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-read-authorization.policy';
 import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
 import { ExerciseActorAuthorizationPolicy } from '#interfaces/shared/exercises/policies/exercise-actor-authorization.policy';
@@ -396,6 +397,24 @@ describe.each([
         createPolicy.mockClear();
         expect(await prisma.workout.count({ where })).toBe(1);
 
+        await compare(
+          () =>
+            create()
+              .set('Authorization', bearer)
+              .send({ ...body, title: 'Different request' }),
+          409,
+          'handler',
+          () => {
+            expect(createPolicy).toHaveBeenCalledExactlyOnceWith(principal);
+            createPolicy.mockClear();
+          },
+        );
+        expect(await prisma.workout.count({ where })).toBe(1);
+        expect(await prisma.workout.findUniqueOrThrow({ where: { id: workoutId } })).toMatchObject({
+          title: body.title,
+          athleteId: userId,
+        });
+
         const patch = (id: string) => http.patch(prefix + '/workouts/' + id);
         const changed = { title: 'Updated by owner' };
         await compare(() => patch(workoutId).send(changed), 401, 'guard');
@@ -439,6 +458,208 @@ describe.each([
       await prisma.workout.deleteMany({
         where: { athleteId: userId, exercises: { some: { exerciseId } } },
       });
+      await prisma.exercise.deleteMany({ where: { id: exerciseId } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: otherId } });
+    }
+  }, 30_000);
+
+  it('preserves lifecycle transitions and revision-fenced set writes with owner isolation', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const otherId = randomUUID();
+    const exerciseId = randomUUID();
+    const workoutIds: string[] = [];
+    const lifecycle = vi.spyOn(
+      app.get(WorkoutLifecycleAuthorizationPolicy),
+      'requireTransitionPersonalWorkout',
+    );
+    const edit = vi.spyOn(app.get(WorkoutEditAuthorizationPolicy), 'requireEditPersonalWorkout');
+    const principal = { realm: 'ordinary', id: userId, role: 'ATHLETE' };
+    const foreign = { realm: 'ordinary', id: otherId, role: 'ATHLETE' };
+    const assertLifecycle = (actor: typeof principal) => {
+      expect(lifecycle).toHaveBeenCalledExactlyOnceWith(actor);
+      lifecycle.mockClear();
+    };
+    const assertEdit = (actor: typeof principal) => {
+      expect(edit).toHaveBeenCalledExactlyOnceWith(actor);
+      edit.mockClear();
+    };
+    try {
+      await prisma.user.create({
+        data: {
+          id: otherId,
+          email: 'authz-lifecycle-other-' + suffix + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ATHLETE',
+        },
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      await prisma.exercise.create({
+        data: { id: exerciseId, name: 'AUTHZ lifecycle fixture ' + suffix, source: 'GLOBAL' },
+      });
+      for (const prefix of ['', '/v1']) {
+        const planned = await prisma.workout.create({
+          data: {
+            title: 'Lifecycle fixture',
+            athleteId: userId,
+            createdById: userId,
+            exercises: {
+              create: {
+                exerciseId,
+                exerciseNameSnapshot: 'Lifecycle exercise',
+                exerciseTypeSnapshot: 'STRENGTH',
+                sets: { create: { setNumber: 1, plannedReps: 8 } },
+              },
+            },
+          },
+          include: { exercises: { include: { sets: true } } },
+        });
+        workoutIds.push(planned.id);
+        const cancelled = await prisma.workout.create({
+          data: { title: 'Cancellation fixture', athleteId: userId, createdById: userId },
+        });
+        workoutIds.push(cancelled.id);
+        const setId = planned.exercises[0].sets[0].id;
+        const path = prefix + '/workouts/' + planned.id;
+        const cancelPath = prefix + '/workouts/' + cancelled.id + '/cancel';
+        const transition = (action: string) => http.post(path + '/' + action);
+        const setPath = path + '/sets/' + setId;
+        const result = { status: 'COMPLETED', actualReps: 8, expectedRevision: 0 };
+        const readWorkout = () => prisma.workout.findUniqueOrThrow({ where: { id: planned.id } });
+        const readSet = () => prisma.workoutSet.findUniqueOrThrow({ where: { id: setId } });
+
+        await compare(() => transition('start'), 401, 'guard');
+        await compare(
+          () => http.post(prefix + '/workouts/invalid/start').set('Cookie', cookie),
+          400,
+          'handler',
+        );
+        expect(lifecycle).not.toHaveBeenCalled();
+        await compare(
+          () => transition('start').set('Authorization', other),
+          404,
+          'handler',
+          () => assertLifecycle(foreign),
+        );
+        expect(await readWorkout()).toMatchObject({ status: 'PLANNED', startedAt: null });
+
+        await transition('start').set('Cookie', cookie).expect(200);
+        assertLifecycle(principal);
+        expect(await readWorkout()).toMatchObject({
+          athleteId: userId,
+          status: 'IN_PROGRESS',
+          startedAt: expect.any(Date),
+          completedAt: null,
+        });
+
+        await compare(
+          () => transition('start').set('Cookie', cookie),
+          400,
+          'handler',
+          () => assertLifecycle(principal),
+        );
+        await compare(
+          () => transition('complete').set('Cookie', cookie),
+          400,
+          'handler',
+          () => assertLifecycle(principal),
+        );
+        expect(await readWorkout()).toMatchObject({ status: 'IN_PROGRESS', completedAt: null });
+
+        await compare(() => http.patch(setPath).send(result), 401, 'guard');
+        await compare(
+          () =>
+            http
+              .patch(setPath)
+              .set('Cookie', cookie)
+              .send({ ...result, expectedRevision: -1 }),
+          400,
+          'handler',
+        );
+        expect(edit).not.toHaveBeenCalled();
+        await compare(
+          () => http.patch(setPath).set('Authorization', other).send(result),
+          404,
+          'handler',
+          () => assertEdit(foreign),
+        );
+        const untouched = await readSet();
+        expect(untouched).toMatchObject({ status: 'PENDING', revision: 0, actualReps: null });
+
+        const updated = await http
+          .patch(setPath)
+          .set('Authorization', bearer)
+          .send(result)
+          .expect(200);
+        assertEdit(principal);
+        expect(updated.body).toMatchObject({ id: setId, revision: 1, actualReps: 8 });
+        const saved = await readSet();
+        expect(saved).toMatchObject({ status: 'COMPLETED', revision: 1, actualReps: 8 });
+        await compare(
+          () =>
+            http
+              .patch(setPath)
+              .set('Cookie', cookie)
+              .send({ ...result, actualReps: 12 }),
+          409,
+          'handler',
+          () => assertEdit(principal),
+        );
+        expect(await readSet()).toEqual(saved);
+
+        await compare(
+          () => transition('complete').set('Authorization', other),
+          404,
+          'handler',
+          () => assertLifecycle(foreign),
+        );
+        expect(await readWorkout()).toMatchObject({ status: 'IN_PROGRESS', completedAt: null });
+        await transition('complete').set('Authorization', bearer).expect(200);
+        assertLifecycle(principal);
+        const completed = await readWorkout();
+        expect(completed).toMatchObject({
+          athleteId: userId,
+          status: 'COMPLETED',
+          completedAt: expect.any(Date),
+        });
+
+        await compare(
+          () => transition('complete').set('Cookie', cookie),
+          400,
+          'handler',
+          () => assertLifecycle(principal),
+        );
+        await compare(
+          () => transition('cancel').set('Cookie', cookie),
+          400,
+          'handler',
+          () => assertLifecycle(principal),
+        );
+        expect(await readWorkout()).toEqual(completed);
+
+        await compare(
+          () => http.post(cancelPath).set('Authorization', other),
+          404,
+          'handler',
+          () => assertLifecycle(foreign),
+        );
+        expect(await prisma.workout.findUniqueOrThrow({ where: { id: cancelled.id } })).toEqual(
+          cancelled,
+        );
+        await http.post(cancelPath).set('Cookie', cookie).expect(200);
+        assertLifecycle(principal);
+        expect(
+          await prisma.workout.findUniqueOrThrow({ where: { id: cancelled.id } }),
+        ).toMatchObject({
+          athleteId: userId,
+          status: 'CANCELLED',
+        });
+      }
+    } finally {
+      lifecycle.mockRestore();
+      edit.mockRestore();
+      await prisma.workout.deleteMany({ where: { id: { in: workoutIds } } });
       await prisma.exercise.deleteMany({ where: { id: exerciseId } });
       await app.get(TokenService).revokeAll(otherId);
       await prisma.user.deleteMany({ where: { id: otherId } });

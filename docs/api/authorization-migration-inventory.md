@@ -1389,3 +1389,24 @@ mutation, concurrent retry, lifecycle, multi-instance, or performance
 evidence. The vendor global guard remains disabled. Staging rehearsal,
 rollback evidence, and owner approval remain required before cutover.
 Rollback: revert the test and documentation changes.
+
+### AUTHZ09.4d–4e — Workout lifecycle, set revision and creation conflict parity
+
+Extend AUTHZ09.4c in both existing AppModule modes and both URI forms.
+Use fresh planned workouts with a pending set and a separate cancellation
+fixture. Verify the real lifecycle and edit policies receive the exact
+authenticated principal once per eligible request. Exercise guest/invalid
+input, foreign athlete denial, owner start, premature completion denial,
+set completion, stale revision conflict, successful completion, terminal
+transition denial and cancellation. Verify persisted ownership, states,
+timestamps and the complete set row after a stale revision attempt.
+A reused creation key with a changed payload must return 409 without
+creating a second workout or changing the original.
+
+Only replay deterministic rejected requests through the interceptor
+comparison helper; successful mutations run once. The existing rate-limit
+override and loopback disposable database restriction remain. This batch
+does not establish exhaustive domain coverage, simultaneous-request
+behavior, multi-instance performance or staging acceptance. No runtime
+guard, schema, OpenAPI, dependencies or deployment changes.
+Rollback: revert the test and documentation slice.
