@@ -101,17 +101,31 @@ Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr
 6. Stop the rehearsal on any authorization escalation, data leak, unexpected 401/403, repeated policy execution, significant measured regression or inconsistent revocation. Preserve sanitized evidence and isolate the candidate; do not change permissions to force a pass.
 7. Rehearse runtime-only rollback to the previous signed immutable digest using the existing two-release workflow. No reverse Prisma migration, destructive reset, production restore or mutable tag. Verify health, old-session compatibility, representative denied/allowed requests and unchanged synthetic data after rollback. Without two signed releases and an actual successful rollback receipt, this gate is not satisfied.
 
+### Shared-store cross-instance integration rehearsal
+
+The suite `apps/api/test/integration/auth/authorization-cross-instance.integration.e2e-spec.ts` exercises two separately initialized real AppModule instances in the same test process, with distinct Prisma and SessionService providers, shared disposable loopback PostgreSQL and configured test Redis. The second app adds only the unregistered declaration guard; the vendor global guard stays disabled. It tests both directions and URI versions:
+
+- Ordinary HTTP sign-out-everywhere removes both previously usable session cookies and invalidates the refresh family across both applications, while another user's session survives. An already issued short-lived stateless access JWT remains valid until its TTL; the test does not assert an immediate JWT blacklist that does not exist.
+- Current Trainer approval is withdrawn through the first Prisma connection and restored through the second. Both applications must observe the committed change with unchanged cookie/bearer credentials; ordinary account access remains valid. This is shared-store visibility, not an Admin review transaction test.
+- Explicitly change the operator allowlist on both instances: Admin Inbox denies the withdrawn operator while console eligibility and another operator remain intact. Restore configuration, revoke all caller Admin sessions through real HTTP, and verify both applications deny both stale credentials while ordinary credentials and another Admin survive.
+
+This test configures loopback Redis and does not reset its state, but throttling is overridden to avoid unrelated rate-limit distortion. It is **not** proof of cross-process isolation, distributed config propagation, Redis outage/failover, concurrent transaction races, live VPS rollout or signed rollback. Separate process/host staging evidence remains mandatory. Run with the existing test DB/Redis environment:
+
+```sh
+pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-cross-instance.integration.e2e-spec.ts
+```
+
 ## Owner decision record
 
-| Gate                                      | Status                                        |
-| ----------------------------------------- | --------------------------------------------- |
-| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded        |
-| Three matched performance reports         | First CI receipt only; matched review pending |
-| Residual behavioral coverage mapping      | Pending                                       |
-| Multi-instance revocation                 | Pending                                       |
-| Signed staging rehearsal                  | Pending                                       |
-| Signed runtime rollback                   | Pending                                       |
-| Global declaration/guard decision         | HOLD — separate owner approval                |
-| AUTHZ10 / Beta acceptance                 | NO-GO                                         |
+| Gate                                      | Status                                                      |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                      |
+| Three matched performance reports         | First CI receipt only; matched review pending               |
+| Residual behavioral coverage mapping      | Pending                                                     |
+| Multi-instance revocation                 | Two-app test added; CI and separate-process staging pending |
+| Signed staging rehearsal                  | Pending                                                     |
+| Signed runtime rollback                   | Pending                                                     |
+| Global declaration/guard decision         | HOLD — separate owner approval                              |
+| AUTHZ10 / Beta acceptance                 | NO-GO                                                       |
 
 Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
