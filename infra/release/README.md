@@ -165,3 +165,21 @@ dependencies must be considered across all retained groups. The report
 `package-retention-review.json` never authorizes deletion and cannot
 override the protection registry. No changes to release publication or
 staging gates.
+
+## PKG04a — blocked retirement dry-run
+
+Generate `package-retirement-dry-run.json` from the three same-run
+reports. Recompute the retention decision rather than accepting an
+edited report, record the exact input hashes, and list package names,
+version IDs, immutable digests, tags and other release dependencies
+for each retirement-review group. Deduplicate the summary across
+shared graph closures. All rows are HOLD, including review groups.
+
+The accepted PKG03 run 49112317492 reported eight groups, 252 held
+versions and five retirement-review groups. These review flags do
+not override the five-release window, minimum age, signed commissioning
+pair, or historical NM10 holds. Legacy cross-era and API-only publication
+retirement require separate review. No report is an executable deletion
+list. Owner approval, independent evidence readback, live consumers,
+OCI referrers/blobs and registry changes remain explicit blockers.
+No deletion endpoint, apply flag, credential expansion or schedule.
