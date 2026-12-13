@@ -11,7 +11,7 @@ import { MeasurementSummary } from '@/features/profile/ui/measurement-summary';
 import { summaryKey } from '@/features/profile/model/use-journal-api';
 
 const save = vi.hoisted(() => vi.fn());
-vi.mock('@/features/profile/model/save-measurements', () => ({ saveMeasurements: save }));
+vi.mock('@/shared/lib/save-export', () => ({ saveExport: save }));
 const GET = vi.fn();
 const session = { owner: 'athlete', getScopedApi: vi.fn(), signOut: vi.fn() };
 const key = accountQueryKeys.me(session.owner);

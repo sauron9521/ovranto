@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { saveMeasurements } from '@/features/profile/model/save-measurements';
-import { saveMeasurements as download } from '@/features/profile/model/save-measurements.web';
+import { saveExport } from '@/shared/lib/save-export';
+import { saveExport as download } from '@/shared/lib/save-export.web';
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 it('writes in the cache and removes the private file after the sheet closes', async () => {
-  await saveMeasurements(file, () => true);
+  await saveExport(file, () => true);
   expect(native.write).toHaveBeenCalledWith(file.content);
   expect(native.share).toHaveBeenCalledWith(
     'file:///cache/ovranto-measurements-2026-11-15-random.csv',
@@ -59,7 +59,7 @@ it('writes in the cache and removes the private file after the sheet closes', as
 it('gives Android receivers time to open the file and cleans up afterwards', async () => {
   vi.useFakeTimers();
   native.platform.OS = 'android';
-  await saveMeasurements(file, () => true);
+  await saveExport(file, () => true);
   expect(native.remove).not.toHaveBeenCalled();
   vi.advanceTimersByTime(60000);
   expect(native.remove).toHaveBeenCalledOnce();
@@ -72,12 +72,12 @@ it('prunes only old export files from the dedicated directory', async () => {
     { ...old, name: 'keep.csv' },
     { ...old, lastModified: Date.now() },
   ]);
-  await saveMeasurements(file, () => true);
+  await saveExport(file, () => true);
   expect(remove).toHaveBeenCalledOnce();
 });
 it('does not create a file when sharing is unavailable', async () => {
   native.available.mockResolvedValue(false);
-  await expect(saveMeasurements(file, () => true)).rejects.toThrow();
+  await expect(saveExport(file, () => true)).rejects.toThrow();
   expect(native.create).not.toHaveBeenCalled();
 });
 it('rechecks ownership before sharing and cleans up on cancellation', async () => {
@@ -85,7 +85,7 @@ it('rechecks ownership before sharing and cleans up on cancellation', async () =
   native.write.mockImplementation(() => {
     active = false;
   });
-  await saveMeasurements(file, () => active);
+  await saveExport(file, () => active);
   expect(native.share).not.toHaveBeenCalled();
   expect(native.remove).toHaveBeenCalledOnce();
 });
@@ -93,7 +93,7 @@ it.each(['share', 'write'] as const)('cleans up after a %s failure', async (step
   native[step].mockImplementation(() => {
     throw new Error('failed');
   });
-  await expect(saveMeasurements(file, () => true)).rejects.toThrow();
+  await expect(saveExport(file, () => true)).rejects.toThrow();
   expect(native.remove).toHaveBeenCalledOnce();
 });
 it('downloads only for the active session on web and releases the URL', async () => {

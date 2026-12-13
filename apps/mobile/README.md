@@ -341,6 +341,30 @@ and retry states are displayed, and 401 clears the local session. The athlete
 creation action remains available alongside the list. The older manual refresh
 button is also retained for accessibility and Maestro smoke tests.
 
+### Export completed workouts
+
+Under **Workouts → Completed**, choose **Export CSV** or **Export JSON**
+for the signed-in athlete’s entire completed history, including workouts
+beyond the visible list. Select a trusted destination. Expo Web downloads
+the file. Native builds use the same share sheet and temporary file cleanup
+as the measurement journal below.
+
+Schema version 1 records export time and completion times in UTC. JSON
+contains a `workouts` array ordered by completion time, newest first. Each
+entry follows the single-workout export's `workout` fields. Exact decimals
+are strings. Null completion dates sort last. CSV includes a UTF-8 BOM,
+one-based workout and exercise positions, and one row per completed set
+with kg, seconds and meters in the column names. Missing metrics are blank
+and formula-like text gets a leading apostrophe. A workout with no recorded
+sets still has a row. Both formats exclude notes, identifiers, targets,
+pending and skipped sets.
+
+The app requests fresh full workout pages of 20 outside the query cache,
+checks ownership and pagination, and prepares the file in memory. You can
+cancel before sharing. Leaving the filter or screen cancels preparation.
+The API does not provide a snapshot across pages. Avoid concurrent edits
+and refresh the list before retrying an inconsistent export.
+
 ## Workout detail and lifecycle
 
 The authenticated workouts list now opens an individual workout route.
