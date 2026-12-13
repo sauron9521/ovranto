@@ -14,6 +14,12 @@ import { reconcileWorkoutAfterUncertainWrite } from './workout-reconciliation';
 
 export { WorkoutSetOutcomeUnknownError } from '../lib/workout-set-write-outcome';
 
+export class WorkoutSetRequestError extends Error {
+  constructor(readonly code: 'offline' | 'unconfigured' | 'expired' | 'conflict' | 'failed') {
+    super(code);
+  }
+}
+
 export class WorkoutSetRateLimitError extends Error {
   constructor(readonly retryAfterSeconds: number) {
     super('Забагато запитів. Зачекайте перед повторним збереженням.');
@@ -32,9 +38,9 @@ export function useWorkoutSetMutation(workoutId: string) {
 
   return useMutation({
     mutationFn: async ({ setId, body }: { setId: string; body: SetBody }): Promise<SetResponse> => {
-      if (!onlineManager.isOnline()) throw new Error('Немає мережі. Підхід не надіслано.');
+      if (!onlineManager.isOnline()) throw new WorkoutSetRequestError('offline');
       const api = getApi();
-      if (!api) throw new Error('Не налаштовано адресу API.');
+      if (!api) throw new WorkoutSetRequestError('unconfigured');
       const patchSet = () =>
         api.PATCH('/v1/workouts/{id}/sets/{setId}', {
           params: { path: { id: workoutId, setId } },
@@ -50,7 +56,7 @@ export function useWorkoutSetMutation(workoutId: string) {
       }
       if (response.response.status === 401) {
         await signOut();
-        throw new Error('Сесію завершено. Увійдіть повторно.');
+        throw new WorkoutSetRequestError('expired');
       }
       if (response.response.status === 429) {
         const retryAfter = Number(response.response.headers.get('retry-after'));
@@ -62,11 +68,7 @@ export function useWorkoutSetMutation(workoutId: string) {
         throw new WorkoutSetOutcomeUnknownError();
       }
       if (response.response.status !== 200 || !response.data) {
-        throw new Error(
-          response.response.status === 409
-            ? 'Неможливо зберегти підхід у поточному стані тренування.'
-            : 'Не вдалося зберегти підхід.',
-        );
+        throw new WorkoutSetRequestError(response.response.status === 409 ? 'conflict' : 'failed');
       }
       return response.data;
     },

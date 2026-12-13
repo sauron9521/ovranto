@@ -9,6 +9,7 @@ const offline = read(`${flowRoot}workout-reconcile-offline-android.yaml`);
 const lost = read(`${flowRoot}workout-reconcile-lost-response.yaml`);
 const shared = read('../maestro/partials/open-seeded-workout.yaml');
 const nativeDocs = read('../docs/native-staging-smoke.md');
+const messages = read('../src/shared/i18n/mobile-messages.ts');
 const row = read('../src/screens/workouts/ui/workout-set-row.tsx');
 const screen = read('../src/screens/workouts/ui/workout-details-screen.tsx');
 
@@ -104,15 +105,21 @@ test('Android offline preflight is not misrepresented as a lost post-commit resp
 });
 
 test('reconciliation flows are bound to real UI labels and cannot falsely pass a normal 200 PATCH', () => {
-  expect(row).toContain('Підтвердити підхід');
-  expect(row).toContain('✓ Збережено');
+  expect(row).toContain("t('confirm')");
+  expect(row).toContain("'completed'");
+  expect(row).toContain("t('unverified')");
   expect(read('../src/features/workouts/model/workout-set-mutation.ts')).toContain(
+    "WorkoutSetRequestError('offline')",
+  );
+  expect(read('../src/features/workouts/model/use-workout-set-row.ts')).toContain("'verified'");
+  for (const label of [
+    'Підтвердити підхід',
+    '✓ Збережено',
     'Немає мережі. Підхід не надіслано.',
-  );
-  expect(row).toContain('Запис міг бути збережений.');
-  expect(read('../src/features/workouts/model/use-workout-set-row.ts')).toContain(
+    'Запис міг бути збережений.',
     'Стан отримано із сервера.',
-  );
+  ])
+    expect(messages).toContain(label);
   expect(screen).toContain('canonicalReadVersion={details.canonicalReadVersion}');
   expect(lost).toMatch(/extendedWaitUntil:[\s\S]*?Стан отримано із сервера\.\*/);
   expect(lost).toContain('operator must independently verify exactly ONE PATCH');

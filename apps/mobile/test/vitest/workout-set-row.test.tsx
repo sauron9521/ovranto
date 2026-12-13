@@ -1,9 +1,10 @@
 import { IntlProvider } from 'react-intl';
 import { getMobileMessages } from '@/shared/i18n/mobile-messages';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render as renderNative, waitFor } from '@testing-library/react-native';
 
 import {
+  WorkoutSetRequestError,
   useWorkoutSetMutation,
   WorkoutSetOutcomeUnknownError,
 } from '@/features/workouts/model/workout-set-mutation';
@@ -15,10 +16,19 @@ vi.mock('@/features/workouts/model/workout-set-mutation', async (importOriginal)
 }));
 
 const mutateAsync = vi.fn();
+const render = (element: React.ReactElement) =>
+  renderNative(element, {
+    wrapper: ({ children }) => (
+      <IntlProvider locale="uk" messages={getMobileMessages('uk')}>
+        {children}
+      </IntlProvider>
+    ),
+  });
 
 const set = {
   id: 'set-1',
   setNumber: 1,
+  revision: 0,
   status: 'PENDING',
   plannedReps: 8,
   plannedWeightKg: '60',
@@ -35,6 +45,167 @@ describe('WorkoutSetRow (React Native)', () => {
       isPending: false,
       isError: false,
     } as unknown as ReturnType<typeof useWorkoutSetMutation>);
+  });
+
+  it('records a timed distance set, keeps targets separate and displays the server result in English', async () => {
+    const run = {
+      ...set,
+      revision: 7,
+      plannedReps: null,
+      plannedWeightKg: null,
+      plannedDurationSeconds: 60,
+      plannedDistanceMeters: '250',
+      targetRpe: '8',
+      targetRir: 2,
+    };
+    mutateAsync.mockResolvedValue({
+      ...run,
+      status: 'COMPLETED',
+      revision: 8,
+      actualDurationSeconds: 65,
+      actualDistanceMeters: '250.5',
+      restSeconds: 0,
+      rpe: '7.5',
+      rir: 0,
+      notes: 'Intervals',
+    });
+    const view = await render(
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutSetRow workoutId="workout-1" set={run} editable />
+      </IntlProvider>,
+    );
+    expect(view.getByText('Plan: 60 s · 250 m · RPE 8 · RIR 2')).toBeTruthy();
+    expect(view.getByTestId('set-duration-set-1').props.value).toBe('60');
+    expect(view.getByTestId('set-distance-set-1').props.value).toBe('250');
+    expect(view.getByTestId('set-rpe-set-1').props.value).toBe('');
+    expect(view.getByTestId('set-rir-set-1').props.value).toBe('');
+    expect(view.queryByTestId('set-reps-set-1')).toBeNull();
+    await fireEvent.press(view.getByTestId('set-more-set-1'));
+    for (const [key, value] of Object.entries({
+      duration: '65',
+      distance: '250,5',
+      rest: '0',
+      rpe: '7.5',
+      rir: '0',
+      notes: ' Intervals ',
+    })) {
+      await fireEvent.changeText(view.getByTestId('set-' + key + '-set-1'), value);
+    }
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
+        setId: 'set-1',
+        body: {
+          status: 'COMPLETED',
+          expectedRevision: 7,
+          actualReps: null,
+          actualWeightKg: null,
+          actualDurationSeconds: 65,
+          actualDistanceMeters: 250.5,
+          restSeconds: 0,
+          rpe: 7.5,
+          rir: 0,
+          notes: 'Intervals',
+        },
+      }),
+    );
+    expect(view.getByText('Result: 65 s · 250.5 m · RPE 7.5 · RIR 0 · Rest 0 s')).toBeTruthy();
+    expect(view.getByText('Intervals')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('set-edit-set-1'));
+    expect(view.getByTestId('set-duration-set-1').props.value).toBe('65');
+  });
+
+  it('validates optional fields after collapse and never writes invalid input', async () => {
+    const view = await render(<WorkoutSetRow workoutId="workout-1" set={set} editable />);
+    await fireEvent.press(view.getByTestId('set-more-set-1'));
+    await fireEvent.changeText(view.getByTestId('set-rpe-set-1'), '10.1');
+    await fireEvent.press(view.getByTestId('set-more-set-1'));
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() =>
+      expect(view.getByText('Введіть від 1 до 10, до одного десяткового знака.')).toBeTruthy(),
+    );
+    expect(view.getByTestId('set-rpe-set-1').props.value).toBe('10.1');
+    await fireEvent.changeText(view.getByTestId('set-rpe-set-1'), '9');
+    await waitFor(() => expect(view.queryByText(/Введіть від 1 до 10,/)).toBeNull());
+    expect(view.getByTestId('set-rpe-set-1').props.value).toBe('9');
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('preserves saved nulls on edit, restores cancelled notes and sends deliberate clears', async () => {
+    const saved = {
+      ...set,
+      status: 'COMPLETED' as const,
+      revision: 4,
+      actualDurationSeconds: 90,
+      notes: 'Before',
+      rir: 0,
+      restSeconds: 0,
+    };
+    const view = await render(<WorkoutSetRow workoutId="workout-1" set={saved} editable />);
+    await fireEvent.press(view.getByTestId('set-edit-set-1'));
+    await fireEvent.changeText(view.getByTestId('set-notes-set-1'), 'Discard');
+    await fireEvent.press(view.getByTestId('set-edit-cancel-set-1'));
+    await fireEvent.press(view.getByTestId('set-edit-set-1'));
+    expect(view.getByTestId('set-notes-set-1').props.value).toBe('Before');
+    for (const key of ['notes', 'duration', 'rir', 'rest'])
+      await fireEvent.changeText(view.getByTestId('set-' + key + '-set-1'), '');
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
+        setId: set.id,
+        body: {
+          status: 'COMPLETED',
+          expectedRevision: 4,
+          actualReps: null,
+          actualWeightKg: null,
+          actualDurationSeconds: null,
+          notes: null,
+          rir: null,
+          restSeconds: null,
+        },
+      }),
+    );
+  });
+
+  it('keeps extra fields across an unrelated refresh and skips with only the current revision', async () => {
+    const row = (snapshot: number) => (
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={{ ...set, revision: 9 }}
+        editable
+        canonicalSnapshotAt={snapshot}
+      />
+    );
+    const view = await render(row(100));
+    await fireEvent.press(view.getByTestId('set-more-set-1'));
+    await fireEvent.changeText(view.getByTestId('set-notes-set-1'), 'Keep during refresh');
+    await view.rerender(row(101));
+    expect(view.getByTestId('set-notes-set-1').props.value).toBe('Keep during refresh');
+    await fireEvent.press(view.getByTestId('set-skip-set-1'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
+        setId: set.id,
+        body: { status: 'SKIPPED', expectedRevision: 9 },
+      }),
+    );
+  });
+
+  it('localizes conflicting writes without exposing transport errors', async () => {
+    vi.mocked(useWorkoutSetMutation).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+      isError: true,
+      error: new WorkoutSetRequestError('conflict'),
+    } as unknown as ReturnType<typeof useWorkoutSetMutation>);
+    const view = await render(
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutSetRow workoutId="workout-1" set={set} editable />
+      </IntlProvider>,
+    );
+    expect(
+      view.getByText('The set or workout changed. Refresh the workout and review the result.'),
+    ).toBeTruthy();
+    expect(mutateAsync).not.toHaveBeenCalled();
   });
 
   it('reports saved-set edit start, cancel, successful save and cleanup to the workout guard', async () => {
@@ -84,7 +255,7 @@ describe('WorkoutSetRow (React Native)', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
         setId: 'set-1',
-        body: { status: 'COMPLETED', actualReps: 6, actualWeightKg: 72.5 },
+        body: { status: 'COMPLETED', expectedRevision: 0, actualReps: 6, actualWeightKg: 72.5 },
       }),
     );
   });
@@ -121,7 +292,7 @@ describe('WorkoutSetRow (React Native)', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         setId: 'set-1',
-        body: { status: 'COMPLETED', actualReps: 6, actualWeightKg: 72.5 },
+        body: { status: 'COMPLETED', expectedRevision: 0, actualReps: 6, actualWeightKg: 72.5 },
       }),
     );
   });
@@ -132,7 +303,7 @@ describe('WorkoutSetRow (React Native)', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({
         setId: 'set-1',
-        body: { status: 'SKIPPED' },
+        body: { status: 'SKIPPED', expectedRevision: 0 },
       }),
     );
   });
