@@ -37,6 +37,8 @@ jobs:
         run: node scripts/package-manifest-graph.mjs
       - name: Review complete release retention groups
         run: node scripts/package-retention-review.mjs
+      - name: Generate blocked retirement dry-run
+        run: node scripts/package-retirement-dry-run.mjs
       - name: Preserve read-only inventory (including incomplete results)
         if: always()
         uses: actions/upload-artifact@v7
@@ -46,5 +48,6 @@ jobs:
             package-inventory.json
             package-manifest-graph.json
             package-retention-review.json
+            package-retirement-dry-run.json
           if-no-files-found: error
           retention-days: 30
