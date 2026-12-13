@@ -314,3 +314,30 @@ be verified before activation. Trusted active-origin observation,
 one-shot approval consumption, ACL and egress enforcement, worker
 supervision and teardown remain outstanding. No real token is read,
 no network request is sent in tests and no service is enabled.
+
+## VPS06b.3 — bounded connector guardian session
+
+The injected guardian session composes the VPS admission and replica
+contracts with the existing VM guardian's resource ordering: fresh cloud
+admission, atomic approval consumption and durable ownership, checked
+port policy, directory and socket ACL grants, repeated admission,
+worker start and exact locally observed connector identity. Local
+checks surround cloud audits; the monitor repeats cloud verification
+every 20 seconds after the previous audit completes.
+
+The initial pilot is capped at 780 seconds and the approved lease,
+using both wall and monotonic time. This does not authorize the eventual
+24-hour operation. Teardown stops the owned worker and confirms it is
+stopped before revoking ACLs and removing its own port policy. Partial
+failure must retain ownership evidence for manual recovery; never flush
+the accepted application firewall.
+
+This slice is a dependency-injected orchestration implementation, not
+a privileged entrypoint. A trusted host adapter must implement atomic
+approval consumption, durable resource records, exact ACL and port
+policy ownership, active-origin and worker observation, process and
+systemd deadlines and idempotent cleanup. It must ensure local monitoring
+during slow cloud requests and bound every external operation. The
+session alone cannot recover from a process kill or guarantee cleanup.
+No actual credential, firewall change, unit installation, connector
+activation or automatic restart is authorized by this slice.
