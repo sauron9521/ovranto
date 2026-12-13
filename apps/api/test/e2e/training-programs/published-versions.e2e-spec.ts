@@ -11,8 +11,13 @@ import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../../integration/auth/authorization-http-parity.js';
 
-describe('Published training program versions (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Published training program versions (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   const userIds: string[] = [];
@@ -30,6 +35,14 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error(
+        'Relationship authorization rehearsal requires disposable loopback PostgreSQL',
+      );
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
     })
@@ -38,6 +51,7 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
@@ -433,7 +447,33 @@ describe('Published training program versions (HTTP + PostgreSQL)', () => {
         .set('Cookie', ownerCookie)
         .send({ trainerAthleteId: relationshipId })
         .expect(409);
-      await post(assignment + '/complete').expect(403);
+      const compare = compareAuthorizationResponses(app!);
+      const before = await prisma.trainingProgramAssignment.findUniqueOrThrow({
+        where: { id: String(active.body.id) },
+      });
+      for (const uriPrefix of ['', '/v1']) {
+        await compare(() => http.post(uriPrefix + assignment + '/complete'), 401, 'guard');
+        await compare(
+          () => http.post(uriPrefix + assignment + '/complete').set('Cookie', ownerCookie),
+          403,
+          'handler',
+        );
+        await compare(
+          () => http.post(uriPrefix + assignment + '/complete').set('Cookie', otherTrainerCookie),
+          404,
+          'handler',
+        );
+        await compare(
+          () => http.get(uriPrefix + assignment).set('Cookie', otherTrainerCookie),
+          404,
+          'handler',
+        );
+      }
+      expect(
+        await prisma.trainingProgramAssignment.findUniqueOrThrow({
+          where: { id: String(active.body.id) },
+        }),
+      ).toEqual(before);
       const complete = await http
         .post(prefix + assignment + '/complete')
         .set('Cookie', athleteCookie)
