@@ -35,6 +35,8 @@ import { WorkoutLifecycleAuthorizationPolicy } from '#interfaces/athlete/workout
 import { WorkoutReadAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-read-authorization.policy';
 import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
 import { ExerciseActorAuthorizationPolicy } from '#interfaces/shared/exercises/policies/exercise-actor-authorization.policy';
+import { NotificationOwnerAuthorizationPolicy } from '#interfaces/shared/notifications/policies/notification-owner-authorization.policy';
+import { TrainerProgramAuthorizationPolicy } from '#interfaces/trainer/training-programs/policies/trainer-program-authorization.policy';
 import { TrainerDashboardAuthorizationPolicy } from '#interfaces/trainer/trainer-athlete-relationships/policies/trainer-dashboard-authorization.policy';
 import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -736,6 +738,218 @@ describe.each([
       dashboard.mockRestore();
       await prisma.trainerProfile.deleteMany({ where: { userId } });
       await prisma.user.deleteMany({ where: { id: reviewerId } });
+    }
+  }, 30_000);
+
+  it('preserves Trainer program mutations across approval, ownership and revocation', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const reviewerId = randomUUID();
+    const otherId = randomUUID();
+    const policy = vi.spyOn(app.get(TrainerProgramAuthorizationPolicy), 'requireManagePrograms');
+    const principal = { realm: 'ordinary', id: userId, role: 'ATHLETE' };
+    const foreign = { realm: 'ordinary', id: otherId, role: 'ATHLETE' };
+    const check = (actor: typeof principal) => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith(actor);
+      policy.mockClear();
+    };
+    try {
+      await prisma.user.createMany({
+        data: [
+          {
+            id: reviewerId,
+            email: 'authz-program-review-' + suffix + '@example.test',
+            role: 'ADMIN',
+            passwordHash: 'fixture-only',
+          },
+          {
+            id: otherId,
+            email: 'authz-program-other-' + suffix + '@example.test',
+            role: 'ATHLETE',
+            passwordHash: 'fixture-only',
+          },
+        ],
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      const body = { title: 'Authorization program fixture', durationWeeks: 4 };
+      const where = { trainerId: userId };
+      for (const prefix of ['', '/v1']) {
+        const path = prefix + '/training-programs';
+        await compare(() => http.post(path).send(body), 401, 'guard');
+        await compare(() => http.post(path).set('Cookie', cookie).send({}), 400, 'handler');
+        expect(policy).not.toHaveBeenCalled();
+        await compare(
+          () => http.post(path).set('Authorization', bearer).send(body),
+          403,
+          'handler',
+          () => check(principal),
+        );
+      }
+      expect(await prisma.trainingProgram.count({ where })).toBe(0);
+      await prisma.trainerProfile.createMany({
+        data: [userId, otherId].map((id) => ({
+          userId: id,
+          isActive: true,
+          approvedAt: new Date(),
+          approvedById: reviewerId,
+        })),
+      });
+      for (const prefix of ['', '/v1']) {
+        const path = prefix + '/training-programs';
+        const created = await http.post(path).set('Cookie', cookie).send(body).expect(201);
+        check(principal);
+        const id = created.body.id as string;
+        const read = () =>
+          prisma.trainingProgram.findUniqueOrThrow({
+            where: { id },
+            include: { versions: true },
+          });
+        const original = await read();
+        expect(original).toMatchObject({ trainerId: userId, status: 'DRAFT' });
+        expect(original.versions).toHaveLength(1);
+        expect(original.versions[0]).toMatchObject({
+          version: 1,
+          title: body.title,
+          durationWeeks: 4,
+          status: 'DRAFT',
+        });
+        await compare(
+          () => http.delete(path + '/' + id).set('Authorization', other),
+          404,
+          'handler',
+          () => check(foreign),
+        );
+        expect(await read()).toEqual(original);
+        await http
+          .delete(path + '/' + id)
+          .set('Authorization', bearer)
+          .expect(200);
+        check(principal);
+        const archived = await read();
+        expect(archived).toMatchObject({ trainerId: userId, status: 'ARCHIVED' });
+        expect(archived.versions).toEqual(original.versions);
+        await compare(
+          () => http.delete(path + '/' + id).set('Cookie', cookie),
+          409,
+          'handler',
+          () => check(principal),
+        );
+        expect(await read()).toEqual(archived);
+      }
+      await prisma.trainerProfile.update({
+        where: { userId },
+        data: { isActive: false, revokedAt: new Date(), revokedById: reviewerId },
+      });
+      for (const prefix of ['', '/v1']) {
+        for (const [header, value] of [
+          ['Cookie', cookie],
+          ['Authorization', bearer],
+        ] as const) {
+          await compare(
+            () =>
+              http
+                .post(prefix + '/training-programs')
+                .set(header, value)
+                .send(body),
+            403,
+            'handler',
+            () => check(principal),
+          );
+        }
+      }
+      expect(await prisma.trainingProgram.count({ where })).toBe(2);
+    } finally {
+      policy.mockRestore();
+      await prisma.trainingProgramVersion.deleteMany({ where: { program: { trainerId: userId } } });
+      await prisma.trainingProgram.deleteMany({ where: { trainerId: userId } });
+      await prisma.trainerProfile.deleteMany({ where: { userId: { in: [userId, otherId] } } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: { in: [otherId, reviewerId] } } });
+    }
+  }, 30_000);
+
+  it('preserves notification settings ownership and stale-account write fences', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const otherId = randomUUID();
+    const policy = vi.spyOn(
+      app.get(NotificationOwnerAuthorizationPolicy),
+      'requireAccessOwnNotifications',
+    );
+    const check = (id: string) => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith({ id });
+      policy.mockClear();
+    };
+    try {
+      await prisma.user.create({
+        data: {
+          id: otherId,
+          email: 'authz-settings-other-' + suffix + '@example.test',
+          role: 'ATHLETE',
+          passwordHash: 'fixture-only',
+        },
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      const ownerWhere = { userId };
+      const otherWhere = { userId: otherId };
+      const foreignSettings = await prisma.notificationSettings.create({
+        data: { userId: otherId, reminderLeadMinutes: 1440 },
+      });
+      for (const [prefix, lead] of [
+        ['', 15],
+        ['/v1', 60],
+      ] as const) {
+        const path = prefix + '/users/me/notification-settings';
+        const body = { reminderLeadMinutes: lead };
+        const previous = await prisma.notificationSettings.findUnique({ where: ownerWhere });
+        await compare(() => http.patch(path).send(body), 401, 'guard');
+        await compare(() => http.patch(path).set('Cookie', cookie).send({}), 400, 'handler');
+        await compare(
+          () =>
+            http
+              .patch(path)
+              .set('Authorization', other)
+              .set('x-notification-owner', userId)
+              .send(body),
+          409,
+          'handler',
+        );
+        await compare(
+          () =>
+            http.patch(path).set('Cookie', cookie).set('x-notification-owner', otherId).send(body),
+          409,
+          'handler',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        expect(await prisma.notificationSettings.findUnique({ where: ownerWhere })).toEqual(
+          previous,
+        );
+        expect(await prisma.notificationSettings.findUniqueOrThrow({ where: otherWhere })).toEqual(
+          foreignSettings,
+        );
+        const [header, value] = prefix ? ['Authorization', bearer] : ['Cookie', cookie];
+        const response = await http
+          .patch(path)
+          .set(header, value)
+          .set('x-notification-owner', userId)
+          .send(body)
+          .expect(200);
+        check(userId);
+        expect(response.body.reminderLeadMinutes).toBe(lead);
+        expect(
+          await prisma.notificationSettings.findUniqueOrThrow({ where: ownerWhere }),
+        ).toMatchObject(body);
+        expect(await prisma.notificationSettings.findUniqueOrThrow({ where: otherWhere })).toEqual(
+          foreignSettings,
+        );
+      }
+    } finally {
+      policy.mockRestore();
+      await prisma.notificationSettings.deleteMany({
+        where: { userId: { in: [userId, otherId] } },
+      });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: otherId } });
     }
   }, 30_000);
 
