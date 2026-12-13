@@ -18,8 +18,12 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 import { ExercisesService } from '../../../src/core/exercises/services/exercises.service.js';
 import { TrainerAthleteExerciseCopyService } from '../../../src/core/trainer-athlete-relationships/services/trainer-athlete-exercise-copy.service.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Trainer-athlete exercise copies (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let passwordHash: string;
@@ -145,6 +149,14 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error(
+        'Relationship authorization rehearsal requires disposable loopback PostgreSQL',
+      );
 
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
@@ -154,6 +166,7 @@ describe('Trainer-athlete exercise copies (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
 
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());

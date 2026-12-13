@@ -17,8 +17,13 @@ import { AppModule } from '../../../src/app.module.js';
 import { TrainerAthletesRepository } from '../../../src/core/trainer-athlete-relationships/repositories/trainer-athletes.repository.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from '../../integration/auth/authorization-http-parity.js';
 
-describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('TrainerAthletes (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let passwordHasher: PasswordHasher;
@@ -94,6 +99,14 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
   beforeAll(async () => {
     // Never allow these tests to connect to the development database.
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error(
+        'Relationship authorization rehearsal requires disposable loopback PostgreSQL',
+      );
 
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
@@ -103,6 +116,7 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
 
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
@@ -1532,6 +1546,10 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
     const http = request(app!.getHttpServer());
     const path = '/trainer-athletes';
     const detail = path + '/' + trainerInitiatedRelationshipId;
+    const compare = compareAuthorizationResponses(app!);
+    const before = await prisma.trainerAthleteRelationship.findUniqueOrThrow({
+      where: { id: trainerInitiatedRelationshipId },
+    });
     await http.get('/v1' + path).expect(401);
     await http
       .get('/v2' + path)
@@ -1553,7 +1571,11 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
           .send(body)
           .expect(401);
         if (route !== path) {
-          await http.post(uri).set('Cookie', outsiderCookie).send(body).expect(404);
+          await compare(
+            () => http.post(uri).set('Cookie', outsiderCookie).send(body),
+            404,
+            'handler',
+          );
         }
       }
       await http
@@ -1562,6 +1584,11 @@ describe('TrainerAthletes (HTTP + PostgreSQL)', () => {
         .send(body)
         .expect(404);
     }
+    expect(
+      await prisma.trainerAthleteRelationship.findUniqueOrThrow({
+        where: { id: trainerInitiatedRelationshipId },
+      }),
+    ).toEqual(before);
   });
 
   describe('GET /trainer-athletes/:id', () => {
