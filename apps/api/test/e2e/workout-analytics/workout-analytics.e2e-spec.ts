@@ -11,8 +11,12 @@ import request from 'supertest';
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Workout Analytics (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Workout Analytics (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   let athleteId: string;
@@ -118,6 +122,12 @@ describe('Workout Analytics (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Residual authorization rehearsal requires disposable loopback PostgreSQL');
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -126,6 +136,7 @@ describe('Workout Analytics (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
