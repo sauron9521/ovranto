@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useIntl } from 'react-intl';
 
 import { useAuth } from '@/features/auth';
-import { hasTrainerAccess } from '@/features/auth/capabilities';
+import { hasAthleteAccess, hasTrainerAccess } from '@/features/auth/capabilities';
 import { useAccountQuery } from '@/features/profile';
 import { createThemedStyles, useMobileTheme } from '@/shared/config/theme-provider';
 
@@ -80,6 +80,16 @@ export function ProfileScreen() {
       >
         <Text style={styles.secondaryText}>{t('mobile.profile.edit')}</Text>
       </Pressable>
+      {hasAthleteAccess(capabilities) && (
+        <Pressable
+          accessibilityRole="button"
+          testID="profile-measurements"
+          onPress={() => router.push('/profile/measurements')}
+          style={styles.secondary}
+        >
+          <Text style={styles.secondaryText}>{t('mobile.measurements.title')}</Text>
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
         testID="profile-app-settings"

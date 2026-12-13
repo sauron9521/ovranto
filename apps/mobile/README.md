@@ -417,6 +417,29 @@ next-page loads require manual retry to avoid repeated requests from FlatList
 scroll events. Pull-to-refresh is supported. No editing or creation is exposed
 by this first read-only library screen.
 
+## Body measurement journal
+
+Open **Body measurements** from Profile with an active athlete grant.
+The protected `/profile/measurements` route reads the signed-in owner's
+history in pages of ten. Choose weight, body fat, chest, waist, hips, arm
+or thigh and a 7, 30 or 90 day range. The graph uses the last reading
+per UTC day. Expand daily values to see exact dates and numbers. Changes
+use the API's rolling baseline and percentage points for body fat. A
+missing comparison is shown as a dash. The latest reading can be older
+than the selected range.
+
+Enter local time as `YYYY-MM-DD HH:MM` and at least one metric. Both
+decimal separators are accepted. An edit sends only changed fields.
+Clear an existing field to remove it. Deletion requires confirmation.
+Profile weight and journal weight are independent.
+
+The journal uses the existing versioned body measurement routes. Reads
+are scoped to the account and writes require an online, current session.
+The app does not persist drafts or queue writes. After an uncertain write,
+review the refreshed history before entering another change. A stale
+response cannot end a newer session. HTTP 403 hides the journal without
+signing out.
+
 ## Editing the athlete or trainer profile
 
 The authenticated `/profile/edit` route offers display name, first and last
