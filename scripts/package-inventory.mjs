@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { collectSignedRollbackEvidence } from './staging-home-rollback-evidence.mjs';
 import { assertRepositoryContext, canonicalRepository } from './repository-identity.mjs';
+import { loadReleaseRegistry, reviewReleaseRegistry } from './package-release-protection.mjs';
 
 const components = ['runtime', 'migrate', 'landing', 'web', 'trainer', 'admin'];
 export const packages = Object.freeze(
@@ -182,6 +183,15 @@ function main() {
       : [],
   );
   const inventory = collectInventory(readPages, protectedRefs);
+  const releaseProtection = reviewReleaseRegistry(loadReleaseRegistry(), inventory, protectedRefs);
+  const registered = new Set(releaseProtection.protectedRefs);
+  for (const pkg of inventory.packages) {
+    for (const version of pkg.versions ?? []) {
+      if (version.review !== 'KEEP_SIGNED_PAIR' && registered.has(version.ref)) {
+        version.review = 'KEEP_REGISTERED_ROOT';
+      }
+    }
+  }
   const report = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -190,6 +200,7 @@ function main() {
     rollbackRunId: commissioning.rollbackRunId,
     protectedRefs: [...protectedRefs].sort(),
     ...inventory,
+    releaseProtection,
     // Metadata is not proof of OCI reachability or current live deployment usage.
     dependencyGraphVerified: false,
     liveConsumersVerified: false,
@@ -208,12 +219,21 @@ function main() {
       ),
       protectedCount: protectedRefs.size,
       missingProtected: inventory.missingProtected.length,
+      registeredReleaseCount: releaseProtection.releaseCount,
+      registeredRootCount: releaseProtection.registeredRootCount,
+      registryMatched: releaseProtection.registryMatched,
       signedPairVerified: report.signedPairVerified,
       inventoryComplete: inventory.inventoryComplete,
       deletionAuthorized: false,
     }),
   );
-  if (!report.signedPairVerified || !inventory.inventoryComplete) process.exitCode = 1;
+  if (
+    !report.signedPairVerified ||
+    !inventory.inventoryComplete ||
+    !releaseProtection.registryMatched
+  ) {
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
