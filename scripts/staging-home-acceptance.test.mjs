@@ -1,3 +1,4 @@
+import { validateCollectedVpsAdmission } from './staging-vps-connector-guardian.mjs';
 import {
   validateRunningWorkerObservation,
   assertStoppedWorkerObservation,
@@ -1870,5 +1871,43 @@ test('VPS stopped-worker proof rejects pending jobs, processes or populated serv
     { cgroup: '/other' },
   ]) {
     assert.throws(() => assertStoppedWorkerObservation({ ...baseline, ...change }));
+  }
+});
+
+test('VPS collected admission must bind exact durable approval and live boot context', () => {
+  const g = guardianStateFixture();
+  const input = g.f.inputs;
+  assert.equal(validateCollectedVpsAdmission(input, undefined, g.now), input);
+  const state = g.run();
+  assert.equal(validateCollectedVpsAdmission(input, state, g.now), input);
+  const monitor = {
+    ...input,
+    phase: 'monitor',
+    connectorId: '00000000-0000-4000-8000-000000000055',
+  };
+  assert.equal(validateCollectedVpsAdmission(monitor, state, g.now + 2000), monitor);
+  assert.throws(() => validateCollectedVpsAdmission(monitor, undefined, g.now));
+  assert.throws(() =>
+    validateCollectedVpsAdmission({ ...monitor, connectorId: undefined }, state, g.now),
+  );
+  assert.throws(() => validateCollectedVpsAdmission(input, state, g.now + 1001));
+  assert.throws(() => validateCollectedVpsAdmission(monitor, state, g.deadline));
+  for (const mutate of [
+    (i) => {
+      i.context.socket.ino = '999';
+    },
+    (i) => {
+      i.identity.bootId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    },
+    (i) => {
+      i.bootApproval.expiresAt = new Date(g.now + 10000).toISOString();
+    },
+    (i) => {
+      i.approval.ownerOnly = false;
+    },
+  ]) {
+    const changed = structuredClone(input);
+    mutate(changed);
+    assert.throws(() => validateCollectedVpsAdmission(changed, state, g.now));
   }
 });

@@ -10,7 +10,7 @@ const files = ['evidence.json', 'review.json', ...names.map((name) => name + '.r
 
 // The injected readers are for isolated tests only. The trusted caller uses
 // the existing no-follow, root-owned, single-link, mode-0600 bounded reader.
-export function verifyVpsRecoveryReview(
+export function readVpsRecoveryEvidence(
   vps,
   identity,
   {
@@ -46,9 +46,25 @@ export function verifyVpsRecoveryReview(
       names.map((name) => [name, readFile(name + '.report', 4 * 1024 * 1024)]),
     );
     checkDirectory();
-    const result = validateVpsRecoveryEvidence(evidence, vps, identity, review, reports, clock());
+    validateVpsRecoveryEvidence(evidence, vps, identity, review, reports, clock());
     guard();
-    return result;
+    return { evidence, review, reports };
+  } catch {
+    throw new Error('VPS post-acceptance recovery review rejected; operation blocked');
+  }
+}
+
+export function verifyVpsRecoveryReview(vps, identity, adapters) {
+  try {
+    const { evidence, review, reports } = readVpsRecoveryEvidence(vps, identity, adapters);
+    return validateVpsRecoveryEvidence(
+      evidence,
+      vps,
+      identity,
+      review,
+      reports,
+      (adapters.clock ?? Date.now)(),
+    );
   } catch {
     throw new Error('VPS post-acceptance recovery review rejected; operation blocked');
   }

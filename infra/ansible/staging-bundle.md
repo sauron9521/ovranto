@@ -456,3 +456,33 @@ the Guardian composition. Admission collection, fresh authenticated
 cloud audits, service start and crash orchestration still require
 integration and acceptance. The candidate unit remains hard-blocked;
 no host service is installed, started or stopped in these tests.
+
+## VPS06b.6 — admission collector and service supervisor candidate
+
+The trusted Guardian collector reads fixed root-owned inputs, current
+VPS receipt and boot approval, owner Access review, local origin CA,
+exact installed unit/configuration digests and socket identities.
+It verifies the accepted running runtime, application firewall,
+independent recovery evidence and dedicated connector identity.
+Before consumption it requires a closed worker and pending approval;
+after consumption it binds observations to durable active ownership.
+During monitoring it requires the locally observed connector ID.
+
+The supervisor connects the existing session, resource, worker-gate
+and shutdown adapters. Access and replica readers share a 45-second
+audit deadline, 20-request budget and 4 MiB per-response limit.
+The read-only API verifies the expected configuration version;
+no Cloudflare configuration is changed. Worker start remains subject
+to the independently locked Worker Ready gate.
+
+Both static Guardian and Worker candidates retain the explicit
+ExecStartPre=/usr/bin/false block. No real credentials, services,
+or host resources are used by the synthetic tests. This is not
+authorization to remove the gates: a dedicated acceptance review
+must establish actual systemd ordering, admission timing, local
+monitoring during slow requests, journal and BPF compatibility,
+owner-only Access/MFA, manual approval provisioning, interrupted
+startup, and cleanup after process kill or stale lock. The candidate
+does not yet install an automatic crash cleanup hook. Retain state
+and isolate the host if shutdown cannot be proved. Long-lived
+operation remains outside this bounded pilot contract.

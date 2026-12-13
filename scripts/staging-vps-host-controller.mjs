@@ -265,11 +265,16 @@ function stoppedSnapshot() {
   };
 }
 
+export function assertTrustedVpsWorkerClosed() {
+  verifyTrustedHomePaths();
+  assertStoppedWorkerObservation(stoppedSnapshot());
+  assertStoppedWorkerObservation(stoppedSnapshot());
+}
+
 export function assertTrustedVpsWorkerStopped(state) {
   assertOwnedSession(state);
   assertInstalledWorker(state);
-  assertStoppedWorkerObservation(stoppedSnapshot());
-  assertStoppedWorkerObservation(stoppedSnapshot());
+  assertTrustedVpsWorkerClosed();
   assertOwnedSession(state);
 }
 
