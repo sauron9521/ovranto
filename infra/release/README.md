@@ -147,3 +147,21 @@ referrers API enumeration or verification of layer/config blobs,
 attestation signatures or live consumers. Those independent gates
 remain open. Package permissions remain read-only and no image is
 deleted or retagged.
+
+## PKG03 — release retention review
+
+The read-only workflow computes connected version groups per registered
+release. Retain at least the newest five full-stack releases across both
+namespaces, including ties at the boundary, and observe a minimum age of
+30 days for future retirement proposals. The signed commissioning pair
+remains protected regardless of age or ordering. Every registered root
+and its graph closure remains on HOLD.
+
+Legacy namespaces and API-only releases are flagged for retirement review,
+not deletion. Retiring them requires separate owner approval, verification
+of live consumers, release workflow retirement where applicable, independent
+evidence retention and complete OCI/referrer and blob checks. Shared
+dependencies must be considered across all retained groups. The report
+`package-retention-review.json` never authorizes deletion and cannot
+override the protection registry. No changes to release publication or
+staging gates.
