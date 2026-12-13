@@ -152,7 +152,7 @@ function checkBpf(name) {
 
 // This is intentionally separate from the boot guard's closed-origin check.
 // The currently active origin must remain the exact approved invocation.
-export function verifyActiveVpsRuntime(state) {
+export function verifyVpsRuntimeContext(state, assertOwnership) {
   verifyTrustedHomePaths();
   const base = state.context;
   verifyOwnedPath('/etc/machine-id', 'file');
@@ -161,7 +161,7 @@ export function verifyActiveVpsRuntime(state) {
   const boot = read(vpsBootApprovalName);
   const record = validateVpsBootApproval(boot, vps, identity);
   const guard = () => {
-    assert.deepEqual(readTrustedVpsGuardianOwnership(), state);
+    assertOwnership();
     assert.deepEqual(observeVpsIdentity(), identity);
     assert.deepEqual(read(vpsReceiptName), vps);
     assert.deepEqual(read(vpsBootApprovalName), boot);
@@ -237,6 +237,12 @@ export function verifyActiveVpsRuntime(state) {
   });
   assert.equal(firewallDigest(commands.readRules()), base.firewallSha256);
   guard();
+}
+
+export function verifyActiveVpsRuntime(state) {
+  return verifyVpsRuntimeContext(state, () =>
+    assert.deepEqual(readTrustedVpsGuardianOwnership(), state),
+  );
 }
 
 function checkWorker(state) {
