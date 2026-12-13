@@ -6,6 +6,7 @@ import { useIntl } from 'react-intl';
 import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
 import type { WorkoutState } from '@/features/workouts/presentation';
+import { useWorkoutExport } from '../model/use-workout-export';
 import { useWorkoutsQuery, type WorkoutFilter } from '@/features/workouts';
 import { ActiveWorkoutCard } from '@/features/workouts/active-card';
 import { createThemedStyles } from '@/shared/config/theme-provider';
@@ -34,7 +35,7 @@ export function WorkoutsScreen() {
     CANCELLED: 'statusCancelled',
   } as const satisfies Record<WorkoutState, string>;
   const router = useRouter();
-  const { capabilities } = useAuth();
+  const { account, capabilities } = useAuth();
   const [filter, setFilter] = useState<WorkoutFilter>(undefined);
   const {
     data,
@@ -170,6 +171,13 @@ export function WorkoutsScreen() {
               </Pressable>
             ))}
           </View>
+          {filter === 'COMPLETED' &&
+            account &&
+            hasAthleteAccess(capabilities) &&
+            !isError &&
+            workouts.some((workout) => workout.status === 'COMPLETED') && (
+              <HistoryExport key={account.id} owner={account.id} />
+            )}
           {isError ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {t(getErrorKey())}
@@ -229,6 +237,52 @@ export function WorkoutsScreen() {
         </View>
       }
     />
+  );
+}
+
+function HistoryExport({ owner }: { owner: string }) {
+  const styles = useStyles();
+  const intl = useIntl();
+  const t = (key: string, values?: Record<string, string | number>) =>
+    intl.formatMessage({ id: 'mobile.workoutList.' + key }, values);
+  const { start, cancel, progress, error } = useWorkoutExport(owner);
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle} accessibilityRole="header">
+        {t('exportTitle')}
+      </Text>
+      <Text style={styles.subtitle}>{t('exportHint')}</Text>
+      {progress ? (
+        <>
+          <Text style={styles.subtitle} accessibilityLiveRegion="polite">
+            {progress.total ? t('exportProgress', progress) : t('loading')}
+          </Text>
+          <Pressable accessibilityRole="button" style={styles.moreButton} onPress={cancel}>
+            <Text style={styles.chipText}>{t('exportCancel')}</Text>
+          </Pressable>
+        </>
+      ) : (
+        <View style={styles.filters}>
+          {(['csv', 'json'] as const).map((format) => (
+            <Pressable
+              key={format}
+              accessibilityRole="button"
+              style={styles.moreButton}
+              onPress={() => void start(format)}
+            >
+              <Text style={styles.chipText}>
+                {t('exportFile', { format: format.toUpperCase() })}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {error && (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {t(error)}
+        </Text>
+      )}
+    </View>
   );
 }
 

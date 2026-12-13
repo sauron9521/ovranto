@@ -1,6 +1,6 @@
-import type { MeasurementFile } from './measurement-export';
+import type { ExportFile } from './export-file';
 
-export async function saveMeasurements(file: MeasurementFile, current: () => boolean) {
+export async function saveExport(file: ExportFile, current: () => boolean) {
   if (!current()) return;
   const link = document.createElement('a');
   link.download = file.name;

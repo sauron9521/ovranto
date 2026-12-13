@@ -6,3 +6,4 @@ export { useOwnLibrary, useOwnTemplate } from './model/own-template-query';
 export { canApplyOwn } from './lib/own-template';
 export type { LibraryQuery, LibraryStatus, OwnFolder, OwnSnapshot } from './lib/own-template';
 export type { FolderIntent, FolderResult } from './model/own-template-api';
+export { HistoryExportError, prepareWorkoutHistory } from './model/workout-history-export';

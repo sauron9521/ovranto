@@ -1,21 +1,11 @@
+import { csvCell, type ExportFormat, type ExportFile } from '@/shared/lib/export-file';
 import { metrics, type Measurement } from '../lib/measurements';
 import { JournalError, type journalApi } from './measurement-api';
 
-export type ExportFormat = 'csv' | 'json';
-export type MeasurementFile = { name: string; mimeType: string; content: string };
-
 const columns = ['id', 'measuredAt', ...metrics, 'notes', 'createdAt', 'updatedAt'] as const;
-function cell(value: string | number | null) {
-  if (value === null) return '';
-  if (typeof value === 'number') return String(value);
-  // Quoting alone does not protect formula-like notes in spreadsheets.
-  const text = /^[\s\p{Cf}]*[=+@\-＝＋＠－]/u.test(value) ? "'" + value : value;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
-
 function serialize(row: Measurement, format: ExportFormat) {
   if (format === 'json') return JSON.stringify(row);
-  return columns.map((key) => cell(row[key])).join(',');
+  return columns.map((key) => csvCell(row[key])).join(',');
 }
 
 // The journal validates and allowlists each row, including normalized UTC timestamps.
@@ -25,7 +15,7 @@ export async function prepareMeasurements(
   format: ExportFormat,
   signal: AbortSignal,
   progress: (count: number, total: number) => void,
-): Promise<MeasurementFile> {
+): Promise<ExportFile> {
   const ids = new Set<string>();
   const lines: string[] = [];
   let total: number | undefined;
