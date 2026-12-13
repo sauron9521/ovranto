@@ -1,4 +1,8 @@
 import {
+  validateRunningWorkerObservation,
+  assertStoppedWorkerObservation,
+} from './staging-vps-host-controller.mjs';
+import {
   finalizeVpsGuardianRecords,
   composeVpsGuardianAdapters,
 } from './staging-vps-guardian-integration.mjs';
@@ -1718,4 +1722,153 @@ test('Guardian composition releases ready publication before external Worker sta
     'revoke:directory',
     'finalize',
   ]);
+});
+
+function workerObservationFixture() {
+  const f = guardianFinalizeFixture();
+  const state = f.state;
+  const consumed = f.g.f.inputs.approval;
+  const connectorId = '00000000-0000-4000-8000-000000000055';
+  const row = {
+    _SYSTEMD_UNIT: 'ovranto-vps-connector.service',
+    _SYSTEMD_INVOCATION_ID: f.started.workerInvocation,
+    _BOOT_ID: state.context.bootId.replaceAll('-', ''),
+    _PID: '1234',
+    _UID: String(state.context.connectorUid),
+    _EXE: '/usr/bin/cloudflared',
+    MESSAGE: '2026-12-13T05:00:00Z INF Generated Connector ID: ' + connectorId,
+  };
+  const observed = {
+    activeState: 'active',
+    subState: 'running',
+    invocation: f.started.workerInvocation,
+    mainPid: '1234',
+    controlPid: '0',
+    processIds: ['1234'],
+    executable: '/usr/bin/cloudflared',
+    binarySha256: state.context.connectorBinarySha256,
+    processBinaryIdentity: { dev: '1', ino: '20' },
+    installedBinaryIdentity: { dev: '1', ino: '20' },
+    uid: state.context.connectorUid,
+    cgroup: '/system.slice/ovranto-vps-connector.service',
+    processCgroup: '0::/system.slice/ovranto-vps-connector.service',
+    startTicks: '123456',
+    readyPresent: false,
+    bpf: JSON.stringify([
+      { id: 1, attach_type: 'cgroup_inet_ingress' },
+      { id: 2, attach_type: 'cgroup_inet_egress' },
+    ]),
+    journal: JSON.stringify(row),
+  };
+  return {
+    f,
+    state,
+    consumed,
+    connectorId,
+    row,
+    observed,
+    run: () => validateRunningWorkerObservation(observed, state, f.started, consumed),
+  };
+}
+test('VPS worker identity derives from exact local journald invocation and process evidence', () => {
+  const f = workerObservationFixture();
+  assert.equal(f.run(), f.connectorId);
+  for (const mutate of [
+    (r) => {
+      r._PID = '1235';
+    },
+    (r) => {
+      r._UID = '0';
+    },
+    (r) => {
+      r._EXE = '/tmp/cloudflared';
+    },
+    (r) => {
+      r._SYSTEMD_INVOCATION_ID = 'e'.repeat(32);
+    },
+    (r) => {
+      r._BOOT_ID = '0'.repeat(32);
+    },
+    (r) => {
+      r._SYSTEMD_UNIT = 'cloudflared.service';
+    },
+    (r) => {
+      r.MESSAGE = 'untrusted ' + r.MESSAGE;
+    },
+    (r) => {
+      r.MESSAGE = 'Generated Connector ID: 00000000-0000-0000-0000-000000000000';
+    },
+  ]) {
+    const g = workerObservationFixture();
+    mutate(g.row);
+    g.observed.journal = JSON.stringify(g.row);
+    assert.throws(g.run);
+  }
+  f.observed.journal += '\n' + f.observed.journal;
+  assert.throws(f.run);
+});
+test('VPS worker observation rejects process, binary, cgroup, BPF or readiness drift', () => {
+  for (const mutate of [
+    (o) => {
+      o.processIds.push('1235');
+    },
+    (o) => {
+      o.binarySha256 = '0'.repeat(64);
+    },
+    (o) => {
+      o.processBinaryIdentity.ino = '21';
+    },
+    (o) => {
+      o.uid = 0;
+    },
+    (o) => {
+      o.processCgroup = '0::/';
+    },
+    (o) => {
+      o.bpf = '[]';
+    },
+    (o) => {
+      o.readyPresent = true;
+    },
+    (o) => {
+      o.invocation = '0'.repeat(32);
+    },
+    (o) => {
+      o.startTicks = '0';
+    },
+    (o) => {
+      o.controlPid = '1235';
+    },
+    (o) => {
+      o.activeState = 'failed';
+    },
+  ]) {
+    const f = workerObservationFixture();
+    mutate(f.observed);
+    assert.throws(f.run);
+  }
+});
+test('VPS stopped-worker proof rejects pending jobs, processes or populated service cgroup', () => {
+  const baseline = {
+    activeState: 'inactive',
+    mainPid: '0',
+    controlPid: '0',
+    cgroup: '',
+    processIds: [],
+    cgroupPids: [],
+    workerJobs: [],
+  };
+  assertStoppedWorkerObservation(baseline);
+  assertStoppedWorkerObservation({ ...baseline, activeState: 'failed' });
+  for (const change of [
+    { activeState: 'deactivating' },
+    { mainPid: '1234' },
+    { controlPid: '1234' },
+    { processIds: ['1234'] },
+    { cgroupPids: ['1234'] },
+    { workerJobs: ['1 start'] },
+    { cgroup: '/other' },
+  ]) {
+    assert.throws(() => assertStoppedWorkerObservation({ ...baseline, ...change }));
+  }
 });
