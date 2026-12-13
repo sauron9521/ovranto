@@ -365,3 +365,27 @@ A future Guardian must supply fresh observations under the operation
 lock and implement resource-specific ownership, worker gates and
 idempotent teardown. This slice does not start or stop any services,
 modify ACLs or nftables, read credentials or activate ingress.
+
+## VPS06b.4b — owned ACL and egress resource adapter
+
+The VPS resource adapter reuses the existing exact UID/port policy
+and ACL contract. It uses a separate ovranto_vps_connector nftables
+table; VM and application firewall names remain unchanged. The
+reviewed rule digest, durable intent, exact kernel rule verification
+and table/chain/rule handles bind the firewall to the active Guardian.
+ACL intents bind the exact Caddy-owned directory and socket device
+and inode before granting only the dedicated connector UID access.
+
+Cleanup requires a separately trusted stopped-worker guard. It
+revokes only recorded, exact ACL grants and removes only the
+verified, receipted connector table. Missing or altered ownership,
+replaced inodes or kernel handles block mutation. If a crash occurs
+after table creation but before its receipt is durable, retain the
+table for manual review. No application firewall flush is permitted.
+
+The fixed-path privileged adapter uses the existing operation lock
+and trusted code checks, but requires an independently implemented
+active-origin/worker guard. No default guard, live CLI, worker start,
+systemd activation or credentials are introduced. Synthetic tests
+exercise partial failure and resource replacement; actual kernel
+and ACL behavior on Contabo must be rehearsed before activation.

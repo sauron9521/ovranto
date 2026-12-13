@@ -4,8 +4,8 @@ import { connectorPortRules, connectorTable } from './staging-vm-connector-ports
 const exact = (x, keys) => assert.deepEqual(Object.keys(x).sort(), [...keys].sort());
 const match = (left, right) => ({ match: { op: '==', left, right } });
 const address = () => ({ payload: { protocol: 'ip', field: 'daddr' } });
-export function verifyConnectorPortPolicy(output, uid, edgeIps, egressIps) {
-  connectorPortRules(uid, edgeIps, egressIps);
+export function verifyConnectorPortPolicy(output, uid, edgeIps, egressIps, table = connectorTable) {
+  connectorPortRules(uid, edgeIps, egressIps, table);
   const rows = JSON.parse(output).nftables.filter((row) => !Object.hasOwn(row, 'metainfo'));
   assert.equal(rows.length, 8);
   function object(row, key) {
@@ -15,10 +15,10 @@ export function verifyConnectorPortPolicy(output, uid, edgeIps, egressIps) {
     delete value.handle;
     return value;
   }
-  assert.deepEqual(object(rows[0], 'table'), { family: 'inet', name: connectorTable });
+  assert.deepEqual(object(rows[0], 'table'), { family: 'inet', name: table });
   assert.deepEqual(object(rows[1], 'chain'), {
     family: 'inet',
-    table: connectorTable,
+    table,
     name: 'output_guard',
     type: 'filter',
     hook: 'output',
@@ -41,7 +41,7 @@ export function verifyConnectorPortPolicy(output, uid, edgeIps, egressIps) {
     const v = object(rule, 'rule');
     exact(v, ['family', 'table', 'chain', 'expr']);
     assert.equal(v.family, 'inet');
-    assert.equal(v.table, connectorTable);
+    assert.equal(v.table, table);
     assert.equal(v.chain, 'output_guard');
     const spec = expected[i],
       expr = v.expr;
