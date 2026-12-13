@@ -20,6 +20,7 @@ import {
   VerificationResendRateLimitGuard,
 } from '../../../src/core/authentication/public-api.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
 const password = 'StrongPassword123!';
 const originalEnv = {
@@ -35,7 +36,10 @@ type RegisteredAccount = {
   token: string;
 };
 
-describe('Email verification security (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Email verification security (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   const createdUsers: string[] = [];
@@ -105,6 +109,12 @@ describe('Email verification security (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
     process.env.APP_URL ||= 'http://localhost:3000';
     if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
       process.env.JWT_SECRET = randomUUID() + randomUUID();
@@ -121,6 +131,7 @@ describe('Email verification security (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     enableUriVersioning(app);
     await app.init();

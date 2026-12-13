@@ -13,16 +13,26 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
 const TOKEN = 'm'.repeat(43);
 const savedEnabled = process.env.HTTP_METRICS_ENABLED;
 const savedToken = process.env.HTTP_METRICS_TOKEN;
 
-describe('HTTP metrics (real Nest middleware, controller and test DB)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('HTTP metrics (real Nest middleware, controller and test DB): $mode', ({ candidate }) => {
   let app: INestApplication;
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
     process.env.HTTP_METRICS_ENABLED = 'true';
     process.env.HTTP_METRICS_TOKEN = TOKEN;
     // AppModule evaluates ConfigModule.forRoot() at import time, not at
@@ -32,6 +42,7 @@ describe('HTTP metrics (real Nest middleware, controller and test DB)', () => {
       imports: [AppModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     await app.init();
     const config = app.get(ConfigService);
     expect(config.get('HTTP_METRICS_ENABLED')).toBe(true);

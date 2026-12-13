@@ -15,6 +15,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import { compareAuthorizationResponses } from './authorization-http-parity.js';
 
 type VisibleSession = {
   id: string;
@@ -31,7 +33,10 @@ const originalEnv = {
   JWT_SECRET: process.env.JWT_SECRET,
 };
 
-describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Auth session management isolation (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   let passwordHasher: PasswordHasher;
@@ -77,6 +82,7 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
       .useValue({ canActivate: () => true })
       .compile();
     const instance = moduleRef.createNestApplication();
+    if (candidate) instance.useGlobalGuards(new AuthorizationDeclarationGuard());
     try {
       enableUriVersioning(instance);
       await instance.init();
@@ -89,6 +95,12 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
     process.env.APP_URL ||= 'http://localhost:3000';
     if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET, 'utf8') < 32) {
       process.env.JWT_SECRET = randomUUID() + randomUUID();
@@ -219,14 +231,25 @@ describe('Auth session management isolation (HTTP + PostgreSQL)', () => {
     expect(otherList).toHaveLength(1);
     expect(firstList.map((session) => session.id)).not.toContain(otherId);
 
-    await request(app.getHttpServer())
-      .delete(`/auth/sessions/${secondId}`)
-      .set('Cookie', otherCookie)
-      .expect(404);
-    await request(app.getHttpServer())
-      .delete(`/v1/auth/sessions/${otherId}`)
-      .set('Cookie', firstCookie)
-      .expect(404);
+    const compare = compareAuthorizationResponses(app);
+    for (const prefix of ['', '/v1']) {
+      await compare(
+        () =>
+          request(app.getHttpServer())
+            .delete(prefix + '/auth/sessions/' + secondId)
+            .set('Cookie', otherCookie),
+        404,
+        'handler',
+      );
+      await compare(
+        () =>
+          request(app.getHttpServer())
+            .delete(prefix + '/auth/sessions/' + otherId)
+            .set('Cookie', firstCookie),
+        404,
+        'handler',
+      );
+    }
 
     await request(app.getHttpServer()).get('/users/me').set('Cookie', secondCookie).expect(200);
 

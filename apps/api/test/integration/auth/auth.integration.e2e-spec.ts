@@ -8,8 +8,12 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Authentication integration (e2e)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Authentication integration (e2e): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -18,6 +22,12 @@ describe('Authentication integration (e2e)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Account authorization rehearsal requires disposable loopback PostgreSQL');
 
     // Потрібне для конфігурації AuthenticationModule.
     process.env.APP_URL ??= 'http://localhost:3000';
@@ -32,6 +42,7 @@ describe('Authentication integration (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
 
     app.useGlobalPipes(new StandardSchemaValidationPipe());
 
