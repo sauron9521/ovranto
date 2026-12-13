@@ -1456,3 +1456,30 @@ transition, outbox delivery, concurrency, performance or Admin write
 acceptance. The vendor global guard remains disabled; no runtime,
 schema, contract, dependency or deployment changes. Rollback: revert
 the test and documentation slice.
+
+### AUTHZ09.4k–4m — Admin write and session isolation parity
+
+Extend the existing Admin denial matrix with actual successful trainer
+approval, rejection and revocation, checking the current operator
+allowlist on the same session, validation and origin precedence, exact
+policy execution, persisted application/profile state and outbox events.
+Repeat revocation with a different reason must not alter the winning
+decision.
+
+Exercise Admin Inbox mark-read and read-all with a pending application,
+foreign-recipient rejection and withdrawal/reinstatement of operator
+authority. Assert that denied writes leave rows unchanged, and bulk
+mark-read preserves the existing timestamp and foreign recipient.
+
+For Admin session revoke-all, use two real admin-purpose session
+fixtures per URI form. Deny ordinary cookie, bearer and foreign origin
+before the policy; successful revocation removes both caller Admin
+sessions, but not their ordinary cookie, bearer or another Admin's
+session. Check the exact route-local policy argument.
+
+Both AppModule modes and URI forms are tested; only deterministic
+denials are replayed across the error interceptor. These fixtures use
+legacy password-assurance Admin sessions and the current operator
+allowlist; they do not prove persisted membership-v2 or TOTP cutover,
+cross-account step-up (#293), concurrency or performance. The vendor
+global guard remains disabled. Rollback: revert this test/docs slice.

@@ -29,6 +29,7 @@ import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { AdminSessionAuthorizationPolicy } from '#interfaces/admin/authentication/policies/admin-session-authorization.policy';
 import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
 import { AdminInboxAuthorizationPolicy } from '#interfaces/admin/notifications/policies/admin-inbox-authorization.policy';
+import { TrainerReviewAuthorizationPolicy } from '#interfaces/admin/trainer-onboarding/policies/trainer-review-authorization.policy';
 import { WorkoutCreationAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-creation-authorization.policy';
 import { WorkoutEditAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-edit-authorization.policy';
 import { WorkoutLifecycleAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-lifecycle-authorization.policy';
@@ -1454,6 +1455,339 @@ describe.each([
       config.set('SUPERADMIN_USER_IDS', previous);
       await sessions.revokeAll(id);
       await prisma.user.deleteMany({ where: { id } });
+    }
+  }, 30_000);
+
+  it('preserves Admin trainer decisions with current operator permission and persisted effects', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const id = randomUUID();
+    const applicants = Array.from({ length: 4 }, () => randomUUID());
+    const policy = vi.spyOn(app.get(TrainerReviewAuthorizationPolicy), 'requireDecide');
+    const principal = { realm: 'admin', id, role: 'ADMIN', assurance: 'legacy-password' };
+    const check = () => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith(principal);
+      policy.mockClear();
+    };
+    const reason = { reason: 'Verified qualifications and paperwork' };
+    try {
+      await prisma.user.createMany({
+        data: [id, ...applicants].map((userId) => ({
+          id: userId,
+          email: 'authz-review-' + userId + '@example.test',
+          passwordHash: 'fixture-only',
+          role: userId === id ? ('ADMIN' as const) : ('ATHLETE' as const),
+          emailVerified: true,
+        })),
+      });
+      const adminCookie = (
+        await sessions.create(id, { metadata: { purpose: 'admin' } })
+      ).cookie.split(';')[0]!;
+      const ordinary = (await app.get(SessionService).create(id)).cookie.split(';')[0]!;
+      const token = 'Bearer ' + (await app.get(TokenService).issue(id)).accessToken;
+      for (const [index, prefix] of ['', '/v1'].entries()) {
+        const approved = await prisma.trainerApplication.create({
+          data: { userId: applicants[index * 2] },
+        });
+        const rejected = await prisma.trainerApplication.create({
+          data: { userId: applicants[index * 2 + 1] },
+        });
+        const call = (applicationId: string, action: string) =>
+          http.post(prefix + '/admin/trainer-applications/' + applicationId + '/' + action);
+        const read = (applicationId: string) =>
+          prisma.trainerApplication.findUniqueOrThrow({ where: { id: applicationId } });
+        config.set('SUPERADMIN_USER_IDS', '');
+        await compare(() => call(approved.id, 'approve').send(reason), 401, 'guard');
+        await compare(
+          () => call(approved.id, 'approve').set('Cookie', ordinary).send(reason),
+          401,
+          'guard',
+        );
+        await compare(
+          () => call(approved.id, 'approve').set('Authorization', token).send(reason),
+          401,
+          'guard',
+        );
+        await compare(
+          () =>
+            call(approved.id, 'approve')
+              .set('Cookie', adminCookie)
+              .set('Origin', 'https://foreign.invalid')
+              .send(reason),
+          401,
+          'guard',
+        );
+        await compare(
+          () => call(approved.id, 'approve').set('Cookie', adminCookie).send({}),
+          400,
+          'handler',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        await compare(
+          () => call(approved.id, 'approve').set('Cookie', adminCookie).send(reason),
+          403,
+          'handler',
+          check,
+        );
+        expect(await read(approved.id)).toEqual(approved);
+        expect(
+          await prisma.trainerProfile.findUnique({ where: { userId: approved.userId } }),
+        ).toBeNull();
+        config.set('SUPERADMIN_USER_IDS', id);
+        await call(approved.id, 'approve').set('Cookie', adminCookie).send(reason).expect(200);
+        check();
+        const granted = await read(approved.id);
+        expect(granted).toMatchObject({
+          status: 'APPROVED',
+          reviewerId: id,
+          reviewedAt: expect.any(Date),
+          reviewReason: reason.reason,
+        });
+        expect(
+          await prisma.trainerProfile.findUniqueOrThrow({ where: { userId: approved.userId } }),
+        ).toMatchObject({ isActive: true, approvedById: id });
+        config.set('SUPERADMIN_USER_IDS', '');
+        await compare(
+          () => call(approved.id, 'revoke').set('Cookie', adminCookie).send(reason),
+          403,
+          'handler',
+          check,
+        );
+        expect(await read(approved.id)).toEqual(granted);
+        expect(
+          await prisma.trainerProfile.findUniqueOrThrow({ where: { userId: approved.userId } }),
+        ).toMatchObject({ isActive: true });
+        config.set('SUPERADMIN_USER_IDS', id);
+        await call(approved.id, 'revoke').set('Cookie', adminCookie).send(reason).expect(200);
+        check();
+        const revoked = await read(approved.id);
+        expect(revoked).toMatchObject({
+          status: 'REVOKED',
+          revokedById: id,
+          revokedAt: expect.any(Date),
+          revokeReason: reason.reason,
+        });
+        expect(
+          await prisma.trainerProfile.findUniqueOrThrow({ where: { userId: approved.userId } }),
+        ).toMatchObject({ isActive: false, revokedById: id });
+        await compare(
+          () =>
+            call(approved.id, 'revoke')
+              .set('Cookie', adminCookie)
+              .send({ reason: 'Different revocation reason' }),
+          409,
+          'handler',
+          check,
+        );
+        expect(await read(approved.id)).toEqual(revoked);
+        await call(rejected.id, 'reject').set('Cookie', adminCookie).send(reason).expect(200);
+        check();
+        expect(await read(rejected.id)).toMatchObject({
+          status: 'REJECTED',
+          reviewerId: id,
+          reviewReason: reason.reason,
+        });
+        expect(
+          await prisma.trainerProfile.findUnique({ where: { userId: rejected.userId } }),
+        ).toBeNull();
+        const events = await prisma.outboxEvent.findMany({
+          where: {
+            eventKey: {
+              in: [
+                'trainer-application:' + approved.id + ':trainer.application.reviewed:v1',
+                'trainer-application:' + approved.id + ':trainer.application.revoked:v1',
+                'trainer-application:' + rejected.id + ':trainer.application.reviewed:v1',
+              ],
+            },
+          },
+        });
+        expect(events).toHaveLength(3);
+        expect(events.every((event) => event.actorUserId === id)).toBe(true);
+      }
+    } finally {
+      policy.mockRestore();
+      config.set('SUPERADMIN_USER_IDS', previous);
+      await prisma.outboxEvent.deleteMany({ where: { actorUserId: id } });
+      await prisma.trainerApplication.deleteMany({ where: { userId: { in: applicants } } });
+      await prisma.trainerProfile.deleteMany({ where: { userId: { in: applicants } } });
+      await sessions.revokeAll(id);
+      await app.get(SessionService).revokeAll(id);
+      await app.get(TokenService).revokeAll(id);
+      await prisma.user.deleteMany({ where: { id: { in: [id, ...applicants] } } });
+    }
+  }, 30_000);
+
+  it('preserves Admin Inbox mutations and permission withdrawal with unchanged session credentials', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const id = randomUUID();
+    const otherId = randomUUID();
+    const applicantId = randomUUID();
+    const policy = vi.spyOn(app.get(AdminInboxAuthorizationPolicy), 'requireMarkRead');
+    const check = () => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith({
+        realm: 'admin',
+        id,
+        role: 'ADMIN',
+        assurance: 'legacy-password',
+      });
+      policy.mockClear();
+    };
+    try {
+      await prisma.user.createMany({
+        data: [id, otherId, applicantId].map((userId) => ({
+          id: userId,
+          email: 'authz-admin-inbox-' + userId + '@example.test',
+          passwordHash: 'fixture-only',
+          emailVerified: true,
+          role: userId === applicantId ? ('ATHLETE' as const) : ('ADMIN' as const),
+        })),
+      });
+      const application = await prisma.trainerApplication.create({ data: { userId: applicantId } });
+      const adminCookie = (
+        await sessions.create(id, { metadata: { purpose: 'admin' } })
+      ).cookie.split(';')[0]!;
+      const seed = (recipientId: string) =>
+        prisma.notification.create({
+          data: {
+            recipientId,
+            eventId: randomUUID(),
+            scope: 'ADMIN',
+            category: 'ACCOUNT',
+            type: 'admin.trainer.review.required',
+            templateKey: 'admin.trainer.review.required',
+            trainerApplicationId: application.id,
+          },
+        });
+      for (const prefix of ['', '/v1']) {
+        const own = await seed(id);
+        const second = await seed(id);
+        const foreign = await seed(otherId);
+        const read = (notificationId: string) =>
+          prisma.notification.findUniqueOrThrow({ where: { id: notificationId } });
+        const path = prefix + '/admin/notifications';
+        const mark = (notificationId: string) => http.patch(path + '/' + notificationId + '/read');
+        const all = () => http.post(path + '/read-all').set('Cookie', adminCookie);
+        config.set('SUPERADMIN_USER_IDS', '');
+        await compare(() => mark(own.id).set('Cookie', cookie), 401, 'guard');
+        await compare(() => mark('invalid').set('Cookie', adminCookie), 400, 'handler');
+        await compare(() => all().set('x-inbox-owner', otherId), 409, 'handler');
+        expect(policy).not.toHaveBeenCalled();
+        await compare(() => mark(own.id).set('Cookie', adminCookie), 403, 'handler', check);
+        expect(await read(own.id)).toEqual(own);
+        config.set('SUPERADMIN_USER_IDS', id + ',' + otherId);
+        await compare(() => mark(foreign.id).set('Cookie', adminCookie), 404, 'handler', check);
+        await mark(own.id).set('Cookie', adminCookie).expect(200);
+        check();
+        const saved = await read(own.id);
+        expect(saved.readAt).toBeInstanceOf(Date);
+        config.set('SUPERADMIN_USER_IDS', otherId);
+        await compare(all, 403, 'handler', check);
+        expect(await read(second.id)).toEqual(second);
+        config.set('SUPERADMIN_USER_IDS', id + ',' + otherId);
+        await all().expect(204);
+        check();
+        expect((await read(second.id)).readAt).toBeInstanceOf(Date);
+        expect(await read(own.id)).toEqual(saved);
+        expect(await read(foreign.id)).toEqual(foreign);
+      }
+    } finally {
+      policy.mockRestore();
+      config.set('SUPERADMIN_USER_IDS', previous);
+      await prisma.notification.deleteMany({ where: { recipientId: { in: [id, otherId] } } });
+      await prisma.trainerApplication.deleteMany({ where: { userId: applicantId } });
+      await sessions.revokeAll(id);
+      await prisma.user.deleteMany({ where: { id: { in: [id, otherId, applicantId] } } });
+    }
+  }, 30_000);
+
+  it('revokes only the caller Admin sessions through the real route-local policy', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const id = randomUUID();
+    const otherId = randomUUID();
+    const policy = vi.spyOn(app.get(AdminSessionAuthorizationPolicy), 'requireOwnSession');
+    try {
+      await prisma.user.createMany({
+        data: [id, otherId].map((userId) => ({
+          id: userId,
+          email: 'authz-revoke-session-' + userId + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ADMIN' as const,
+        })),
+      });
+      const issue = async (userId: string) =>
+        (await sessions.create(userId, { metadata: { purpose: 'admin' } })).cookie.split(';')[0]!;
+      const ordinary = (await app.get(SessionService).create(id)).cookie.split(';')[0]!;
+      const token = 'Bearer ' + (await app.get(TokenService).issue(id)).accessToken;
+      const foreign = await issue(otherId);
+      const where = { userId: id, metadata: { path: ['purpose'], equals: 'admin' } };
+      for (const prefix of ['', '/v1']) {
+        const first = await issue(id);
+        const second = await issue(id);
+        const revoke = () => http.post(prefix + '/auth/admin-sessions/revoke-all');
+        await compare(() => revoke().set('Cookie', ordinary), 401, 'guard');
+        await compare(() => revoke().set('Authorization', token), 401, 'guard');
+        await compare(
+          () => revoke().set('Cookie', first).set('Origin', 'https://foreign.invalid'),
+          401,
+          'guard',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        await compare(
+          () => revoke().set('Cookie', first).set('Referer', 'https://foreign.invalid/'),
+          403,
+          'guard',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        expect(await prisma.session.count({ where })).toBe(2);
+        await revoke().set('Cookie', first).expect(204);
+        expect(policy).toHaveBeenCalledExactlyOnceWith({
+          realm: 'admin',
+          id,
+          role: 'ADMIN',
+          assurance: 'legacy-password',
+        });
+        policy.mockClear();
+        expect(await prisma.session.count({ where })).toBe(0);
+        for (const revoked of [first, second]) {
+          await compare(() => revoke().set('Cookie', revoked), 401, 'guard');
+        }
+        expect(policy).not.toHaveBeenCalled();
+        await http
+          .get(prefix + '/users/me')
+          .set('Cookie', ordinary)
+          .expect(200);
+        await http
+          .get(prefix + '/users/me')
+          .set('Authorization', token)
+          .expect(200);
+        await http
+          .get(prefix + '/auth/admin-session')
+          .set('Cookie', foreign)
+          .expect(200);
+        expect(policy).toHaveBeenCalledExactlyOnceWith({
+          realm: 'admin',
+          id: otherId,
+          role: 'ADMIN',
+          assurance: 'legacy-password',
+        });
+        policy.mockClear();
+      }
+    } finally {
+      policy.mockRestore();
+      await sessions.revokeAll(id);
+      await sessions.revokeAll(otherId);
+      await app.get(SessionService).revokeAll(id);
+      await app.get(TokenService).revokeAll(id);
+      await prisma.user.deleteMany({ where: { id: { in: [id, otherId] } } });
     }
   }, 30_000);
 
