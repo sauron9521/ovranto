@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { Authenticate, SessionService, TokenService } from '@nestjs/authentication';
-import { AuthorizationGuard, Can, Policy } from '@nestjs/authorization';
+import { AuthorizationGuard, AuthorizationService, Can, Policy } from '@nestjs/authorization';
 import {
   Controller,
   Get,
+  Inject,
   StandardSchemaValidationPipe,
   UseGuards,
   type INestApplication,
@@ -22,13 +23,20 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
-import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
+import { CurrentAuthorizationPrincipal } from '#common/authorization/current-authorization-principal.decorator';
 import type { HttpAuthorizationPrincipal } from '#common/authorization/http-authorization-principal';
-import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
+import { AdminSessionAuthorizationPolicy } from '#interfaces/admin/authentication/policies/admin-session-authorization.policy';
+import { AdminDashboardAuthorizationPolicy } from '#interfaces/admin/dashboard/policies/admin-dashboard-authorization.policy';
+import { AdminInboxAuthorizationPolicy } from '#interfaces/admin/notifications/policies/admin-inbox-authorization.policy';
+import { WorkoutReadAuthorizationPolicy } from '#interfaces/athlete/workouts/policies/workout-read-authorization.policy';
+import { AccountOwnerAuthorizationPolicy } from '#interfaces/shared/accounts/policies/account-owner-authorization.policy';
+import { ExerciseActorAuthorizationPolicy } from '#interfaces/shared/exercises/policies/exercise-actor-authorization.policy';
+import { TrainerDashboardAuthorizationPolicy } from '#interfaces/trainer/trainer-athlete-relationships/policies/trainer-dashboard-authorization.policy';
 import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { compareAuthorizationResponses } from './authorization-http-parity.js';
 
 @Policy()
 class RealmFixturePolicy {
@@ -73,6 +81,20 @@ class OrdinaryFixtureController {
   }
 }
 
+// Positive control: a real service denial must reach the vendor mapper.
+// No privileged action is performed by this test-only route.
+@Controller('authorization-foundation-test/denial')
+class DenialFixtureController {
+  constructor(@Inject(AuthorizationService) private readonly authorization: AuthorizationService) {}
+
+  @Get()
+  @Authenticate({ optional: true })
+  @Can.Anyone()
+  async deny(@CurrentAuthorizationPrincipal() principal: HttpAuthorizationPrincipal | null) {
+    await this.authorization.authorize(RealmFixturePolicy, 'console', principal);
+  }
+}
+
 describe.each([
   { mode: 'baseline', candidate: false },
   { mode: 'declaration rehearsal', candidate: true },
@@ -96,7 +118,7 @@ describe.each([
     const { AppModule } = await import('../../../src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule, ApiAuthorizationModule],
-      controllers: [OrdinaryFixtureController, AdminFixtureController],
+      controllers: [OrdinaryFixtureController, AdminFixtureController, DenialFixtureController],
       providers: [RealmFixturePolicy, AdminDashboardAuthorizationPolicy],
     })
       .overrideProvider(ThrottlerGuard)
@@ -137,14 +159,22 @@ describe.each([
 
   it('preserves real public, optional and account-read behavior, validation order and single policy execution', async () => {
     const http = request(app.getHttpServer());
-    await http.get('/health/live').expect(200, { status: 'ok' });
+    const compare = compareAuthorizationResponses(app);
+    await compare(
+      () => http.get('/health/live'),
+      200,
+      'handler',
+      (response) => {
+        expect(response.body).toEqual({ status: 'ok' });
+      },
+    );
     const ownerPolicy = vi.spyOn(
       app.get(AccountOwnerAuthorizationPolicy),
       'requireAccessOwnResource',
     );
     try {
       for (const prefix of ['', '/v1']) {
-        await http.get(prefix + '/exercises/muscle-groups').expect(200);
+        await compare(() => http.get(prefix + '/exercises/muscle-groups'), 200, 'handler');
         await http
           .get(prefix + '/exercises/muscle-groups')
           .set('Cookie', cookie)
@@ -192,6 +222,197 @@ describe.each([
       ownerPolicy.mockRestore();
     }
   }, 30_000);
+
+  it('preserves strict, actor and owner policy execution across the interceptor boundary', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const otherId = randomUUID();
+    const workoutId = randomUUID();
+    const absent = randomUUID();
+    const owner = vi.spyOn(app.get(AccountOwnerAuthorizationPolicy), 'requireAccessOwnResource');
+    const strict = vi.spyOn(app.get(WorkoutReadAuthorizationPolicy), 'requireReadPersonalWorkouts');
+    const actor = vi.spyOn(app.get(ExerciseActorAuthorizationPolicy), 'requireAccessAsActor');
+    try {
+      await prisma.user.create({
+        data: {
+          id: otherId,
+          email: 'authz-other-' + suffix + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ATHLETE',
+        },
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      await prisma.workout.create({
+        data: {
+          id: workoutId,
+          title: 'Own result',
+          athleteId: userId,
+          createdById: userId,
+          status: 'COMPLETED',
+          completedAt: new Date(),
+          notes: 'private fixture note',
+        },
+      });
+      for (const prefix of ['', '/v1']) {
+        await compare(
+          () => http.get(prefix + '/users/me').set('Cookie', cookie),
+          200,
+          'handler',
+          (response) => {
+            expect(response.body.id).toBe(userId);
+            expect(owner).toHaveBeenCalledExactlyOnceWith({ id: userId });
+            owner.mockClear();
+          },
+        );
+        const result = (id: string) => http.get(prefix + '/workouts/' + id + '/export?locale=en');
+        await compare(() => result(workoutId), 401, 'guard');
+        await compare(() => result('invalid').set('Cookie', cookie), 400, 'handler');
+        expect(strict).not.toHaveBeenCalled();
+        await compare(
+          () => result(workoutId).set('Authorization', bearer),
+          200,
+          'handler',
+          (response) => {
+            expect(response.body.workout.title).toBe('Own result');
+            expect(response.text).not.toContain('private fixture note');
+            expect(strict).toHaveBeenCalledExactlyOnceWith({
+              realm: 'ordinary',
+              id: userId,
+              role: 'ATHLETE',
+            });
+            strict.mockClear();
+          },
+        );
+        await compare(
+          () => result(workoutId).set('Authorization', other),
+          404,
+          'handler',
+          (response) => {
+            expect(response.body.message).toBe('Completed workout not found');
+            expect(strict).toHaveBeenCalledExactlyOnceWith({
+              realm: 'ordinary',
+              id: otherId,
+              role: 'ATHLETE',
+            });
+            strict.mockClear();
+          },
+        );
+        const archive = (id: string) =>
+          http.delete(prefix + '/exercises/' + id).set('Cookie', cookie);
+        await compare(() => archive('invalid'), 400, 'handler');
+        expect(actor).not.toHaveBeenCalled();
+        await compare(
+          () => archive(absent),
+          404,
+          'handler',
+          () => {
+            expect(actor).toHaveBeenCalledExactlyOnceWith({ id: userId, role: 'ATHLETE' });
+            actor.mockClear();
+          },
+        );
+      }
+    } finally {
+      owner.mockRestore();
+      strict.mockRestore();
+      actor.mockRestore();
+      await prisma.workout.deleteMany({ where: { id: workoutId } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: otherId } });
+    }
+  }, 30_000);
+
+  it('rechecks persisted Trainer capability with credentials issued before approval and revocation', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const dashboard = vi.spyOn(
+      app.get(TrainerDashboardAuthorizationPolicy),
+      'requireReadDashboard',
+    );
+    const reviewerId = randomUUID();
+    const missingRelation = randomUUID();
+    const checkPolicy = () => {
+      expect(dashboard).toHaveBeenCalledExactlyOnceWith({
+        realm: 'ordinary',
+        id: userId,
+        role: 'ATHLETE',
+      });
+      dashboard.mockClear();
+    };
+    try {
+      await prisma.user.create({
+        data: {
+          id: reviewerId,
+          email: 'authz-reviewer-' + suffix + '@example.test',
+          role: 'ADMIN',
+          passwordHash: 'fixture-only',
+        },
+      });
+      await prisma.trainerProfile.create({
+        data: { userId, isActive: true, approvedAt: new Date(), approvedById: reviewerId },
+      });
+      for (const prefix of ['', '/v1']) {
+        const overview = await http
+          .get(prefix + '/trainer-dashboard/overview')
+          .set('Cookie', cookie)
+          .expect(200);
+        expect(overview.body.activeClients).toBe(0);
+        checkPolicy();
+        await compare(
+          () =>
+            http
+              .get(prefix + '/trainer-dashboard/clients/' + missingRelation + '/progress')
+              .set('Authorization', bearer),
+          404,
+          'handler',
+          checkPolicy,
+        );
+      }
+      await prisma.trainerProfile.update({
+        where: { userId },
+        data: { isActive: false, revokedAt: new Date(), revokedById: reviewerId },
+      });
+      for (const prefix of ['', '/v1']) {
+        for (const [header, value] of [
+          ['Cookie', cookie],
+          ['Authorization', bearer],
+        ] as const) {
+          await compare(
+            () => http.get(prefix + '/trainer-dashboard/overview').set(header, value),
+            403,
+            'handler',
+            (response) => {
+              expect(response.body.message).toBe('Current trainer approval is required');
+              checkPolicy();
+            },
+          );
+        }
+      }
+    } finally {
+      dashboard.mockRestore();
+      await prisma.trainerProfile.deleteMany({ where: { userId } });
+      await prisma.user.deleteMany({ where: { id: reviewerId } });
+    }
+  }, 30_000);
+
+  it('maps service denials to sanitized guest and authenticated errors', async () => {
+    const http = request(app.getHttpServer());
+    const path = '/authorization-foundation-test/denial';
+    for (const [status, code, message] of [
+      [401, 'UNAUTHORIZED', 'Unauthorized'],
+      [403, 'FORBIDDEN', 'Forbidden'],
+    ] as const) {
+      const req = http.get(path);
+      if (status === 403) req.set('Authorization', bearer);
+      const response = await req.expect('Cache-Control', 'no-store').expect(status);
+      expect(response.body).toEqual({
+        statusCode: status,
+        code,
+        message,
+        requestId: response.headers['x-request-id'],
+        timestamp: expect.any(String),
+      });
+    }
+  });
 
   it('checks route-local policies after the actual ordinary and Admin authentication chain', async () => {
     const admin = await prisma.user.create({
@@ -259,6 +480,79 @@ describe.each([
     await sessions.revoke(issued.session.id, { userId: adminId });
     await http.get('/authorization-foundation-test/admin').set('Cookie', adminCookie).expect(401);
   });
+
+  it('executes Admin session and inbox checks once, after the appropriate realm, origin and owner checks', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const sessions = app.get(AdminCookieAuthService).sessions;
+    const config = app.get(ConfigService);
+    const previous = config.get('SUPERADMIN_USER_IDS');
+    const id = randomUUID();
+    const principal = { realm: 'admin', id, role: 'ADMIN', assurance: 'legacy-password' };
+    const local = vi.spyOn(app.get(AdminSessionAuthorizationPolicy), 'requireOwnSession');
+    const deferred = vi.spyOn(app.get(AdminInboxAuthorizationPolicy), 'requireReadInbox');
+    try {
+      await prisma.user.create({
+        data: {
+          id,
+          email: 'authz-order-' + suffix + '@example.test',
+          passwordHash: 'fixture-only',
+          role: 'ADMIN',
+        },
+      });
+      const issued = await sessions.create(id, { metadata: { purpose: 'admin' } });
+      const adminCookie = issued.cookie.split(';')[0]!;
+      const checkInbox = () => {
+        expect(deferred).toHaveBeenCalledExactlyOnceWith(principal);
+        deferred.mockClear();
+      };
+      for (const prefix of ['', '/v1']) {
+        const session = () => http.get(prefix + '/auth/admin-session');
+        const inbox = () =>
+          http.get(prefix + '/admin/notifications/unread-count').set('Cookie', adminCookie);
+        config.set('SUPERADMIN_USER_IDS', '');
+        await compare(() => session().set('Cookie', cookie), 401, 'guard');
+        await compare(
+          () => session().set('Cookie', adminCookie).set('Origin', 'https://foreign.invalid'),
+          403,
+          'guard',
+        );
+        expect(local).not.toHaveBeenCalled();
+        await compare(
+          () => session().set('Cookie', adminCookie),
+          200,
+          'handler',
+          (response) => {
+            expect(response.body).toEqual({ id, role: 'ADMIN' });
+            expect(local).toHaveBeenCalledExactlyOnceWith(principal);
+            local.mockClear();
+          },
+        );
+        await compare(() => inbox().query({ unexpected: 'value' }), 400, 'handler');
+        await compare(() => inbox().set('x-inbox-owner', userId), 409, 'handler');
+        expect(deferred).not.toHaveBeenCalled();
+        await compare(inbox, 403, 'handler', checkInbox);
+        config.set('SUPERADMIN_USER_IDS', id);
+        await compare(inbox, 200, 'handler', checkInbox);
+        expect(local).not.toHaveBeenCalled();
+      }
+      await sessions.revoke(issued.session.id, { userId: id });
+      for (const prefix of ['', '/v1']) {
+        await compare(
+          () => http.get(prefix + '/admin/notifications/unread-count').set('Cookie', adminCookie),
+          401,
+          'guard',
+        );
+      }
+      expect(deferred).not.toHaveBeenCalled();
+    } finally {
+      local.mockRestore();
+      deferred.mockRestore();
+      config.set('SUPERADMIN_USER_IDS', previous);
+      await sessions.revokeAll(id);
+      await prisma.user.deleteMany({ where: { id } });
+    }
+  }, 30_000);
 
   it('preserves realm and operator denial across all 24 live Admin business operations', async () => {
     const admin = await prisma.user.create({

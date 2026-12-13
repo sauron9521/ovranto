@@ -1,4 +1,20 @@
-# AUTHZ01 — Authorization inventory and conditional adoption decision
+# Authorization migration inventory and decision record
+
+## Current implementation
+
+As of [main 2a1f74e9](https://github.com/sauron9521/ovranto/commit/2a1f74e9bf0c5667a1fd2e3ba1f7a78e87997d60),
+the API uses `@nestjs/authorization` 1.0.0. Its error interceptor runs
+globally. The package guard runs locally on six handlers. Another 118
+handlers declare execution after validation. Four handlers accept optional
+authentication and 15 are classified as public or operational. These counts
+describe declarations on 143 handlers, including internal metrics. They do
+not measure runtime policy coverage.
+
+The package option `globalGuard` remains false. The separate declaration
+guard runs only in tests. The sections below record decisions at each stage.
+See AUTHZ09.4b for the current rehearsal scope and outstanding evidence.
+
+## AUTHZ01 — Original inventory and conditional adoption decision
 
 - Status: **Proposed ADR / source inventory; no adoption or cutover GO**.
 - Baseline: 2026-12-10, [main f48cda6c](https://github.com/sauron9521/ovranto/commit/f48cda6c094a26e54610c389e8d675b05b96cada).
@@ -1313,3 +1329,41 @@ differential regression, actual staging/performance evidence and
 separate owner cutover approval remain open. The new database-backed
 suite must pass CI; local unit and compile checks do not establish
 PostgreSQL parity. Rollback: revert this test/docs slice.
+
+### AUTHZ09.4b — Policy execution and HTTP error mapping
+
+Run the [foundation suite](../../apps/api/test/integration/auth/authorization-foundation.integration.e2e-spec.ts)
+with a disposable loopback PostgreSQL test database using
+`pnpm --filter @ovranto/api test:e2e authorization-foundation`.
+Both the current AppModule and the declaration rehearsal run the same
+assertions. Neither mode enables the vendor global guard.
+
+For each paired request the [comparison helper](../../apps/api/test/integration/auth/authorization-http-parity.ts)
+first uses the actual global error interceptor, then delegates directly
+to the next handler for one request in the same test app. The helper checks
+that Nest registered exactly one instance, verifies whether the request
+reached it and restores the spy after each pair. It compares status, body,
+content type and cache policy. Error responses must have `no-store`, a
+matching request ID header and an ISO timestamp. Only the per-request ID
+and timestamp are normalized. No successful write is replayed.
+
+| Boundary                 | Evidence in both app modes                                                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public and optional      | Live health and anonymous exercise catalogue reads retain their response.                                                                                                                 |
+| Ordinary owner and actor | Profile reads pass only the owner ID. Exercise archive rejects malformed IDs before actor policy execution and missing IDs after one check.                                               |
+| Athlete                  | A completed workout export succeeds for its owner. A different athlete gets 404. Guest access and malformed IDs stop before the read policy.                                              |
+| Trainer                  | Approval enables overview access with a pre-existing session. A missing client stays out of scope. After revocation both existing cookie and bearer credentials receive 403.              |
+| Admin local guard        | Ordinary credentials and foreign origins stop before the session policy. A verified Admin session invokes it once.                                                                        |
+| Admin deferred           | Invalid query and stale inbox owner precede policy execution. A current operator grant changes the result from 403 to 200. Revocation of the session stops the request before the policy. |
+
+Both URI forms are exercised where supported. The successful Trainer
+overview has a moving time window, so it is checked separately. A test-only
+route exercises actual service denials with the mapper enabled and verifies
+the complete 401 and 403 response shapes. The suite retains the existing
+throttler override.
+
+This sample does not prove execution for all 282 OpenAPI operations,
+successful mutation effects, multi-instance behavior or performance.
+Complete the remaining execution and rollout evidence, including staging
+and rollback rehearsal, before requesting a global switch. Reverting this
+test and documentation change leaves runtime behavior unchanged.
