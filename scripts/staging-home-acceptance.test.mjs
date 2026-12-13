@@ -1,3 +1,4 @@
+import { runVpsGuardianSession } from './staging-vps-guardian-session.mjs';
 import { validateVpsOriginApproval, originRuntimeSeconds } from './staging-vps-private-edge.mjs';
 import {
   auditVpsConnectorAdmission,
@@ -1225,4 +1226,192 @@ test('VPS private origin approval refuses expired, foreign, broadened or drifted
     .update(JSON.stringify(f.bootApproval))
     .digest('hex');
   assert.throws(f.run);
+});
+
+function guardianFixture() {
+  const f = vpsEdgeFixture();
+  const events = [];
+  const connectorId = '00000000-0000-4000-8000-000000000055';
+  let elapsed = 0;
+  let stopped = false;
+  let running = false;
+  let owned = false;
+  const state = { approvalId: f.inputs.approval.approvalId };
+  const mark = (name) => async (record) => {
+    assert.equal(record, state);
+    assert.equal(owned, true);
+    events.push(name);
+  };
+  const adapters = {
+    ...f.adapters,
+    collectAdmission: async (phase, id) => {
+      events.push('collect:' + phase);
+      return { ...f.inputs, phase, connectorId: id };
+    },
+    assertLocal: async () => {
+      events.push('local');
+    },
+    consumeAndRecord: async (approval, context) => {
+      assert.deepEqual(approval, f.inputs.approval);
+      assert.deepEqual(context, f.inputs.context);
+      assert.equal(owned, false);
+      owned = true;
+      events.push('consume');
+      return state;
+    },
+    checkPortPolicy: mark('check-firewall'),
+    applyPortPolicy: mark('apply-firewall'),
+    verifyPortPolicy: mark('verify-firewall'),
+    grantDirectory: mark('grant-directory'),
+    grantSocket: mark('grant-socket'),
+    verifyResources: mark('resources'),
+    startWorker: async (record) => {
+      await mark('start')(record);
+      running = true;
+      f.inventory.activeConnectorIds = [connectorId];
+    },
+    observeWorker: async (record) => {
+      await mark('observe')(record);
+      assert.equal(running, true);
+      return connectorId;
+    },
+    stopWorker: async (record) => {
+      await mark('stop')(record);
+      running = false;
+      f.inventory.activeConnectorIds = [];
+    },
+    assertWorkerStopped: async (record) => {
+      await mark('stopped')(record);
+      assert.equal(running, false);
+    },
+    revokeSocket: mark('revoke-socket'),
+    revokeDirectory: mark('revoke-directory'),
+    removePortPolicy: mark('remove-firewall'),
+    finalize: mark('finalize'),
+    wait: async (ms) => {
+      elapsed += ms;
+      if (elapsed >= 22000) stopped = true;
+    },
+    stopRequested: () => stopped,
+  };
+  return {
+    f,
+    adapters,
+    events,
+    run: () =>
+      runVpsGuardianSession(adapters, {
+        clock: () => f.f.now + elapsed,
+        monotonic: () => elapsed,
+      }),
+  };
+}
+
+test('VPS guardian orders approval, firewall, ACL, repeated cloud admission, worker and teardown', async () => {
+  const g = guardianFixture();
+  assert.deepEqual(await g.run(), {
+    reason: 'requested',
+    workerStopped: true,
+    ingressAuthorized: false,
+  });
+  const names = g.events.filter((e) => e !== 'local' && e !== 'resources' && e !== 'observe');
+  assert.deepEqual(names, [
+    'collect:launch',
+    'collect:launch',
+    'consume',
+    'check-firewall',
+    'apply-firewall',
+    'verify-firewall',
+    'grant-directory',
+    'grant-socket',
+    'collect:launch',
+    'start',
+    'collect:monitor',
+    'collect:monitor',
+    'stop',
+    'stopped',
+    'revoke-socket',
+    'revoke-directory',
+    'remove-firewall',
+    'finalize',
+  ]);
+});
+
+test('VPS guardian fails closed before mutation on competing replicas or failed approval consumption', async () => {
+  for (const mutate of [
+    (g) => {
+      g.f.inventory.activeConnectorIds = ['00000000-0000-4000-8000-000000000066'];
+    },
+    (g) => {
+      g.adapters.consumeAndRecord = async () => {
+        throw new Error('approval already consumed');
+      };
+    },
+  ]) {
+    const g = guardianFixture();
+    mutate(g);
+    await assert.rejects(g.run(), /session rejected/);
+    assert.ok(!g.events.includes('apply-firewall'));
+    assert.ok(!g.events.includes('start'));
+    assert.ok(!g.events.includes('remove-firewall'));
+  }
+});
+
+test('VPS guardian tears down partial preparation and monitor failures but retains firewall if stop is unproved', async () => {
+  for (const name of ['applyPortPolicy', 'grantSocket', 'startWorker', 'observeWorker']) {
+    const g = guardianFixture();
+    const original = g.adapters[name];
+    g.adapters[name] = async (...args) => {
+      await original(...args);
+      throw new Error('injected failure');
+    };
+    await assert.rejects(g.run(), /session rejected/);
+    assert.deepEqual(g.events.slice(-6), [
+      'stop',
+      'stopped',
+      'revoke-socket',
+      'revoke-directory',
+      'remove-firewall',
+      'finalize',
+    ]);
+  }
+  const g = guardianFixture();
+  g.adapters.assertWorkerStopped = async () => {
+    throw new Error('worker still running');
+  };
+  await assert.rejects(g.run(), /cleanup incomplete/);
+  assert.ok(!g.events.includes('remove-firewall'));
+  assert.ok(!g.events.includes('finalize'));
+});
+
+test('VPS guardian rejects a different approval/context during monitoring', async () => {
+  const g = guardianFixture();
+  const original = g.adapters.collectAdmission;
+  g.adapters.collectAdmission = async (phase, id) => {
+    const input = await original(phase, id);
+    if (phase === 'monitor') return { ...input, approval: { ...input.approval, ownerOnly: false } };
+    return input;
+  };
+  await assert.rejects(g.run(), /session rejected/);
+  assert.ok(g.events.includes('stop'));
+  assert.ok(g.events.includes('finalize'));
+});
+
+test('VPS guardian refuses a worker launch after the launch window closes during final verification', async () => {
+  const g = guardianFixture();
+  let now = g.f.f.now;
+  let calls = 0;
+  const original = g.adapters.verifyResources;
+  g.adapters.verifyResources = async (state) => {
+    await original(state);
+    if (++calls === 2) now = Date.parse(g.f.inputs.approval.launchUntil);
+  };
+  await assert.rejects(
+    runVpsGuardianSession(g.adapters, {
+      clock: () => now,
+      monotonic: () => now - g.f.f.now,
+    }),
+    /session rejected/,
+  );
+  assert.ok(!g.events.includes('start'));
+  assert.ok(g.events.includes('finalize'));
 });
