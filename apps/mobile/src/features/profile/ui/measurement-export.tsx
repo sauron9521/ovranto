@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { JournalError, type journalApi } from '../model/measurement-api';
-import { prepareMeasurements, type ExportFormat } from '../model/measurement-export';
-import { saveMeasurements } from '../model/save-measurements';
+import type { ExportFormat } from '@/shared/lib/export-file';
+import { prepareMeasurements } from '../model/measurement-export';
+import { saveExport } from '@/shared/lib/save-export';
 import { Action, useJournalStyles, useJournalText } from './measurement-controls';
 
 export function MeasurementExport({
@@ -43,7 +44,7 @@ export function MeasurementExport({
       const file = await prepareMeasurements(api, format, signal, (count, total) =>
         setProgress({ count, total }),
       );
-      await saveMeasurements(file, () => !signal.aborted && api.current());
+      await saveExport(file, () => !signal.aborted && api.current());
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof JournalError) {

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { Locale } from '@ovranto/i18n';
 import { getMobileMessages } from '@/shared/i18n/mobile-messages';
 import { IntlProvider } from 'react-intl';
 
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { createMobileQueryClient, accountQueryKeys } from '@/shared/api/query-client';
 import { useAuth } from '@/features/auth';
 import { useWorkoutsQuery } from '@/features/workouts/model/workouts-query';
 import { useEffect } from 'react';
@@ -25,7 +27,12 @@ vi.mock('@/features/workouts/lib/use-rest-feedback', () => ({
 const fetchNextPage = vi.fn();
 const refetch = vi.fn();
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }));
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push }),
+  useFocusEffect: (fn: () => () => void) => useEffect(fn, [fn]),
+}));
+const save = vi.hoisted(() => vi.fn());
+vi.mock('@/shared/lib/save-export', () => ({ saveExport: save }));
 vi.mock('@/features/auth', () => ({ useAuth: vi.fn() }));
 vi.mock('@/features/workouts/model/workouts-query', () => ({ useWorkoutsQuery: vi.fn() }));
 
@@ -247,5 +254,113 @@ describe('WorkoutsScreen native pagination and localized copy', () => {
     );
     expect(view.getByText('No workouts match this filter.')).toBeTruthy();
     expect(view.getByText('Refresh list')).toBeTruthy();
+  });
+});
+
+describe('Completed workout history export', () => {
+  const owner = '115c15a1-9a08-4817-bcca-0ec0111353cf';
+  const key = accountQueryKeys.me(owner);
+  const row = {
+    id: '497b3ec6-8c52-4262-ba0a-123456789abc',
+    title: 'Session',
+    athleteId: owner,
+    status: 'COMPLETED',
+    completedAt: null,
+    exercises: [],
+  };
+  const success = {
+    response: { status: 200 },
+    data: { data: [row], meta: { total: 1, totalPages: 1, take: 20, skip: 0 } },
+  };
+  const GET = vi.fn();
+  const signOut = vi.fn();
+  async function open(role: 'ATHLETE' | 'TRAINER' = 'ATHLETE') {
+    prepare(role, false, { data: { pages: [{ data: [row] }] } });
+    vi.mocked(useAuth).mockReturnValue({
+      capabilities: { athlete: role === 'ATHLETE', trainer: role === 'TRAINER', admin: false },
+      account: { id: owner },
+      getScopedApi: () => ({ GET }),
+      signOut,
+    } as unknown as ReturnType<typeof useAuth>);
+    const client = createMobileQueryClient();
+    client.setQueryData(key, { id: owner });
+    const view = await render(
+      <QueryClientProvider client={client}>
+        <IntlProvider locale="en" messages={getMobileMessages('en')}>
+          <RestTimerProvider
+            accountId={null}
+            defaultDuration={90}
+            feedback={{ sound: false, vibration: false }}
+          >
+            <WorkoutsScreen />
+          </RestTimerProvider>
+        </IntlProvider>
+      </QueryClientProvider>,
+    );
+    expect(view.queryByText('Export CSV')).toBeNull();
+    await fireEvent.press(view.getByTestId('workouts-filter-COMPLETED'));
+    return { view, client };
+  }
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+  it('only offers the export to an athlete', async () => {
+    const { view } = await open('TRAINER');
+    expect(view.queryByText('Export JSON')).toBeNull();
+    expect(GET).not.toHaveBeenCalled();
+  });
+  it('requests fresh history on demand and leaves the list cache untouched', async () => {
+    GET.mockResolvedValueOnce(success);
+    const { view, client } = await open();
+    expect(GET).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText('Export CSV'));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![0].mimeType).toBe('text/csv');
+    expect(client.getQueryCache().getAll()).toHaveLength(1);
+  });
+  it.each(['cancel', 'filter', 'replace session'] as const)(
+    'discards a pending response on %s',
+    async (action) => {
+      const pending = Promise.withResolvers<unknown>();
+      GET.mockReturnValueOnce(pending.promise);
+      const { view, client } = await open();
+      await fireEvent.press(view.getByText('Export JSON'));
+      expect(view.getByText('Cancel export')).toBeTruthy();
+      if (action === 'cancel') await fireEvent.press(view.getByText('Cancel export'));
+      if (action === 'filter') await fireEvent.press(view.getByTestId('workouts-filter-ALL'));
+      if (action === 'replace session') {
+        client.removeQueries({ queryKey: key });
+        client.setQueryData(key, { id: owner });
+      } else expect(GET.mock.calls[0]![1].signal.aborted).toBe(true);
+      await act(async () =>
+        pending.resolve(action === 'replace session' ? { response: { status: 401 } } : success),
+      );
+      expect(save).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    },
+  );
+  it.each([401, 403, 429])('handles HTTP %i for the current account', async (status) => {
+    GET.mockResolvedValueOnce({ response: { status } });
+    const { view } = await open();
+    await fireEvent.press(view.getByText('Export JSON'));
+    if (status === 401) await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+    else {
+      expect(
+        await view.findByText(
+          status === 403
+            ? 'You do not have permission to view these workouts.'
+            : 'Too many requests. Try again later.',
+        ),
+      ).toBeTruthy();
+      expect(signOut).not.toHaveBeenCalled();
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+  it('skips offline export requests', async () => {
+    const { view } = await open();
+    onlineManager.setOnline(false);
+    await fireEvent.press(view.getByText('Export JSON'));
+    expect(await view.findByText('Connect to the internet to export workouts.')).toBeTruthy();
+    expect(GET).not.toHaveBeenCalled();
   });
 });
