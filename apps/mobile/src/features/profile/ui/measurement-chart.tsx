@@ -5,7 +5,7 @@ import { useMobileTheme } from '@/shared/config/theme-provider';
 import { chartPoints, utcDay, type Trend } from '../lib/measurements';
 import { Action, useJournalStyles, useJournalText } from './measurement-controls';
 
-export function MeasurementChart({ trend }: { trend: Trend }) {
+export function MeasurementChart({ trend, compact = false }: { trend: Trend; compact?: boolean }) {
   const styles = useJournalStyles();
   const { palette } = useMobileTheme();
   const { t, intl } = useJournalText();
@@ -44,7 +44,12 @@ export function MeasurementChart({ trend }: { trend: Trend }) {
             accessibilityLabel={t('chart', { metric: t(trend.metric), period })}
           >
             <Text style={styles.muted}>{format(Math.max(...values))}</Text>
-            <Svg width="100%" height={126} viewBox="0 0 320 120" preserveAspectRatio="none">
+            <Svg
+              width="100%"
+              height={compact ? 80 : 126}
+              viewBox="0 0 320 120"
+              preserveAspectRatio="none"
+            >
               {[10, 60, 110].map((y) => (
                 <Line key={y} x1={8} y1={y} x2={312} y2={y} stroke={palette.border} />
               ))}
@@ -71,7 +76,7 @@ export function MeasurementChart({ trend }: { trend: Trend }) {
           <Text style={styles.muted}>
             {day(start)} – {day(trend.asOf)} UTC
           </Text>
-          <Text style={styles.muted}>{t('chartHint')}</Text>
+          {!compact && <Text style={styles.muted}>{t('chartHint')}</Text>}
           <Action label={t(expanded ? 'hide' : 'values')} onPress={() => setExpanded(!expanded)} />
           {expanded &&
             points.map((point) => (

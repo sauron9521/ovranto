@@ -1443,6 +1443,14 @@
   },
   "mobile": {
     "measurements": {
+      "openJournal": "Open measurement journal",
+      "recent": "Recent measurements",
+      "noWeight": "No weight recorded yet.",
+      "retrySummary": "Retry loading measurements",
+      "exportProgress": "Preparing file… {count} of {total}",
+      "exportError": "Could not export the full history. Refresh the journal and try again.",
+      "exportHint": "Export your full journal with notes and UTC dates. Choose a private destination.",
+      "exportFile": "Export {format}",
       "title": "Body measurements",
       "add": "Add measurement",
       "edit": "Edit",

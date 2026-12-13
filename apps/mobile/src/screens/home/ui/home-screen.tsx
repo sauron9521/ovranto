@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
-import { useAccountQuery } from '@/features/profile';
+import { MeasurementSummary, summaryKey, useAccountQuery } from '@/features/profile';
 import { useProgramAssignments } from '@/features/programs';
 import { useWorkoutSummary } from '@/features/progress';
 import { workoutStatusLabel } from '@/features/workouts/presentation';
@@ -22,6 +22,7 @@ import { AsyncResourceState } from '@/shared/ui/async-resource-state';
 function AthleteDashboard() {
   const styles = useStyles();
   const router = useRouter();
+  const { account, getScopedApi, signOut } = useAuth();
   const workouts = useWorkoutsQuery();
   const programs = useProgramAssignments();
   const summary = useWorkoutSummary('7d');
@@ -66,6 +67,15 @@ function AthleteDashboard() {
         />
       ) : null}
 
+      {account && (
+        <MeasurementSummary
+          key={account.id}
+          owner={account.id}
+          getScopedApi={getScopedApi}
+          signOut={signOut}
+          open={() => router.push('/profile/measurements')}
+        />
+      )}
       <Text style={styles.heading}>Останні тренування</Text>
       {workouts.isPending ? (
         <AsyncResourceState kind="loading" message="Завантаження тренувань" />
@@ -122,6 +132,11 @@ export function HomeScreen() {
       ];
       if (hasAthleteAccess(capabilities)) {
         requests.push(
+          queryClient.refetchQueries({
+            queryKey: summaryKey(account.id),
+            exact: true,
+            type: 'active',
+          }),
           queryClient.refetchQueries({
             queryKey: [...accountQueryKeys.workouts(account.id), 'ALL'],
             exact: true,
