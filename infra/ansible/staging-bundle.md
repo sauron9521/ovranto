@@ -433,3 +433,26 @@ remains explicitly blocked. No live command, token, unit installation
 or host mutation is part of this change. Actual crash recovery including
 a stale operation lock, ambiguous kernel ownership and reboot remains
 subject to separate manual review and host acceptance.
+
+## VPS06b.5 — trusted worker observation and stop control
+
+The local host controller binds connector identity to the exact worker
+invocation, PID, executable, UID, process start ticks, cgroup and
+reviewed binary. It reads the generated connector ID from the matching
+boot and invocation in trusted journald metadata, not from the remote
+replica list. The source log contract is documented in
+[Cloudflared configuration code](https://github.com/cloudflare/cloudflared/blob/master/cmd/cloudflared/tunnel/configuration.go).
+Missing, duplicate or unrecognized journal entries fail closed; the
+actual installed version and journal format need a host rehearsal.
+
+Shutdown proof requires an inactive or failed worker, no main/control
+PID, no cloudflared processes, no populated worker cgroup and no worker
+jobs. The stop adapter can target only the exact owned invocation with
+historical started evidence. An ambiguous pre-start or interrupted
+state requires manual review. No cleanup occurs in the stop adapter.
+
+This supplies trusted worker observation and stopped-worker proof to
+the Guardian composition. Admission collection, fresh authenticated
+cloud audits, service start and crash orchestration still require
+integration and acceptance. The candidate unit remains hard-blocked;
+no host service is installed, started or stopped in these tests.
