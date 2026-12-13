@@ -80,3 +80,26 @@ After merge and successful exact-main CI, build a new candidate and obtain
 a new run ID; do not retry the old publisher with the old candidate.
 All six security scans and attestations still must pass before publication.
 Changing the base is not proof that the new images are vulnerability-free.
+
+## PKG01 — package inventory (read only)
+
+Under #323 and NM10, run **Package inventory (read only)** manually from
+`main`. It enumerates the 16 reviewed OVRANTO container packages (canonical
+and historical API-only/full-stack names), excluding the separate
+`gym-api-nestjs` repository. It uses the built-in Actions token with read
+permissions, not a new PAT. The user package API may deny access to nonpublic
+or unshared packages; missing access is reported as unavailable, not empty.
+
+The report records package version IDs, digests, tags and timestamps. It
+independently verifies the exact signed commissioning rollback evidence
+(run 49089908465) and marks the twelve source/rollback image references.
+Missing/expired evidence or an incomplete inventory fails the run while
+retaining the available report. This is a dated snapshot, not an exhaustive
+protected-release register. Untagged manifests and signature/referrer-like
+tags remain on hold; metadata cannot establish their OCI dependency graph.
+Age and legacy labels mean review only, never eligibility for deletion.
+
+Before a later cleanup proposal, verify live consumers, all retained release
+receipts, OCI index/child/referrer reachability and independent evidence
+preservation. There is no DELETE request, apply flag, schedule or package
+write permission. No change to the signed installer, staging or Beta gates.

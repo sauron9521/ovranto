@@ -1,0 +1,41 @@
+name: Package inventory (read only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    if: github.repository == 'sauron9521/ovranto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Collect package versions and signed commissioning references
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/package-inventory.mjs
+      - name: Preserve read-only inventory (including incomplete results)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: package-inventory.json
+          if-no-files-found: error
+          retention-days: 30
