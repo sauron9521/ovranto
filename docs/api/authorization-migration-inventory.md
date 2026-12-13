@@ -1410,3 +1410,25 @@ does not establish exhaustive domain coverage, simultaneous-request
 behavior, multi-instance performance or staging acceptance. No runtime
 guard, schema, OpenAPI, dependencies or deployment changes.
 Rollback: revert the test and documentation slice.
+
+### AUTHZ09.4f–4g — Trainer program and Shared settings mutation parity
+
+Exercise program creation and archive in the existing baseline and
+declaration rehearsal modes, for both URI forms. Check guest and invalid
+input rejection before policy execution, current Trainer approval with
+pre-existing credentials, isolation from another approved Trainer,
+persistent draft creation and archival, repeat archive conflict, and
+write denial after revocation with the same cookie and bearer credentials.
+Inspect database ownership, versions, and row count after rejected writes.
+
+Exercise notification settings PATCH with both credential types and URI
+forms. Verify guest, invalid DTO and stale account-owner fences precede
+the policy, exact owner identity on successful PATCH, and unchanged
+foreign account settings. Compare deterministic rejected requests across
+the error interceptor; do not replay successful writes.
+
+This covers representative Trainer CRUD and Shared settings operations,
+not all nested program mutations, assignment/publication, Inbox, Admin
+writes or concurrent requests. No production composition, schema,
+contract, dependency or deployment change. Global guard stays disabled.
+Rollback: revert the test and documentation slice.
