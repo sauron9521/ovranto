@@ -4,6 +4,7 @@ import {
   canSendReviewedDraft,
   createOfflineWorkoutDraft,
   parseOwnedWorkoutDraft,
+  reserveWorkoutDraft,
 } from '../src/features/workouts/lib/offline-workout-draft.ts';
 
 const owner = '11111111-1111-4111-8111-111111111111';
@@ -76,5 +77,62 @@ describe('offline workout draft safety contract', () => {
     const corrupted = { ...draft, state: 'READY' };
 
     expect(canSendReviewedDraft(corrupted, owner, true, true)).toBe(false);
+  });
+});
+
+describe('planned metrics draft compatibility', () => {
+  const key = 'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  it('reads frozen legacy v1/v2 records and preserves their canonical POST and key', () => {
+    const original = {
+      ...form,
+      exercises: [{ exerciseId: exercise, sets: [{ reps: '8', weightKg: ',5' }] }],
+    };
+    const legacy = {
+      schemaVersion: 1,
+      ownerId: owner,
+      savedAt: 1,
+      state: 'REQUIRES_REVIEW',
+      form: original,
+    };
+    const bodyJson = JSON.stringify({
+      title: form.title,
+      exercises: [
+        {
+          exerciseId: exercise,
+          sets: [{ setType: 'WORKING', plannedReps: 8, plannedWeightKg: 0.5 }],
+        },
+      ],
+    });
+    const pending = { ...legacy, schemaVersion: 2, state: 'SUBMISSION_PENDING', key, bodyJson };
+    expect(parseOwnedWorkoutDraft(JSON.stringify(legacy), owner)).toEqual(legacy);
+    expect(parseOwnedWorkoutDraft(JSON.stringify(pending), owner)).toEqual(pending);
+    expect(reserveWorkoutDraft(createOfflineWorkoutDraft(owner, original, 1), key)).toEqual(
+      pending,
+    );
+  });
+
+  it('rejects a downgraded record, foreign owner or a mismatched frozen extended request', () => {
+    const extended = {
+      ...form,
+      exercises: [
+        {
+          exerciseId: exercise,
+          sets: [{ reps: '8', weightKg: '', targetRir: '0', distanceMeters: '40.5' }],
+        },
+      ],
+    };
+    const saved = createOfflineWorkoutDraft(owner, extended, 1);
+    const pending = reserveWorkoutDraft(saved, key);
+    expect(saved.schemaVersion).toBe(3);
+    expect(pending.schemaVersion).toBe(3);
+    expect(parseOwnedWorkoutDraft(JSON.stringify(pending), owner)).toEqual(pending);
+    expect(parseOwnedWorkoutDraft(JSON.stringify(pending), other)).toBeNull();
+    for (const bad of [
+      { ...saved, schemaVersion: 1 },
+      { ...pending, schemaVersion: 2 },
+      { ...pending, bodyJson: pending.bodyJson.replace('40.5', '40.6') },
+    ]) {
+      expect(parseOwnedWorkoutDraft(JSON.stringify(bad), owner)).toBeNull();
+    }
   });
 });

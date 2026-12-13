@@ -6,19 +6,36 @@ import {
   type MobileMultiWorkoutForm,
 } from './create-workout-schema';
 
-/**
- * Storage-neutral, versioned draft contract for a future offline adapter.
- *
- * This file does not persist data, schedule mutations, or automatically replay
- * anything. Persisted data is untrusted and must be account-validated on read.
- */
-const draftSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  ownerId: z.uuid(),
-  savedAt: z.number().int().nonnegative(),
-  form: mobileMultiWorkoutFormSchema,
-  state: z.literal('REQUIRES_REVIEW'),
-});
+// Older clients strip unknown form fields. Version 3 makes them reject a richer
+// draft instead of reopening it with just reps and weight. Keep existing v1/v2
+// records, including ambiguous submissions, byte-compatible.
+function hasPlannedMetrics(form: MobileMultiWorkoutForm) {
+  return form.exercises.some(({ sets }) =>
+    sets.some((set) =>
+      Boolean(
+        set.durationSeconds ||
+        set.distanceMeters ||
+        set.restSeconds ||
+        set.targetRpe ||
+        set.targetRir,
+      ),
+    ),
+  );
+}
+
+function versionMatches(record: { schemaVersion: number; form: MobileMultiWorkoutForm }) {
+  return (record.schemaVersion === 3) === hasPlannedMetrics(record.form);
+}
+
+const draftSchema = z
+  .strictObject({
+    schemaVersion: z.literal([1, 3]),
+    ownerId: z.uuid(),
+    savedAt: z.number().int().nonnegative(),
+    form: mobileMultiWorkoutFormSchema,
+    state: z.literal('REQUIRES_REVIEW'),
+  })
+  .refine(versionMatches);
 
 export type OfflineWorkoutDraft = z.infer<typeof draftSchema>;
 
@@ -26,7 +43,7 @@ export type OfflineWorkoutDraft = z.infer<typeof draftSchema>;
 // the body builder must explicitly migrate/reconcile these records, not
 // generate a replacement key.
 const submissionFields = {
-  schemaVersion: z.literal(2),
+  schemaVersion: z.literal([2, 3]),
   ownerId: z.uuid(),
   savedAt: z.number().int().nonnegative(),
   form: mobileMultiWorkoutFormSchema,
@@ -48,7 +65,8 @@ const persistedSchema = z
   .discriminatedUnion('state', [draftSchema, pendingSchema, acknowledgedSchema])
   .refine(
     (record) =>
-      record.state === 'REQUIRES_REVIEW' || record.bodyJson === draftBodyJson(record.form),
+      record.state === 'REQUIRES_REVIEW' ||
+      (versionMatches(record) && record.bodyJson === draftBodyJson(record.form)),
   );
 
 export type PendingWorkoutDraft = z.infer<typeof pendingSchema>;
@@ -62,7 +80,7 @@ export function draftBodyJson(form: MobileMultiWorkoutForm) {
 export function reserveWorkoutDraft(draft: OfflineWorkoutDraft, key: string): PendingWorkoutDraft {
   return pendingSchema.parse({
     ...draft,
-    schemaVersion: 2,
+    schemaVersion: draft.schemaVersion === 3 ? 3 : 2,
     state: 'SUBMISSION_PENDING',
     key,
     bodyJson: draftBodyJson(draft.form),
@@ -74,11 +92,12 @@ export function createOfflineWorkoutDraft(
   form: MobileMultiWorkoutForm,
   now = Date.now(),
 ): OfflineWorkoutDraft {
+  const parsed = mobileMultiWorkoutFormSchema.parse(form);
   return draftSchema.parse({
-    schemaVersion: 1,
+    schemaVersion: hasPlannedMetrics(parsed) ? 3 : 1,
     ownerId,
     savedAt: now,
-    form,
+    form: parsed,
     state: 'REQUIRES_REVIEW',
   });
 }

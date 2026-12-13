@@ -124,3 +124,113 @@ describe('mobile multi-exercise workout builder', () => {
     expect(keys).toBe(2);
   });
 });
+
+describe('planned effort, rest, duration and distance', () => {
+  const workout = (...sets) => ({
+    title: 'Intervals',
+    exercises: [{ exerciseId: exercise1, sets }],
+  });
+  const empty = { reps: '', weightKg: '' };
+
+  it('supports mixed sets, endurance-only plans, zeros and decimal commas without fabricated reps', () => {
+    const parsed = mobileMultiWorkoutFormSchema.parse(
+      workout(
+        {
+          ...empty,
+          durationSeconds: '60',
+          distanceMeters: '250,50',
+          restSeconds: '0',
+          targetRpe: '7,5',
+          targetRir: '0',
+        },
+        { ...empty, durationSeconds: '604800' },
+        { ...empty, distanceMeters: '99999999.99' },
+        {
+          reps: '8',
+          weightKg: '0',
+          durationSeconds: '',
+          distanceMeters: '0',
+          restSeconds: '86400',
+          targetRpe: '10',
+          targetRir: '10',
+        },
+      ),
+    );
+    expect(buildMobileMultiWorkoutBody(parsed).exercises[0].sets).toStrictEqual([
+      {
+        setType: 'WORKING',
+        plannedDurationSeconds: 60,
+        plannedDistanceMeters: 250.5,
+        restSeconds: 0,
+        targetRpe: 7.5,
+        targetRir: 0,
+      },
+      { setType: 'WORKING', plannedDurationSeconds: 604800 },
+      { setType: 'WORKING', plannedDistanceMeters: 99999999.99 },
+      {
+        setType: 'WORKING',
+        plannedReps: 8,
+        plannedWeightKg: 0,
+        plannedDistanceMeters: 0,
+        restSeconds: 86400,
+        targetRpe: 10,
+        targetRir: 10,
+      },
+    ]);
+  });
+
+  it('rejects empty plans, out-of-range values and excess precision', () => {
+    for (const set of [
+      empty,
+      { ...empty, restSeconds: '60', targetRpe: '7' },
+      { ...empty, weightKg: '40' },
+    ]) {
+      expect(mobileMultiWorkoutFormSchema.safeParse(workout(set)).success).toBe(false);
+    }
+    for (const [field, values] of Object.entries({
+      durationSeconds: ['0', '-1', '0.5', '604801', '1e2'],
+      distanceMeters: ['-1', '1,123', '100000000', 'NaN'],
+      restSeconds: ['-1', '0.1', '86401'],
+      targetRpe: ['0', '10.1', '9,55'],
+      targetRir: ['-1', '1.5', '11'],
+    })) {
+      for (const value of values)
+        expect(
+          mobileMultiWorkoutFormSchema.safeParse(workout({ ...empty, reps: '5', [field]: value }))
+            .success,
+          field,
+        ).toBe(false);
+    }
+  });
+
+  it('uses identical keys for equivalent units and a new key when any target changes', () => {
+    const set = {
+      ...empty,
+      durationSeconds: '60',
+      distanceMeters: '250,5',
+      restSeconds: '0',
+      targetRpe: '7,5',
+      targetRir: '0',
+    };
+    let sequence = 0;
+    const key = () => String(++sequence);
+    const first = resolveMultiWorkoutCreationAttempt(workout(set), null, key);
+    const retry = resolveMultiWorkoutCreationAttempt(
+      workout({ ...set, distanceMeters: '250.50', targetRpe: '7.5' }),
+      first,
+      key,
+    );
+    expect(retry).toBe(first);
+    for (const field of [
+      'durationSeconds',
+      'distanceMeters',
+      'restSeconds',
+      'targetRpe',
+      'targetRir',
+    ]) {
+      expect(
+        resolveMultiWorkoutCreationAttempt(workout({ ...set, [field]: '5' }), first, key).key,
+      ).not.toBe(first.key);
+    }
+  });
+});
