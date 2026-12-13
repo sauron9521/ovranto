@@ -58,6 +58,37 @@ AUTHZ_PERF_REPORT=1 pnpm --filter @ovranto/api exec vitest run --config ./vitest
 
 The existing CI profile flag also emits one `AUTHZ_PERF_REPORT` JSON summary. The test registers the candidate only in one of two test-created AppModule instances; both keep the production adapter and local authorization. Two warmups and 25 recorded samples per mode across ten scenarios yield 540 requests per invocation, with alternating order. The fixture has three synthetic accounts, an approved Trainer profile and empty owned lists/inboxes; it does not represent a populated production workload. The throttler is replaced only in this isolated test to avoid rate-limit distortion. Each pair asserts response equality and the expected fixture projection; warmed p50/p95 database-call counts must match. Latency is diagnostic. The report records PostgreSQL version, Node version, host class and CI workflow SHA when available. Record the exact source SHA and host specification separately for local runs. The request-scoped adapter calls may include session maintenance and transaction control; they are not raw SQL statement counts.
 
+### First CI receipt (2026-12-13)
+
+PR #1710 head `7eb59135693b9c8fe6273365ecbece74e859aed1`, workflow merge SHA `b02dcfd40a18a8c3a79a0cfe73caa03e29eecac9`, [CI run 49126655283](https://github.com/sauron9521/ovranto/actions/runs/49126655283), PostgreSQL E2E shard 2. Node 24.22.3, PostgreSQL 17.12, CI host class. Both CI and Web / Integration E2E passed. Merged main: `6707a5686fc4dfb79f3ac393ed9ceb6ef725fcf3`.
+
+One invocation: 540 requests including 40 warmups, zero unexpected responses, and identical p50/p95 adapter-call counts for all ten scenarios. Rounded observed p95 (milliseconds), not an SLO:
+
+| Scenario          | Baseline p95 ms | Rehearsal p95 ms | Adapter calls p50/p95 (both modes) |
+| ----------------- | --------------: | ---------------: | ---------------------------------: |
+| health            |            2.30 |             2.05 |                                  0 |
+| profile-cookie    |            5.19 |             5.13 |                                  4 |
+| profile-bearer-v1 |            3.48 |             3.88 |                                  3 |
+| workouts-v1       |            5.98 |             6.11 |                                  6 |
+| trainer-programs  |            7.22 |             6.03 |                                  7 |
+| inbox-v1          |           40.78 |            41.98 |                                  3 |
+| admin-session     |            3.69 |             3.78 |                                  2 |
+| admin-inbox-v1    |            9.27 |             9.20 |                                  5 |
+| guest-denial      |            1.01 |             1.01 |                                  0 |
+| realm-denial      |            1.30 |             1.43 |                                  0 |
+
+No scenario crossed both proposed diagnostic thresholds in this run. Inbox warrants independent profiling because its cumulative adapter time dominates HTTP latency in both modes. This does not identify the responsible SQL statement or prove a regression. Do not pool different source SHAs or treat rerendered copies of this report as independent samples.
+
+### Three-receipt review
+
+Save the JSON object following each `AUTHZ_PERF_REPORT` marker inside a separate capture envelope containing `sourceSha` (full actual source commit), `environmentKey` (matching documented host and runtime configuration), `runId` (unique verified run/attempt identifier), and `report` (the complete JSON object). Use three independently executed captures with the same source, fixture, Node and PostgreSQL versions, host class and environment key. For CI, the workflow SHA must also match. Local and CI observations cannot be pooled.
+
+```sh
+node scripts/authorization-performance-review.mjs /tmp/authz-run-1.json /tmp/authz-run-2.json /tmp/authz-run-3.json
+```
+
+The reviewer rejects incomplete, duplicated or mismatched identities, malformed percentiles, wrong status, nonzero unexpected responses and missing authenticated DB evidence. It flags any p50/p95 adapter-call mismatch and latency increases exceeding both 10% and 2 ms in all three matched runs. It emits only fixed scenario labels and numeric/boolean results; the command exits nonzero on invalid evidence or flagged diagnostics. This is a manual review aid, not a new hosted latency gate. Receipt labels alone cannot attest independent execution or host equivalence; verify original logs and source/configuration separately. Even a clean result retains cutover HOLD. Three matched reports, populated workload, policy coverage, multi-instance and staging remain open.
+
 ## AUTHZ09.5b — Staging rehearsal and rollback
 
 Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr-monorepo.md](../operations/staging-ghcr-monorepo.md), [staging-two-release-rollback.md](../operations/staging-two-release-rollback.md) and [production-observability.md](../operations/production-observability.md).
@@ -72,15 +103,15 @@ Read [staging-live-smoke.md](../operations/staging-live-smoke.md), [staging-ghcr
 
 ## Owner decision record
 
-| Gate                                      | Status                           |
-| ----------------------------------------- | -------------------------------- |
-| AUTHZ-specific performance implementation | Implemented; CI evidence pending |
-| Three matched performance reports         | Pending                          |
-| Residual behavioral coverage mapping      | Pending                          |
-| Multi-instance revocation                 | Pending                          |
-| Signed staging rehearsal                  | Pending                          |
-| Signed runtime rollback                   | Pending                          |
-| Global declaration/guard decision         | HOLD — separate owner approval   |
-| AUTHZ10 / Beta acceptance                 | NO-GO                            |
+| Gate                                      | Status                                        |
+| ----------------------------------------- | --------------------------------------------- |
+| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded        |
+| Three matched performance reports         | First CI receipt only; matched review pending |
+| Residual behavioral coverage mapping      | Pending                                       |
+| Multi-instance revocation                 | Pending                                       |
+| Signed staging rehearsal                  | Pending                                       |
+| Signed runtime rollback                   | Pending                                       |
+| Global declaration/guard decision         | HOLD — separate owner approval                |
+| AUTHZ10 / Beta acceptance                 | NO-GO                                         |
 
 Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
