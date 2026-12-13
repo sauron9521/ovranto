@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "inventoryRunId": "49093659925",
+  "inventoryArtifactId": "16667279470",
+  "inventoryArchiveSha256": "36ec7248fa84603d5c3f28b7aca4367de9708ce10af96948d02eec1badb4d6f4",
+  "releases": [
+    {
+      "era": "gym-platform",
+      "profile": "api",
+      "sourceSha": "170f1c08130dc850e6afd330976ad10d03fc449b",
+      "releaseRunId": "46689186906",
+      "images": {
+        "runtime": "sha256:5cf31bfc1709b339c19a71cfd9618478e188eed336ee85be1680abff46a2c62f",
+        "migrate": "sha256:20fb24f947feda573191002675f84cc6abb968547c0bcbed9149bba9b58ae26c"
+      }
+    },
+    {
+      "era": "gym-platform",
+      "profile": "api",
+      "sourceSha": "98bf0c92f959c0f0971f33f8e71c89b6b6707707",
+      "releaseRunId": "46693138362",
+      "images": {
+        "runtime": "sha256:d534b0db9a421521af8ee677fd0bc22c42a7b8a7e367d0a1d58d627004dd8c14",
+        "migrate": "sha256:229faa7fbe8980bfa8bdb1cc0d3e4f71107b19222820206e8d917bda85436e2f"
+      }
+    },
+    {
+      "era": "gym-platform",
+      "profile": "full-stack",
+      "sourceSha": "7831bc6d264c8d951d2d7be50a2c3d9b78ffc7eb",
+      "releaseRunId": "46140649573",
+      "images": {
+        "runtime": "sha256:bdf4dfc91ab9f58d455e58bb520a33226ccd4493e51f247894e647ff6cbdc9c1",
+        "migrate": "sha256:72d047c7757e96745f4796148aa9afca84735a9eb6279d9bade4746868b046b1",
+        "landing": "sha256:ce79f316e7b0a458d6e03eaba264bde7458f32745f9e4cb46a2799b33970ef3f",
+        "web": "sha256:4ae088036dcbb098ea63569cf4daed5b7571730d22dbf249b18cb7a31e3617d4",
+        "trainer": "sha256:56d1116cf71d093b2a4228a816a2619bb5e3bfdb042df72f02160e107b98b09c",
+        "admin": "sha256:fb565ee9c5352a17741f3ef9473366e681b69e484e18f740ea8bc755b514b821"
+      }
+    },
+    {
+      "era": "gym-platform",
+      "profile": "full-stack",
+      "sourceSha": "d74e670fb0577592cec96fbd19e57872548a5db7",
+      "releaseRunId": "46188235289",
+      "images": {
+        "runtime": "sha256:2f49df8b72afeef9f2f4e6af20a3883fb2ec181be1d230e5c4d686d63c080373",
+        "migrate": "sha256:6c04ec1b849e3b776e0bb4d3f79f1485e8f9d5d0343cd7baf851918299136b68",
+        "landing": "sha256:6195a9783125c5723fdd3a003196cd2d9402736d95debc73c15fb4ce380df500",
+        "web": "sha256:7d381569bf63bc839a5220bda980ae7a8808b8d0f56cf124e7d414bf5ee2c109",
+        "trainer": "sha256:4ad5201a64096eeaa00ffb56ab1d1c941fe6466aa2385b069c9ad044bc3d6c4b",
+        "admin": "sha256:f38d9d674a2ab018be029c3306ba3ed7343c6a903a28e911e05f78bf964e69a9"
+      }
+    },
+    {
+      "era": "ovranto",
+      "profile": "api",
+      "sourceSha": "b9f62d474a5c19f7a378e43a77a9b2f2defcc30a",
+      "releaseRunId": "46710827900",
+      "images": {
+        "runtime": "sha256:b52d7f50bbf8c6a78fb6e53b642ca02b94e046d4fd7d15aa62f2deed2f80eb1c",
+        "migrate": "sha256:b074ee51d26cdcc87c55ca1f195b17212215f28e4644b83231f54dce0da74ab5"
+      }
+    },
+    {
+      "era": "ovranto",
+      "profile": "full-stack",
+      "sourceSha": "17ebc0248d1a1a5fb3c232e0beefa5693e5908e1",
+      "releaseRunId": "47536844985",
+      "images": {
+        "runtime": "sha256:1711f0d6575ccdf156fd40e95ec3f0edee3e3f4c9b886d97bff5a3f5b1627e35",
+        "migrate": "sha256:b8df36d3ad0edc0f076871818212ab8109e8c9f24de56e621cc563106fb49fa5",
+        "landing": "sha256:c52d71575553fccf0b09e954e40fc159fad5049ebaa5b323a78fbebea364fa0d",
+        "web": "sha256:ca9592f5c9df29cf74a2df48cd7dd1118c78c78cb562a82132c9ed997c5995b5",
+        "trainer": "sha256:5d70367e6dc0485b389fd241a202d3c59e339811365f6e60b94c7a4a5e703bdd",
+        "admin": "sha256:dd356c5b6823d6bcedb3eb0f05985f5ef9bc9896b57d71d69f14546a7fbaf88e"
+      }
+    },
+    {
+      "era": "ovranto",
+      "profile": "full-stack",
+      "sourceSha": "18b48f43e92e40984eb599e21149dc9ed21224b5",
+      "releaseRunId": "49081996662",
+      "images": {
+        "runtime": "sha256:5b6196c7492def7ecf9a30e5d4b4ca21d3c264ff9993515a3aed23372673cc88",
+        "migrate": "sha256:a43a943a049792073d056320641223f84d7b3a49e3c26e5726179bbe25d4f2f2",
+        "landing": "sha256:046d674e0dbeedaa855224b2a72f3db5cb9107f747cef1ed9f27a1a06bdd5fab",
+        "web": "sha256:1c546ca2f757f4dacfa1176c3bbf662405b7e3132364d7c2cf81fa0d84691df1",
+        "trainer": "sha256:9c2c4a43c6ba13bbb0e0f2bf26a03eea4a077a8d5e15fa593fda72a6c5f6dd3a",
+        "admin": "sha256:f4715b59bb0cfe9e46420916a053936863fb9e6ca1668e8ba29dcdf3188f4fac"
+      }
+    },
+    {
+      "era": "ovranto",
+      "profile": "full-stack",
+      "sourceSha": "8a1d9e6b15ba77746b4c44b7d4416dff93063a07",
+      "releaseRunId": "46718979943",
+      "images": {
+        "runtime": "sha256:c4f16ab103ea51b23741b36ecd315b65a9c9acacf139b89ad9ac5dcd005227ef",
+        "migrate": "sha256:9080ff348f562ddea4e1477c3981f326309cc78b666bf183aef5b75787ed0125",
+        "landing": "sha256:21febb59a4ec180d4e2bb57e1b80c83ad05616f51522e9df7dcdfe298f0d2951",
+        "web": "sha256:4fd01bb3f676a5f7586d8a83065207abb7e5e5281360d7badd9cd2c53ce54650",
+        "trainer": "sha256:ef9470c910508ac543c63fc0140d6fda82c0ba58e779cc3b6a394d9d47f07a0e",
+        "admin": "sha256:a61f5cef806f1944701b07a4a284fb9eb6e501941a2baaa2b88338625bba932b"
+      }
+    }
+  ]
+}

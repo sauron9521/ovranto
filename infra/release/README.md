@@ -103,3 +103,28 @@ Before a later cleanup proposal, verify live consumers, all retained release
 receipts, OCI index/child/referrer reachability and independent evidence
 preservation. There is no DELETE request, apply flag, schedule or package
 write permission. No change to the signed installer, staging or Beta gates.
+
+## PKG02a — conservative release protection registry
+
+The reviewed PKG01 report from run 49093659925 (artifact 16667279470)
+contains 252 versions. The downloaded ZIP matched the GitHub artifact
+SHA-256. Its 36 release-tagged roots form five full-stack and three
+API-only release groups. Record every exact root in
+[package-protection.json](package-protection.json), including both
+historical namespaces and the cross-era rollback pair. The registry
+is a conservative hold list from observed metadata, not a new
+signature verification or live consumer inventory.
+
+The existing inventory workflow compares the exact registered digests
+and release tags with current metadata, detects missing roots, moved
+tags and newly observed release tags, and preserves the union of
+registered roots and independently verified commissioning refs.
+A mismatch blocks successful inventory acceptance. The 12 signed
+commissioning refs retain their distinct verification classification.
+A later release requires review and a registry update; age alone
+does not authorize dropping a root.
+
+PKG02b must independently retrieve and verify OCI manifests, index
+children, subject/referrer edges and signature/SBOM reachability.
+All remaining versions remain unresolved. No deletion, new workflow
+permissions, deployment or live host changes are authorized.
