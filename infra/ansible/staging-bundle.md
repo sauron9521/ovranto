@@ -195,6 +195,36 @@ health, socket activation, shutdown and revocation acceptance before
 marking autonomous boot ready. Do not restart or bypass the guardian
 to work around an ordering failure. Ingress remains separately gated.
 
+### VPS07d.3 — bounded resume verification and interrupted operation
+
+After the first cold-boot ordering failure, the manual guarded Docker
+start restored all eight existing containers to healthy state. The resume
+unit nevertheless reached its 1200-second timeout before completing all
+probes. The terminated process left the exclusive operation lock in place.
+Healthy containers alone are not a successful resume receipt.
+
+The closed-unit guard now batches the same Docker dependency properties
+and all eleven edge/connector states into one bounded systemctl observation.
+It rejects missing, duplicate, unexpected or malformed records, and
+requires the same guardian edges and inactive states on every invocation.
+No snapshot is reused across guards or privileged commands. Approval,
+recovery, trusted paths, connector evidence, live firewall and exact
+runtime identity checks remain unchanged. Retain the timeout pending
+measured live acceptance; a parser or command-count regression is not
+end-to-end timing evidence.
+
+If a timeout or interruption leaves the operation lock, preserve it and
+the journal. Do not retry, reboot, enable ingress or delete the lock
+automatically. An operator must independently establish that the failed
+invocation and all child commands have ended, no concurrent operation is
+active, the original accepted container/volume/network identities and
+firewall are intact, and connector/edge state is closed. Capture the lock
+ownership, inode, mode and failure evidence. Separately approve and record
+any lock recovery before the next guarded operation; do not treat this
+document as authorization to remove a lock. Rehearse cancellation,
+recovery, exact runtime probes and cold boot with reviewed signed code
+before unattended acceptance.
+
 ## VPS05a — independent recovery evidence
 
 Reuse the INF06 PostgreSQL PITR/pgBackRest, Redis multipart AOF and
