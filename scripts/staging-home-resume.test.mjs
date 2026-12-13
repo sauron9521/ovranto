@@ -228,7 +228,14 @@ test('VPS candidate service and socket gates require guardian before either Dock
     assert.match(drop, /^ExecStartPre=.*staging-vps-boot-guardian.mjs check-prepared$/m);
     assert.doesNotMatch(drop, /systemctl start|docker compose|migrate/);
     if (name === 'docker.service') assert.match(drop, /^Wants=ovranto-vps-resume.service$/m);
-    else assert.doesNotMatch(drop, /Wants=ovranto-vps-resume/);
+    else {
+      assert.doesNotMatch(drop, /Wants=ovranto-vps-resume/);
+      assert.match(drop, /^DefaultDependencies=no$/m);
+      assert.match(drop, /^Requires=sysinit.target$/m);
+      assert.match(drop, /^After=sysinit.target$/m);
+      assert.match(drop, /^Before=shutdown.target$/m);
+      assert.match(drop, /^Conflicts=shutdown.target$/m);
+    }
   }
   for (const unit of [guardian, resume])
     assert.doesNotMatch(unit, /^\[Install\]|^Restart=|^ExecStop=/m);
