@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "repository": "sauron9521/ovranto",
+  "sourceSha": "c707be0b91709f479c65c06aecc064919a3152fb",
+  "runId": "49157221689",
+  "runAttempt": "1",
+  "artifactId": "16694161937",
+  "zipSha256": "26cea8cfaa05b744dc10ade4a63a50e69131106b57b81a01bdb25851973f6ff4",
+  "imageId": "sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
+  "packageName": "ghcr.io/sauron9521/ovranto-postgres-recovery",
+  "registryDigest": null,
+  "retention": "HOLD_ALL",
+  "publicationAuthorized": false,
+  "deploymentAuthorized": false
+}
