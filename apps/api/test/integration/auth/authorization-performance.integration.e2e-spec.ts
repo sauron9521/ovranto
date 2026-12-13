@@ -102,14 +102,15 @@ describe('AUTHZ09.5a paired HTTP profile (disposable PostgreSQL)', () => {
     }
 
     const baseline = apps.baseline!;
-    prisma = baseline.get(PrismaService);
-    const versions = await prisma.$queryRaw<
+    const db = baseline.get<PrismaService>(PrismaService);
+    prisma = db;
+    const versions = await db.$queryRaw<
       { version: string }[]
     >`SELECT current_setting('server_version_num') AS version`;
     postgresVersion = versions[0]?.version ?? '';
     expect(postgresVersion).toMatch(/^\d{5,6}$/);
 
-    await prisma.user.createMany({
+    await db.user.createMany({
       data: Object.values(ids).map((id) => ({
         id,
         email: 'authz-profile-' + id + '@example.test',
@@ -117,7 +118,7 @@ describe('AUTHZ09.5a paired HTTP profile (disposable PostgreSQL)', () => {
         role: id === ids.admin ? ('ADMIN' as const) : ('ATHLETE' as const),
       })),
     });
-    await prisma.trainerProfile.create({
+    await db.trainerProfile.create({
       data: {
         userId: ids.trainer,
         isActive: true,
