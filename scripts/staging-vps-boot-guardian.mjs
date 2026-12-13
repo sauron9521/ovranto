@@ -22,6 +22,8 @@ import {
   vpsBootApprovalName,
 } from './staging-vps-lifecycle-policy.mjs';
 
+import { assertVpsConnectorQuiescent } from './staging-vps-closed-connector.mjs';
+
 const guardian = 'ovranto-vps-boot-guardian.service';
 const runtime = '/run/ovranto-vps-boot';
 const preparationPath = join(runtime, 'firewall-prepared.json');
@@ -82,11 +84,19 @@ function closed() {
   verifyTrustedHomePaths();
   assertVpsBootWiring();
   missing('/run/ovranto-staging-home-edge');
+  assertVpsConnectorQuiescent();
   for (const unit of [
     'caddy.service',
     'cloudflared.service',
     'ovranto-vps-private-edge.service',
     'ovranto-vps-connector.service',
+    'ovranto-vps-connector-guardian.service',
+    'ovranto-vm-lab-private-edge.service',
+    'ovranto-vm-lab-connector.service',
+    'ovranto-vm-lab-live-connector.service',
+    'ovranto-vm-lab-connector-guardian.service',
+    'ovranto-vm-lab-connector-rehearsal.service',
+    'ovranto-vm-lab-connector-rehearsal-worker.service',
   ]) {
     assert.equal(systemctl(unit, 'ActiveState'), 'inactive');
   }

@@ -486,3 +486,40 @@ startup, and cleanup after process kill or stale lock. The candidate
 does not yet install an automatic crash cleanup hook. Retain state
 and isolate the host if shutdown cannot be proved. Long-lived
 operation remains outside this bounded pilot contract.
+
+## VPS07a — pre-commissioning integration audit
+
+The reviewed VPS06 candidate is not approved for live operation. Both
+connector units retain their explicit false pre-start gates. The
+following audit applies to the dedicated staging VPS, not production.
+
+### Closed-boundary correction
+
+Boot, private origin and pending Guardian admission now reject
+unresolved connector ownership, ready/started records, ACL and firewall
+intents/receipts, foreign home/VM receipts and either connector nftables
+table. Only pending Guardian admission permits its own pending approval.
+Historical consumed and completed records are retained. No automatic
+deletion or firewall mutation is performed. If a reboot leaves old
+ownership evidence, even Docker boot/resume is blocked until reviewed;
+this deliberately trades unattended availability for a closed boundary.
+
+### Remaining commissioning blockers
+
+| Area                  | Required acceptance evidence                                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host and installation | Verified exact installed tree, trusted binaries, resource inventory, signed release/rollback pair and private inputs                                                 |
+| Recovery              | Independent encrypted off-host backup and actual isolated restore, both before installation and post-acceptance; renewal and manual recovery when the VPS is offline |
+| Boot and resume       | Real offline firewall preparation, Docker service/socket dependencies, fresh review, reboot and shutdown rehearsals                                                  |
+| Origin                | One-shot approval provisioning, actual Caddy CA/socket/TLS and five upstream probes, effective service/BPF isolation                                                 |
+| Guardian timing       | Measured admission and pre-start durations, deadline margin, monitor resource checks during slow cloud responses, stop ordering                                      |
+| Worker                | Installed cloudflared version, trusted journal ID, credential mount, UID/port policy and actual worker readiness                                                     |
+| Crash recovery        | Interrupted approval, orphaned resource records, stale lock, kill and reboot; independent stopped-worker proof and reviewed manual recovery                          |
+| Cloudflare            | Read-only live inventory, five exact Access audiences, verified MFA, no competing replica; owner-approved bounded pilot                                              |
+
+Do not infer live readiness from synthetic tests or a successful CI run.
+The initial owner-only pilot is distinct from permanent staging access.
+No gate removal, service installation, remote credential access or
+public ingress is authorized by this audit. Start the next commissioning
+step with a read-only host inventory and report any mismatch before
+installing the reviewed bundle.

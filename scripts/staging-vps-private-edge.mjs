@@ -1,3 +1,4 @@
+import { assertVpsConnectorQuiescent } from './staging-vps-closed-connector.mjs';
 // VPS06b.1: manual local TLS origin only. No connector, token or ACL grant.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -181,14 +182,7 @@ function observeOrigin(record) {
   assert.equal(dir.uid, record.caddyUid);
   assert.equal(dir.mode & 0o7777, 0o700);
   missing(join(runtime, 'origin.sock'));
-  for (const name of [
-    'local-acceptance.json',
-    'vm-lab-acceptance.json',
-    'vps-connector-active.json',
-    'vps-connector-worker-ready.json',
-  ]) {
-    missing(join(hostPaths.private, name));
-  }
+  assertVpsConnectorQuiescent();
   return {
     configSha256: sha(configBytes),
     unitSha256: sha(unitBytes),

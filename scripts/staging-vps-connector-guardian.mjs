@@ -1,3 +1,4 @@
+import { assertVpsConnectorQuiescent } from './staging-vps-closed-connector.mjs';
 // VPS06b.6: trusted admission collector and bounded supervisor candidate.
 // The Guardian and Worker units remain explicitly blocked until host acceptance.
 import assert from 'node:assert/strict';
@@ -142,6 +143,7 @@ function currentApproval() {
     assert.equal(exists(path(approvalName)), false);
     return { state, approval: read('vps-connector-consumed-' + state.approvalId + '.json') };
   }
+  assertVpsConnectorQuiescent({ allowPendingApproval: true });
   return { state: undefined, approval: read(approvalName) };
 }
 
