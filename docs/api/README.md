@@ -87,6 +87,7 @@ Run `pnpm --filter @ovranto/api architecture:deps` and
 ## Quality and operations
 
 - [Authorization migration status and execution evidence](authorization-migration-inventory.md) — #1608, route-level policies active, global declaration guard under test
+- [AUTHZ09.5 performance and rollout acceptance plan](authorization-performance-rollout-plan.md) — proposed measurements, staging and rollback gates; cutover remains NO-GO
 - [AUTHZ01.2 route classification and parity evidence](authorization-route-parity.md) — static evidence, runtime reconciliation pending
 - [Current endpoint permission and ownership matrix](permission-matrix.md) — #288 audit baseline; not a release/security GO
 - [Test and quality guide](testing.md)
