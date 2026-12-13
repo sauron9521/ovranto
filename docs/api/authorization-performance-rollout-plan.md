@@ -20,7 +20,7 @@ The [migration inventory](authorization-migration-inventory.md) records AUTHZ09.
 
 ## AUTHZ09.5a — Paired performance harness
 
-Implementation: test source in `apps/api/test/integration/auth/authorization-performance.integration.e2e-spec.ts`; execution and review of three matched runs remain **pending**. The suite uses actual AppModule, ordinary authentication and existing policies. Compare baseline and a test-only declaration rehearsal. The vendor global guard stays false in both. Do not compare the rehearsal against a hypothetical enabled vendor guard or claim the result measures the entire migration from its pre-adoption revision.
+Implementation: test source in `apps/api/test/integration/auth/authorization-performance.integration.e2e-spec.ts`; three matched local runs have passed; owner review remains **pending**. The suite uses actual AppModule, ordinary authentication and existing policies. Compare baseline and a test-only declaration rehearsal. The vendor global guard stays false in both. Do not compare the rehearsal against a hypothetical enabled vendor guard or claim the result measures the entire migration from its pre-adoption revision.
 
 Use disposable loopback PostgreSQL with the existing `useTestDatabase()` guard, isolated synthetic accounts, current schema, identical runtime configuration and fixture data, and no production credentials. Use the same account capabilities and valid cookie/bearer credentials in both modes. Separate setup/cleanup from measurement. Warm the application and database pools. Alternate A/B then B/A within each scenario, serially, without concurrent mutation or background activity in the measured request. Exclude two warmups; collect 25 samples per scenario and mode. Repeat three independent runs for review; these small samples are diagnostic rather than a production SLO.
 
@@ -128,17 +128,57 @@ AUTHZ_PROCESS_REHEARSAL=1 pnpm --filter @ovranto/api exec vitest run --config ./
 
 Require all three tests and teardown to pass. The scenarios cover ordinary logout through the child, immediate session/refresh-family denial from both processes (with the documented access-JWT TTL), Trainer capability withdrawal in the parent DB connection, and Admin-only session revocation through the baseline. They do not establish live configuration propagation, distributed load, signed candidate identity or rollback. Use original run output and the exact clean build SHA as evidence; the ordinary hosted E2E run skips this opt-in suite, so green CI alone does not satisfy this gate. No staging or production deployment is authorized by this test.
 
+### Local execution receipt — 2026-12-13
+
+Source: clean main `9e3a07ee63cc32c0137c01208ccd401c0b6bc1b2`, after PR #1714. Its final head `dfcf8151a528cdf426eeb1017d19c56abef35f40` passed [CI](https://github.com/sauron9521/ovranto/actions/runs/49130175844) and [Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/49130175918). Ordinary CI did not execute the opt-in process suite. The following results are independent local observations, not CI or live VPS receipts.
+
+Environment: owner desktop, AMD Ryzen 7 5700X (8 cores / 16 logical CPUs), 11 GiB visible RAM, Node v24.22.3, pnpm 12.18.0, Docker 29.10.1, PostgreSQL 17.12, Redis 7 image. Disposable loopback stores were newly started for each rehearsal phase, schema migrated from the pinned source, then removed by the invocation's own cleanup. Existing staging resources were not modified. Store image identities observed locally:
+
+- PostgreSQL: `postgres@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32`.
+- Redis: `redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`.
+
+**Separate-process execution:** locked offline workspace installation (including Admin browser test dependencies), Prisma generation, API E2E typecheck, API build, disposable migration and all three opt-in tests passed. Vitest reported 3/3 tests and successful teardown (5.72 s total). Ordinary logout through the child, Trainer capability withdrawal and baseline Admin-only revocation were verified against both processes. This was a single-host test; no signed deployment, inter-host network or Redis failover was rehearsed.
+
+**Matched performance review:** three separate Vitest invocations against the same newly migrated performance fixture environment, fresh synthetic accounts per invocation, two warmups and 25 recorded samples per scenario and mode. Total 1,620 requests, including 120 warmups; 1,500 measured. All three suites passed, with zero unexpected responses, identical warmed p50/p95 adapter-call counts for each scenario, and no scenario with p95 growth exceeding both proposed thresholds in all three runs. The existing reviewer returned captureCount=3, databaseParity=true, investigateLatency=false, cutover=HOLD. This is diagnostic minimal-fixture evidence only.
+
+P95 values below are baseline → rehearsal, rounded to two decimals. The reviewer used unrounded values.
+
+| Scenario          | Run 1 p95, ms | Run 2 p95, ms | Run 3 p95, ms | DB parity |
+| ----------------- | ------------: | ------------: | ------------: | --------- |
+| health            |   1.40 → 1.32 |   1.44 → 1.39 |   1.28 → 1.35 | PASS      |
+| profile-cookie    |   4.53 → 4.48 |   3.65 → 3.64 |   4.63 → 4.73 | PASS      |
+| profile-bearer-v1 |   3.15 → 3.19 |   2.69 → 2.77 |   2.34 → 2.54 | PASS      |
+| workouts-v1       |   5.41 → 5.69 |   5.03 → 4.70 |   5.14 → 5.02 | PASS      |
+| trainer-programs  |   7.46 → 8.71 |   6.47 → 5.37 |   6.66 → 5.77 | PASS      |
+| inbox-v1          | 33.17 → 34.08 | 34.30 → 35.92 | 33.02 → 34.27 | PASS      |
+| admin-session     |   3.52 → 3.82 |   2.22 → 2.32 |   1.98 → 2.33 | PASS      |
+| admin-inbox-v1    |   7.50 → 7.01 |   6.93 → 7.33 |   7.52 → 6.99 | PASS      |
+| guest-denial      |   0.81 → 0.83 |   0.75 → 0.78 |   0.81 → 0.86 | PASS      |
+| realm-denial      |   0.88 → 0.80 |   0.67 → 0.71 |   0.98 → 0.87 | PASS      |
+
+The largest absolute p95 increase observed across these runs was approximately 1.62 ms on the Inbox scenario (run 2). Its baseline latency is already higher than other scenarios; populated fixtures, SQL attribution and load/concurrency profiling remain separate work. Do not infer production SLO compliance or approve the proposed diagnostic thresholds solely from this receipt.
+
+Original local files retained under the task-owned directory `/tmp/ovranto-authz095-execute.0ui5h7/` (not durable GitHub artifacts). These SHA-256 values identify the files at review time; they are not independent signatures or remote attestations.
+
+- `perf-run-1.json`: `1d5cb488021a592fa848b0603eb3aea90be0f183b04ebd78a6977da29aeb4528`
+- `perf-run-2.json`: `f8dc266ac9c49bef44a24a32e57697447676e8241e6416c20d90a49418955ff7`
+- `perf-run-3.json`: `aef996aa0a89aee6d461a886f46389218bd74a186719a3efaad29ccac3048fda`
+- `perf-review.json`: `c3f5d91b55a59493a15680f88159cd20404bccd8e737ae6f9603223d3bd06623`
+- `rehearsal.log`: `cbe11bee7fdbb44adb3ea98f2fb2a67e7e531c6b3ab000e183de2a07b3ecfe3e`
+
+The earlier hosted performance receipt is not pooled with these local captures. Record the owner decision separately; no automatic cutover or issue closure follows.
+
 ## Owner decision record
 
-| Gate                                      | Status                                                          |
-| ----------------------------------------- | --------------------------------------------------------------- |
-| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                          |
-| Three matched performance reports         | First CI receipt only; matched review pending                   |
-| Residual behavioral coverage mapping      | Pending                                                         |
-| Multi-instance revocation                 | Two-app CI passed; opt-in process execution and staging pending |
-| Signed staging rehearsal                  | Pending                                                         |
-| Signed runtime rollback                   | Pending                                                         |
-| Global declaration/guard decision         | HOLD — separate owner approval                                  |
-| AUTHZ10 / Beta acceptance                 | NO-GO                                                           |
+| Gate                                      | Status                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                              |
+| Three matched performance reports         | Three matched local reports passed; owner review pending            |
+| Residual behavioral coverage mapping      | Pending                                                             |
+| Multi-instance revocation                 | Two-app CI and local separate-process tests passed; staging pending |
+| Signed staging rehearsal                  | Pending                                                             |
+| Signed runtime rollback                   | Pending                                                             |
+| Global declaration/guard decision         | HOLD — separate owner approval                                      |
+| AUTHZ10 / Beta acceptance                 | NO-GO                                                               |
 
 Attach exact commit and image digests, workflow/run links, timestamp, environment, fixture version, observed results, deviations and owner decision. Reconcile [#288](https://github.com/sauron9521/ovranto/issues/288), [#290](https://github.com/sauron9521/ovranto/issues/290), [#293](https://github.com/sauron9521/ovranto/issues/293), [#294](https://github.com/sauron9521/ovranto/issues/294), [#552](https://github.com/sauron9521/ovranto/issues/552), [#352](https://github.com/sauron9521/ovranto/issues/352) and independent Worker acceptance as applicable. Do not close #1608 or alter existing Beta gates on the strength of this plan. Rollback of this documentation slice is a normal revert.
