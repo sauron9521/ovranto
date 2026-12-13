@@ -1,0 +1,130 @@
+name: PostgreSQL recovery image candidate
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed main commit SHA
+        required: true
+        type: string
+      confirm_candidate:
+        description: Build and sign inactive candidate only
+        required: true
+        type: choice
+        default: NO_BUILD
+        options:
+          - NO_BUILD
+          - BUILD_RECOVERY_CANDIDATE
+
+permissions:
+  contents: read
+concurrency:
+  group: postgres-recovery-candidate-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      CONFIRM_CANDIDATE: ${{ inputs.confirm_candidate }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Require explicit confirmation and exact main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_CANDIDATE" = BUILD_RECOVERY_CANDIDATE
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$SOURCE_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          bash scripts/require-release-ci.sh "$SOURCE_SHA"
+      - name: Build and rehearse the exact candidate
+        run: |
+          set -euo pipefail
+          install -d -m 0700 release
+          tag="ovranto-postgres-recovery-candidate:$SOURCE_SHA"
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.ovranto.release.profile=inactive-postgres-recovery-candidate" \
+            -f infra/recovery/pgbackrest/runtime.Dockerfile -t "$tag" infra/recovery/pgbackrest
+          image="$(docker image inspect --format '{{.Id}}' "$tag")"
+          bash infra/recovery/pgbackrest/verify.sh "$image" | tee release/rehearsal.log
+          grep -Fq 'pgBackRest PASS:' release/rehearsal.log
+          docker save "$tag" | gzip -n -6 > release/image.tar.gz
+      - name: Generate candidate SPDX inventory
+        uses: anchore/sbom-action@v0
+        with:
+          image: ovranto-postgres-recovery-candidate:${{ inputs.source_sha }}
+          format: spdx-json
+          output-file: release/candidate.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Scan candidate for critical vulnerabilities
+        uses: anchore/scan-action@v7
+        with:
+          sbom: release/candidate.spdx.json
+          fail-build: true
+          severity-cutoff: critical
+          output-format: json
+          output-file: release/candidate.grype.json
+      - name: Bind exact image and evidence in candidate manifest
+        run: |
+          set -euo pipefail
+          tag="ovranto-postgres-recovery-candidate:$SOURCE_SHA"
+          image="$(docker image inspect --format '{{.Id}}' "$tag")"
+          [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]]
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { validateSpdx, validateGrype } from "./scripts/release-supply-chain.mjs";
+            validateSpdx(JSON.parse(readFileSync("release/candidate.spdx.json")));
+            validateGrype(JSON.parse(readFileSync("release/candidate.grype.json")));
+          '
+          jq -n --arg source "$SOURCE_SHA" --arg repository "$GITHUB_REPOSITORY" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg image "$image" --arg tag "$tag" \
+            --arg archive "$(sha256sum release/image.tar.gz | cut -d ' ' -f1)" \
+            --arg sbom "$(sha256sum release/candidate.spdx.json | cut -d ' ' -f1)" \
+            --arg scan "$(sha256sum release/candidate.grype.json | cut -d ' ' -f1)" \
+            --arg rehearsal "$(sha256sum release/rehearsal.log | cut -d ' ' -f1)" \
+            '{schemaVersion:1,profile:"inactive-postgres-recovery-candidate",sourceSha:$source,repository:$repository,runId:$run,runAttempt:$attempt,imageId:$image,tag:$tag,sha256:{archive:$archive,sbom:$sbom,scan:$scan,rehearsal:$rehearsal},deploymentAuthorized:false,registryPublicationAuthorized:false}' \
+            > release/manifest.json
+      - name: Attest candidate archive and manifest
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            release/image.tar.gz
+            release/manifest.json
+      - name: Verify exact-source candidate attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in release/image.tar.gz release/manifest.json; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-postgres-recovery-candidate.yml" \
+              --source-ref refs/heads/main --source-digest "$SOURCE_SHA"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: postgres-recovery-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
