@@ -128,3 +128,22 @@ PKG02b must independently retrieve and verify OCI manifests, index
 children, subject/referrer edges and signature/SBOM reachability.
 All remaining versions remain unresolved. No deletion, new workflow
 permissions, deployment or live host changes are authorized.
+
+## PKG02b — enumerated OCI manifest graph
+
+The same manual inventory workflow now reads the enumerated manifests
+by immutable digest with a pull-scoped registry token. Each raw response
+must match its SHA-256 and supported manifest media type. Reads are
+bounded, same-host and redirect-free. The graph records index children,
+OCI subjects, Docker reference annotations and digest-tag associations.
+It conservatively holds connected components containing registered
+release roots, including incoming subject links and shared indices.
+
+The additional `package-manifest-graph.json` report distinguishes
+connected versions, unexplained versions, unread manifests and missing
+edge targets. Missing or unread targets fail the graph check; an
+unexplained version is not a deletion candidate. This is not an OCI
+referrers API enumeration or verification of layer/config blobs,
+attestation signatures or live consumers. Those independent gates
+remain open. Package permissions remain read-only and no image is
+deleted or retagged.
