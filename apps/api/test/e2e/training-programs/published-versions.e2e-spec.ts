@@ -118,6 +118,9 @@ describe.each([
   afterAll(async () => {
     try {
       if (programIds.length) {
+        await prisma.workout.deleteMany({
+          where: { programAssignment: { version: { programId: { in: programIds } } } },
+        });
         await prisma.trainingProgramAssignment.deleteMany({
           where: { version: { programId: { in: programIds } } },
         });
@@ -388,6 +391,76 @@ describe.each([
         .set('Cookie', ownerCookie)
         .expect(200, edited.body);
 
+      const duplicatePath = workout + '/duplicate';
+      const destination = { weekNumber: 2, dayNumber: 1 };
+      const compareDuplicate = compareAuthorizationResponses(app!);
+      const readDraft = () =>
+        prisma.trainingProgramWorkout.findMany({
+          where: { versionId: String(program.versions[0].id) },
+          orderBy: { id: 'asc' },
+        });
+      const draftBefore = await readDraft();
+      for (const uriPrefix of ['', '/v1']) {
+        await compareDuplicate(
+          () => http.post(uriPrefix + duplicatePath).send(destination),
+          401,
+          'guard',
+        );
+        await compareDuplicate(
+          () =>
+            http
+              .post(uriPrefix + duplicatePath)
+              .set('Cookie', otherTrainerCookie)
+              .send(destination),
+          404,
+          'handler',
+        );
+        await compareDuplicate(
+          () =>
+            http
+              .post(uriPrefix + duplicatePath)
+              .set('Cookie', athleteCookie)
+              .send(destination),
+          403,
+          'handler',
+        );
+        await compareDuplicate(
+          () =>
+            http
+              .post(uriPrefix + duplicatePath)
+              .set('Cookie', ownerCookie)
+              .send({ weekNumber: 0, dayNumber: 1 }),
+          400,
+          'handler',
+        );
+      }
+      expect(await readDraft()).toEqual(draftBefore);
+      const duplicate = await post(duplicatePath, destination).expect(201);
+      expect(duplicate.body.workouts).toHaveLength(2);
+      const copied = duplicate.body.workouts.find(
+        (item: { weekNumber: number; dayNumber: number }) =>
+          item.weekNumber === 2 && item.dayNumber === 1,
+      );
+      expect(copied).toMatchObject({
+        ...destination,
+        title: 'Upper body and core',
+        exercises: [{ notes: 'Keep the movement controlled', sets: [{ plannedReps: 10 }] }],
+      });
+      expect(copied.id).not.toBe(firstWorkout.id);
+      expect(copied.exercises[0].id).not.toBe(firstExercise.id);
+      expect(copied.exercises[0].sets[0].id).not.toBe(firstSet.id);
+      await compareDuplicate(
+        () =>
+          http
+            .post(otherPrefix + duplicatePath)
+            .set('Cookie', ownerCookie)
+            .send(destination),
+        409,
+        'handler',
+      );
+      expect(await readDraft()).toHaveLength(2);
+      await remove(workouts + '/' + String(copied.id)).expect(200);
+
       const ownerBearer = 'Bearer ' + (await app!.get(TokenService).issue(userIds[0]!)).accessToken;
       const snapshot = await http
         .get(prefix + versionPath + '/draft-content')
@@ -490,6 +563,54 @@ describe.each([
         .expect(({ body }) => expect(body.status).toBe('COMPLETED'));
 
       const secondAssignment = await assign();
+      const fromProgram = {
+        assignmentId: String(secondAssignment.body.id),
+        programWorkoutId: String(firstWorkout.id),
+      };
+      const countCreated = () =>
+        prisma.workout.count({ where: { programAssignmentId: fromProgram.assignmentId } });
+      for (const uriPrefix of ['', '/v1']) {
+        const route = uriPrefix + '/workouts/from-program';
+        await compare(() => http.post(route).send(fromProgram), 401, 'guard');
+        await compare(
+          () => http.post(route).set('Cookie', otherTrainerCookie).send(fromProgram),
+          404,
+          'handler',
+        );
+        await compare(
+          () =>
+            http
+              .post(route)
+              .set('Cookie', athleteCookie)
+              .send({ ...fromProgram, assignmentId: 'invalid' }),
+          400,
+          'handler',
+        );
+      }
+      expect(await countCreated()).toBe(0);
+      const key = randomUUID();
+      const created = await http
+        .post(prefix + '/workouts/from-program')
+        .set('Cookie', athleteCookie)
+        .set('Idempotency-Key', key)
+        .send(fromProgram)
+        .expect(201);
+      expect(created.body).toMatchObject({
+        athleteId: userIds[2],
+        programAssignmentId: fromProgram.assignmentId,
+        programWorkoutId: fromProgram.programWorkoutId,
+        status: 'PLANNED',
+        exercises: [{ sets: [{ plannedReps: 10 }] }],
+      });
+      await http
+        .post(otherPrefix + '/workouts/from-program')
+        .set('Cookie', athleteCookie)
+        .set('Idempotency-Key', key)
+        .send(fromProgram)
+        .expect(201, created.body);
+      expect(await countCreated()).toBe(1);
+      await prisma.workout.delete({ where: { id: String(created.body.id) } });
+
       const cancel = await post(
         base + '/assignments/' + String(secondAssignment.body.id) + '/cancel',
         { reason: 'Rescheduled' },
