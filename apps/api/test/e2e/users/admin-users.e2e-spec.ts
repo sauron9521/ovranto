@@ -77,6 +77,7 @@ import { EmailVerificationResendController } from '../../../src/interfaces/share
 
 import { createMfaEncryptionOptions } from '../../../src/common/config/mfa-keyring.config.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 import { codeAt } from '../../utility/totp-code.js';
 
 // Test-only consumer: prove route-scoped guards resolve the exported facade
@@ -105,7 +106,10 @@ class AuthBoundaryProbeController {
 @Module({ imports: [AuthenticationModule], controllers: [AuthBoundaryProbeController] })
 class AuthBoundaryProbeModule {}
 
-describe('GET /admin/users (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('GET /admin/users (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication;
   let prisma: PrismaService;
   const operatorId = randomUUID();
@@ -153,6 +157,12 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Admin authorization rehearsal requires disposable loopback PostgreSQL');
     process.env.SUPERADMIN_USER_IDS = operatorId;
 
     const moduleRef = await Test.createTestingModule({
@@ -163,6 +173,7 @@ describe('GET /admin/users (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
