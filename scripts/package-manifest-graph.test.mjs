@@ -69,7 +69,8 @@ describe('PKG02b enumerated manifest graph', () => {
   });
 
   it('fails closed for unread manifests and missing graph targets', () => {
-    const records = new Map([[ref('a'), { edges: [{ kind: 'index-child', digest: digest('c') }] }]]);
+    const edges = [{ kind: 'index-child', digest: digest('c') }];
+    const records = new Map([[ref('a'), { edges }]]);
     const graph = reviewManifestGraph(fixture([version('a'), version('b')]), records);
     expect(graph.unread).toEqual([ref('b')]);
     expect(graph.unresolved).toHaveLength(1);
