@@ -953,6 +953,350 @@ describe.each([
     }
   }, 30_000);
 
+  it('preserves publication and assignment mutations across trainer ownership and state fences', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const reviewerId = randomUUID();
+    const otherId = randomUUID();
+    const athleteId = randomUUID();
+    const exerciseId = randomUUID();
+    const policy = vi.spyOn(app.get(TrainerProgramAuthorizationPolicy), 'requireManagePrograms');
+    const principal = { realm: 'ordinary', id: userId, role: 'ATHLETE' };
+    const foreign = { realm: 'ordinary', id: otherId, role: 'ATHLETE' };
+    const check = (actor: typeof principal) => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith(actor);
+      policy.mockClear();
+    };
+    try {
+      await prisma.user.createMany({
+        data: [
+          {
+            id: reviewerId,
+            email: 'authz-publish-review-' + suffix + '@example.test',
+            role: 'ADMIN',
+            passwordHash: 'fixture-only',
+          },
+          {
+            id: otherId,
+            email: 'authz-publish-other-' + suffix + '@example.test',
+            role: 'ATHLETE',
+            passwordHash: 'fixture-only',
+          },
+          {
+            id: athleteId,
+            email: 'authz-publish-athlete-' + suffix + '@example.test',
+            role: 'ATHLETE',
+            passwordHash: 'fixture-only',
+          },
+        ],
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      await prisma.trainerProfile.createMany({
+        data: [userId, otherId].map((id) => ({
+          userId: id,
+          isActive: true,
+          approvedAt: new Date(),
+          approvedById: reviewerId,
+        })),
+      });
+      const relationship = await prisma.trainerAthleteRelationship.create({
+        data: { trainerId: userId, athleteId, initiatedById: userId, status: 'ACTIVE' },
+      });
+      await prisma.exercise.create({
+        data: { id: exerciseId, name: 'AUTHZ publication fixture ' + suffix, source: 'GLOBAL' },
+      });
+      for (const prefix of ['', '/v1']) {
+        const program = await prisma.trainingProgram.create({
+          data: {
+            trainerId: userId,
+            versions: {
+              create: {
+                version: 1,
+                title: 'Publication fixture',
+                durationWeeks: 2,
+                workouts: {
+                  create: {
+                    weekNumber: 1,
+                    dayNumber: 1,
+                    title: 'Workout fixture',
+                    exercises: {
+                      create: {
+                        exerciseId,
+                        exerciseNameSnapshot: 'Publication exercise',
+                        exerciseTypeSnapshot: 'STRENGTH',
+                        sets: { create: { setNumber: 1, plannedReps: 8 } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          include: { versions: true },
+        });
+        const versionId = program.versions[0].id;
+        const path = prefix + '/training-programs/' + program.id + '/versions/' + versionId;
+        const body = { trainerAthleteId: relationship.id };
+        const readVersion = () =>
+          prisma.trainingProgramVersion.findUniqueOrThrow({ where: { id: versionId } });
+        const readProgram = () =>
+          prisma.trainingProgram.findUniqueOrThrow({ where: { id: program.id } });
+        const countAssignments = () =>
+          prisma.trainingProgramAssignment.count({ where: { versionId } });
+
+        await compare(() => http.post(path + '/publish'), 401, 'guard');
+        await compare(
+          () =>
+            http
+              .post(path + '/publish-reviewed')
+              .set('Cookie', cookie)
+              .send({ expectedRevision: 'invalid' }),
+          400,
+          'handler',
+        );
+        await compare(
+          () =>
+            http
+              .post(path + '/assignments')
+              .set('Cookie', cookie)
+              .send({}),
+          400,
+          'handler',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        await compare(
+          () => http.post(path + '/publish').set('Authorization', other),
+          404,
+          'handler',
+          () => check(foreign),
+        );
+        await compare(
+          () =>
+            http
+              .post(path + '/assignments')
+              .set('Cookie', cookie)
+              .send(body),
+          409,
+          'handler',
+          () => check(principal),
+        );
+        expect(await countAssignments()).toBe(0);
+        expect(await readVersion()).toEqual(program.versions[0]);
+
+        await http
+          .post(path + '/publish')
+          .set('Authorization', bearer)
+          .expect(200);
+        check(principal);
+        const published = await readVersion();
+        expect(published).toMatchObject({ status: 'PUBLISHED', publishedAt: expect.any(Date) });
+        expect(await readProgram()).toMatchObject({ trainerId: userId, status: 'PUBLISHED' });
+        await compare(
+          () => http.post(path + '/publish').set('Cookie', cookie),
+          409,
+          'handler',
+          () => check(principal),
+        );
+        expect(await readVersion()).toEqual(published);
+        await compare(
+          () =>
+            http
+              .post(path + '/assignments')
+              .set('Authorization', other)
+              .send(body),
+          404,
+          'handler',
+          () => check(foreign),
+        );
+        expect(await countAssignments()).toBe(0);
+
+        const assigned = await http
+          .post(path + '/assignments')
+          .set('Cookie', cookie)
+          .send(body)
+          .expect(201);
+        check(principal);
+        const assignmentId = assigned.body.id as string;
+        const readAssignment = () =>
+          prisma.trainingProgramAssignment.findUniqueOrThrow({ where: { id: assignmentId } });
+        const active = await readAssignment();
+        expect(active).toMatchObject({
+          versionId,
+          athleteId,
+          assignedById: userId,
+          trainerAthleteId: relationship.id,
+          status: 'ACTIVE',
+        });
+        await compare(
+          () =>
+            http
+              .post(path + '/assignments')
+              .set('Authorization', bearer)
+              .send(body),
+          409,
+          'handler',
+          () => check(principal),
+        );
+        expect(await countAssignments()).toBe(1);
+        expect(await readAssignment()).toEqual(active);
+
+        const cancel = prefix + '/training-programs/assignments/' + assignmentId + '/cancel';
+        await compare(
+          () => http.post(cancel).set('Authorization', other).send({ reason: 'Foreign' }),
+          404,
+          'handler',
+          () => check(foreign),
+        );
+        expect(await readAssignment()).toEqual(active);
+        await http
+          .post(cancel)
+          .set('Authorization', bearer)
+          .send({ reason: 'Owner cancellation' })
+          .expect(200);
+        check(principal);
+        const cancelled = await readAssignment();
+        expect(cancelled).toMatchObject({
+          status: 'CANCELLED',
+          endedById: userId,
+          endedAt: expect.any(Date),
+          endReason: 'Owner cancellation',
+        });
+        await compare(
+          () => http.post(cancel).set('Cookie', cookie).send({ reason: 'Overwrite attempt' }),
+          409,
+          'handler',
+          () => check(principal),
+        );
+        expect(await readAssignment()).toEqual(cancelled);
+        const events = await prisma.outboxEvent.findMany({
+          where: {
+            eventKey: {
+              in: [
+                'program-assignment:' + assignmentId + ':program.assigned:v1',
+                'program-assignment:' + assignmentId + ':program.assignment.cancelled:v1',
+              ],
+            },
+          },
+        });
+        expect(events).toHaveLength(2);
+        expect(events.map((event) => event.type).sort()).toEqual(
+          ['program.assigned', 'program.assignment.cancelled'].sort(),
+        );
+        expect(events.every((event) => event.actorUserId === userId)).toBe(true);
+      }
+    } finally {
+      policy.mockRestore();
+      await prisma.notification.deleteMany({ where: { recipientId: athleteId } });
+      await prisma.outboxEvent.deleteMany({ where: { actorUserId: userId } });
+      await prisma.trainingProgramAssignment.deleteMany({
+        where: { athleteId, assignedById: userId },
+      });
+      await prisma.trainingProgramVersion.deleteMany({ where: { program: { trainerId: userId } } });
+      await prisma.trainingProgram.deleteMany({ where: { trainerId: userId } });
+      await prisma.trainerAthleteRelationship.deleteMany({
+        where: { trainerId: userId, athleteId },
+      });
+      await prisma.exercise.deleteMany({ where: { id: exerciseId } });
+      await prisma.trainerProfile.deleteMany({ where: { userId: { in: [userId, otherId] } } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: { in: [otherId, athleteId, reviewerId] } } });
+    }
+  }, 30_000);
+
+  it('preserves Inbox mark-read and read-all ownership and visibility fences', async () => {
+    const http = request(app.getHttpServer());
+    const compare = compareAuthorizationResponses(app);
+    const otherId = randomUUID();
+    const policy = vi.spyOn(
+      app.get(NotificationOwnerAuthorizationPolicy),
+      'requireAccessOwnNotifications',
+    );
+    const check = (id: string) => {
+      expect(policy).toHaveBeenCalledExactlyOnceWith({ id });
+      policy.mockClear();
+    };
+    const seed = (recipientId: string, scope: 'USER' | 'ADMIN' = 'USER') =>
+      prisma.notification.create({
+        data: {
+          recipientId,
+          scope,
+          eventId: randomUUID(),
+          category: 'ACCOUNT',
+          type: 'account.security.changed',
+          templateKey: 'account.security.changed',
+        },
+      });
+    try {
+      await prisma.user.create({
+        data: {
+          id: otherId,
+          email: 'authz-inbox-other-' + suffix + '@example.test',
+          role: 'ATHLETE',
+          passwordHash: 'fixture-only',
+        },
+      });
+      const other = 'Bearer ' + (await app.get(TokenService).issue(otherId)).accessToken;
+      for (const prefix of ['', '/v1']) {
+        const path = prefix + '/notifications';
+        const own = await seed(userId);
+        const second = await seed(userId);
+        const hidden = await seed(userId, 'ADMIN');
+        const foreign = await seed(otherId);
+        const read = (id: string) => prisma.notification.findUniqueOrThrow({ where: { id } });
+        const mark = (id: string) => http.patch(path + '/' + id + '/read');
+        await compare(() => mark(own.id), 401, 'guard');
+        await compare(() => mark('invalid').set('Cookie', cookie), 400, 'handler');
+        await compare(
+          () => mark(own.id).set('Authorization', other).set('x-inbox-owner', userId),
+          409,
+          'handler',
+        );
+        await compare(
+          () =>
+            http
+              .post(path + '/read-all')
+              .set('Cookie', cookie)
+              .set('x-inbox-owner', otherId),
+          409,
+          'handler',
+        );
+        expect(policy).not.toHaveBeenCalled();
+        await compare(
+          () => mark(own.id).set('Authorization', other),
+          404,
+          'handler',
+          () => check(otherId),
+        );
+        await compare(
+          () => mark(hidden.id).set('Cookie', cookie),
+          404,
+          'handler',
+          () => check(userId),
+        );
+        expect(await read(own.id)).toEqual(own);
+        const marked = await mark(own.id).set('Cookie', cookie).expect(200);
+        check(userId);
+        expect(marked.body).toMatchObject({ id: own.id, readAt: expect.any(String) });
+        const saved = await read(own.id);
+        expect(saved.readAt).toBeInstanceOf(Date);
+        await http
+          .post(path + '/read-all')
+          .set('Authorization', bearer)
+          .expect(204);
+        check(userId);
+        expect((await read(second.id)).readAt).toBeInstanceOf(Date);
+        expect(await read(own.id)).toEqual(saved);
+        expect(await read(foreign.id)).toEqual(foreign);
+        expect(await read(hidden.id)).toEqual(hidden);
+      }
+    } finally {
+      policy.mockRestore();
+      await prisma.notification.deleteMany({ where: { recipientId: { in: [userId, otherId] } } });
+      await app.get(TokenService).revokeAll(otherId);
+      await prisma.user.deleteMany({ where: { id: otherId } });
+    }
+  }, 30_000);
+
   it('maps service denials to sanitized guest and authenticated errors', async () => {
     const http = request(app.getHttpServer());
     const path = '/authorization-foundation-test/denial';
