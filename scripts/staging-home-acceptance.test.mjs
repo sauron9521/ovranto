@@ -1,4 +1,9 @@
 import {
+  createVpsWorkerReady,
+  validateVpsWorkerReady,
+  workerStartRecord,
+} from './staging-vps-worker-gate.mjs';
+import {
   createVpsGuardianState,
   validateVpsGuardianOwnership,
   consumeVpsGuardianState,
@@ -1533,4 +1538,57 @@ test('VPS Guardian refuses replaced approval and preexisting consumed marker', (
   );
   assert.throws(h.run);
   assert.deepEqual(h.events, []);
+});
+
+test('VPS worker handoff binds the consumed approval, state, Guardian and exact worker invocation', () => {
+  const g = guardianStateFixture();
+  const state = g.run();
+  const consumed = g.f.inputs.approval;
+  const ready = createVpsWorkerReady(state, consumed, g.now);
+  assert.equal(ready.expiresAt, consumed.launchUntil);
+  validateVpsWorkerReady(ready, state, consumed, g.now);
+  const started = workerStartRecord(ready, state, consumed, 'd'.repeat(32), g.now);
+  assert.equal(started.approvalId, state.approvalId);
+  assert.equal(started.workerInvocation, 'd'.repeat(32));
+  assert.throws(() => workerStartRecord(ready, state, consumed, '0'.repeat(32), g.now));
+  assert.throws(() => validateVpsWorkerReady(ready, state, consumed, Date.parse(ready.expiresAt)));
+  assert.throws(() =>
+    validateVpsWorkerReady(
+      { ...ready, guardianInvocation: 'e'.repeat(32) },
+      state,
+      consumed,
+      g.now,
+    ),
+  );
+  assert.throws(() =>
+    validateVpsWorkerReady(
+      { ...ready, expiresAt: new Date(g.now + 31000).toISOString() },
+      state,
+      consumed,
+      g.now,
+    ),
+  );
+  assert.throws(() =>
+    validateVpsWorkerReady(
+      ready,
+      { ...state, deadlineAt: new Date(g.now + 1000).toISOString() },
+      consumed,
+      g.now,
+    ),
+  );
+  assert.throws(() =>
+    validateVpsWorkerReady(ready, state, { ...consumed, ownerOnly: false }, g.now),
+  );
+});
+
+test('VPS worker readiness is capped at 30 seconds and never extends the session deadline', () => {
+  const g = guardianStateFixture();
+  const input = g.f.inputs;
+  input.approval.launchUntil = new Date(g.now + 120000).toISOString();
+  const state = createVpsGuardianState(input, g.invocation, g.deadline, g.now);
+  const ready = createVpsWorkerReady(state, input.approval, g.now);
+  assert.equal(ready.expiresAt, new Date(g.now + 30000).toISOString());
+  const shorter = createVpsGuardianState(input, g.invocation, g.now + 5000, g.now);
+  assert.equal(createVpsWorkerReady(shorter, input.approval, g.now).expiresAt, shorter.deadlineAt);
+  assert.throws(() => createVpsWorkerReady(shorter, input.approval, g.now + 5000));
 });

@@ -389,3 +389,28 @@ active-origin/worker guard. No default guard, live CLI, worker start,
 systemd activation or credentials are introduced. Synthetic tests
 exercise partial failure and resource replacement; actual kernel
 and ACL behavior on Contabo must be rehearsed before activation.
+
+## VPS06b.4c — trusted local Worker gate candidate
+
+The separate active-origin runtime guard rechecks current boot and
+accepted runtime, exact origin and Guardian invocations, installed
+unit digests, live application firewall and independent recovery
+evidence. It does not relax the closed-origin boot guard. The worker
+gate additionally verifies its own systemd pre-start process,
+BPF attachments, reviewed binary/configuration, owned ACL and egress
+resources and the systemd-loaded credential layout and digest.
+
+The one-shot ready record binds the exact durable session and consumed
+approval. Its lifetime is at most 30 seconds and cannot exceed the
+launch window or pilot deadline. The gate publishes an exclusive
+worker invocation record before removing readiness; interrupted
+publication blocks another start. A started record is authorization
+evidence, not proof the process or tunnel actually started.
+
+The candidate worker unit is static and explicitly hard-blocked by
+ExecStartPre=/usr/bin/false. The future reviewed Guardian must supply
+the actual installed unit and code, fresh cloud admission, ready
+publication, worker observation including the actual connector ID,
+bounded supervision and cleanup before removing that block. The
+local check is not a live acceptance or cloud audit. No unit is
+installed, no actual credential read and no tunnel started here.
