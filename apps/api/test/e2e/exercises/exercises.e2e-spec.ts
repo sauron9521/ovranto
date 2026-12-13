@@ -16,8 +16,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Exercises (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Exercises (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let passwordHasher: PasswordHasher;
@@ -72,6 +76,12 @@ describe('Exercises (HTTP + PostgreSQL)', () => {
   beforeAll(async () => {
     // Never allow these tests to connect to the development database.
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Authorization rehearsal requires disposable loopback PostgreSQL');
 
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
@@ -83,6 +93,7 @@ describe('Exercises (HTTP + PostgreSQL)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
 
     app.useGlobalPipes(new StandardSchemaValidationPipe());
