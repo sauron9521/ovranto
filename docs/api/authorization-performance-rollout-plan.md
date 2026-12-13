@@ -168,13 +168,28 @@ Original local files retained under the task-owned directory `/tmp/ovranto-authz
 
 The earlier hosted performance receipt is not pooled with these local captures. Record the owner decision separately; no automatic cutover or issue closure follows.
 
+### Residual behavioral coverage — resource slice
+
+At main `01b73b65b31fb5f0d6b207af026d45ad29b05c24`, the 143-handler structural inventory remains a different assertion from behavioral evidence. The new `authorization-residual-resources.integration.e2e-spec.ts` runs real AppModule in baseline and declaration rehearsal modes, checking existing policies execute once with projected authenticated identity. Deterministic reads and noncommitting denials use the existing interceptor differential helper; successful mutations run once with persisted-state assertions.
+
+| Scope                                                     | Existing regression source under apps/api/test                                                                                                                                                                                                  | Residual rehearsal                                                                                                  |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Body measurement create/read/statistics/update/delete     | e2e/body-measurements/body-measurements.e2e-spec.ts                                                                                                                                                                                             | Added owner/foreign isolation, validation precedence, write and delete, private statistics                          |
+| Exercise create/update/archive and optional detail        | e2e/exercises/exercises.e2e-spec.ts; integration/exercises/exercise-create-revocation.integration.e2e-spec.ts; integration/exercises/exercise-management-revocation.integration.e2e-spec.ts                                                     | Added protected field rejection, private/absent resource denial, owned writes, current Trainer scope and revocation |
+| Exercise access grants and athlete copies                 | integration/exercises/exercise-trainer-access.integration.e2e-spec.ts; e2e/trainer-athletes/trainer-athlete-exercise-copy.e2e-spec.ts                                                                                                           | Further differential review pending                                                                                 |
+| Template folders, templates, sharing and application      | integration/workout-templates/template-folders.integration.e2e-spec.ts; workout-templates.integration.e2e-spec.ts; template-shares.integration.e2e-spec.ts; shared-template-application.integration.e2e-spec.ts                                 | Further differential review pending                                                                                 |
+| Trainer relationship lifecycle and assignment transitions | e2e/trainer-athletes/trainer-athletes.e2e-spec.ts; integration/training-programs/training-program-assignment-state.integration.e2e-spec.ts                                                                                                      | Map remaining acceptance, decline, termination and completion mutations                                             |
+| Account, public auth and operations                       | e2e/users/users.e2e-spec.ts; integration/auth/auth-session-management.integration.e2e-spec.ts; auth-token-flow.integration.e2e-spec.ts; auth-email-verification.integration.e2e-spec.ts; e2e/infra/health.e2e-spec.ts; http-metrics.e2e-spec.ts | Remaining owner/account, public lifecycle and operational contract review                                           |
+
+The table is a partial source map, not proof of all method/path behavior. In the new resource slice, local locked workspace install, Prisma generation, complete E2E typecheck and a fresh isolated PostgreSQL 17 migration succeeded. All four new test cases passed (two cases in each mode). No production routes or guard registrations changed. Retain the remaining coverage and staging gates.
+
 ## Owner decision record
 
 | Gate                                      | Status                                                              |
 | ----------------------------------------- | ------------------------------------------------------------------- |
 | AUTHZ-specific performance implementation | Implemented; first CI receipt recorded                              |
 | Three matched performance reports         | Three matched local reports passed; owner review pending            |
-| Residual behavioral coverage mapping      | Pending                                                             |
+| Residual behavioral coverage mapping      | Resource slice locally passed; other domains pending                |
 | Multi-instance revocation                 | Two-app CI and local separate-process tests passed; staging pending |
 | Signed staging rehearsal                  | Pending                                                             |
 | Signed runtime rollback                   | Pending                                                             |
