@@ -391,6 +391,80 @@ describe.each([
         .set('Cookie', ownerCookie)
         .expect(200, edited.body);
 
+      // All nested mutation handlers already have successful lifecycle assertions above.
+      // Exercise the same concrete resources with unauthorized callers and stale capability.
+      const nestedRoutes = [
+        ['post', workouts, { title: 'Denied workout', weekNumber: 3, dayNumber: 1 }],
+        ['patch', workout, { title: 'Denied edit' }],
+        ['delete', workout, undefined],
+        ['post', exercises, { exerciseId: library[1]!.id }],
+        ['patch', exercises + '/reorder', { exerciseIds: [firstExercise.id] }],
+        ['patch', exercise, { notes: 'Denied edit' }],
+        ['delete', exercise, undefined],
+        ['post', sets, { plannedReps: 12 }],
+        ['patch', sets + '/reorder', { setIds: [firstSet.id] }],
+        ['patch', sets + '/' + String(firstSet.id), { plannedReps: 12 }],
+        ['delete', sets + '/' + String(firstSet.id), undefined],
+      ] as const;
+      const tokens = app!.get(TokenService);
+      const ownerId = userIds[0]!;
+      const foreignBearer = 'Bearer ' + (await tokens.issue(userIds[1]!)).accessToken;
+      const athleteBearer = 'Bearer ' + (await tokens.issue(userIds[2]!)).accessToken;
+      const ownerToken = 'Bearer ' + (await tokens.issue(ownerId)).accessToken;
+      const readNested = () =>
+        prisma.trainingProgramVersion.findUniqueOrThrow({
+          where: { id: String(program.versions[0].id) },
+          include: {
+            workouts: {
+              orderBy: { id: 'asc' },
+              include: {
+                exercises: {
+                  orderBy: { id: 'asc' },
+                  include: { sets: { orderBy: { id: 'asc' } } },
+                },
+              },
+            },
+          },
+        });
+      const nestedBefore = await readNested();
+      for (const uriPrefix of ['', '/v1']) {
+        for (const [method, route, body] of nestedRoutes) {
+          const call = () => {
+            const req = http[method](uriPrefix + route);
+            return body ? req.send(body) : req;
+          };
+          await call().expect(401);
+          await call().set('Cookie', athleteCookie).expect(403);
+          await call().set('Authorization', athleteBearer).expect(403);
+          await call().set('Cookie', otherTrainerCookie).expect(404);
+          await call().set('Authorization', foreignBearer).expect(404);
+          await call()
+            .set('Cookie', ownerCookie)
+            .set('Origin', 'https://untrusted.example.test')
+            .expect(401);
+        }
+      }
+      expect(await readNested()).toEqual(nestedBefore);
+      // Legacy TRAINER fallback is denied when a persisted inactive profile exists.
+      // Reuse the issued cookie/token rather than authenticating after revocation.
+      await prisma.trainerProfile.create({ data: { userId: ownerId, isActive: false } });
+      try {
+        for (const uriPrefix of ['', '/v1']) {
+          for (const [method, route, body] of nestedRoutes) {
+            const req = http[method](uriPrefix + route).set('Authorization', ownerToken);
+            await (body ? req.send(body) : req).expect(403);
+          }
+          await http
+            .patch(uriPrefix + workout)
+            .set('Cookie', ownerCookie)
+            .send({ title: 'Revoked edit' })
+            .expect(403);
+        }
+        expect(await readNested()).toEqual(nestedBefore);
+      } finally {
+        await prisma.trainerProfile.delete({ where: { userId: ownerId } });
+      }
+
       const duplicatePath = workout + '/duplicate';
       const destination = { weekNumber: 2, dayNumber: 1 };
       const compareDuplicate = compareAuthorizationResponses(app!);
@@ -521,9 +595,65 @@ describe.each([
         .send({ trainerAthleteId: relationshipId })
         .expect(409);
       const compare = compareAuthorizationResponses(app!);
+      const assignmentBeforeDenials = await prisma.trainingProgramAssignment.findUniqueOrThrow({
+        where: { id: String(active.body.id) },
+      });
+      const assignmentList = base + '/assignments';
+      for (const uriPrefix of ['', '/v1']) {
+        await http.get(uriPrefix + assignmentList).expect(401);
+        await http.get(uriPrefix + assignment).expect(401);
+        for (const [header, credential] of [
+          ['Cookie', ownerCookie],
+          ['Cookie', athleteCookie],
+          ['Authorization', ownerToken],
+          ['Authorization', athleteBearer],
+        ] as const) {
+          const list = await http
+            .get(uriPrefix + assignmentList)
+            .set(header, credential)
+            .expect(200);
+          expect(list.body.data).toEqual(
+            expect.arrayContaining([expect.objectContaining({ id: active.body.id })]),
+          );
+          const detail = await http
+            .get(uriPrefix + assignment)
+            .set(header, credential)
+            .expect(200);
+          expect(detail.body).toMatchObject({ id: active.body.id, status: 'ACTIVE' });
+        }
+        for (const [header, credential] of [
+          ['Cookie', otherTrainerCookie],
+          ['Authorization', foreignBearer],
+        ] as const) {
+          const list = await http
+            .get(uriPrefix + assignmentList)
+            .set(header, credential)
+            .expect(200);
+          expect(list.body.data).toEqual([]);
+          await http
+            .get(uriPrefix + assignment)
+            .set(header, credential)
+            .expect(404);
+          await http
+            .post(uriPrefix + assignment + '/cancel')
+            .set(header, credential)
+            .expect(404);
+          await http
+            .post(uriPrefix + assignments)
+            .set(header, credential)
+            .send({ trainerAthleteId: relationshipId })
+            .expect(404);
+        }
+        await http.post(uriPrefix + assignment + '/cancel').expect(401);
+        await http
+          .post(uriPrefix + assignment + '/cancel')
+          .set('Cookie', athleteCookie)
+          .expect(403);
+      }
       const before = await prisma.trainingProgramAssignment.findUniqueOrThrow({
         where: { id: String(active.body.id) },
       });
+      expect(before).toEqual(assignmentBeforeDenials);
       for (const uriPrefix of ['', '/v1']) {
         await compare(() => http.post(uriPrefix + assignment + '/complete'), 401, 'guard');
         await compare(
