@@ -94,3 +94,57 @@ test('failed scans preserve diagnostics without allowing attestation or candidat
     assert.equal(step['continue-on-error'], undefined);
   }
 });
+
+test('encrypted WAL outage fixture requires actual failure, queued segments and exact recovery', () => {
+  const fixture = read('infra/recovery/pgbackrest/fixture.sh');
+  for (const setting of ['archive-async=n', 'expire-auto=n']) {
+    assert.ok(fixture.includes(setting));
+  }
+  const markers = [
+    'chmod 000 /repo',
+    'SELECT failed_count FROM pg_stat_archiver;',
+    'WAL_OUTAGE_BACKLOG_PRESERVED',
+    'WAL_OUTAGE_RETRY_AND_HASH_PASS',
+    'WAL_OUTAGE_NAMED_PITR_PASS',
+  ];
+  let cursor = fixture.indexOf(markers[0]);
+  assert.ok(cursor >= 0);
+  for (const marker of markers.slice(1)) {
+    const next = fixture.indexOf(marker, cursor + 1);
+    assert.ok(next > cursor, marker);
+    cursor = next;
+  }
+  assert.match(fixture, /archive_status\/\$wal\.ready/);
+  assert.match(fixture, /archive_status\/\$later_wal\.ready/);
+  assert.match(fixture, /archive_status\/\$wal\.done/);
+  assert.match(fixture, /archive_status\/\$later_wal\.done/);
+  assert.match(fixture, /sha256sum "\$root\/retrieved\/\$wal"/);
+  assert.match(fixture, /sha256sum "\$root\/retrieved\/\$later_wal"/);
+  assert.match(fixture, /--type=name --target=ovranto_encrypted_target/);
+  assert.doesNotMatch(fixture, /archive_command = 'true'/);
+});
+
+test('manual published-image verification preserves exact-image outage evidence', () => {
+  const published = parse(read('.github/workflows/verify-postgres-recovery-physical-copy.yml'));
+  const steps = published.jobs['physical-copy'].steps;
+  const verify = steps.findIndex(
+    (step) => step.name === 'Independently verify exact publication evidence and signatures',
+  );
+  const outage = steps.findIndex(
+    (step) => step.name === 'Rehearse repository outage and PITR on exact published image',
+  );
+  const upload = steps.findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  assert.ok(verify >= 0 && verify < outage && outage < upload);
+  const commands = steps[outage].run;
+  assert.match(commands, /jq -er \.registryDigest infra\/release\/postgres-recovery-publication\.json/);
+  assert.match(commands, /verify\.sh "\$image" \| tee publication-check\/wal-outage\.log/);
+  for (const marker of [
+    'WAL_OUTAGE_BACKLOG_PRESERVED',
+    'WAL_OUTAGE_RETRY_AND_HASH_PASS',
+    'WAL_OUTAGE_NAMED_PITR_PASS',
+  ]) {
+    assert.ok(commands.includes('grep -Fx ' + marker + ' publication-check/wal-outage.log'));
+  }
+  assert.equal(steps[outage]['continue-on-error'], undefined);
+  assert.equal(steps[upload].with.path, 'publication-check/');
+});
