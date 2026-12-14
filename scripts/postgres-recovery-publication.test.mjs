@@ -107,6 +107,10 @@ test('synthetic copy workflow is manual, exact-main and read-only', () => {
     VERIFIER_SHA: '${{ inputs.verifier_sha }}',
     CONFIRM: '${{ inputs.confirm }}',
   });
+  const evidence = job.steps.find((step) =>
+    step.name?.startsWith('Independently verify exact publication evidence'),
+  );
+  assert.deepEqual(evidence.env, { GH_TOKEN: '${{ github.token }}' });
   assert.deepEqual(job.permissions, {
     contents: 'read',
     actions: 'read',
