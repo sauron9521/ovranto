@@ -26,11 +26,11 @@ export function useWorkoutDetails(id: string) {
     (state) => state.settings.confirmWorkoutCompletion,
   );
   const details = useWorkoutDetailsQuery(id);
-  const transition = useWorkoutTransition(id);
+  const transition = useWorkoutTransition(id, details.canonicalReadVersion);
   const intl = useIntl();
   const titleUpdate = useUpdateWorkoutTitle(id, details.canonicalReadVersion);
   const cancellation = useCancelWorkout(id, details.canonicalReadVersion);
-  const verifyEdit = titleUpdate.needsRead || cancellation.needsRead;
+  const verifyWrite = transition.needsRead || titleUpdate.needsRead || cancellation.needsRead;
   const reviewEpoch = useRef(0);
   const writeLock = useRef(false);
   const setWriteLock = useRef<string | null>(null);
@@ -97,7 +97,7 @@ export function useWorkoutDetails(id: string) {
   const readVersion = details.canonicalReadVersion ?? 0;
   const uncertain = requiredReadVersion !== null && readVersion <= requiredReadVersion;
   const actionBusy =
-    verifyEdit ||
+    verifyWrite ||
     transition.isPending ||
     titleUpdate.isPending ||
     cancellation.isPending ||
@@ -105,7 +105,7 @@ export function useWorkoutDetails(id: string) {
     reconciling;
   const busy = actionBusy || pendingSet !== null || uncertain;
   const setWritesBlocked = () =>
-    verifyEdit ||
+    verifyWrite ||
     setWriteLock.current !== null ||
     (requiredRead.current !== null && readVersion <= requiredRead.current);
   const beginSetEdit = useCallback((setId: string) => {
@@ -215,7 +215,10 @@ export function useWorkoutDetails(id: string) {
     workout?.status === 'PLANNED' ? 'start' : workout?.status === 'IN_PROGRESS' ? 'complete' : null;
 
   const editBlocked = openEdits.size > 0;
-  const actionDisabled = busy || (nextAction === 'complete' && (!completionAllowed || editBlocked));
+  const actionDisabled =
+    busy ||
+    transition.limited ||
+    (nextAction === 'complete' && (!completionAllowed || editBlocked));
   const reviewCurrent = Boolean(
     review &&
     confirmWorkoutCompletion !== false &&
@@ -232,7 +235,9 @@ export function useWorkoutDetails(id: string) {
   // happen to be completed again later.
   if (review && !reviewCurrent) setReview(null);
 
-  const submit = (action: WorkoutTransition, canSend?: () => boolean) => {
+  const submit = (action: WorkoutTransition, current: () => boolean) => {
+    const epoch = reviewEpoch.current;
+    const canSend = () => epoch === reviewEpoch.current && focusManager.isFocused() && current();
     writeLock.current = true;
     setActionLocked(true);
     setReview(null);
@@ -241,6 +246,11 @@ export function useWorkoutDetails(id: string) {
   const mayTransition = () =>
     Boolean(
       nextAction &&
+      accountId &&
+      workout?.athleteId === accountId &&
+      workout.id === id &&
+      onlineManager.isOnline() &&
+      focusManager.isFocused() &&
       !details.isError &&
       !writeLock.current &&
       !setWritesBlocked() &&
@@ -249,10 +259,11 @@ export function useWorkoutDetails(id: string) {
   const runTransition = () => {
     if (!mayTransition() || !nextAction) return;
     if (nextAction === 'start') {
-      submit('start');
+      const current = details.captureEditGuard();
+      if (current()) submit('start', current);
       return;
     }
-    if (!accountId || !workout || editingSets.current.size || !onlineManager.isOnline()) return;
+    if (!accountId || !workout || editingSets.current.size) return;
     const current = details.captureCompletionGuard();
     if (!current()) return;
     if (confirmWorkoutCompletion !== false) {
@@ -274,7 +285,6 @@ export function useWorkoutDetails(id: string) {
       !review ||
       !mayTransition() ||
       editingSets.current.size ||
-      !onlineManager.isOnline() ||
       !review.current()
     ) {
       setReview(null);
@@ -290,7 +300,7 @@ export function useWorkoutDetails(id: string) {
     transition,
     titleUpdate,
     cancellation,
-    verifyEdit,
+    verifyWrite,
     workout,
     progress,
     total,
