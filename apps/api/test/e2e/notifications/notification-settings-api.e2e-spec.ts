@@ -17,8 +17,12 @@ import {
   defaultNotificationPreferences,
 } from '../../../src/core/notifications/domain/notification-settings.policy.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('account notification settings HTTP + PostgreSQL', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('account notification settings HTTP + PostgreSQL: $mode', ({ candidate }) => {
   const path = '/users/me/notification-settings';
   const versionedPath = `/v1${path}`;
   const password = 'StrongPassword123!';
@@ -54,6 +58,12 @@ describe('account notification settings HTTP + PostgreSQL', () => {
 
   beforeAll(async () => {
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Authorization rehearsal requires disposable loopback PostgreSQL');
     const moduleRef = await Test.createTestingModule({
       imports: [await ConfigModule.forRoot({ isGlobal: true }), AppModule],
     })
@@ -61,6 +71,7 @@ describe('account notification settings HTTP + PostgreSQL', () => {
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication();
+    if (candidate) app.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
