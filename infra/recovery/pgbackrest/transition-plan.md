@@ -128,3 +128,41 @@ owner review. Test pre-write failure and post-write denial on disposable
 synthetic data before considering a real maintenance window. The current
 planner has no Docker, SSH, Compose, registry mutation, credential,
 or network access. Production and Beta remain NO_GO.
+
+## VPS10a — legacy lifecycle transition barrier (inactive)
+
+The current trusted VPS receipt, Compose model and lifecycle policy bind
+the legacy PostgreSQL image and existing container/volume inventory.
+Do not broaden that allowlist or overwrite its acceptance record to make
+a new database appear accepted.
+
+The fixed private path
+`/etc/ovranto/staging-home/vps-postgres-transition-barrier.json`
+is reserved as a durable deny marker. The updated legacy paths require
+that this path be absent: boot preparation and daemon pre-start checks,
+trusted VPS resume through the boot context, VPS first-install guards,
+private-origin admission, and connector Guardian/worker admission.
+Any existing object, including an empty file, malformed or expired
+record, directory or dangling symlink, blocks legacy operations.
+Unexpected filesystem errors also block. The check never reads the
+marker contents, creates or removes it, grants authorization or changes
+the existing recovery, firewall, receipt and approval gates.
+
+Before a separately authorized cutover, install and verify the signed
+updated operator code and effective boot/edge hooks, close ingress,
+quiesce all writers and acquire the existing exclusive operation lock.
+The future transition executor must durably publish and verify the
+root-owned barrier before changing database identity or mounts. The
+barrier must survive reboots and remain in place through failure,
+interruption, and successful transition. A separate reviewed
+database-aware lifecycle and signed receipt must replace the legacy
+start paths. Never remove the marker simply to resume the old database
+after write access may have opened on the new one.
+
+This guard is not an OS-level fence. It does not stop already running
+containers or workers, prevent manual Docker commands, protect against
+an older installed code bundle, or prove that a missing marker was
+never lost. The actual cutover must separately verify quiescence,
+installed code identity, effective hooks, durable journal and the
+irreversible write boundary. No marker is created by this change;
+nothing is installed or activated on the current VPS.

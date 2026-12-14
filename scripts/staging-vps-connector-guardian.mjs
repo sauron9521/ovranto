@@ -2,6 +2,7 @@ import { assertVpsConnectorQuiescent } from './staging-vps-closed-connector.mjs'
 // VPS06b.6: trusted admission collector and bounded supervisor candidate.
 // The Guardian and Worker units remain explicitly blocked until host acceptance.
 import assert from 'node:assert/strict';
+import { assertLegacyVpsDatabaseMode } from './staging-vps-database-barrier.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -157,6 +158,7 @@ function assertGuardian(invocation) {
 
 export function collectTrustedVpsAdmission(invocation, phase, connectorId) {
   verifyTrustedHomePaths();
+  assertLegacyVpsDatabaseMode();
   assertGuardian(invocation);
   const { state, approval } = currentApproval();
   if (state) assert.equal(state.guardianInvocation, invocation);
@@ -225,6 +227,7 @@ export function collectTrustedVpsAdmission(invocation, phase, connectorId) {
   };
   tunnelToken.fill(0);
   const guard = () => {
+    assertLegacyVpsDatabaseMode();
     assertGuardian(invocation);
     assert.deepEqual(currentApproval(), { state, approval });
     assert.deepEqual(observeVpsIdentity(), identity);
