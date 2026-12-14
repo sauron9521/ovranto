@@ -31,8 +31,8 @@ jobs:
       packages: read
       attestations: read
     env:
-      VERIFIER_SHA: ${{ inputs.verifier_sha }
-      CONFIRM: ${{ inputs.confirm }
+      VERIFIER_SHA: ${{ inputs.verifier_sha }}
+      CONFIRM: ${{ inputs.confirm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
