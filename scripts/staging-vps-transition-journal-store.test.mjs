@@ -2,8 +2,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
-  realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +24,11 @@ import {
 const hex = (n) => n.toString(16).padStart(2, '0').repeat(32);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const now = Date.parse('2026-12-14T17:00:00.000Z');
-const event = (phase) => ({ phase, recordedAt: new Date(now).toISOString(), evidenceSha256: hex(8) });
+const event = (phase) => ({
+  phase,
+  recordedAt: new Date(now).toISOString(),
+  evidenceSha256: hex(8),
+});
 const binding = {
   operationId: '00000000-0000-4000-8000-000000000002',
   machineIdSha256: hex(1),
@@ -73,17 +85,30 @@ function fixture() {
     clock: () => now,
   };
   return {
-    root, directory, adapters,
+    root,
+    directory,
+    adapters,
     path: join(directory, name),
     run: (phase) => persistTransitionJournalEvent(binding, event(phase), adapters),
-    get checkpoint() { return structuredClone(checkpoint); },
-    get advances() { return advances; },
-    setCheckpoint: (value) => { checkpoint = value; },
+    get checkpoint() {
+      return structuredClone(checkpoint);
+    },
+    get advances() {
+      return advances;
+    },
+    setCheckpoint: (value) => {
+      checkpoint = value;
+    },
     dispose: () => rmSync(root, { recursive: true, force: true }),
   };
 }
 async function isolated(f) {
-  for (const phase of ['WRITERS_FENCED', 'FINAL_COPY_VERIFIED', 'PREVIOUS_STOPPED', 'CANDIDATE_ISOLATED'])
+  for (const phase of [
+    'WRITERS_FENCED',
+    'FINAL_COPY_VERIFIED',
+    'PREVIOUS_STOPPED',
+    'CANDIDATE_ISOLATED',
+  ])
     await f.run(phase);
 }
 
@@ -114,7 +139,9 @@ test('failure before publishing or orphaned pending file cannot advance checkpoi
     const before = readFileSync(f.path);
     const checkpoint = f.checkpoint;
     const publish = f.adapters.publishJournal;
-    f.adapters.publishJournal = () => { throw new Error('injected prepublication failure'); };
+    f.adapters.publishJournal = () => {
+      throw new Error('injected prepublication failure');
+    };
     await assert.rejects(f.run('WRITE_EXPOSURE_POSSIBLE'), rejected);
     assert.deepEqual(readFileSync(f.path), before);
     assert.deepEqual(f.checkpoint, checkpoint);
@@ -135,7 +162,12 @@ test('actual child SIGKILL after fsynced journal publication leaves a mismatched
     await isolated(f);
     const checkpoint = f.checkpoint;
     const moduleUrl = new URL('./staging-vps-transition-journal-store.mjs', import.meta.url).href;
-    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
       import { createTransitionJournalFileStore, persistTransitionJournalEvent } from ${JSON.stringify(moduleUrl)};
       const binding = ${JSON.stringify(binding)};
       const checkpoint = ${JSON.stringify(checkpoint)};
@@ -151,7 +183,10 @@ test('actual child SIGKILL after fsynced journal publication leaves a mismatched
         advanceCheckpoint: () => process.kill(process.pid, 'SIGKILL'),
         clock: () => ${now},
       });
-    `], { timeout: 10000 });
+    `,
+      ],
+      { timeout: 10000 },
+    );
     assert.equal(child.signal, 'SIGKILL');
     const published = readFileSync(f.path);
     assert.equal(JSON.parse(published.toString()).entries.at(-1).writeBoundary, 'POSSIBLE');
