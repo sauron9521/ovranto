@@ -543,9 +543,29 @@ const navigationMessages = {
     en: 'Could not check the workout. Check your connection and try again.',
   },
   'mobile.workout.verifyEdit': { uk: 'Перевірити стан тренування', en: 'Check workout status' },
+  'mobile.workout.start': { uk: 'Почати тренування', en: 'Start workout' },
+  'mobile.workout.complete': { uk: 'Завершити тренування', en: 'Finish workout' },
+  'mobile.workout.savingStatus': { uk: 'Зберігаємо…', en: 'Saving…' },
+  'mobile.workout.transitionRejected': {
+    uk: 'Сервер відхилив зміну статусу. Перевірте тренування та підходи.',
+    en: 'Status change rejected. Check the workout and its sets.',
+  },
+  'mobile.workout.setProgress': {
+    uk: 'Підходи: {completed} виконано, {skipped} пропущено, {pending} очікують',
+    en: 'Sets: {completed} completed, {skipped} skipped, {pending} pending',
+  },
+  'mobile.workout.setProgressLabel': { uk: 'Опрацьовано підходів', en: 'Sets processed' },
+  'mobile.workout.processed': {
+    uk: 'Опрацьовано: {processed} / {total} · {percent}%',
+    en: 'Processed: {processed} / {total} · {percent}%',
+  },
+  'mobile.workout.completionRequired': {
+    uk: 'Для завершення потрібен хоча б один виконаний підхід і жодного незавершеного.',
+    en: 'Complete at least one set and finish or skip all remaining sets before finishing the workout.',
+  },
   'mobile.workout.editOffline': {
-    uk: 'Немає зв’язку. Щоб змінити назву чи скасувати тренування, підключіться до інтернету.',
-    en: 'You’re offline. Reconnect to rename or cancel the workout.',
+    uk: 'Немає зв’язку. Щоб почати, перейменувати чи скасувати тренування, підключіться до інтернету.',
+    en: 'You’re offline. Reconnect to start, rename or cancel the workout.',
   },
   'mobile.workout.edit.offline': {
     uk: 'Запит не надіслано. Після відновлення зв’язку повторіть дію вручну.',

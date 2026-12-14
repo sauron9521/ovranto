@@ -4,12 +4,14 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   captureWorkoutCompletionGuard,
+  useWorkoutDetailsQuery,
   useWorkoutTransition,
   type WorkoutDetails,
 } from '@/features/workouts/model/workout-details-query';
 import { useAuth } from '@/features/auth';
 import { accountQueryKeys } from '@/shared/api/query-client';
 
+vi.mock('expo-router', () => ({ useFocusEffect: vi.fn() }));
 vi.mock('@/features/auth', () => ({ useAuth: vi.fn() }));
 const accountId = 'athlete-a';
 const workoutId = 'workout-a';
@@ -17,14 +19,18 @@ const markerKey = accountQueryKeys.me(accountId);
 const detailKey = accountQueryKeys.workoutDetail(accountId, workoutId);
 const readKey = accountQueryKeys.workoutDetailRead(accountId, workoutId);
 const post = vi.fn();
+const get = vi.fn();
 const signOut = vi.fn();
 let client: QueryClient;
 let snapshot: WorkoutDetails;
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } },
+  });
   snapshot = {
     id: workoutId,
+    title: 'Legs',
     athleteId: accountId,
     status: 'IN_PROGRESS',
     exercises: [],
@@ -34,10 +40,11 @@ beforeEach(() => {
   client.setQueryData(readKey, 5);
   onlineManager.setOnline(true);
   post.mockReset();
+  get.mockReset();
   signOut.mockReset().mockResolvedValue(undefined);
   vi.mocked(useAuth).mockReturnValue({
     account: { id: accountId },
-    getScopedApi: (current: () => boolean) => (current() ? { POST: post } : null),
+    getScopedApi: (current: () => boolean) => (current() ? { POST: post, GET: get } : null),
     signOut,
   } as unknown as ReturnType<typeof useAuth>);
 });
@@ -160,5 +167,155 @@ describe('workout transition session fencing', () => {
     onlineManager.setOnline(true);
     expect(post).toHaveBeenCalledOnce();
     await next.unmount();
+  });
+});
+describe('start and completion recovery', () => {
+  it.each([
+    [400, 'conflict', true],
+    [401, 'session', false],
+    [403, 'forbidden', false],
+    [404, 'conflict', true],
+    [409, 'conflict', true],
+    [422, 'validation', false],
+    [503, 'server', true],
+  ] as const)('handles start HTTP %i without replay', async (status, code, needsRead) => {
+    const planned = { ...snapshot, status: 'PLANNED' };
+    client.setQueryData(detailKey, planned);
+    const view = await mountTransition();
+    post.mockResolvedValueOnce({ response: { status }, error: { message: 'private' } });
+    await act(async () => view.result.current.mutate('start'));
+    await waitFor(() => expect(view.result.current.failure?.code).toBe(code));
+    expect(view.result.current.needsRead).toBe(needsRead);
+    expect(signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(post).toHaveBeenCalledExactlyOnceWith('/v1/workouts/{id}/start', {
+      params: { path: { id: workoutId } },
+    });
+    expect(client.getQueryData(detailKey)).toEqual(planned);
+    await view.unmount();
+  });
+  it('accepts a verified start without advancing the read version', async () => {
+    client.setQueryData(detailKey, { ...snapshot, status: 'PLANNED' });
+    const view = await mountTransition();
+    post.mockResolvedValueOnce({
+      response: { status: 200 },
+      data: {
+        ...snapshot,
+        exercises: [{ id: 'bench', sets: [{ id: 'set-1', status: 'PENDING' }] }],
+      },
+    });
+    await act(async () => view.result.current.mutate('start'));
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    expect(client.getQueryData<WorkoutDetails>(detailKey)?.status).toBe('IN_PROGRESS');
+    expect(client.getQueryData(readKey)).toBe(5);
+    await view.unmount();
+  });
+  it('rejects start from a non-planned snapshot without sending', async () => {
+    const view = await mountTransition();
+    await act(async () => view.result.current.mutate('start'));
+    await waitFor(() => expect(view.result.current.failure?.code).toBe('conflict'));
+    expect(post).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+  it('does not let a late start overwrite a newer completed workout', async () => {
+    client.setQueryData(detailKey, { ...snapshot, status: 'PLANNED' });
+    const done = { ...snapshot, status: 'COMPLETED' };
+    const view = await mountTransition();
+    post.mockImplementationOnce(async () => {
+      client.setQueryData(detailKey, done);
+      client.setQueryData(readKey, 6);
+      return { response: { status: 200 }, data: snapshot };
+    });
+    await act(async () => view.result.current.mutate('start'));
+    await waitFor(() => expect(view.result.current.needsRead).toBe(true));
+    expect(view.result.current.failure?.readVersion).toBe(6);
+    expect(client.getQueryData(detailKey)).toEqual(done);
+    await view.unmount();
+  });
+  it('respects Retry-After and never resends on expiry', async () => {
+    const view = await mountTransition();
+    post.mockResolvedValueOnce({
+      response: { status: 429, headers: new Headers({ 'Retry-After': '1' }) },
+    });
+    await act(async () => view.result.current.mutate('complete'));
+    await waitFor(() => expect(view.result.current.limited).toBe(true));
+    expect(view.result.current.failure?.seconds).toBe(1);
+    expect(view.result.current.needsRead).toBe(false);
+    await waitFor(() => expect(view.result.current.limited).toBe(false), { timeout: 3000 });
+    expect(post).toHaveBeenCalledOnce();
+    await view.unmount();
+  });
+  it('unlocks a lost completion only after a newer verified GET', async () => {
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const view = await renderHook(
+      () => {
+        const details = useWorkoutDetailsQuery(workoutId);
+        const action = useWorkoutTransition(workoutId, details.canonicalReadVersion);
+        return { details, action };
+      },
+      { wrapper },
+    );
+    post.mockRejectedValueOnce(new Error('lost'));
+    get.mockResolvedValueOnce({ response: { status: 403 } }).mockResolvedValueOnce({
+      response: { status: 200 },
+      data: { ...snapshot, status: 'COMPLETED' },
+    });
+    await act(async () => view.result.current.action.mutate('complete'));
+    await waitFor(() => expect(view.result.current.action.needsRead).toBe(true));
+    await act(async () => {
+      client.setQueryData(detailKey, { ...snapshot, title: 'Cache only' });
+    });
+    expect(view.result.current.action.needsRead).toBe(true);
+    await act(async () => {
+      await view.result.current.details.refetch();
+    });
+    await waitFor(() => expect(view.result.current.details.isError).toBe(true));
+    expect(view.result.current.action.needsRead).toBe(true);
+    await act(async () => {
+      await view.result.current.details.refetch();
+    });
+    await waitFor(() => expect(view.result.current.action.needsRead).toBe(false));
+    expect(view.result.current.details.data?.status).toBe('COMPLETED');
+    expect(view.result.current.action.failure).toBeNull();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenCalledOnce();
+    await view.unmount();
+  });
+
+  it.each([
+    { id: 'different-workout' },
+    { athleteId: 'another-account' },
+    { status: 'IN_PROGRESS' },
+    { exercises: [{ id: 'bench', sets: null }] },
+    { exercises: [{ id: 'bench', sets: [null] }] },
+  ])('keeps an unrelated or invalid completion out of the cache %#', async (change) => {
+    const view = await mountTransition();
+    try {
+      post.mockResolvedValueOnce({
+        response: { status: 200 },
+        data: { ...snapshot, status: 'COMPLETED', ...change },
+      });
+      await act(async () => view.result.current.mutate('complete', { canSend: guard() }));
+      await waitFor(() => expect(view.result.current.needsRead).toBe(true));
+      expect(post).toHaveBeenCalledOnce();
+      expect(client.getQueryData(detailKey)).toEqual(snapshot);
+      expect(view.result.current.isError).toBe(true);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it('does not surface a raw transport error or replay a lost completion', async () => {
+    const view = await mountTransition();
+    try {
+      post.mockRejectedValueOnce(new Error('raw transport message'));
+      await act(async () => view.result.current.mutate('complete', { canSend: guard() }));
+      await waitFor(() => expect(view.result.current.isError).toBe(true));
+      expect(view.result.current.error?.message).not.toContain('raw transport message');
+      expect(post).toHaveBeenCalledOnce();
+    } finally {
+      await view.unmount();
+    }
   });
 });
