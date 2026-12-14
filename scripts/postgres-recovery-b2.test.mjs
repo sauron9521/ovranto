@@ -61,8 +61,10 @@ test('complete reference hashes do not authorize backup activation', () => {
     denied(missing);
   }
   assert.ok(
-    reviewBackupAdmission(policy, transition, { ...input, environment: 'production' })
-      .blockers.includes('STAGING_ONLY'),
+    reviewBackupAdmission(policy, transition, {
+      ...input,
+      environment: 'production',
+    }).blockers.includes('STAGING_ONLY'),
   );
 });
 
