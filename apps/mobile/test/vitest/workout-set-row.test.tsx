@@ -242,6 +242,60 @@ describe('WorkoutSetRow (React Native)', () => {
     );
   });
 
+  it('requires a fresh read after a conflict before enabling either write', async () => {
+    const error = new WorkoutSetRequestError('conflict', 8);
+    mutateAsync.mockRejectedValueOnce(error);
+    vi.mocked(useWorkoutSetMutation).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+      isError: true,
+      error,
+    } as ReturnType<typeof useWorkoutSetMutation>);
+    const settled = vi.fn();
+    const rest = vi.fn();
+    const row = (version: number) => (
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={set}
+        editable
+        canonicalReadVersion={version}
+        onWriteSettled={settled}
+        onNewCompletion={rest}
+      />
+    );
+    const view = await render(row(6));
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() => expect(settled).toHaveBeenCalledWith(set.id, 8));
+    expect(view.queryByTestId('set-uncertain-set-1')).toBeNull();
+    expect(view.getByText(/Підхід або тренування змінилися/).props.accessibilityRole).toBe('alert');
+    await view.rerender(row(8));
+    for (const button of ['complete', 'skip']) {
+      const action = view.getByTestId('set-' + button + '-set-1');
+      expect(action.props.accessibilityState.disabled).toBe(true);
+      await fireEvent.press(action);
+    }
+    await view.rerender(row(9));
+    expect(view.getByTestId('set-skip-set-1').props.accessibilityState.disabled).toBe(false);
+    expect(view.getByText(/Стан отримано із сервера/)).toBeTruthy();
+    expect(mutateAsync).toHaveBeenCalledOnce();
+    expect(rest).not.toHaveBeenCalled();
+  });
+
+  it('keeps set writes disabled offline and never replays on reconnect', async () => {
+    const row = (online: boolean) => (
+      <WorkoutSetRow workoutId="workout-1" set={set} editable online={online} />
+    );
+    const view = await render(row(false));
+    for (const button of ['complete', 'skip']) {
+      const action = view.getByTestId('set-' + button + '-set-1');
+      expect(action.props.accessibilityState.disabled).toBe(true);
+      await fireEvent.press(action);
+    }
+    await view.rerender(row(true));
+    expect(view.getByTestId('set-complete-set-1').props.accessibilityState.disabled).toBe(false);
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
   it('localizes conflicting writes without exposing transport errors', async () => {
     vi.mocked(useWorkoutSetMutation).mockReturnValue({
       mutateAsync,

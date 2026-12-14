@@ -417,6 +417,31 @@ const navigationMessages = {
     uk: 'Не налаштовано адресу API.',
     en: 'The API address is missing.',
   },
+  'mobile.set.forbidden': {
+    uk: 'У вас немає права змінювати цей підхід.',
+    en: 'You do not have permission to change this set.',
+  },
+  'mobile.set.session': {
+    uk: 'Сесія змінилася. Перевірте актуальний стан тренування.',
+    en: 'Your session changed. Check the current workout status.',
+  },
+  'mobile.workout.checkingSets': {
+    uk: 'Перевіряємо актуальний стан підходів…',
+    en: 'Checking set results…',
+  },
+  'mobile.workout.savingSet': {
+    uk: 'Дочекайтеся збереження підходу.',
+    en: 'Wait for the set to finish saving.',
+  },
+  'mobile.workout.verifySetsHint': {
+    uk: 'Перед наступною дією перевірте стан підходу на сервері.',
+    en: 'Check the set on the server before continuing.',
+  },
+  'mobile.workout.verifySets': { uk: 'Перевірити стан із сервера', en: 'Check set results' },
+  'mobile.workout.activeOffline': {
+    uk: 'Немає зв’язку. Щоб зберегти підхід або змінити стан тренування, підключіться до інтернету.',
+    en: 'You’re offline. Reconnect to save a set or change the workout status.',
+  },
   'mobile.set.conflict': {
     uk: 'Підхід або тренування змінилися. Оновіть тренування та перевірте результат.',
     en: 'The set or workout changed. Refresh the workout and review the result.',

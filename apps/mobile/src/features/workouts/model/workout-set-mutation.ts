@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
-import type { paths } from '@ovranto/api-client';
+import { classifyHttpFailure, parseRetryAfterSeconds, type paths } from '@ovranto/api-client';
 
 import { useAuth } from '@/features/auth';
 import { accountQueryKeys } from '@/shared/api/query-client';
@@ -15,116 +16,227 @@ import { reconcileWorkoutAfterUncertainWrite } from './workout-reconciliation';
 export { WorkoutSetOutcomeUnknownError } from '../lib/workout-set-write-outcome';
 
 export class WorkoutSetRequestError extends Error {
-  constructor(readonly code: 'offline' | 'unconfigured' | 'expired' | 'conflict' | 'failed') {
+  constructor(
+    readonly code:
+      'offline' | 'unconfigured' | 'expired' | 'conflict' | 'failed' | 'forbidden' | 'session',
+    readonly readVersionAtFailure = 0,
+  ) {
     super(code);
   }
 }
 
 export class WorkoutSetRateLimitError extends Error {
   constructor(readonly retryAfterSeconds: number) {
-    super('Забагато запитів. Зачекайте перед повторним збереженням.');
+    super('throttled');
     this.name = 'WorkoutSetRateLimitError';
   }
 }
 
-type SetBody =
-  paths['/workouts/{id}/sets/{setId}']['patch']['requestBody']['content']['application/json'];
-type SetResponse =
-  paths['/workouts/{id}/sets/{setId}']['patch']['responses'][200]['content']['application/json'];
+type Patch = paths['/v1/workouts/{id}/sets/{setId}']['patch'];
+type SetBody = Patch['requestBody']['content']['application/json'];
+type SetResponse = Patch['responses'][200]['content']['application/json'];
+type Input = { setId: string; body: SetBody };
+type Request = Input & {
+  ownerId: string;
+  workoutId: string;
+  online: boolean;
+  current: () => boolean;
+};
+
+function findActiveSet(
+  workout: WorkoutDetails | undefined,
+  ownerId: string,
+  workoutId: string,
+  setId: string,
+) {
+  if (
+    workout?.athleteId !== ownerId ||
+    workout.id !== workoutId ||
+    workout.status !== 'IN_PROGRESS'
+  )
+    return;
+  for (const exercise of workout.exercises) {
+    const set = exercise.sets.find((row) => row.id === setId);
+    if (set && set.workoutExerciseId === exercise.id) return set;
+  }
+}
 
 export function useWorkoutSetMutation(workoutId: string) {
-  const { account, getApi, signOut } = useAuth();
+  const { account, getScopedApi, signOut } = useAuth();
   const queryClient = useQueryClient();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const ownerId = account?.id ?? '';
+  const markerKey = accountQueryKeys.me(ownerId);
+  const marker = queryClient.getQueryCache().find({ queryKey: markerKey, exact: true });
+  // A same-ID sign-in creates a different verified-account cache entry.
+  const current = () =>
+    Boolean(
+      ownerId &&
+      marker &&
+      queryClient.getQueryData(markerKey) &&
+      queryClient.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker,
+    );
 
-  return useMutation({
-    mutationFn: async ({ setId, body }: { setId: string; body: SetBody }): Promise<SetResponse> => {
-      if (!onlineManager.isOnline()) throw new WorkoutSetRequestError('offline');
-      const api = getApi();
+  const mutation = useMutation({
+    networkMode: 'always',
+    retry: false,
+    mutationFn: async ({
+      setId,
+      body,
+      ownerId,
+      workoutId,
+      current,
+      online,
+    }: Request): Promise<SetResponse> => {
+      if (!online || !onlineManager.isOnline()) throw new WorkoutSetRequestError('offline');
+      if (!mounted.current || !current() || account?.id !== ownerId)
+        throw new WorkoutSetRequestError('session');
+      const key = accountQueryKeys.workoutDetail(ownerId, workoutId);
+      const conflict = () =>
+        new WorkoutSetRequestError(
+          'conflict',
+          queryClient.getQueryData<number>(
+            accountQueryKeys.workoutDetailRead(ownerId, workoutId),
+          ) ?? 0,
+        );
+      const target = () =>
+        findActiveSet(queryClient.getQueryData<WorkoutDetails>(key), ownerId, workoutId, setId);
+      const expected = body.expectedRevision;
+      const original = target();
+      if (
+        !original ||
+        expected === undefined ||
+        !Number.isSafeInteger(expected) ||
+        expected < 0 ||
+        original.revision !== expected
+      )
+        throw conflict();
+      const allowed = () =>
+        mounted.current && current() && onlineManager.isOnline() && target()?.revision === expected;
+      const api = getScopedApi(allowed);
       if (!api) throw new WorkoutSetRequestError('unconfigured');
-      const patchSet = () =>
-        api.PATCH('/v1/workouts/{id}/sets/{setId}', {
+      let response;
+      try {
+        response = await api.PATCH('/v1/workouts/{id}/sets/{setId}', {
           params: { path: { id: workoutId, setId } },
           body,
         });
-      let response: Awaited<ReturnType<typeof patchSet>>;
-      try {
-        response = await patchSet();
       } catch {
-        // The request may have reached the server; a lost response is not a rejection.
-        // Do not expose transport details or retry this write automatically.
+        if (!current()) throw new WorkoutSetRequestError('session');
         throw new WorkoutSetOutcomeUnknownError();
       }
-      if (response.response.status === 401) {
+      if (!current()) throw new WorkoutSetRequestError('session');
+      const { status, headers } = response.response;
+      const kind = classifyHttpFailure(status);
+      if (kind === 'unauthenticated') {
         await signOut();
         throw new WorkoutSetRequestError('expired');
       }
-      if (response.response.status === 429) {
-        const retryAfter = Number(response.response.headers.get('retry-after'));
+      if (kind === 'throttled')
         throw new WorkoutSetRateLimitError(
-          Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 60,
+          parseRetryAfterSeconds(headers.get('Retry-After')) ?? 60,
         );
+      if (kind === 'conflict') {
+        // Only a read started after the conflict can release the write lock.
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        if (!current()) throw new WorkoutSetRequestError('session');
+        void queryClient.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });
+        throw conflict();
       }
-      if (isUncertainWorkoutSetResponse(response.response.status, Boolean(response.data))) {
+      if (kind === 'forbidden') throw new WorkoutSetRequestError('forbidden');
+      const updated = response.data;
+      // The database increments the revision exactly once per successful PATCH.
+      const matches =
+        updated?.id === setId &&
+        updated.workoutExerciseId === original.workoutExerciseId &&
+        updated.status === body.status &&
+        updated.revision === expected + 1;
+      if (isUncertainWorkoutSetResponse(status, matches)) throw new WorkoutSetOutcomeUnknownError();
+      if (status !== 200 || !updated) throw new WorkoutSetRequestError('failed');
+
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      if (!current()) throw new WorkoutSetRequestError('session');
+      // A newer GET can win the race while the PATCH response is in transit.
+      const latest = target();
+      if (
+        !latest ||
+        latest.workoutExerciseId !== original.workoutExerciseId ||
+        latest.revision !== expected
+      ) {
+        if (
+          latest?.revision === updated.revision &&
+          latest.status === updated.status &&
+          latest.workoutExerciseId === updated.workoutExerciseId
+        ) {
+          void queryClient.invalidateQueries({ queryKey: accountQueryKeys.workouts(ownerId) });
+          return latest;
+        }
         throw new WorkoutSetOutcomeUnknownError();
       }
-      if (response.response.status !== 200 || !response.data) {
-        throw new WorkoutSetRequestError(response.response.status === 409 ? 'conflict' : 'failed');
-      }
-      return response.data;
+      queryClient.setQueryData<WorkoutDetails>(
+        key,
+        (workout) =>
+          workout && {
+            ...workout,
+            exercises: workout.exercises.map((exercise) =>
+              exercise.id === updated.workoutExerciseId
+                ? {
+                    ...exercise,
+                    sets: exercise.sets.map((set) => (set.id === setId ? updated : set)),
+                  }
+                : exercise,
+            ),
+          },
+      );
+      void queryClient.invalidateQueries({ queryKey: accountQueryKeys.workouts(ownerId) });
+      return updated;
     },
-    networkMode: 'always',
-    onError: async (error) => {
-      if (!(error instanceof WorkoutSetOutcomeUnknownError)) return;
+    onError: async (error, { ownerId, workoutId, current }) => {
+      if (!(error instanceof WorkoutSetOutcomeUnknownError) || !current()) return;
       try {
         error.canonicalStateVerified = await reconcileWorkoutAfterUncertainWrite(
           queryClient,
-          account?.id ?? null,
+          ownerId,
           workoutId,
+          current,
         );
       } catch {
-        // Reconciliation itself must never turn an unknown write into a new write.
         error.canonicalStateVerified = false;
-      } finally {
-        // A different GET might have completed while PATCH was in flight.
-        // Record the current verified read as the *minimum* proof required
-        // before the user can explicitly attempt another write.
-        error.readVersionAtFailure = account
-          ? (queryClient.getQueryData<number>(
-              accountQueryKeys.workoutDetailRead(account.id, workoutId),
-            ) ?? 0)
-          : 0;
+      }
+      if (current()) {
+        error.readVersionAtFailure =
+          queryClient.getQueryData<number>(
+            accountQueryKeys.workoutDetailRead(ownerId, workoutId),
+          ) ?? 0;
       }
     },
-    onSuccess: async (updated) => {
+  });
+
+  return {
+    isPending: mutation.isPending,
+    isError: mutation.isError,
+    error: mutation.error,
+    async mutateAsync(input: Input) {
+      const updated = await mutation.mutateAsync({
+        ...input,
+        ownerId,
+        workoutId,
+        current,
+        online: onlineManager.isOnline(),
+      });
+      if (!current() || !mounted.current) throw new WorkoutSetRequestError('session');
       if (Platform.OS !== 'web') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
           () => undefined,
         );
       }
-      if (!account || !queryClient.getQueryData(accountQueryKeys.me(account.id))) return;
-      // Do not let a concurrently completing stale GET overwrite the server's
-      // successful PATCH response after app resume. GET supports abort signals.
-      await queryClient.cancelQueries({
-        queryKey: accountQueryKeys.workoutDetail(account.id, workoutId),
-        exact: true,
-      });
-      // Account could be revoked while the cancellation promise is in flight.
-      if (!queryClient.getQueryData(accountQueryKeys.me(account.id))) return;
-      queryClient.setQueryData<WorkoutDetails>(
-        accountQueryKeys.workoutDetail(account.id, workoutId),
-        (current) =>
-          current
-            ? {
-                ...current,
-                exercises: current.exercises.map((exercise) => ({
-                  ...exercise,
-                  sets: exercise.sets.map((set) => (set.id === updated.id ? updated : set)),
-                })),
-              }
-            : current,
-      );
-      void queryClient.invalidateQueries({ queryKey: accountQueryKeys.workouts(account.id) });
+      return updated;
     },
-    retry: false,
-  });
+  };
 }

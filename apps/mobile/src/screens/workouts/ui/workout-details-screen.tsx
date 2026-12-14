@@ -148,6 +148,14 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
   const autoCollapse = useAppSettings((state) => state.settings.autoCollapseExercises);
+  const canRecordSets = Boolean(
+    workout?.status === 'IN_PROGRESS' &&
+    workout.id === id &&
+    accountId &&
+    account?.id === accountId &&
+    workout.athleteId === accountId &&
+    hasAthleteAccess(capabilities),
+  );
   const showComparison = Boolean(
     workout?.status === 'COMPLETED' &&
     workout.id === id &&
@@ -184,29 +192,36 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
       {details.isPending ? <ActivityIndicator accessibilityLabel="Завантаження" /> : null}
       {reconciling ? (
         <Text accessibilityLiveRegion="polite" testID="workout-reconciling" style={styles.muted}>
-          Перевіряємо актуальний стан підходів…
+          {t('checkingSets')}
         </Text>
       ) : null}
-      {verifyEdit ? (
+      {verifyEdit || uncertain ? (
         <View>
-          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          <Text
+            testID={uncertain ? 'workout-write-blocked' : undefined}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={styles.error}
+          >
             {details.isError
               ? t('verifyFailed')
-              : editMessage(titleUpdate.needsRead ? titleUpdate.failure : cancellation.failure)}
+              : uncertain
+                ? t('verifySetsHint')
+                : editMessage(titleUpdate.needsRead ? titleUpdate.failure : cancellation.failure)}
           </Text>
           <Pressable
-            testID="workout-verify-edit"
+            testID={uncertain ? 'workout-verify-sets' : 'workout-verify-edit'}
             accessibilityRole="button"
             disabled={!online || reconciling}
             accessibilityState={{ disabled: !online || reconciling, busy: reconciling }}
             style={styles.button}
             onPress={() => void details.refetch()}
           >
-            <Text style={styles.buttonText}>{t('verifyEdit')}</Text>
+            <Text style={styles.buttonText}>{t(uncertain ? 'verifySets' : 'verifyEdit')}</Text>
           </Pressable>
         </View>
       ) : null}
-      {details.isError && !verifyEdit ? (
+      {details.isError && !verifyEdit && !uncertain ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {details.error.message}
         </Text>
@@ -217,7 +232,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           <Text style={styles.title}>{workout.title}</Text>
           {!online && (workout.status === 'PLANNED' || workout.status === 'IN_PROGRESS') ? (
             <Text accessibilityLiveRegion="polite" style={styles.muted}>
-              {t('editOffline')}
+              {t(workout.status === 'IN_PROGRESS' ? 'activeOffline' : 'editOffline')}
             </Text>
           ) : null}
           <Text style={styles.muted}>{workoutStatusLabel(workout.status)}</Text>
@@ -285,28 +300,14 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               <Text style={styles.muted}>
                 Опрацьовано: {processed} / {total} · {percent}%
               </Text>
-              {pendingSet !== null || uncertain ? (
+              {pendingSet !== null ? (
                 <Text
                   accessibilityLiveRegion="polite"
                   testID="workout-write-blocked"
                   style={styles.muted}
                 >
-                  {uncertain
-                    ? 'Потрібна перевірка стану підходу із сервера.'
-                    : 'Дочекайтеся збереження підходу.'}
+                  {t('savingSet')}
                 </Text>
-              ) : null}
-              {uncertain ? (
-                <Pressable
-                  accessibilityRole="button"
-                  testID="workout-verify-sets"
-                  disabled={reconciling}
-                  accessibilityState={{ disabled: reconciling, busy: reconciling }}
-                  onPress={() => void details.refetch()}
-                  style={styles.cancelButton}
-                >
-                  <Text style={styles.muted}>Перевірити стан із сервера</Text>
-                </Pressable>
               ) : null}
               {!completionAllowed ? (
                 <Text style={styles.muted}>
@@ -349,7 +350,8 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
                       ? previousSetHint(histories.get(exercise.exerciseId), set)
                       : undefined
                   }
-                  editable={workout.status === 'IN_PROGRESS'}
+                  online={online}
+                  editable={canRecordSets}
                   showComparison={showComparison}
                   reconciling={reconciling}
                   actionBlocked={isSetActionBlocked(set.id)}

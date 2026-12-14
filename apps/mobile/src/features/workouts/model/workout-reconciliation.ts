@@ -34,17 +34,24 @@ export async function reconcileWorkoutAfterUncertainWrite(
   queryClient: QueryClient,
   accountId: string | null,
   workoutId: string,
+  isCurrent: () => boolean = () => true,
 ): Promise<boolean> {
-  if (!accountId || !workoutId || !queryClient.getQueryData(accountQueryKeys.me(accountId))) {
+  if (
+    !isCurrent() ||
+    !accountId ||
+    !workoutId ||
+    !queryClient.getQueryData(accountQueryKeys.me(accountId))
+  ) {
     return false;
   }
 
   const queryKey = accountQueryKeys.workoutDetail(accountId, workoutId);
   await queryClient.cancelQueries({ queryKey, exact: true });
-  if (!queryClient.getQueryData(accountQueryKeys.me(accountId))) return false;
+  if (!isCurrent() || !queryClient.getQueryData(accountQueryKeys.me(accountId))) return false;
 
   await queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
   if (
+    !isCurrent() ||
     !onlineManager.isOnline() ||
     !queryClient.getQueryCache().find({ queryKey, exact: true })?.isActive()
   ) {
@@ -62,7 +69,7 @@ export async function reconcileWorkoutAfterUncertainWrite(
     // An unsuccessful GET is *not* evidence that the PATCH was rejected.
     return false;
   }
-  if (!queryClient.getQueryData(accountQueryKeys.me(accountId))) return false;
+  if (!isCurrent() || !queryClient.getQueryData(accountQueryKeys.me(accountId))) return false;
   const state = queryClient.getQueryState(queryKey);
   return state?.status === 'success' && (queryClient.getQueryData<number>(readKey) ?? 0) > before;
 }
