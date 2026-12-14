@@ -123,6 +123,14 @@ jobs:
           grep -Fx SYNTHETIC_BASEBACKUP_VERIFIED publication-check/fixture.log
           grep -Fx SYNTHETIC_COPY_UID_LOCALE_ROLE_RESTART_PASS publication-check/fixture.log
           grep -Fx SYNTHETIC_PHYSICAL_COPY_PASS publication-check/fixture.log
+      - name: Rehearse repository outage and PITR on exact published image
+        run: |
+          set -euo pipefail
+          image=$(jq -er .registryDigest infra/release/postgres-recovery-publication.json)
+          bash infra/recovery/pgbackrest/verify.sh "$image" | tee publication-check/wal-outage.log
+          grep -Fx WAL_OUTAGE_BACKLOG_PRESERVED publication-check/wal-outage.log
+          grep -Fx WAL_OUTAGE_RETRY_AND_HASH_PASS publication-check/wal-outage.log
+          grep -Fx WAL_OUTAGE_NAMED_PITR_PASS publication-check/wal-outage.log
       - name: Preserve verified public evidence and synthetic test log
         uses: actions/upload-artifact@v7
         with:
