@@ -28,7 +28,7 @@ const owner = 'athlete-a';
 const id = 'workout-a';
 const markerKey = accountQueryKeys.me(owner);
 const readKey = accountQueryKeys.workoutDetailRead(owner, id);
-const data = { id, athleteId: owner, exercises: [] };
+const data = { id, athleteId: owner, title: 'Back', status: 'PLANNED', exercises: [] };
 
 async function read(signal: AbortSignal) {
   const { unmount } = await renderHook(() => useWorkoutDetailsQuery(id));
@@ -77,6 +77,17 @@ describe('versioned mobile workout details', () => {
       expect(client.getQueryData(readKey)).toBe(5);
     },
   );
+  it.each([
+    { id: 'other' },
+    { athleteId: 'other' },
+    { exercises: null },
+    { status: 'invalid' },
+    { exercises: [null] },
+  ])('rejects an unrelated or invalid GET before it can unlock writes %#', async (patch) => {
+    get.mockResolvedValueOnce({ response: { status: 200 }, data: { ...data, ...patch } });
+    await expect(read(new AbortController().signal)).rejects.toThrow();
+    expect(client.getQueryData(readKey)).toBe(5);
+  });
   it('does not fall back after cancellation', async () => {
     const controller = new AbortController();
     get.mockImplementationOnce(async () => {
