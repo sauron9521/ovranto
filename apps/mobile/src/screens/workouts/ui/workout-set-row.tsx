@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useIntl } from 'react-intl';
+import { useIntl, type IntlShape } from 'react-intl';
 import type { PreviousSetHint } from '@/features/workouts/previous-sets';
 import { Controller } from 'react-hook-form';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useWorkoutSetRow, type WorkoutSetRowOptions } from '@/features/workouts/set-row';
+import { setDifferences } from '../model/workout-comparison';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 
 function HistoricalSetHint({ hint, setId }: { hint: PreviousSetHint; setId: string }) {
@@ -44,6 +45,15 @@ const fields = [
   ['notes', 'notes', 'default'],
 ] as const;
 
+function metricValue(intl: IntlShape, key: string, amount: number, signed = false) {
+  const value = intl.formatNumber(amount, {
+    maximumFractionDigits: 2,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  });
+  if (key === 'rpe' || key === 'rir') return key.toUpperCase() + ' ' + value;
+  return intl.formatMessage({ id: 'mobile.set.' + key + 'Value' }, { value });
+}
+
 function SetSummary({ set, plan }: { set: WorkoutSetRowOptions['set']; plan: boolean }) {
   const intl = useIntl();
   const styles = useStyles();
@@ -58,9 +68,7 @@ function SetSummary({ set, plan }: { set: WorkoutSetRowOptions['set']; plan: boo
   ] as const;
   const values = metrics.flatMap(([key, raw]) => {
     if (raw == null) return [];
-    const value = intl.formatNumber(Number(raw), { maximumFractionDigits: 2 });
-    if (key === 'rpe' || key === 'rir') return [key.toUpperCase() + ' ' + value];
-    return [intl.formatMessage({ id: 'mobile.set.' + key + 'Value' }, { value })];
+    return [metricValue(intl, key, Number(raw))];
   });
   return (
     <>
@@ -81,7 +89,9 @@ function SetSummary({ set, plan }: { set: WorkoutSetRowOptions['set']; plan: boo
   );
 }
 
-export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: PreviousSetHint }) {
+export function WorkoutSetRow(
+  options: WorkoutSetRowOptions & { previousHint?: PreviousSetHint; showComparison?: boolean },
+) {
   const styles = useStyles();
   const intl = useIntl();
   const t = (key: string, values?: Record<string, string | number>) =>
@@ -107,6 +117,12 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
     cancelEditing,
     errorMessage,
   } = useWorkoutSetRow(options);
+  const differences =
+    options.showComparison && !editable && !reconciling
+      ? setDifferences(visibleSet).map(({ metric, delta }) =>
+          metricValue(intl, metric, delta, true),
+        )
+      : [];
   const hasEndurance =
     visibleSet.plannedDurationSeconds != null ||
     visibleSet.plannedDistanceMeters != null ||
@@ -175,6 +191,11 @@ export function WorkoutSetRow(options: WorkoutSetRowOptions & { previousHint?: P
         <HistoricalSetHint hint={options.previousHint} setId={set.id} />
       ) : null}
       {isSaved ? <SetSummary set={visibleSet} plan={false} /> : null}
+      {differences.length > 0 && (
+        <Text style={styles.difference} testID={`set-difference-${set.id}`}>
+          {t('difference', { values: differences.join(' · ') })}
+        </Text>
+      )}
       {editable && isSaved && !editing ? (
         <Pressable
           accessibilityRole="button"
@@ -315,6 +336,12 @@ const useStyles = createThemedStyles((palette) =>
     editButton: { alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 12 },
     editText: { color: palette.primary, fontWeight: '600' },
     caption: { fontSize: 13, color: palette.muted },
+    difference: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: palette.text,
+      fontVariant: ['tabular-nums'],
+    },
     inputs: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     field: { flexGrow: 1, flexBasis: '45%', minWidth: 104, gap: 4 },
     notesField: { flexBasis: '100%' },
