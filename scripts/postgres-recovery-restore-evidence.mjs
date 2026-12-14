@@ -83,14 +83,15 @@ export function validatePostgresRestoreReport(policy, transition, bytes, evidenc
   assert.equal(review.artifacts.postgres.storage, 'INDEPENDENT_ENCRYPTED_OFF_HOST');
   assert.equal(review.artifacts.postgres.result, 'ISOLATED_RESTORE_REVIEWED_PASS');
 
-  exact(report.backup, ['label', 'snapshotIdSha256', 'completedAt', 'targetWal', 'targetSha256', 'retrievedWalSha256', 'datasetBytes']);
+  exact(report.backup, ['label', 'snapshotIdSha256', 'completedAt', 'targetWal', 'expectedWalSha256', 'retrievedWalSha256', 'datasetBytes']);
   assert.match(report.backup.label, label);
   assert.match(report.backup.snapshotIdSha256, hex);
   assert.equal(report.backup.snapshotIdSha256, evidence.snapshots.postgres.snapshotIdSha256);
   assert.equal(evidence.snapshots.postgres.result, 'DATABASE_AND_MIGRATIONS_VERIFIED');
   assert.match(report.backup.targetWal, wal);
-  assert.match(report.backup.targetSha256, hex);
+  assert.match(report.backup.expectedWalSha256, hex);
   assert.match(report.backup.retrievedWalSha256, hex);
+  assert.equal(report.backup.retrievedWalSha256, report.backup.expectedWalSha256);
   assert.ok(integer(report.backup.datasetBytes));
 
   exact(report.timing, ['recoveryPointAt', 'outageDeclaredAt', 'restoreStartedAt', 'databaseReadyAt', 'applicationVerifiedAt']);
