@@ -69,14 +69,17 @@ function checkReview(policy, publication, bytes, context, recovery, verifiedSha,
     { ...context, verifiedReceiptSha256: verifiedSha },
     now,
   );
+  const record = JSON.parse(bytes.receipt.toString('utf8'));
   const journal = validateTransitionJournal(
     bytes.journal,
-    journalBinding(JSON.parse(bytes.receipt.toString('utf8'))),
+    journalBinding(record),
     context.journalCheckpointSha256,
     now,
   );
   assert.equal(journal.phase, 'CANDIDATE_ISOLATED');
   assert.equal(journal.writeBoundary, 'NEVER_OPENED');
+  assert.equal(journal.finalCopyManifestSha256, record.evidence.finalCopyManifestSha256);
+  assert.ok(Date.parse(journal.recordedAt) <= Date.parse(record.issuedAt));
   assert.equal(result.operatorReviewed, true);
   return receipt;
 }
