@@ -18,8 +18,12 @@ import { AdminCookieAuthService } from '../../../src/core/authentication/service
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { WorkoutsRepository } from '../../../src/core/workouts/repositories/workouts.repository.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
-describe('Workouts (HTTP + PostgreSQL)', () => {
+describe.each([
+  { mode: 'baseline', candidate: false },
+  { mode: 'declaration rehearsal', candidate: true },
+])('Workouts (HTTP + PostgreSQL): $mode', ({ candidate }) => {
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let passwordHasher: PasswordHasher;
@@ -132,6 +136,7 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
       .compile();
 
     const instance = moduleRef.createNestApplication();
+    if (candidate) instance.useGlobalGuards(new AuthorizationDeclarationGuard());
     enableUriVersioning(instance);
     instance.useGlobalPipes(new StandardSchemaValidationPipe());
     try {
@@ -146,6 +151,12 @@ describe('Workouts (HTTP + PostgreSQL)', () => {
   beforeAll(async () => {
     // Never allow these tests to connect to the development database.
     useTestDatabase();
+    if (
+      !['127.0.0.1', 'localhost', '[::1]'].includes(
+        new URL(process.env.TEST_DATABASE_URL!).hostname,
+      )
+    )
+      throw new Error('Authorization rehearsal requires disposable loopback PostgreSQL');
 
     app = await createWorkoutApplication();
 
