@@ -7,7 +7,9 @@ import { vpsReceiptDigest } from './staging-vps-lifecycle-policy.mjs';
 import { validateDatabaseTransitionReceipt } from './staging-vps-database-receipt.mjs';
 
 const json = async (name) =>
-  JSON.parse(await readFile(new URL('../infra/release/' + name + '.json', import.meta.url), 'utf8'));
+  JSON.parse(
+    await readFile(new URL('../infra/release/' + name + '.json', import.meta.url), 'utf8'),
+  );
 const policy = await json('postgres-recovery-transition');
 const publication = await json('postgres-recovery-publication');
 const now = Date.parse('2026-12-14T17:00:00.000Z');
