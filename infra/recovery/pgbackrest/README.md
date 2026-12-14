@@ -338,3 +338,90 @@ separately gated. Any partial attestation from the failed run is retained
 as historical evidence, not an accepted publication receipt; a successful
 new run must still verify both predicates and its own signed receipt
 against its exact publisher SHA.
+
+### VPS08c.4a — published identity and synthetic physical-copy admission
+
+Reconciliation run 49244708331 succeeded on publisher main
+`61c4d35cc6924981eb65f8714d9c26a295c8a491`. The exact-index verification,
+OCI provenance and SPDX attestation, receipt attestation and verification
+all passed. The historical candidate image ID is the containerd OCI
+index digest, not the runtime config digest (correcting VPS08c.1).
+The distinct database namespace and immutable root are recorded in
+[postgres-recovery-publication.json](../../release/postgres-recovery-publication.json).
+The record fixes the original run, artifact ZIP and receipt hashes, the
+root, runtime manifest/config and build attestation child. All package
+versions, untagged children and referrers remain HOLD_ALL. A complete
+current package/referrer inventory has not been performed. This is root
+registration, not a deletion or deployment authorization. No application
+release or retirement inventory is widened.
+
+The manually dispatched
+`verify-postgres-recovery-physical-copy.yml` workflow defaults to NO_TEST.
+With owner-selected SYNTHETIC_PHYSICAL_COPY and exact green main, it
+downloads the successful publication ZIP, validates GitHub metadata and
+hashes, checks receipt contents and the bound scan/SBOM/security decision,
+verifies the exact historical signer and both OCI predicates, and reads
+the root and both child manifests by immutable digest. It then pulls the
+exact source and published candidate. It never pushes an image or signs
+a new publication, and requires no private VPS credentials.
+
+The synthetic rehearsal creates an isolated PostgreSQL 17.12 source,
+creates a role and UTF-8 fixture, performs streaming WAL pg_basebackup
+into a uniquely labelled disposable volume, verifies the backup manifest,
+then starts the candidate through its entrypoint on that copy only.
+Checks cover version, UID/GID, libc locale, system identifier, role grants,
+snapshot rows, absence of later source changes, copy-only write and
+restart persistence. Both containers use no network and no exposed port;
+the source is disposable tmpfs and is stopped before the target starts.
+The copied volume is removed only by its own fixture label. A successful
+run provides synthetic compatibility evidence, not proof of compatibility
+with the real staging volume or current security posture.
+
+Preserve the original signed publication artifact 16730522496 and
+verification evidence in restricted operator storage before 2027-01-13
+expiry. A later live-copy run needs a still-valid reviewed security
+disposition and current scan; historical signed evidence alone is not
+fresh security acceptance.
+
+#### VPS08c.4b — private VPS rehearsal checklist (HOLD)
+
+Perform only after the synthetic fixture passes and the owner explicitly
+approves a reviewed private execution plan. Do not execute the synthetic
+fixture against live data or modify its source/destination arguments.
+
+1. Read-only inspect staging PostgreSQL exact source image, mount layout,
+   size, free disk, roles/replication privileges, existing tablespaces,
+   configuration/includes, extensions, PG_VERSION, encoding, locale and
+   system identifier. Identify active writers, existing replication slots
+   and WAL capacity. Stop if unexpected mounts, tablespaces, external
+   configuration or insufficient space are found.
+2. Verify the signed publication receipt and immutable registry root
+   independently; preserve the evidence and check current vulnerability
+   disposition. Acquire the image by digest before isolating the target.
+3. Prepare a new uniquely named private disposable volume, confirm its
+   identity is distinct from the staging PGDATA volume, and set UID/GID 70
+   with mode 0700. Use authenticated pg_basebackup with streamed WAL and
+   a bounded timeout, a private short-lived credential mechanism and no
+   persistent replication slot. Never use raw copying of running PGDATA.
+   Confirm backup manifest with pg_verifybackup before any target boot.
+4. Review copied config/includes, archive/restore commands, preload
+   libraries, replication settings and socket paths. Do not start if
+   unexpected external dependencies or standby/recovery signals exist.
+   Run only the new volume, with network none, no published port, no
+   host secrets or active volume mounted. Disable archiving and outgoing
+   replication for the copy. Use a private local socket for inspection.
+5. Compare system identifier, version, encoding, locale/collation,
+   extension compatibility, role/grant invariants and sanitized row
+   counts with source-side evidence taken at the backup consistency
+   boundary. Verify ordinary SQL, a copy-only write, clean stop and
+   restart, with no unexpected initialization. Never compare changing
+   live counts as if they were a consistent snapshot.
+6. Stop the copy, recheck source health, WAL and slot state, preserve
+   sanitized evidence only, and obtain owner review before any cleanup.
+   Keep the copy private; never upload PGDATA, credentials, config,
+   user records or database logs to GitHub. No change to live Compose,
+   volumes, backup schedules, archive_mode or Cloudflare is authorized.
+
+VPS08d remains HOLD until private acceptance, a verified independent
+recovery point, explicit maintenance/rollback plan and separate owner
+approval. VPS09 backup scheduling and B2/PITR activation remain separate.
