@@ -68,7 +68,16 @@ export function useWorkoutDetailsQuery(workoutId: string) {
         await signOut();
         throw new MobileSessionExpiredError('Сесію завершено.');
       }
-      if (response.response.status !== 200 || !response.data) {
+      if (
+        response.response.status !== 200 ||
+        !response.data ||
+        response.data.athleteId !== account?.id ||
+        response.data.id !== workoutId ||
+        typeof response.data.title !== 'string' ||
+        !['PLANNED', 'IN_PROGRESS', 'CANCELLED', 'COMPLETED'].includes(response.data.status) ||
+        !Array.isArray(response.data.exercises) ||
+        response.data.exercises.some((exercise) => !Array.isArray(exercise?.sets))
+      ) {
         throw mobileReadError(response.response.status, 'Не вдалося завантажити тренування.');
       }
       // Increment only for a successful canonical GET. A PATCH cache update
@@ -90,6 +99,15 @@ export function useWorkoutDetailsQuery(workoutId: string) {
 
   return {
     ...query,
+    captureEditGuard() {
+      return captureWorkoutSnapshot(
+        queryClient,
+        account?.id,
+        workoutId,
+        query.data,
+        query.dataUpdatedAt,
+      );
+    },
     captureCompletionGuard() {
       return captureWorkoutCompletionGuard(
         queryClient,
@@ -116,6 +134,17 @@ export function captureWorkoutCompletionGuard(
   snapshot: WorkoutDetails | undefined,
   updatedAt: number,
 ) {
+  const current = captureWorkoutSnapshot(client, accountId, workoutId, snapshot, updatedAt);
+  return () => snapshot?.status === 'IN_PROGRESS' && current();
+}
+
+function captureWorkoutSnapshot(
+  client: QueryClient,
+  accountId: string | undefined,
+  workoutId: string,
+  snapshot: WorkoutDetails | undefined,
+  updatedAt: number,
+) {
   const markerKey = accountQueryKeys.me(accountId ?? 'signed-out');
   const detailKey = accountQueryKeys.workoutDetail(accountId ?? 'signed-out', workoutId);
   const readKey = accountQueryKeys.workoutDetailRead(accountId ?? 'signed-out', workoutId);
@@ -130,7 +159,6 @@ export function captureWorkoutCompletionGuard(
       entry &&
       snapshot?.athleteId === accountId &&
       snapshot.id === workoutId &&
-      snapshot.status === 'IN_PROGRESS' &&
       client.getQueryData(markerKey) &&
       client.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker &&
       client.getQueryCache().find({ queryKey: detailKey, exact: true }) === entry &&

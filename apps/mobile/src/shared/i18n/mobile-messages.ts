@@ -502,6 +502,50 @@ const navigationMessages = {
     uk: 'Додаткове підтвердження перед завершенням. Перевірки підходів залишаються обов’язковими. Лише на цьому пристрої.',
     en: 'Extra confirmation before finishing. Set validation is always required. On this device only.',
   },
+  'mobile.workout.newTitle': { uk: 'Нова назва тренування', en: 'New workout title' },
+  'mobile.workout.saveTitle': { uk: 'Зберегти назву', en: 'Save title' },
+  'mobile.workout.savingTitle': { uk: 'Зберігаємо…', en: 'Saving…' },
+  'mobile.workout.cancelTitle': { uk: 'Скасувати тренування?', en: 'Cancel workout?' },
+  'mobile.workout.cancelWarning': {
+    uk: 'Цю дію не можна скасувати.',
+    en: 'This action cannot be undone.',
+  },
+  'mobile.workout.cancelBack': { uk: 'Назад', en: 'Go back' },
+  'mobile.workout.cancelAction': { uk: 'Скасувати тренування', en: 'Cancel workout' },
+  'mobile.workout.cancelling': { uk: 'Скасовуємо…', en: 'Cancelling…' },
+  'mobile.workout.verifyFailed': {
+    uk: 'Не вдалося перевірити стан тренування. Перевірте зв’язок і спробуйте ще раз.',
+    en: 'Could not check the workout. Check your connection and try again.',
+  },
+  'mobile.workout.verifyEdit': { uk: 'Перевірити стан тренування', en: 'Check workout status' },
+  'mobile.workout.editOffline': {
+    uk: 'Немає зв’язку. Щоб змінити назву чи скасувати тренування, підключіться до інтернету.',
+    en: 'You’re offline. Reconnect to rename or cancel the workout.',
+  },
+  'mobile.workout.edit.offline': {
+    uk: 'Запит не надіслано. Після відновлення зв’язку повторіть дію вручну.',
+    en: 'No request was sent. Try again manually after reconnecting.',
+  },
+  'mobile.workout.edit.forbidden': {
+    uk: 'Ви не маєте дозволу змінювати це тренування.',
+    en: 'You don’t have permission to change this workout.',
+  },
+  'mobile.workout.edit.validation': {
+    uk: 'Сервер відхилив зміну. Перевірте назву та статус тренування.',
+    en: 'Change rejected. Check the workout title and status.',
+  },
+  'mobile.workout.edit.conflict': {
+    uk: 'Дані тренування змінилися. Перевірте актуальний стан перед наступною дією.',
+    en: 'This workout has changed. Check its current status before continuing.',
+  },
+  'mobile.workout.edit.server': {
+    uk: 'Помилка сервера. Перевірте, чи збережено зміну.',
+    en: 'Server error. Check whether your change was saved.',
+  },
+  'mobile.workout.edit.unconfirmed': {
+    uk: 'Немає підтвердження від сервера. Перевірте стан тренування перед наступною дією.',
+    en: 'The change is unconfirmed. Check the workout status before continuing.',
+  },
   'mobile.workout.finishReviewTitle': {
     uk: 'Завершити тренування?',
     en: 'Finish workout?',

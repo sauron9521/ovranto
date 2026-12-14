@@ -382,6 +382,15 @@ on iOS and Android. Verify clipboard, text sharing and file handoff on devices.
 The authenticated workouts list now opens an individual workout route.
 A typed, user-scoped TanStack Query loads its details. Users can edit a planned workout title, start a planned workout, explicitly confirm cancellation of a planned or active workout, and complete an active workout when its sets permit completion. In-progress set results support explicit updates; uncertain outcomes require canonical read-only reconciliation. API conflicts remain authoritative. Live native/device testing is still required.
 
+Title edits and confirmed cancellations use the current verified session and
+workout snapshot. Losing focus, connectivity or the reviewed snapshot invalidates
+an open cancellation confirmation. Neither write is queued or replayed. On the
+open screen, HTTP 429 pauses the affected action until Retry-After expires
+(seconds or HTTP date, default 60 seconds, maximum one day). A conflict, lost
+response, server failure or mismatched receipt blocks further writes until a
+newer successful detail GET for this athlete and workout. Check workout status
+performs only a read. Focus and reconnect can also refresh the detail.
+
 For the athlete's own completed workout, the comparison card counts completed
 and skipped sets separately. Each total uses only completed sets with both
 values for that metric. The fraction is the included count over all completed
