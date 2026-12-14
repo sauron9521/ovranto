@@ -449,6 +449,17 @@ Manual retries of the same canonical request reuse its idempotency key. Only
 verified success invalidates the workout list. Repeated workouts open their
 new detail screen on success. Blank-form creation returns to the previous screen. The app does not automatically retry a write.
 
+Manual creation (including Repeat workout) stays editable offline, with no
+queued POST on reconnect. Before dispatch, local draft saving remains available
+where supported. After dispatch, the ordinary form cannot become a separate
+draft. A lost response, invalid receipt or server failure may mean the workout
+already exists. Check the list before changing input or leaving the screen.
+An unchanged manual retry on the same screen reuses the current key. A changed
+payload or a new form is a new attempt. For HTTP 429 the open form blocks
+submission until Retry-After expires (seconds or HTTP date, capped at one day,
+60 seconds by default). Expiry never sends a request. Reviewed drafts retain
+their separate explicit confirmation and durable retry policy.
+
 Drafts with warm-up, drop or AMRAP sets require schema version 4 to prevent
 older readers from converting them to working sets. Working sets with
 extended targets retain version 3. Reps and weight alone retain version 1

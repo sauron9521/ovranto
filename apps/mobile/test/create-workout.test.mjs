@@ -90,6 +90,9 @@ test('manual creation locks submission, sends idempotency header and refreshes s
   assert.match(screen, /disabled=\{disabled\}/);
   assert.match(model, /'Idempotency-Key': attempt\.current\.key/);
   assert.match(model, /retry: false/);
+  assert.match(model, /networkMode: 'always'/);
+  assert.match(model, /getScopedApi/);
+  assert.match(model, /onlineManager\.isOnline\(\)/);
   assert.match(model, /invalidateQueries\(\{ queryKey: accountQueryKeys\.workouts/);
   assert.doesNotMatch(model, /getQueryData\(accountQueryKeys\.me/);
   assert.match(model, /!hasAthleteAccess\(capabilities\)/);

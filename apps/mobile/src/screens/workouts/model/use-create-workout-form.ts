@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -16,7 +17,6 @@ export function useCreateWorkoutForm(
   initial?: MobileMultiWorkoutForm,
 ) {
   const router = useRouter();
-  const createWorkout = useCreateMultiMobileWorkout();
   const submitLock = useRef(false);
   const attempted = useRef(false);
   const active = useRef(true);
@@ -27,6 +27,10 @@ export function useCreateWorkoutForm(
     };
   }, []);
   const [submissionStarted, setSubmissionStarted] = useState(false);
+  const createWorkout = useCreateMultiMobileWorkout(() => {
+    attempted.current = true;
+    setSubmissionStarted(true);
+  });
   const form = useForm<MobileMultiWorkoutForm>({
     resolver: zodResolver(mobileMultiWorkoutFormSchema),
     defaultValues: initial ?? {
@@ -44,9 +48,13 @@ export function useCreateWorkoutForm(
   const disabled = isSubmitting || createWorkout.isPending || draft.busy;
 
   const onValidSubmit = async (values: MobileMultiWorkoutForm) => {
-    if (!active.current || draft.blocksSubmission()) return;
-    attempted.current = true;
-    setSubmissionStarted(true);
+    if (
+      !active.current ||
+      draft.blocksSubmission() ||
+      !onlineManager.isOnline() ||
+      createWorkout.limited
+    )
+      return;
     try {
       const id = await createWorkout.mutateAsync(values);
       if (!active.current) return;
@@ -60,6 +68,7 @@ export function useCreateWorkoutForm(
   const submit = () => {
     // Acquire before asynchronous RHF validation, not only before mutation.
     if (submitLock.current || draft.blocksSubmission()) return;
+    if (!onlineManager.isOnline() || createWorkout.limited) return;
     submitLock.current = true;
     void handleSubmit(onValidSubmit)().finally(() => {
       submitLock.current = false;

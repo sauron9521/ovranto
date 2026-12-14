@@ -62,6 +62,10 @@ export function CreateWorkoutScreen({ lifecycle, repeat }: FormProps = {}) {
     submissionStarted,
   } = useCreateWorkoutForm(lifecycle, repeat?.form);
 
+  const submitDisabled =
+    disabled || draft.blocksSubmission() || !draft.online || createWorkout.limited;
+  const failure = createWorkout.failure;
+
   // Existing drafts (including uncertain writes) must be handled on their own.
   if (
     repeat &&
@@ -161,18 +165,26 @@ export function CreateWorkoutScreen({ lifecycle, repeat }: FormProps = {}) {
               <Text style={styles.text}>+ {t('addExercise')}</Text>
             </Pressable>
 
-            {createWorkout.isError ? (
-              <Text accessibilityRole="alert" style={styles.error}>
-                {createWorkout.error.message}
+            {!draft.online && !draft.bound && !draft.readOnly && (
+              <Text accessibilityLiveRegion="polite" style={styles.text}>
+                {t('offline')}
               </Text>
-            ) : null}
+            )}
+            {failure && failure.code !== 'offline' && (
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+                {intl.formatMessage(
+                  { id: 'mobile.planning.failure.' + failure.code },
+                  { seconds: failure.seconds },
+                )}
+              </Text>
+            )}
             <Pressable
               accessibilityRole="button"
               testID="create-workout-submit"
-              accessibilityState={{ disabled: disabled || draft.blocksSubmission() }}
-              disabled={disabled || draft.blocksSubmission()}
+              accessibilityState={{ disabled: submitDisabled, busy: createWorkout.isPending }}
+              disabled={submitDisabled}
               onPress={submit}
-              style={styles.button}
+              style={[styles.button, submitDisabled && styles.disabled]}
             >
               <Text style={styles.buttonText}>
                 {t(createWorkout.isPending ? 'creating' : 'create')}
@@ -197,6 +209,7 @@ const useStyles = createThemedStyles((palette) =>
       marginTop: 8,
       minHeight: 48,
     },
+    disabled: { opacity: 0.6 },
     buttonText: { color: palette.primaryForeground, textAlign: 'center', fontWeight: '700' },
   }),
 );
