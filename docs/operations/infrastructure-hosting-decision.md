@@ -1,7 +1,6 @@
 # INF01 — Hosting decision and infrastructure budget
 
-**Status:** owner approved on 2026-11-28; repository record pending manual
-merge. This is an infrastructure planning decision, not permission to
+**Status:** original INF01 approved on 2026-11-28; hosting direction clarified by the owner on 2026-12-14 (TR01/TR02). This revision requires manual owner merge. This is an infrastructure planning decision, not permission to
 purchase resources, change DNS, deploy applications or invite Beta users.
 
 Source baseline: [61f4c1e](https://github.com/sauron9521/gym-platform/commit/61f4c1e3539824e95252955125036b497afce1c4).
@@ -10,7 +9,27 @@ Authority: [S06](../product-strategy/s06-production-reliability-v1.md),
 [DEP11 review](full-stack-deployment-readiness-2026-11-28.md).
 Existing ownership: #393, #351, #352, #921, #922 and #923.
 
-## 1. Explicit owner decision
+## Current hosting direction — 2026-12-14
+
+Owner decision records: [#588 decision](https://github.com/sauron9521/ovranto/issues/588#issuecomment-7709226646) and [#353 decision](https://github.com/sauron9521/ovranto/issues/353#issuecomment-7709228691).
+
+| Decision            | Current disposition                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Staging             | Contabo VPS 6 selected; rented VPS; actual environment acceptance separate.                                                               |
+| Production          | Rented VPS; provider undecided, not automatic promotion of Contabo.                                                                       |
+| Provider review     | Reassess Hetzner availability and Contabo staging evidence; broaden alternatives if needed.                                               |
+| Region              | Retain single-region/Germany planning direction unless explicitly revised; verify actual staging location and provider/legal/latency fit. |
+| PostgreSQL          | Self-hosted on approved infrastructure, subject to recovery acceptance.                                                                   |
+| Recurring budget    | EUR 50 maximum gross, unchanged until separate owner revision.                                                                            |
+| Home infrastructure | Noncritical development/recovery/synthetic lab; no critical staging or production dependency.                                             |
+
+Hetzner capacity availability was reported by the owner as a blocker; no new live stock or price check is claimed. The owner selected Contabo VPS 6 for staging. Unstable power supply in Ukraine and insufficient home technical conditions/equipment make rented VPS the current direction for both staging and production. Revisit a privately owned server room only with stable power/connectivity, suitable equipment, backup, physical security, resilience and economics evidence and a separate owner decision.
+
+Before production provider selection, evaluate actual staging availability, latency and resource contention, storage/WAL/restore, support, network/security, region and recurring gross cost including backups and monitoring. Contabo may be selected if satisfactory; Hetzner and other providers remain candidates. Do not assume staging's SKU, location, performance, invoice or current environment acceptance. No new order, DNS change, provisioning or release approved. Preserve isolation, S06 recovery targets, single-instance baseline and #352 NO_GO. If total costs exceed the existing cap, return for owner review rather than weakening required controls.
+
+The original sections below are retained as historical INF01 planning and execution evidence. Their Hetzner-specific candidates, estimates, previous home/local preparation assumptions and original implementation queue are not the current provider selection or a new execution instruction. Generic isolation, cost, recovery and explicit-approval requirements still apply.
+
+## 1. Original explicit owner decision (2026-11-28)
 
 The owner approved INF01 with the following four values:
 
