@@ -1,0 +1,6 @@
+**
+!apps/
+!apps/api/
+!apps/api/test/
+!apps/api/test/support/
+!apps/api/test/support/authorization-candidate.entry.mjs

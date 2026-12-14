@@ -130,3 +130,45 @@ test('API Dockerfile-specific ignore only includes required API sources and mani
   assert.ok(docker.includes('test ! -e apps/mobile/src'));
   assert.ok(docker.includes('test ! -e packages/i18n/src'));
 });
+
+test('authorization candidate has an isolated image contract and no normal release selection path', async () => {
+  const candidate = await read('../Dockerfile.authz-candidate');
+  const context = await read('../Dockerfile.authz-candidate.dockerignore');
+  assert.match(candidate, /^ARG AUTHZ_BASE_RUNTIME$/m);
+  assert.match(candidate, /^FROM \$\{AUTHZ_BASE_RUNTIME\} AS authz-candidate$/m);
+  assert.match(candidate, /@sha256:\[0-9a-f\]\{64\}/);
+  assert.match(candidate, /com\.ovranto\.image\.role="authz-candidate"/);
+  assert.match(candidate, /^COPY --chmod=0555 /m);
+  assert.match(
+    candidate,
+    /^RUN test -r \/app\/test\/support\/authorization-candidate\.entry\.mjs/m,
+  );
+  assert.match(candidate, /^WORKDIR \/rehearsal$/m);
+  assert.match(candidate, /^USER node$/m);
+  assert.match(candidate, /^HEALTHCHECK NONE$/m);
+  assert.match(
+    candidate,
+    /^ENTRYPOINT \["node", "\/app\/test\/support\/authorization-candidate\.entry\.mjs"\]$/m,
+  );
+  assert.match(candidate, /^CMD \[\]$/m);
+  assert.doesNotMatch(candidate, /^ENV AUTHZ_CANDIDATE_REHEARSAL/m);
+  assert.deepEqual(context.trim().split('\n'), [
+    '**',
+    '!apps/',
+    '!apps/api/',
+    '!apps/api/test/',
+    '!apps/api/test/support/',
+    '!apps/api/test/support/authorization-candidate.entry.mjs',
+  ]);
+  assert.match(await read('../Dockerfile.dockerignore'), /^\*\*\/test$/m);
+  assert.doesNotMatch(await read('../Dockerfile'), /authorization-candidate|authz-candidate/);
+  for (const file of [
+    '../../../.github/workflows/release-artifacts.yml',
+    '../../../.github/workflows/release-full-stack.yml',
+    '../../../.github/workflows/publish-ghcr.yml',
+    '../../../.github/workflows/publish-full-stack-ghcr.yml',
+    '../../../infra/docker/compose.prod.yaml',
+  ]) {
+    assert.doesNotMatch(await read(file), /Dockerfile\.authz-candidate|AUTHZ_CANDIDATE_REHEARSAL/);
+  }
+});
