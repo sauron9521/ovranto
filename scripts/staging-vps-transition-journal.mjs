@@ -41,14 +41,20 @@ function validateBinding(binding) {
     'barrierSha256',
   ]);
   assert.match(binding.operationId, uuid);
-  assert.match(binding.candidateRef, /^ghcr[.]io\/sauron9521\/ovranto-postgres-recovery@sha256:[a-f0-9]{64}$/);
+  assert.match(
+    binding.candidateRef,
+    /^ghcr[.]io\/sauron9521\/ovranto-postgres-recovery@sha256:[a-f0-9]{64}$/,
+  );
   for (const key of Object.keys(binding).filter((key) => key.endsWith('Sha256')))
     assert.match(binding[key], hex);
-  assert.equal(new Set([
-    binding.previousVolumeIdentitySha256,
-    binding.finalVolumeIdentitySha256,
-    binding.rehearsalVolumeIdentitySha256,
-  ]).size, 3);
+  assert.equal(
+    new Set([
+      binding.previousVolumeIdentitySha256,
+      binding.finalVolumeIdentitySha256,
+      binding.rehearsalVolumeIdentitySha256,
+    ]).size,
+    3,
+  );
 }
 
 function timestamp(value) {
@@ -59,7 +65,12 @@ function timestamp(value) {
 
 // expectedCheckpointSha256 must be obtained independently from the current
 // durable checkpoint, never calculated from the file being reviewed.
-export function validateTransitionJournal(bytes, binding, expectedCheckpointSha256, now = Date.now()) {
+export function validateTransitionJournal(
+  bytes,
+  binding,
+  expectedCheckpointSha256,
+  now = Date.now(),
+) {
   validateBinding(binding);
   assert.ok(Number.isFinite(now));
   assert.ok(Buffer.isBuffer(bytes) && bytes.length > 0 && bytes.length <= 32768);
@@ -70,14 +81,25 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
   assert.equal(journal.schemaVersion, 1);
   assert.equal(journal.profile, 'staging-postgres-transition-journal');
   assert.deepEqual(journal.binding, binding);
-  assert.ok(Array.isArray(journal.entries) && journal.entries.length > 0 && journal.entries.length <= phases.length + 1);
+  assert.ok(
+    Array.isArray(journal.entries) &&
+      journal.entries.length > 0 &&
+      journal.entries.length <= phases.length + 1,
+  );
   let previous = digest(journal.binding);
   let lastAt = -Infinity;
   let boundary = 'NEVER_OPENED';
   let phase;
   let finalCopyManifestSha256 = null;
   for (const [index, entry] of journal.entries.entries()) {
-    exact(entry, ['sequence', 'phase', 'writeBoundary', 'recordedAt', 'previousSha256', 'evidenceSha256']);
+    exact(entry, [
+      'sequence',
+      'phase',
+      'writeBoundary',
+      'recordedAt',
+      'previousSha256',
+      'evidenceSha256',
+    ]);
     assert.equal(entry.sequence, index + 1);
     assert.equal(entry.previousSha256, previous);
     assert.match(entry.evidenceSha256, hex);
@@ -89,7 +111,8 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
     } else {
       assert.equal(entry.phase, phases[index]);
       assert.ok(index < phases.length);
-      if (entry.phase === 'WRITE_EXPOSURE_POSSIBLE' || entry.phase === 'TRAFFIC_RELEASED') boundary = 'POSSIBLE';
+      if (entry.phase === 'WRITE_EXPOSURE_POSSIBLE' || entry.phase === 'TRAFFIC_RELEASED')
+        boundary = 'POSSIBLE';
     }
     if (entry.phase === 'FINAL_COPY_VERIFIED') finalCopyManifestSha256 = entry.evidenceSha256;
     assert.equal(entry.writeBoundary, boundary);
@@ -105,9 +128,8 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
     sequence: journal.entries.length,
     recordedAt: journal.entries.at(-1).recordedAt,
     finalCopyManifestSha256,
-    rollbackDisposition: boundary === 'POSSIBLE'
-      ? 'FORWARD_RECOVERY_OR_RECONCILIATION_REQUIRED'
-      : 'FENCE_AND_REVIEW',
+    rollbackDisposition:
+      boundary === 'POSSIBLE' ? 'FORWARD_RECOVERY_OR_RECONCILIATION_REQUIRED' : 'FENCE_AND_REVIEW',
     rollbackAuthorized: false,
     writerReleaseAuthorized: false,
   };
@@ -118,9 +140,12 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
 // both before opening any writer. An interrupted publication remains HOLD.
 export function proposeJournalAppend(bytes, binding, checkpoint, event, now = Date.now()) {
   exact(event, ['phase', 'recordedAt', 'evidenceSha256']);
-  const journal = bytes === null
-    ? { schemaVersion: 1, profile: 'staging-postgres-transition-journal', binding, entries: [] }
-    : JSON.parse(bytes.toString('utf8'));
+  if (bytes !== null)
+    assert.ok(Buffer.isBuffer(bytes) && bytes.length > 0 && bytes.length <= 32768);
+  const journal =
+    bytes === null
+      ? { schemaVersion: 1, profile: 'staging-postgres-transition-journal', binding, entries: [] }
+      : JSON.parse(bytes.toString('utf8'));
   let previous = digest(binding);
   let boundary = 'NEVER_OPENED';
   if (bytes === null) {
@@ -129,7 +154,6 @@ export function proposeJournalAppend(bytes, binding, checkpoint, event, now = Da
   } else {
     const current = validateTransitionJournal(bytes, binding, checkpoint, now);
     assert.notEqual(current.phase, 'INTERRUPTED');
-    assert.notEqual(current.phase, 'TRAFFIC_RELEASED');
     previous = current.tipSha256;
     boundary = current.writeBoundary;
   }
