@@ -75,6 +75,7 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
   let lastAt = -Infinity;
   let boundary = 'NEVER_OPENED';
   let phase;
+  let finalCopyManifestSha256 = null;
   for (const [index, entry] of journal.entries.entries()) {
     exact(entry, ['sequence', 'phase', 'writeBoundary', 'recordedAt', 'previousSha256', 'evidenceSha256']);
     assert.equal(entry.sequence, index + 1);
@@ -90,6 +91,7 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
       assert.ok(index < phases.length);
       if (entry.phase === 'WRITE_EXPOSURE_POSSIBLE' || entry.phase === 'TRAFFIC_RELEASED') boundary = 'POSSIBLE';
     }
+    if (entry.phase === 'FINAL_COPY_VERIFIED') finalCopyManifestSha256 = entry.evidenceSha256;
     assert.equal(entry.writeBoundary, boundary);
     phase = entry.phase;
     previous = digest(entry);
@@ -101,6 +103,8 @@ export function validateTransitionJournal(bytes, binding, expectedCheckpointSha2
     checkpointSha256: expectedCheckpointSha256,
     tipSha256: previous,
     sequence: journal.entries.length,
+    recordedAt: journal.entries.at(-1).recordedAt,
+    finalCopyManifestSha256,
     rollbackDisposition: boundary === 'POSSIBLE'
       ? 'FORWARD_RECOVERY_OR_RECONCILIATION_REQUIRED'
       : 'FENCE_AND_REVIEW',
