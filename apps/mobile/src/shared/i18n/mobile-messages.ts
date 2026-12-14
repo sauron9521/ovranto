@@ -248,6 +248,42 @@ const navigationMessages = {
   },
   'mobile.planning.addExercise': { uk: 'Додати вправу', en: 'Add exercise' },
   'mobile.planning.create': { uk: 'Створити тренування', en: 'Create workout' },
+  'mobile.planning.offline': {
+    uk: 'Немає зв’язку. Можна редагувати план. Коли з’явиться інтернет, натисніть «Створити тренування».',
+    en: 'Offline. You can keep editing. When you reconnect, tap Create workout.',
+  },
+  'mobile.planning.failure.session': {
+    uk: 'Сесія змінилася. Перевірте свій обліковий запис і список тренувань.',
+    en: 'Your session changed. Check your account and workout list.',
+  },
+  'mobile.planning.failure.unavailable': {
+    uk: 'Застосунок не зміг підключитися до сервера. Запит не надіслано.',
+    en: 'Unable to connect to the server. No request was sent.',
+  },
+  'mobile.planning.failure.forbidden': {
+    uk: 'Недостатньо прав для створення тренування. Перевірте доступ до вправ.',
+    en: 'You do not have permission to create this workout. Check exercise access.',
+  },
+  'mobile.planning.failure.validation': {
+    uk: 'Перевірте назву, доступність вправ і параметри підходів.',
+    en: 'Check the title, exercise availability and set targets.',
+  },
+  'mobile.planning.failure.conflict': {
+    uk: 'Конфлікт даних. Перевірте список тренувань перед повторним створенням.',
+    en: 'Conflicting data. Check your workouts before creating another one.',
+  },
+  'mobile.planning.failure.throttled': {
+    uk: 'Забагато запитів. Повторіть вручну через {seconds} с.',
+    en: 'Too many requests. Try again manually in {seconds} s.',
+  },
+  'mobile.planning.failure.server': {
+    uk: 'Помилка сервера. Створення не підтверджено. Перевірте список тренувань перед змінами.',
+    en: 'Server error. Creation is unconfirmed. Check your workouts before making changes.',
+  },
+  'mobile.planning.failure.unconfirmed': {
+    uk: 'Створення не підтверджено. Повторіть без змін на цьому екрані або перевірте список тренувань.',
+    en: 'Creation is unconfirmed. Retry unchanged on this screen or check your workouts.',
+  },
   'mobile.planning.creating': { uk: 'Створюємо…', en: 'Creating…' },
   'mobile.planning.exercise': { uk: 'Вправа {exercise}', en: 'Exercise {exercise}' },
   'mobile.planning.chooseExercise': { uk: 'Оберіть вправу.', en: 'Choose an exercise.' },

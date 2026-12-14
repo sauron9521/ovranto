@@ -108,11 +108,15 @@ function prepare() {
     hasNextPage: false,
   } as unknown as ReturnType<typeof useExercisesQuery>);
 
-  vi.mocked(useCreateMultiMobileWorkout).mockReturnValue({
-    mutateAsync,
+  vi.mocked(useCreateMultiMobileWorkout).mockImplementation((onDispatch) => ({
+    mutateAsync: async (form) => {
+      onDispatch();
+      return mutateAsync(form);
+    },
     isPending: false,
-    isError: false,
-  } as unknown as ReturnType<typeof useCreateMultiMobileWorkout>);
+    limited: false,
+    failure: null,
+  }));
 }
 
 describe('Multi-exercise CreateWorkoutScreen (native)', () => {
