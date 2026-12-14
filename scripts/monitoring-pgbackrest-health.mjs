@@ -137,24 +137,58 @@ export function renderMetrics(sample, now) {
   const input = sample.input;
   const metrics = [
     ['last_check_timestamp_seconds', Math.floor(now / 1000), 'Last publication attempt'],
-    ['observation_healthy', Number(sample.result.status === 'OBSERVATION_HEALTHY'), 'Health classification; not restore proof'],
+    [
+      'observation_healthy',
+      Number(sample.result.status === 'OBSERVATION_HEALTHY'),
+      'Health classification; not restore proof',
+    ],
     ['wal_ready_count', value(input.walReadyCount), 'Pending archive markers; minus one unknown'],
-    ['wal_oldest_ready_age_seconds', value(input.oldestWalReadyAgeSeconds), 'Oldest pending marker age; minus one unknown'],
-    ['free_bytes', value(input.freeBytes), 'Minimum available bytes on data and WAL filesystems; minus one unknown'],
-    ['archive_failures_delta', value(input.archiveFailuresSincePreviousObservation), 'New archive failures; minus one unknown'],
-    ['backup_age_seconds', age(input.lastVerifiedBackupAt), 'Verified backup age; minus one unknown'],
-    ['archive_probe_age_seconds', age(input.lastVerifiedArchiveProbeAt), 'Verified remote probe age; minus one unknown'],
+    [
+      'wal_oldest_ready_age_seconds',
+      value(input.oldestWalReadyAgeSeconds),
+      'Oldest pending marker age; minus one unknown',
+    ],
+    [
+      'free_bytes',
+      value(input.freeBytes),
+      'Minimum available bytes on data and WAL filesystems; minus one unknown',
+    ],
+    [
+      'archive_failures_delta',
+      value(input.archiveFailuresSincePreviousObservation),
+      'New archive failures; minus one unknown',
+    ],
+    [
+      'backup_age_seconds',
+      age(input.lastVerifiedBackupAt),
+      'Verified backup age; minus one unknown',
+    ],
+    [
+      'archive_probe_age_seconds',
+      age(input.lastVerifiedArchiveProbeAt),
+      'Verified remote probe age; minus one unknown',
+    ],
   ];
   assert.ok(integer(Math.floor(now / 1000)));
   return metrics
     .map(([suffix, n, help]) => {
       const name = 'ovranto_staging_pgbackrest_' + suffix;
-      return '# HELP ' + name + ' ' + help + '\n# TYPE ' + name + ' gauge\n' + name + ' ' + n + '\n';
+      return (
+        '# HELP ' + name + ' ' + help + '\n# TYPE ' + name + ' gauge\n' + name + ' ' + n + '\n'
+      );
     })
     .join('');
 }
 
-export async function collect(policy, transition, config, report, now, observe = observeWal, publish = writeMetricsFile) {
+export async function collect(
+  policy,
+  transition,
+  config,
+  report,
+  now,
+  observe = observeWal,
+  publish = writeMetricsFile,
+) {
   let local = {};
   try {
     local = await observe(config.data, now);
@@ -163,7 +197,10 @@ export async function collect(policy, transition, config, report, now, observe =
   }
   const sample = summarizeObservation(policy, transition, report, local, now);
   await publish(config.output, renderMetrics(sample, now));
-  return { healthy: sample.result.status === 'OBSERVATION_HEALTHY', reasons: sample.result.reasons };
+  return {
+    healthy: sample.result.status === 'OBSERVATION_HEALTHY',
+    reasons: sample.result.reasons,
+  };
 }
 
 async function main() {
@@ -199,3 +236,5 @@ async function main() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
 }
+
+[executed on device: sauron-MS (0fe84f25-0ae3-432c-8c8d-a8d24659522e)]
