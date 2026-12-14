@@ -18,7 +18,13 @@ function time(value) {
 // The context must eventually come from independent signature verification,
 // reviewed evidence and a trusted under-lock runtime collector. This precheck
 // does not implement any of those adapters and never authorizes a start.
-export function validateDatabaseTransitionReceipt(policy, publication, bytes, context, now = Date.now()) {
+export function validateDatabaseTransitionReceipt(
+  policy,
+  publication,
+  bytes,
+  context,
+  now = Date.now(),
+) {
   validatePolicy(policy, publication);
   assert.ok(Number.isFinite(now));
   assert.ok(Buffer.isBuffer(bytes) && bytes.length > 0 && bytes.length <= 32768);
@@ -26,9 +32,21 @@ export function validateDatabaseTransitionReceipt(policy, publication, bytes, co
   const record = validateVpsReceipt(context.vps, context.identity);
   const receipt = JSON.parse(bytes.toString('utf8'));
   exact(receipt, [
-    'schemaVersion', 'profile', 'operationId', 'mainSha', 'legacyReceiptSha256',
-    'machineIdSha256', 'bootId', 'applicationSourceSha', 'issuedAt', 'expiresAt',
-    'phase', 'writeBoundary', 'previous', 'candidate', 'rehearsalVolumeIdentitySha256',
+    'schemaVersion',
+    'profile',
+    'operationId',
+    'mainSha',
+    'legacyReceiptSha256',
+    'machineIdSha256',
+    'bootId',
+    'applicationSourceSha',
+    'issuedAt',
+    'expiresAt',
+    'phase',
+    'writeBoundary',
+    'previous',
+    'candidate',
+    'rehearsalVolumeIdentitySha256',
     'evidence',
   ]);
   assert.equal(receipt.schemaVersion, 1);
@@ -48,8 +66,14 @@ export function validateDatabaseTransitionReceipt(policy, publication, bytes, co
   assert.equal(receipt.writeBoundary, 'NEVER_OPENED');
   exact(receipt.previous, ['containerId', 'imageId', 'configHash', 'volumeIdentitySha256']);
   exact(receipt.candidate, [
-    'containerId', 'imageRef', 'imageId', 'runtimeDigest', 'runtimeConfigDigest',
-    'configHash', 'volumeIdentitySha256', 'systemIdentifierSha256',
+    'containerId',
+    'imageRef',
+    'imageId',
+    'runtimeDigest',
+    'runtimeConfigDigest',
+    'configHash',
+    'volumeIdentitySha256',
+    'systemIdentifierSha256',
   ]);
   const previous = receipt.previous;
   const candidate = receipt.candidate;
@@ -65,16 +89,30 @@ export function validateDatabaseTransitionReceipt(policy, publication, bytes, co
   assert.equal(candidate.runtimeDigest, publication.runtimeDigest);
   assert.equal(candidate.runtimeConfigDigest, publication.runtimeConfigDigest);
   for (const value of [
-    previous.volumeIdentitySha256, candidate.volumeIdentitySha256,
-    receipt.rehearsalVolumeIdentitySha256, candidate.configHash, candidate.systemIdentifierSha256,
-  ]) assert.match(value, hex);
-  assert.equal(new Set([
-    previous.volumeIdentitySha256, candidate.volumeIdentitySha256, receipt.rehearsalVolumeIdentitySha256,
-  ]).size, 3);
+    previous.volumeIdentitySha256,
+    candidate.volumeIdentitySha256,
+    receipt.rehearsalVolumeIdentitySha256,
+    candidate.configHash,
+    candidate.systemIdentifierSha256,
+  ])
+    assert.match(value, hex);
+  assert.equal(
+    new Set([
+      previous.volumeIdentitySha256,
+      candidate.volumeIdentitySha256,
+      receipt.rehearsalVolumeIdentitySha256,
+    ]).size,
+    3,
+  );
   assert.notEqual(candidate.configHash, previous.configHash);
   exact(receipt.evidence, [
-    'publicationReceiptSha256', 'privateCopyAcceptanceSha256', 'independentRecoverySha256',
-    'finalCopyManifestSha256', 'barrierSha256', 'journalSha256', 'freshSecurityReviewSha256',
+    'publicationReceiptSha256',
+    'privateCopyAcceptanceSha256',
+    'independentRecoverySha256',
+    'finalCopyManifestSha256',
+    'barrierSha256',
+    'journalSha256',
+    'freshSecurityReviewSha256',
   ]);
   for (const value of Object.values(receipt.evidence)) assert.match(value, hex);
   assert.equal(receipt.evidence.publicationReceiptSha256, policy.publicationReceiptSha256);
