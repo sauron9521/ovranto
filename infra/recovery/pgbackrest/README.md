@@ -241,10 +241,11 @@ image and verifies its config identity and labels. It generates a fresh
 SBOM and Grype report. Verification-only mode does not push images or
 issue publication attestations.
 
-The tracked `infra/release/postgres-recovery-security-review.json` is
-**HOLD**. Publication requires a separately reviewed change binding an
-approved historical risk disposition to the exact original scan and image,
-a fresh scan with no high or critical findings or ignored matches, and the
+The tracked `infra/release/postgres-recovery-security-review.json`
+was initially **HOLD**. Publication requires a separately reviewed change
+binding an approved historical risk disposition to the exact original scan
+and image, a fresh scan with no unresolved High or any Critical findings
+or ignored matches (see VPS08c.3a below), and the
 manual `PUBLISH_INACTIVE_RECOVERY` confirmation. A successful
 verification-only run with `publicationAllowed: false` is not approval.
 
@@ -267,3 +268,34 @@ and obtain a separate reviewed recovery decision. The database namespace
 remains HOLD_ALL and excluded from application retirement; no deletion or
 deployment is authorized. First actual GHCR publication, inventory/root
 registration and live-copy admission remain separate acceptance gates.
+
+### VPS08c.3a — exact-image VEX disposition (owner review required)
+
+VERIFY_ONLY run 49218827948, artifact 16720227346, returned zero Critical,
+one High, seven Medium and one Low. The downloaded ZIP matched its API
+digest; its fresh SPDX lists libssh2 1.11.1-r4, not libssh. Local inspection
+of the admitted image config ID in a disposable read-only, no-network
+container as UID 70 found APK libssh2-1.11.1-r4 and only libssh2.so.1 /
+libssh2.so.1.0.1. The publisher repeats the component inspection.
+
+NVD and the assigning CNA [Red Hat](https://access.redhat.com/security/cve/cve-2026-59850)
+identify [CVE-2026-59850](https://nvd.nist.gov/vuln/detail/CVE-2026-59850)
+as a libssh issue. Alpine's [libssh2 package](https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/libssh2)
+identifies the separate libssh2 upstream. The raw SBOM's generated libssh
+CPE for libssh2 caused an erroneous Grype match. The tracked schema-v2
+security review proposes one VEX `not_affected` /
+`component_not_present` disposition for owner review via PR, bound to the
+exact image config ID, source SHA, original signed scan/SBOM, observed
+package PURL and version, advisory text and exact CPE match details.
+It is a scoped internal VEX policy, not a general-purpose OpenVEX parser.
+The review expires at 2027-01-12 00:00 UTC; changing the image or evidence
+requires a new reviewed record. No global scanner ignores are allowed.
+
+Raw fresh Grype output, including the High, is unchanged. Only the
+single exact match can be classified as not affected; other or duplicate
+High matches, changed advisory/match evidence, missing package evidence,
+expired review and any Critical remain blocking. The receipt binds the
+security decision hash in addition to the raw scan and review hashes.
+Medium/Low findings remain visible and are not reclassified by this PR.
+After owner merge and green exact-main CI, run VERIFY_ONLY again; a
+successful security disposition is not authorization to publish or deploy.
