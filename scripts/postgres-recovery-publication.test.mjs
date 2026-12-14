@@ -103,6 +103,10 @@ test('synthetic copy workflow is manual, exact-main and read-only', () => {
   assert.equal(workflow.on.workflow_dispatch.inputs.confirm.default, 'NO_TEST');
   assert.match(job.if, /github.ref == 'refs\/heads\/main'/);
   assert.match(job.if, /inputs.confirm == 'SYNTHETIC_PHYSICAL_COPY'/);
+  assert.deepEqual(job.env, {
+    VERIFIER_SHA: '${{ inputs.verifier_sha }}',
+    CONFIRM: '${{ inputs.confirm }}',
+  });
   assert.deepEqual(job.permissions, {
     contents: 'read',
     actions: 'read',
