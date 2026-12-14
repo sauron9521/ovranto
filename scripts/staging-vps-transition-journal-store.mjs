@@ -2,11 +2,22 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync,
-  readFileSync, readdirSync, renameSync, writeFileSync,
+  closeSync,
+  constants,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
 } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import { proposeJournalAppend, validateTransitionJournal } from './staging-vps-transition-journal.mjs';
+import {
+  proposeJournalAppend,
+  validateTransitionJournal,
+} from './staging-vps-transition-journal.mjs';
 
 const name = 'vps-postgres-transition-journal.json';
 const temporaryPrefix = '.' + name + '.pending-';
@@ -67,7 +78,11 @@ export function createTransitionJournalFileStore({ directory, guard, verifyPath,
     const temp = join(directory, temporaryPrefix + randomUUID());
     // On any failure leave the pending file for manual recovery. Never
     // automatically discard the only evidence of an interrupted publication.
-    const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    const fd = openSync(
+      temp,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+      0o600,
+    );
     try {
       writeFileSync(fd, bytes);
       fsyncSync(fd);
@@ -78,7 +93,10 @@ export function createTransitionJournalFileStore({ directory, guard, verifyPath,
     verifyPath(directory, 'directory');
     assert.deepEqual(readPrivate(path, uid), expected);
     renameSync(temp, path);
-    const dir = openSync(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    const dir = openSync(
+      directory,
+      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+    );
     try {
       fsyncSync(dir);
     } finally {
@@ -117,15 +135,33 @@ function validatePair(bytes, checkpoint, binding, now) {
 // mismatched pair; future invocations reject it before attempting mutation.
 export async function persistTransitionJournalEvent(binding, event, adapters) {
   try {
-    for (const key of ['withLock', 'guard', 'readJournal', 'publishJournal', 'readCheckpoint', 'advanceCheckpoint', 'clock'])
+    for (const key of [
+      'withLock',
+      'guard',
+      'readJournal',
+      'publishJournal',
+      'readCheckpoint',
+      'advanceCheckpoint',
+      'clock',
+    ])
       assert.equal(typeof adapters?.[key], 'function');
     return await adapters.withLock(async () => {
       await adapters.guard();
       const checkpoint = structuredClone(await adapters.readCheckpoint());
       const prior = await adapters.readJournal();
       validatePair(prior, checkpoint, binding, adapters.clock());
-      const next = proposeJournalAppend(prior, binding, checkpoint.journalSha256, event, adapters.clock());
-      const updated = { ...checkpoint, sequence: next.sequence, journalSha256: next.checkpointSha256 };
+      const next = proposeJournalAppend(
+        prior,
+        binding,
+        checkpoint.journalSha256,
+        event,
+        adapters.clock(),
+      );
+      const updated = {
+        ...checkpoint,
+        sequence: next.sequence,
+        journalSha256: next.checkpointSha256,
+      };
       assert.equal(updated.sequence, checkpoint.sequence + 1);
       await adapters.guard();
       assert.deepEqual(await adapters.readCheckpoint(), checkpoint);
@@ -141,7 +177,12 @@ export async function persistTransitionJournalEvent(binding, event, adapters) {
       assert.deepEqual(finalCheckpoint, updated);
       assert.deepEqual(finalBytes, next.bytes);
       const verified = validatePair(finalBytes, finalCheckpoint, binding, adapters.clock());
-      return { ...verified, persisted: true, automaticBootAuthorized: false, deploymentAuthorized: false };
+      return {
+        ...verified,
+        persisted: true,
+        automaticBootAuthorized: false,
+        deploymentAuthorized: false,
+      };
     });
   } catch {
     throw new Error('Transition journal publication rejected; HOLD — inspect both copies');
