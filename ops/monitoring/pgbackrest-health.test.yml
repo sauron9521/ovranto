@@ -1,0 +1,91 @@
+rule_files:
+  - pgbackrest-health.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: 'healthy current observation stays silent'
+    interval: 1m
+    input_series:
+      - series: ovranto_staging_pgbackrest_observation_healthy
+        values: '1+0x30'
+      - series: ovranto_staging_pgbackrest_last_check_timestamp_seconds
+        values: '0+60x30'
+      - series: ovranto_staging_pgbackrest_wal_oldest_ready_age_seconds
+        values: '0+0x30'
+      - series: ovranto_staging_pgbackrest_free_bytes
+        values: '21474836480+0x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: OvrantoStagingPgBackRestObservationFailed
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: OvrantoStagingPgBackRestObservationMissing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: OvrantoStagingPgBackRestObservationStale
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: OvrantoStagingPgBackRestWalBacklog
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: OvrantoStagingPgBackRestDiskPressure
+        exp_alerts: []
+
+  - name: 'unhealthy backlog and low disk fire independently'
+    interval: 1m
+    input_series:
+      - series: ovranto_staging_pgbackrest_observation_healthy
+        values: '0+0x15'
+      - series: ovranto_staging_pgbackrest_wal_oldest_ready_age_seconds
+        values: '601+0x15'
+      - series: ovranto_staging_pgbackrest_free_bytes
+        values: '1073741823+0x15'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: OvrantoStagingPgBackRestObservationFailed
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'Staging pgBackRest health observation is unhealthy or unknown'
+      - eval_time: 7m
+        alertname: OvrantoStagingPgBackRestWalBacklog
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'Staging PostgreSQL WAL archive backlog exceeds ten minutes'
+      - eval_time: 3m
+        alertname: OvrantoStagingPgBackRestDiskPressure
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'Staging PostgreSQL has less than ten GiB available'
+
+  - name: 'missing collector is independently actionable'
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: OvrantoStagingPgBackRestObservationMissing
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: OvrantoStagingPgBackRestObservationMissing
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'Staging pgBackRest monitoring metrics are missing'
+
+  - name: 'stale last healthy result triggers alert'
+    interval: 1m
+    input_series:
+      - series: ovranto_staging_pgbackrest_observation_healthy
+        values: '1+0x30'
+      - series: ovranto_staging_pgbackrest_last_check_timestamp_seconds
+        values: '0+0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OvrantoStagingPgBackRestObservationStale
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: OvrantoStagingPgBackRestObservationStale
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 'Staging pgBackRest monitoring timestamp is stale or in the future'
