@@ -1,0 +1,132 @@
+name: Verify published PostgreSQL physical-copy fixture
+on:
+  workflow_dispatch:
+    inputs:
+      verifier_sha:
+        description: Exact reviewed main SHA
+        required: true
+        type: string
+      confirm:
+        description: Disposable synthetic data only
+        required: true
+        type: choice
+        default: NO_TEST
+        options:
+          - NO_TEST
+          - SYNTHETIC_PHYSICAL_COPY
+permissions:
+  contents: read
+concurrency:
+  group: postgres-recovery-physical-copy-fixture
+  cancel-in-progress: false
+jobs:
+  physical-copy:
+    if: github.repository == 'sauron9521/ovranto' && github.ref == 'refs/heads/main' && inputs.confirm == 'SYNTHETIC_PHYSICAL_COPY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: read
+      attestations: read
+    env:
+      VERIFIER_SHA: ${{ inputs.verifier_sha }
+      CONFIRM: ${{ inputs.confirm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Independently verify exact publication evidence and signatures
+        env:
+          GH_TOKEN: ${{ github.token }
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$CONFIRM" = SYNTHETIC_PHYSICAL_COPY
+          test "$VERIFIER_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$VERIFIER_SHA"
+          bash scripts/require-release-ci.sh "$VERIFIER_SHA"
+          record=infra/release/postgres-recovery-publication.json
+          run=$(jq -er .publisherRunId "$record")
+          attempt=$(jq -er .publisherRunAttempt "$record")
+          artifact=$(jq -er .artifactId "$record")
+          source=$(jq -er .publisherSha "$record")
+          [[ "$run" =~ ^[1-9][0-9]*$ ]]
+          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          [[ "$artifact" =~ ^[1-9][0-9]*$ ]]
+          [[ "$source" =~ ^[a-f0-9]{40}$ ]]
+          bash scripts/require-release-ci.sh "$source"
+          mkdir publication-check
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/publication-run.json"
+          jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$source" --arg repo "$GITHUB_REPOSITORY" '
+            (.id | tostring) == $run and (.run_attempt | tostring) == $attempt and
+            .head_sha == $sha and .head_branch == "main" and
+            .repository.full_name == $repo and .head_repository.full_name == $repo and
+            .path == ".github/workflows/publish-postgres-recovery.yml" and
+            .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
+          ' "$RUNNER_TEMP/publication-run.json" >/dev/null
+          repo_id=$(jq -er .repository.id "$RUNNER_TEMP/publication-run.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$RUNNER_TEMP/publication-artifact.json"
+          jq -e --arg id "$artifact" --arg run "$run" --arg attempt "$attempt" \
+            --arg sha "$source" --arg repo "$repo_id" --arg digest "sha256:$(jq -er .artifactZipSha256 "$record")" '
+            (.id | tostring) == $id and
+            .name == ("postgres-recovery-publication-" + $run + "-" + $attempt) and
+            .expired == false and .digest == $digest and
+            (.workflow_run.id | tostring) == $run and
+            .workflow_run.head_sha == $sha and .workflow_run.head_branch == "main" and
+            (.workflow_run.repository_id | tostring) == $repo and
+            (.workflow_run.head_repository_id | tostring) == $repo
+          ' "$RUNNER_TEMP/publication-artifact.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/publication.zip"
+          printf '%s  %s\n' "$(jq -er .artifactZipSha256 "$record")" "$RUNNER_TEMP/publication.zip" | sha256sum -c
+          python3 - "$RUNNER_TEMP/publication.zip" <<'PY'
+          import shutil, sys, zipfile
+          from pathlib import Path
+          expected = {'receipt.json', 'security.json', 'fresh.spdx.json', 'fresh.grype.json'}
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              assert set(archive.namelist()) == expected and len(archive.infolist()) == len(expected)
+              for name in expected:
+                  assert 0 < archive.getinfo(name).file_size <= 16 * 1024 * 1024
+                  with archive.open(name) as src, Path('publication-check', name).open('xb') as dst:
+                      shutil.copyfileobj(src, dst)
+          PY
+          node scripts/postgres-recovery-publication.mjs "$RUNNER_TEMP/publication.zip" publication-check
+          signer="$GITHUB_REPOSITORY/.github/workflows/publish-postgres-recovery.yml"
+          gh attestation verify publication-check/receipt.json --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$signer" --source-ref refs/heads/main --source-digest "$source"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          name=$(jq -er .packageName "$record")
+          test "$name" = ghcr.io/sauron9521/ovranto-postgres-recovery
+          ref="$name@$(jq -er .registryDigest "$record")"
+          for predicate in https://slsa.dev/provenance/v1 https://spdx.dev/Document; do
+            gh attestation verify "oci://$ref" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$signer" --source-ref refs/heads/main --source-digest "$source" \
+              --predicate-type "$predicate"
+          done
+          for key in registryDigest runtimeDigest attestationDigest; do
+            digest=$(jq -er --arg key "$key" '.[$key]' "$record")
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            docker buildx imagetools inspect --raw "$name@$digest" > "$RUNNER_TEMP/$key.json"
+            printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/$key.json" | sha256sum -c
+          done
+          docker pull --platform linux/amd64 "$ref"
+          docker logout ghcr.io
+          docker pull --platform linux/amd64 postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
+      - name: Rehearse isolated physical copy with synthetic data
+        run: |
+          set -euo pipefail
+          bash infra/recovery/pgbackrest/verify-physical-copy.sh | tee publication-check/fixture.log
+          grep -Fx SYNTHETIC_BASEBACKUP_VERIFIED publication-check/fixture.log
+          grep -Fx SYNTHETIC_COPY_UID_LOCALE_ROLE_RESTART_PASS publication-check/fixture.log
+          grep -Fx SYNTHETIC_PHYSICAL_COPY_PASS publication-check/fixture.log
+      - name: Preserve verified public evidence and synthetic test log
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgres-recovery-physical-copy-fixture-${{ github.run_id }-${{ github.run_attempt }
+          path: publication-check/
+          if-no-files-found: error
+          retention-days: 30
