@@ -235,7 +235,7 @@ Before candidate publication or execution:
 4. Independently verify private staging isolation, restored backup evidence, resource limits and nonproduction DB/Redis/mail configuration. Coordinate with the staging owner; do not deploy, change Contabo services or touch production data from this PR.
 5. Use the ordered AUTHZ09.5b matrix above, including distinct API processes, current capabilities, denied mutations, scoped reads, request/DB metrics and signed runtime-only rollback. Retain local and hosted evidence separately. Stop on drift or missing prerequisites.
 
-The candidate design is pending implementation and separate owner approval. No image has been built, signed or deployed by this slice. Staging and cutover remain HOLD.
+The candidate design was pending implementation at this review point; see the later isolated local candidate executable receipt. No image has been built, signed or deployed by this slice. Staging and cutover remain HOLD.
 
 ### Body measurements and notification settings — dual-mode regression
 
@@ -281,6 +281,24 @@ Issue #1608 was manually closed as completed on 2026-12-14; preserve that issue 
 | Cutover                 | Separate explicit owner decision; global guard remains disabled. AUTHZ10/Beta NO-GO pending required evidence.                                                                                                                                                              |
 
 This change does not implement, build, sign, publish or deploy the isolated candidate. It does not change normal runtime, dependencies, schema, routes, permissions or the separate Admin/Worker gates. Rollback of this review/test slice is a normal revert.
+
+### AUTHZ09.5d — isolated local candidate executable
+
+Base: `f8615c2350d10db740d0c19324aca6d02f1bd449` (#1760). The separately invoked `apps/api/test/support/authorization-candidate.entry.mjs` uses the compiled real AppModule through NestFactory, without Test.createTestingModule or throttler overrides in the candidate. It appends exactly one structural AuthorizationDeclarationGuard after the existing global guards, checks authentication is registered exactly once and rejects vendor-global or duplicate declaration activation. Existing local feature policies remain authoritative. URI versioning, CORS, CSRF and DTO validation are enabled; the listener is ephemeral and loopback-only. Normal `src/main.ts`, runtime CMD, build configuration, schema, dependencies and routes are unchanged. The candidate lives outside the normal TypeScript build and under the test tree excluded from the normal API Docker context.
+
+The executable refuses startup before importing the application unless explicitly opted in, NODE_ENV=test, matching loopback TEST_DATABASE_URL/DATABASE_URL (database suffix `_test`) and TEST_REDIS_URL/REDIS_URL are supplied, notification jobs and membership shadow mode are off, no SMTP, OpenAPI, metrics, trusted proxy or external avatar path is enabled, origins are loopback, and the working directory is empty. These checks are guardrails, not attestation that a database contains synthetic data. Use newly created stores and a minimal explicit environment only. A fixed readiness/refusal marker excludes raw environment values; shutdown handles signals and optional harness IPC, with a bounded 120-second unattended lifetime. This is a local candidate entrypoint using a normal compiled build, not a signed or independently packaged staging image.
+
+Run with a freshly migrated disposable loopback PostgreSQL and Redis, and explicitly separate the two Vitest invocations (AppModule captures configuration on import):
+
+```sh
+pnpm --filter @ovranto/api build
+AUTHZ_PROCESS_REHEARSAL=1 AUTHZ_CANDIDATE_REHEARSAL=0 pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-process.integration.e2e-spec.ts
+AUTHZ_PROCESS_REHEARSAL=1 AUTHZ_CANDIDATE_REHEARSAL=1 pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts test/integration/auth/authorization-process.integration.e2e-spec.ts test/e2e/infra/app-composition.e2e-spec.ts
+```
+
+Local receipt: frozen offline install, Prisma generation, API build and E2E typecheck, 32 migrations and bilingual seed on fresh disposable PostgreSQL 17 and Redis 7. The initial attempted two-mode suite in one Vitest invocation failed three candidate cases with 401/403; isolate each mode in a separate invocation rather than sharing cached AppModule configuration. The independent original fixture run passed 3/3 (3.27s); the independent candidate plus normal composition run passed 82/82 (3 candidate cross-process and 79 normal composition; 4.59s). The candidate additionally refused nine invalid startup configurations, passed health/readiness and guest denial, and exited cleanly on harness stop. Shared-store ordinary logout/refresh revocation, Trainer approval withdrawal and Admin session revocation passed with the real candidate throttler. No policy assertions were relaxed. The test baseline still overrides the throttler; this is not matched production performance or rate-limit equivalence. Task-owned database and Redis were removed.
+
+Next gate: review a distinct image/entrypoint build contract and private staging network/configuration, then obtain owner approval of exact SHA and scope before building/signing/publishing the candidate. The normal release image must not gain a candidate selection path. Current local-only entrypoint does not yet support an external staging listener or production-mode configuration; no signed image, deployment, populated load, live rollback, or cutover is authorized or claimed. HOLD; AUTHZ10/Beta NO-GO.
 
 ## Owner decision record
 

@@ -1,4 +1,4 @@
-import { fork, type ChildProcess } from 'node:child_process';
+import { fork, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,6 +18,13 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 
 const loopback = ['127.0.0.1', 'localhost', '[::1]'];
 
+// ConfigModule captures environment when AppModule is imported. Use independent
+// Vitest invocations, not two suites sharing a cached module/configuration.
+const executable = process.env.AUTHZ_CANDIDATE_REHEARSAL === '1';
+const entry = executable
+  ? 'authorization-candidate.entry.mjs'
+  : 'authorization-process.fixture.mjs';
+
 describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
   'AUTHZ09 separate-process declaration rehearsal (compiled child)',
   () => {
@@ -26,6 +33,7 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
     let db: PrismaService | undefined;
     let child: ChildProcess | undefined;
     let closed: Promise<void> | undefined;
+    let exit: { code: number | null; signal: NodeJS.Signals | null } | undefined;
     let work: string | undefined;
     let candidateUrl = '';
     let baselineUrl = '';
@@ -50,6 +58,7 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
       const env = {
         NODE_ENV: 'test',
         AUTHZ_PROCESS_REHEARSAL: '1',
+        AUTHZ_CANDIDATE_REHEARSAL: '1',
         TEST_DATABASE_URL: testDb,
         DATABASE_URL: testDb,
         TEST_REDIS_URL: testRedis,
@@ -105,11 +114,37 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
 
       // An empty working directory prevents the child from loading a local .env.
       work = await mkdtemp(join(tmpdir(), 'ovranto-authz-process-'));
-      const proc = fork(
-        fileURLToPath(new URL('../../support/authorization-process.fixture.mjs', import.meta.url)),
-        [],
-        { cwd: work, execArgv: [], env, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
-      );
+      const path = fileURLToPath(new URL('../../support/' + entry, import.meta.url));
+      if (executable) {
+        for (const override of [
+          { AUTHZ_CANDIDATE_REHEARSAL: '' },
+          { NODE_ENV: 'production' },
+          { DATABASE_URL: 'postgresql://127.0.0.1/other_test' },
+          { REDIS_URL: 'redis://127.0.0.1:1' },
+          { SMTP_URL: 'smtp://127.0.0.1:25' },
+          { ENABLE_OPENAPI: 'true' },
+          { NOTIFICATION_DISPATCH_ENABLED: 'true' },
+          { ADMIN_MEMBERSHIP_SHADOW_MODE: 'compare' },
+          { APP_URL: 'https://external.example.test' },
+        ]) {
+          const rejected = spawnSync(process.execPath, [path], {
+            cwd: work,
+            env: { ...env, ...override },
+            encoding: 'utf8',
+            timeout: 5_000,
+          });
+          expect(rejected.error).toBeUndefined();
+          expect(rejected.status).toBe(1);
+          expect(rejected.stdout).toBe('');
+          expect(rejected.stderr.trim()).toBe('AUTHZ_CANDIDATE_REFUSED');
+        }
+      }
+      const proc = fork(path, [], {
+        cwd: work,
+        execArgv: [],
+        env,
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      });
       child = proc;
       const messages: { stage: string; pid: number; port: number }[] = [];
       let failed = false;
@@ -120,7 +155,8 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
         messages.push(message as (typeof messages)[number]);
       });
       closed = new Promise<void>((resolve) =>
-        proc.once('close', () => {
+        proc.once('close', (code, signal) => {
+          exit = { code, signal };
           failed = true;
           resolve();
         }),
@@ -141,6 +177,10 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
       candidateUrl = 'http://127.0.0.1:' + ready.port;
       expect(candidateUrl).not.toBe(baselineUrl);
       await request(candidateUrl).get('/health/live').expect(200);
+      if (executable) {
+        await request(candidateUrl).get('/health/ready').expect(200);
+        await request(candidateUrl).get('/v1/users/me').expect(401);
+      }
     }, 60_000);
 
     afterAll(async () => {
@@ -172,6 +212,7 @@ describe.skipIf(process.env.AUTHZ_PROCESS_REHEARSAL !== '1')(
           } finally {
             if (stopTimer) clearTimeout(stopTimer);
           }
+          expect(exit).toEqual({ code: 0, signal: null });
         }
         if (db && app) {
           for (const id of Object.values(ids)) {
