@@ -172,7 +172,11 @@ export function main(args) {
   if (review) {
     return {
       ...verified,
-      ...localCodeReview(repository, { current, target: commit, archive }, command === 'review-vps-transition'),
+      ...localCodeReview(
+        repository,
+        { current, target: commit, archive },
+        command === 'review-vps-transition',
+      ),
     };
   }
   return verified;
