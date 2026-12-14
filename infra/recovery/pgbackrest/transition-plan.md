@@ -20,9 +20,15 @@ VERIFY_ONLY run 49266962961 passed with no Critical or unresolved High;
 its evidence is historical, not a continuing security approval. The
 publication ZIP, fixture ZIP and scan ZIP were downloaded and SHA-256
 matched in restricted operator storage. The candidate is present on the
-VPS by immutable digest. The empty private rehearsal volume and operator
-scripts were prepared. **No private pg_basebackup or target boot has
-been completed.** The manual authentication step remains pending.
+VPS by immutable digest. The private rehearsal passed on 2026-12-14: backup verified at
+16:36:59 UTC, initial isolated target started at 16:39:08 UTC and
+copy-only write/restart verified at 16:44:11 UTC after a manual
+password retry. The operator postflight confirmed the original
+container identity, healthy staging services, unchanged archiving
+settings, no residual replication slots or senders, and no test schema
+on the source. The private copy is stopped and retained. This is
+same-host compatibility evidence only, not independent recovery or
+permission to reuse the rehearsal volume for cutover.
 
 ## Evidence before any transition
 
@@ -166,3 +172,38 @@ never lost. The actual cutover must separately verify quiescence,
 installed code identity, effective hooks, durable journal and the
 irreversible write boundary. No marker is created by this change;
 nothing is installed or activated on the current VPS.
+
+## VPS10b — database-aware receipt precheck (HOLD)
+
+The additional receipt validator in
+`scripts/staging-vps-database-receipt.mjs` uses the existing VPS
+receipt validator. It binds the exact externally verified receipt bytes
+to the accepted application source, legacy receipt digest, machine and
+current boot identity, reviewed main and a unique transition operation.
+Its short lease is at most one hour; the isolated runtime observation
+must be at most 60 seconds old and within that lease.
+
+The receipt binds the previous accepted PostgreSQL container, image,
+configuration and volume; the new container, immutable OCI index,
+runtime manifest/config digests, new configuration, final volume and
+system identifier; and the separate rehearsal volume. All three volume
+identities must differ. The new container must not reuse any accepted
+container ID. The independently collected observation must match the
+receipt exactly, show the previous database stopped, the candidate
+healthy and isolated, the writer fence and ingress closure verified,
+the barrier present and no possible application write exposure.
+
+Required reviewed evidence digests cover publication, private copy,
+independent recovery, final-copy manifest, barrier, durable journal
+and current security review. The current security scan must satisfy the
+existing 24-hour age and review-expiry policy. A future trusted caller
+must obtain the exact verified receipt hash from an independent signature
+verifier and collect the runtime projection under the shared operation
+lock. No signer, trusted collector, private-file publisher or privileged
+start adapter is implemented by this change. Matching hashes alone
+do not establish proof of any external claim.
+
+The precheck always returns HOLD; it cannot resume the legacy or new
+runtime, release writers, open ingress, or deploy. The existing receipt
+and boot/edge gates remain intact. A separate post-write lifecycle
+receipt and monotonic journal will be required before routine boot.
