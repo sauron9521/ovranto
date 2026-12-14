@@ -128,6 +128,7 @@ jobs:
           set -euo pipefail
           image=$(jq -er .registryDigest infra/release/postgres-recovery-publication.json)
           bash infra/recovery/pgbackrest/verify.sh "$image" | tee publication-check/wal-outage.log
+          grep -Fx SCHEDULED_FULL_DIFFERENTIAL_PASS publication-check/wal-outage.log
           grep -Fx WAL_OUTAGE_BACKLOG_PRESERVED publication-check/wal-outage.log
           grep -Fx WAL_OUTAGE_RETRY_AND_HASH_PASS publication-check/wal-outage.log
           grep -Fx WAL_OUTAGE_NAMED_PITR_PASS publication-check/wal-outage.log

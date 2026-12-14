@@ -218,3 +218,37 @@ backup metrics and rules are unchanged. CI tests alert firing with
 synthetic time series; actual alert delivery, reporter integration,
 permissions, scheduling and B2 probes remain unverified. No timer,
 service, live collector or automatic write fence is installed.
+
+## VPS09c — serialized backup scheduling templates (HOLD)
+
+The opt-in systemd templates under `ops/backup/` propose weekly full
+(Sunday) and daily differential (Monday through Saturday) backups at
+02:00 UTC. Both instances share an exclusive nonblocking flock in a
+private persistent state directory. Lock contention fails with exit
+75, not a successful skipped backup. The unit is bounded to two hours,
+uses a dedicated operator identity and stops its process group on
+timeout. Timer catch-up is deliberately disabled to avoid silently
+running the wrong type after downtime; alert on missed freshness and
+review an explicit recovery schedule instead.
+
+The scheduler contract builds fixed pgBackRest arguments for repo 1
+and the staging stanza with automatic expiration disabled. It rejects
+the wrong UTC day, failed commands, absent differential base, unexpected
+repository/cipher, missing or changed prior metadata, multiple new
+labels, wrong backup type or timestamps outside the execution window.
+The postcheck is metadata evidence, not checksum or independent
+restore proof. The synthetic adapter tests the sequence; the existing
+disposable encrypted fixture additionally creates a real differential
+backup, keeps the full backup and verifies the changed table in PITR.
+
+**Do not install or enable these timers yet.** The CLI deliberately
+returns a nonzero HOLD for every valid invocation and provides no
+live command adapter. A separate reviewed implementation must bind
+the operator runner to the admitted container/runtime, exact verified
+private config, credentials, cluster and B2 repository, and handle
+process termination and actual backup verification. The dedicated
+service account, checkout, execution adapter and private configuration
+are not provisioned. Do not grant Docker socket access to bypass this
+boundary. Initial full backup, remote probe and independent restore
+remain prerequisites to recurring scheduling. No service or timer is
+installed by CI; retention and existing logical backups are unchanged.

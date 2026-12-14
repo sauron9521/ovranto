@@ -992,6 +992,12 @@ jobs:
             ops/backup/gym-platform-api-backup-health.timer
           systemd-analyze calendar '*-*-* 03:30:00'
           systemd-analyze calendar '*:0/15'
+          systemd-analyze verify \
+            ops/backup/ovranto-staging-pgbackrest-backup@.service \
+            ops/backup/ovranto-staging-pgbackrest-full.timer \
+            ops/backup/ovranto-staging-pgbackrest-diff.timer
+          systemd-analyze calendar 'Sun *-*-* 02:00:00 UTC'
+          systemd-analyze calendar 'Mon..Sat *-*-* 02:00:00 UTC'
 
       - name: Validate backup Prometheus alert rules and firing scenarios
         run: |
