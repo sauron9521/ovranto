@@ -236,5 +236,3 @@ async function main() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main();
 }
-
-[executed on device: sauron-MS (0fe84f25-0ae3-432c-8c8d-a8d24659522e)]
