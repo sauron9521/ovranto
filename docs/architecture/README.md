@@ -2,6 +2,15 @@
 
 Reviewed against main and linked issues on 2026-11-24. Decision acceptance, implementation evidence and release authorization are separate states. This index does not grant new approvals or close issues.
 
+## Consolidated baseline
+
+- [Architecture Baseline v1.0](architecture-baseline-v1.md): cross-strategy navigation, source baseline and conditional evolution.
+- [Domain context map](domain-context-map-v1.md): business ownership and future boundaries.
+- [Technology Decision Register](technology-decision-register.md): linked decisions and adoption evidence.
+- [Consolidated development roadmap](consolidated-development-roadmap-v1.md): horizons and existing milestone dependencies.
+
+These documents consolidate recorded planning decisions. They do not replace ADRs, create new milestones or grant implementation/release approval.
+
 ## Decisions
 
 | ID      | Decision                                                                                  | Decision status                        | Implementation / follow-up                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
