@@ -1,5 +1,6 @@
 // HST07b.1: privileged command boundary; the separate manual CLI owns activation.
 import assert from 'node:assert/strict';
+import { assertLegacyVpsDatabaseMode } from './staging-vps-database-barrier.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, realpathSync, readFileSync, readdirSync, constants } from 'node:fs';
@@ -362,6 +363,7 @@ export function createTrustedHomeCommands(profile = 'home') {
   const observeLocalVps = () => {
     assert.ok(profile === 'vps' && locked);
     verifyTrustedHomePaths();
+    assertLegacyVpsDatabaseMode();
     verifyOwnedPath('/etc/machine-id', 'file');
     assertFirstInstallClosed();
     return observeVpsIdentity();
