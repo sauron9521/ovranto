@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { validateGrype, validateSpdx } from './release-supply-chain.mjs';
 import { hashFile, validateAdmission } from './postgres-recovery-admission.mjs';
 import { classifyRecoveryHigh } from './postgres-recovery-vex.mjs';
+import {
+  indexMediaType,
+  parseIndex,
+  validateChildDescriptor,
+  validateFailedPublication,
+} from './postgres-recovery-oci-index.mjs';
 
 const name = 'ghcr.io/sauron9521/ovranto-postgres-recovery';
 const namespace = name.slice('ghcr.io/'.length);
@@ -132,7 +138,7 @@ async function registryToken() {
 async function registryManifest(ref, token) {
   assert.ok(digest.test(ref) || /^sha-[a-f0-9]{40}-run-[1-9][0-9]*-attempt-[1-9][0-9]*$/.test(ref));
   return fetch('https://ghcr.io/v2/' + namespace + '/manifests/' + ref, {
-    headers: { authorization: 'Bearer ' + token, accept: media.join(', ') },
+    headers: { authorization: 'Bearer ' + token, accept: [indexMediaType, ...media].join(', ') },
     redirect: 'error',
     signal: AbortSignal.timeout(15000),
   });
@@ -146,14 +152,31 @@ export function assertAbsent(status, body) {
     'Absence not established',
   );
 }
-async function verifiedManifest(response, record) {
-  assert.equal(response.status, 200, 'Manifest not available');
-  return verifyRegistryManifest(
-    Buffer.from(await response.arrayBuffer()),
-    response.headers.get('docker-content-digest'),
-    response.headers.get('content-type')?.split(';')[0],
-    record.imageId,
-  );
+async function readRegistryManifest(ref, token) {
+  const response = await registryManifest(ref, token);
+  assert.equal(response.status, 200, 'Manifest not available: ' + ref);
+  return {
+    bytes: Buffer.from(await response.arrayBuffer()),
+    digest: response.headers.get('docker-content-digest'),
+    mediaType: response.headers.get('content-type')?.split(';')[0],
+  };
+}
+
+async function verifiedIndex(tag, token, record, evidence) {
+  const root = await readRegistryManifest(tag, token);
+  const children = parseIndex(root.bytes, root.digest, root.mediaType, record, evidence);
+  const immutable = await readRegistryManifest(root.digest, token);
+  parseIndex(immutable.bytes, immutable.digest, immutable.mediaType, record, evidence);
+  assert.deepEqual(immutable.bytes, root.bytes);
+  for (const [descriptor, config] of [
+    [children.runtime, evidence.runtimeConfigDigest],
+    [children.attestation, evidence.attestationConfigDigest],
+  ]) {
+    const child = await readRegistryManifest(descriptor.digest, token);
+    validateChildDescriptor(child.bytes, child.digest, child.mediaType, descriptor);
+    verifyRegistryManifest(child.bytes, child.digest, child.mediaType, config);
+  }
+  return root.digest;
 }
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
 async function main() {
@@ -180,13 +203,21 @@ async function main() {
     const response = await registryManifest(tag, await registryToken());
     assert.equal(response.status, 404, 'Refusing existing tag or ambiguous registry lookup');
     assertAbsent(response.status, await response.json());
-  } else if (mode === 'receipt' && args.length === 1) {
-    const token = await registryToken();
-    const registryDigest = await verifiedManifest(await registryManifest(tag, token), record);
-    assert.equal(
-      await verifiedManifest(await registryManifest(registryDigest, token), record),
-      registryDigest,
+  } else if (mode === 'reconcile-metadata' && args.length === 2) {
+    validateFailedPublication(
+      record,
+      await json('infra/release/postgres-recovery-oci-index.json'),
+      await json(args[0]),
+      await json(args[1]),
     );
+  } else if (mode === 'receipt' && args.length === 1) {
+    const evidence = await json('infra/release/postgres-recovery-oci-index.json');
+    const token = await registryToken();
+    const registryDigest = await verifiedIndex(tag, token, record, evidence);
+    assert.ok(
+      ['PUBLISH_INACTIVE_RECOVERY', 'RECONCILE_EXISTING_RECOVERY'].includes(process.env.CONFIRM),
+    );
+
     assert.match(process.env.GITHUB_SHA, sha);
     assert.match(process.env.GITHUB_RUN_ID, /^[1-9][0-9]*$/);
     assert.match(process.env.GITHUB_RUN_ATTEMPT, /^[1-9][0-9]*$/);
@@ -201,6 +232,16 @@ async function main() {
       registryRef: name + '@' + registryDigest,
       tag: name + ':' + tag,
       imageId: record.imageId,
+      registryIndex: {
+        digest: registryDigest,
+        runtimeDigest: evidence.runtimeDigest,
+        runtimeConfigDigest: evidence.runtimeConfigDigest,
+        attestationDigest: evidence.attestationDigest,
+      },
+      publicationMode: process.env.CONFIRM,
+      reconciledFailedRunId:
+        process.env.CONFIRM === 'RECONCILE_EXISTING_RECOVERY' ? evidence.failedRunId : null,
+      indexEvidenceSha256: await hashFile('infra/release/postgres-recovery-oci-index.json'),
       retention: 'HOLD_ALL',
       freshSbomSha256: await hashFile('publication/fresh.spdx.json'),
       freshScanSha256: await hashFile('publication/fresh.grype.json'),

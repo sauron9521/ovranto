@@ -281,7 +281,17 @@ test('manual publisher defaults to verification, never deploys and retains recov
   assert.match(commands, /docker push "\$tag"/);
   assert.doesNotMatch(commands, /\bssh\b|docker compose|docker build|\bDELETE\b/);
   const publish = job.steps.find((step) => step.id === 'published');
-  assert.equal(publish.if, "inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'");
+  assert.equal(
+    publish.if,
+    "inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'",
+  );
+  const push = job.steps.find((step) => step.run?.includes('docker push "$tag"'));
+  assert.equal(push.if, "inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'");
+  const reconcile = job.steps.find((step) =>
+    step.name?.startsWith('Verify prior partial publication'),
+  );
+  assert.equal(reconcile.if, "inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'");
+  assert.doesNotMatch(reconcile.run, /docker push|docker tag/);
   for (const step of job.steps.filter((step) => step.uses?.startsWith('actions/attest@'))) {
     assert.equal(step.if, publish.if);
   }
