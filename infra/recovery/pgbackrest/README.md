@@ -425,3 +425,10 @@ fixture against live data or modify its source/destination arguments.
 VPS08d remains HOLD until private acceptance, a verified independent
 recovery point, explicit maintenance/rollback plan and separate owner
 approval. VPS09 backup scheduling and B2/PITR activation remain separate.
+
+### VPS08d — transition planning only
+
+See the [PostgreSQL staging transition and rollback plan](transition-plan.md)
+for the HOLD policy, evidence requirements, distinct-volume cutover and
+sticky write-exposure boundary. The planning CLI is read-only; neither
+complete evidence references nor synthetic acceptance authorize cutover.
