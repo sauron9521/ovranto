@@ -490,10 +490,14 @@ test('private handoff reader checks fixed paths, bounded reads and fails closed'
 });
 
 test('Guardian rejects orphaned pending journal publication before reading receipt', () => {
-  assert.throws(() => readDatabaseGuardianFiles({
-    guard: () => {},
-    verifyPath: () => {},
-    list: () => ['.vps-postgres-transition-journal.json.pending-crash'],
-    read: () => { assert.fail('must not read files'); },
-  }));
+  assert.throws(() =>
+    readDatabaseGuardianFiles({
+      guard: () => {},
+      verifyPath: () => {},
+      list: () => ['.vps-postgres-transition-journal.json.pending-crash'],
+      read: () => {
+        assert.fail('must not read files');
+      },
+    }),
+  );
 });
