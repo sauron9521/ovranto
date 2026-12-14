@@ -83,7 +83,15 @@ export function validatePostgresRestoreReport(policy, transition, bytes, evidenc
   assert.equal(review.artifacts.postgres.storage, 'INDEPENDENT_ENCRYPTED_OFF_HOST');
   assert.equal(review.artifacts.postgres.result, 'ISOLATED_RESTORE_REVIEWED_PASS');
 
-  exact(report.backup, ['label', 'snapshotIdSha256', 'completedAt', 'targetWal', 'expectedWalSha256', 'retrievedWalSha256', 'datasetBytes']);
+  exact(report.backup, [
+    'label',
+    'snapshotIdSha256',
+    'completedAt',
+    'targetWal',
+    'expectedWalSha256',
+    'retrievedWalSha256',
+    'datasetBytes',
+  ]);
   assert.match(report.backup.label, label);
   assert.match(report.backup.snapshotIdSha256, hex);
   assert.equal(report.backup.snapshotIdSha256, evidence.snapshots.postgres.snapshotIdSha256);
@@ -94,7 +102,13 @@ export function validatePostgresRestoreReport(policy, transition, bytes, evidenc
   assert.equal(report.backup.retrievedWalSha256, report.backup.expectedWalSha256);
   assert.ok(integer(report.backup.datasetBytes));
 
-  exact(report.timing, ['recoveryPointAt', 'outageDeclaredAt', 'restoreStartedAt', 'databaseReadyAt', 'applicationVerifiedAt']);
+  exact(report.timing, [
+    'recoveryPointAt',
+    'outageDeclaredAt',
+    'restoreStartedAt',
+    'databaseReadyAt',
+    'applicationVerifiedAt',
+  ]);
   const point = timestamp(report.timing.recoveryPointAt);
   const outage = timestamp(report.timing.outageDeclaredAt);
   const start = timestamp(report.timing.restoreStartedAt);
@@ -140,8 +154,12 @@ async function main() {
   try {
     assert.equal(process.argv.length, 5);
     const read = async (path) => JSON.parse(await readFile(path, 'utf8'));
-    const policy = await read(new URL('../infra/release/postgres-recovery-b2.json', import.meta.url));
-    const transition = await read(new URL('../infra/release/postgres-recovery-transition.json', import.meta.url));
+    const policy = await read(
+      new URL('../infra/release/postgres-recovery-b2.json', import.meta.url),
+    );
+    const transition = await read(
+      new URL('../infra/release/postgres-recovery-transition.json', import.meta.url),
+    );
     const [report, evidence, review] = process.argv.slice(2);
     const result = validatePostgresRestoreReport(
       policy,
