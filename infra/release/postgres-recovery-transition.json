@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "repository": "sauron9521/ovranto",
+  "profile": "staging-postgres-transition-planning",
+  "status": "HOLD",
+  "previousImageId": "sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32",
+  "postgresMajor": 17,
+  "candidateRef": "ghcr.io/sauron9521/ovranto-postgres-recovery@sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
+  "publicationReceiptSha256": "48bcd3bcc7bd66b1675c1f55846d0ef6d59aed00292bd24ee06bf19765df7e31",
+  "syntheticFixture": {
+    "runId": "49261569648",
+    "artifactId": "16738456507",
+    "artifactZipSha256": "f7345ed7029e9738067339e337882fa22e8dfba24750aea3d53ec899244a6e44"
+  },
+  "historicalSecurityPreflight": {
+    "runId": "49266962961",
+    "artifactId": "16740632453",
+    "artifactZipSha256": "7f362e148dc223a4ec5c8956ddcfa47db480e1dfe6701a02cc0e4300fda11b27"
+  },
+  "maxSecurityAgeSeconds": 86400,
+  "retention": "HOLD_ALL",
+  "deploymentAuthorized": false,
+  "rollbackAuthorized": false,
+  "deletionAuthorized": false,
+  "betaAuthorized": false
+}
