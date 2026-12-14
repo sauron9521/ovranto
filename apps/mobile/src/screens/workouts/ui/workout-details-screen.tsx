@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 
 import { workoutTitleError } from '@/features/workouts/title-policy';
-import { workoutStatusLabel } from '@/features/workouts/presentation';
+import type { WorkoutState } from '@/features/workouts/presentation';
 import { usePreviousSetHints } from '@/features/workouts/previous-set-query';
 import { previousSetHint } from '@/features/workouts/previous-sets';
 import { RestTimer } from '@/features/workouts/timer-view';
@@ -91,13 +91,20 @@ function WorkoutTitleEditor({
   );
 }
 
+const statusKeys = {
+  PLANNED: 'statusPlanned',
+  IN_PROGRESS: 'statusActive',
+  COMPLETED: 'statusCompleted',
+  CANCELLED: 'statusCancelled',
+} as const satisfies Record<WorkoutState, string>;
 const subscribeOnline = (listener: () => void) => onlineManager.subscribe(listener);
 const getOnline = () => onlineManager.isOnline();
 
 export function WorkoutDetailsScreen({ id }: { id: string }) {
   const styles = useStyles();
   const intl = useIntl();
-  const t = (key: string) => intl.formatMessage({ id: `mobile.workout.${key}` });
+  const t = (key: string, values?: Record<string, number>) =>
+    intl.formatMessage({ id: `mobile.workout.${key}` }, values);
   const router = useRouter();
   const { account, capabilities } = useAuth();
   const online = useSyncExternalStore(subscribeOnline, getOnline, getOnline);
@@ -106,7 +113,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
     transition,
     titleUpdate,
     cancellation,
-    verifyEdit,
+    verifyWrite,
     workout,
     progress,
     total,
@@ -134,7 +141,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
     settleSetWrite,
     startRest,
   } = useWorkoutDetails(id);
-  const editMessage = (failure: typeof titleUpdate.failure) => {
+  const writeMessage = (failure: typeof titleUpdate.failure) => {
     if (!failure) return null;
     const { code, seconds } = failure;
     const prefix =
@@ -148,21 +155,18 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
   const autoCollapse = useAppSettings((state) => state.settings.autoCollapseExercises);
-  const canRecordSets = Boolean(
-    workout?.status === 'IN_PROGRESS' &&
-    workout.id === id &&
+  const canManage = Boolean(
+    workout?.id === id &&
     accountId &&
     account?.id === accountId &&
     workout.athleteId === accountId &&
     hasAthleteAccess(capabilities),
   );
+  const canRecordSets = canManage && workout?.status === 'IN_PROGRESS';
+  const transitionDisabled = !online || !canManage || actionDisabled;
   const showComparison = Boolean(
+    canManage &&
     workout?.status === 'COMPLETED' &&
-    workout.id === id &&
-    accountId &&
-    workout.athleteId === accountId &&
-    account?.id === accountId &&
-    hasAthleteAccess(capabilities) &&
     total > 0 &&
     !details.isError &&
     !reconciling &&
@@ -195,7 +199,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           {t('checkingSets')}
         </Text>
       ) : null}
-      {verifyEdit || uncertain ? (
+      {verifyWrite || uncertain ? (
         <View>
           <Text
             testID={uncertain ? 'workout-write-blocked' : undefined}
@@ -207,7 +211,13 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               ? t('verifyFailed')
               : uncertain
                 ? t('verifySetsHint')
-                : editMessage(titleUpdate.needsRead ? titleUpdate.failure : cancellation.failure)}
+                : writeMessage(
+                    transition.needsRead
+                      ? transition.failure
+                      : titleUpdate.needsRead
+                        ? titleUpdate.failure
+                        : cancellation.failure,
+                  )}
           </Text>
           <Pressable
             testID={uncertain ? 'workout-verify-sets' : 'workout-verify-edit'}
@@ -221,7 +231,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           </Pressable>
         </View>
       ) : null}
-      {details.isError && !verifyEdit && !uncertain ? (
+      {details.isError && !verifyWrite && !uncertain ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {details.error.message}
         </Text>
@@ -235,7 +245,9 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               {t(workout.status === 'IN_PROGRESS' ? 'activeOffline' : 'editOffline')}
             </Text>
           ) : null}
-          <Text style={styles.muted}>{workoutStatusLabel(workout.status)}</Text>
+          <Text style={styles.muted}>
+            {intl.formatMessage({ id: 'mobile.workoutList.' + statusKeys[workout.status] })}
+          </Text>
           {workout.notes ? <Text style={styles.muted}>{workout.notes}</Text> : null}
           {showComparison && (
             <WorkoutComparison
@@ -278,28 +290,29 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               disabled={busy}
               pending={titleUpdate.isPending}
               saveBlocked={!online || titleUpdate.limited}
-              failure={titleUpdate.needsRead ? null : editMessage(titleUpdate.failure)}
+              failure={titleUpdate.needsRead ? null : writeMessage(titleUpdate.failure)}
               onSave={saveTitle}
             />
           ) : null}
           {workout.status === 'IN_PROGRESS' ? (
             <>
               <Text accessibilityRole="summary" style={styles.muted}>
-                Підходи: {progress.completed} виконано, {progress.skipped} пропущено,{' '}
-                {progress.pending} очікують
+                {t('setProgress', {
+                  completed: progress.completed,
+                  skipped: progress.skipped,
+                  pending: progress.pending,
+                })}
               </Text>
               <View
                 accessibilityRole="progressbar"
-                accessibilityLabel="Опрацьовано підходів"
+                accessibilityLabel={t('setProgressLabel')}
                 accessibilityValue={{ min: 0, max: 100, now: percent }}
                 testID="workout-set-progress"
                 style={styles.progressTrack}
               >
                 <View style={[styles.progressFill, { width: `${percent}%` }]} />
               </View>
-              <Text style={styles.muted}>
-                Опрацьовано: {processed} / {total} · {percent}%
-              </Text>
+              <Text style={styles.muted}>{t('processed', { processed, total, percent })}</Text>
               {pendingSet !== null ? (
                 <Text
                   accessibilityLiveRegion="polite"
@@ -310,9 +323,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
                 </Text>
               ) : null}
               {!completionAllowed ? (
-                <Text style={styles.muted}>
-                  Для завершення потрібен хоча б один виконаний підхід і жодного незавершеного.
-                </Text>
+                <Text style={styles.muted}>{t('completionRequired')}</Text>
               ) : null}
               {editBlocked ? (
                 <Text
@@ -385,7 +396,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           !cancellation.needsRead &&
           (workout.status === 'PLANNED' || workout.status === 'IN_PROGRESS') ? (
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-              {editMessage(cancellation.failure)}
+              {writeMessage(cancellation.failure)}
             </Text>
           ) : null}
           {reviewCurrent ? (
@@ -402,8 +413,8 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               <Pressable
                 accessibilityRole="button"
                 testID="workout-confirm-completion"
-                disabled={!online || actionDisabled}
-                accessibilityState={{ disabled: !online || actionDisabled }}
+                disabled={transitionDisabled}
+                accessibilityState={{ disabled: transitionDisabled }}
                 onPress={confirmCompletion}
                 style={styles.button}
               >
@@ -423,24 +434,20 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               accessibilityRole="button"
               testID="workout-status-action"
               style={styles.button}
-              disabled={actionDisabled || (nextAction === 'complete' && !online)}
-              accessibilityState={{
-                disabled: actionDisabled || (nextAction === 'complete' && !online),
-              }}
+              disabled={transitionDisabled}
+              accessibilityState={{ disabled: transitionDisabled, busy: transition.isPending }}
               onPress={runTransition}
             >
               <Text style={styles.buttonText}>
-                {transition.isPending
-                  ? 'Зберігаємо…'
-                  : nextAction === 'start'
-                    ? 'Почати тренування'
-                    : 'Завершити тренування'}
+                {t(transition.isPending ? 'savingStatus' : nextAction)}
               </Text>
             </Pressable>
           ) : null}
-          {transition.isError ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {transition.error.message}
+          {nextAction && transition.failure && !transition.needsRead ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+              {transition.failure.code === 'validation'
+                ? t('transitionRejected')
+                : writeMessage(transition.failure)}
             </Text>
           ) : null}
         </>

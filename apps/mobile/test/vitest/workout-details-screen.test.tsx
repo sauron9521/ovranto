@@ -136,6 +136,9 @@ function prepareWorkout(
 
   vi.mocked(useWorkoutTransition).mockReturnValue({
     mutate,
+    limited: false,
+    needsRead: false,
+    failure: null,
     isPending: false,
     isError: false,
   } as unknown as ReturnType<typeof useWorkoutTransition>);
@@ -430,6 +433,52 @@ describe('WorkoutDetailsScreen (real React Native renderer)', () => {
     expect(keepAwake).toHaveBeenLastCalledWith(false);
   });
 
+  it('blocks a stale or offline start and invalidates the dispatch guard after blur', async () => {
+    prepareWorkout('PLANNED');
+    onlineManager.setOnline(false);
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    const start = () => view.getByTestId('workout-status-action');
+    expect(start().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(start());
+    await act(async () => onlineManager.setOnline(true));
+    currentSnapshot.mockReturnValue(false);
+    await fireEvent.press(start());
+    expect(mutate).not.toHaveBeenCalled();
+    currentSnapshot.mockReturnValue(true);
+    await fireEvent.press(start());
+    await fireEvent.press(start());
+    expect(mutate).toHaveBeenCalledOnce();
+    const canSend = mutate.mock.calls[0]![1].canSend;
+    expect(canSend()).toBe(true);
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(canSend()).toBe(false);
+  });
+  it('localizes the status and start cooldown without exposing technical errors', async () => {
+    prepareWorkout('PLANNED');
+    const transition = vi.mocked(useWorkoutTransition);
+    transition.mockReturnValue({
+      ...transition('workout-123'),
+      limited: true,
+      isError: true,
+      error: new Error('private'),
+      failure: { code: 'throttled', seconds: 24 },
+    } as ReturnType<typeof useWorkoutTransition>);
+    const view = await render(
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutDetailsScreen id="workout-123" />
+      </IntlProvider>,
+    );
+    expect(view.getByText('Planned')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Start workout', disabled: true })).toBeTruthy();
+    expect(view.getByText(/Try again manually in 24 s/).props.accessibilityLiveRegion).toBe(
+      'polite',
+    );
+    expect(view.queryByText('private')).toBeNull();
+    expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(false);
+  });
   it('starts a planned workout by pressing the native action button', async () => {
     prepareWorkout('PLANNED');
     const view = await render(<WorkoutDetailsScreen id="workout-123" />);
@@ -663,44 +712,57 @@ describe('WorkoutDetailsScreen editing and cancellation (native)', () => {
     },
   );
 
-  it('offers only GET verification for an unconfirmed cancellation and keeps it available after read failure', async () => {
-    prepareWorkout('IN_PROGRESS');
-    const cancel = vi.mocked(useCancelWorkout);
-    cancel.mockReturnValue({
-      ...cancel('workout-123'),
-      needsRead: true,
-      failure: { code: 'unconfirmed', seconds: 0 },
-    } as ReturnType<typeof useCancelWorkout>);
-    const page = (
-      <IntlProvider locale="en" messages={getMobileMessages('en')}>
-        <WorkoutDetailsScreen id="workout-123" />
-      </IntlProvider>
-    );
-    const view = await render(page);
-    expect(view.getByText(/The change is unconfirmed/).props.accessibilityRole).toBe('alert');
-    expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(true);
-    expect(view.getByTestId('workout-status-action').props.accessibilityState.disabled).toBe(true);
-    expect(vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0].onWriteStart?.('set-1')).toBe(false);
-    await fireEvent.press(view.getByRole('button', { name: 'Check workout status' }));
-    expect(refetch).toHaveBeenCalledOnce();
-    const query = vi.mocked(useWorkoutDetailsQuery);
-    query.mockReturnValue({
-      ...query('workout-123'),
-      isError: true,
-      error: new Error('private detail'),
-    } as ReturnType<typeof useWorkoutDetailsQuery>);
-    await view.rerender(
-      <IntlProvider locale="en" messages={getMobileMessages('en')}>
-        <WorkoutDetailsScreen id="workout-123" />
-      </IntlProvider>,
-    );
-    expect(view.getByText(/Could not check the workout/)).toBeTruthy();
-    expect(view.queryByText('private detail')).toBeNull();
-    await fireEvent.press(view.getByTestId('workout-verify-edit'));
-    expect(refetch).toHaveBeenCalledTimes(2);
-    expect(mutateCancel).not.toHaveBeenCalled();
-    expect(mutate).not.toHaveBeenCalled();
-  });
+  it.each(['cancellation', 'completion'])(
+    'offers only GET verification for an unconfirmed %s and keeps it available after read failure',
+    async (action) => {
+      prepareWorkout('IN_PROGRESS');
+      const failure = { code: 'unconfirmed', seconds: 0 };
+      if (action === 'cancellation') {
+        const cancel = vi.mocked(useCancelWorkout);
+        cancel.mockReturnValue({ ...cancel('workout-123'), needsRead: true, failure } as ReturnType<
+          typeof useCancelWorkout
+        >);
+      } else {
+        const transition = vi.mocked(useWorkoutTransition);
+        transition.mockReturnValue({
+          ...transition('workout-123'),
+          needsRead: true,
+          failure,
+        } as ReturnType<typeof useWorkoutTransition>);
+      }
+      const page = (
+        <IntlProvider locale="en" messages={getMobileMessages('en')}>
+          <WorkoutDetailsScreen id="workout-123" />
+        </IntlProvider>
+      );
+      const view = await render(page);
+      expect(view.getByText(/The change is unconfirmed/).props.accessibilityRole).toBe('alert');
+      expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(true);
+      expect(view.getByTestId('workout-status-action').props.accessibilityState.disabled).toBe(
+        true,
+      );
+      expect(vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0].onWriteStart?.('set-1')).toBe(false);
+      await fireEvent.press(view.getByRole('button', { name: 'Check workout status' }));
+      expect(refetch).toHaveBeenCalledOnce();
+      const query = vi.mocked(useWorkoutDetailsQuery);
+      query.mockReturnValue({
+        ...query('workout-123'),
+        isError: true,
+        error: new Error('private detail'),
+      } as ReturnType<typeof useWorkoutDetailsQuery>);
+      await view.rerender(
+        <IntlProvider locale="en" messages={getMobileMessages('en')}>
+          <WorkoutDetailsScreen id="workout-123" />
+        </IntlProvider>,
+      );
+      expect(view.getByText(/Could not check the workout/)).toBeTruthy();
+      expect(view.queryByText('private detail')).toBeNull();
+      await fireEvent.press(view.getByTestId('workout-verify-edit'));
+      expect(refetch).toHaveBeenCalledTimes(2);
+      expect(mutateCancel).not.toHaveBeenCalled();
+      expect(mutate).not.toHaveBeenCalled();
+    },
+  );
 
   it('localizes title validation, rate limits and destructive confirmation, keeping the input editable', async () => {
     prepareWorkout('PLANNED');

@@ -83,6 +83,8 @@ describe('versioned mobile workout details', () => {
     { exercises: null },
     { status: 'invalid' },
     { exercises: [null] },
+    { exercises: [{ id: 'bench', sets: [null] }] },
+    { exercises: [{ id: 'bench', sets: [{ id: 'set-1', status: 'INVALID' }] }] },
   ])('rejects an unrelated or invalid GET before it can unlock writes %#', async (patch) => {
     get.mockResolvedValueOnce({ response: { status: 200 }, data: { ...data, ...patch } });
     await expect(read(new AbortController().signal)).rejects.toThrow();

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   onlineManager,
@@ -8,7 +8,7 @@ import {
   type QueryClient,
   type MutateOptions,
 } from '@tanstack/react-query';
-import type { paths } from '@ovranto/api-client';
+import { isWorkoutDetailFor, type WorkoutDetails } from './workout-detail-response';
 
 import { useAuth } from '@/features/auth';
 import {
@@ -20,8 +20,13 @@ import {
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { reconcileWorkoutOnFocus } from './workout-reconciliation';
 
-export type WorkoutDetails =
-  paths['/v1/workouts/{id}']['get']['responses'][200]['content']['application/json'];
+import {
+  WorkoutWriteFailure,
+  useWorkoutWriteFeedback,
+  verifyWorkoutWrite,
+} from './workout-write-recovery';
+
+export type { WorkoutDetails } from './workout-detail-response';
 
 export type WorkoutTransition = 'start' | 'complete';
 
@@ -70,17 +75,11 @@ export function useWorkoutDetailsQuery(workoutId: string) {
       }
       if (
         response.response.status !== 200 ||
-        !response.data ||
-        response.data.athleteId !== account?.id ||
-        response.data.id !== workoutId ||
-        typeof response.data.title !== 'string' ||
-        !['PLANNED', 'IN_PROGRESS', 'CANCELLED', 'COMPLETED'].includes(response.data.status) ||
-        !Array.isArray(response.data.exercises) ||
-        response.data.exercises.some((exercise) => !Array.isArray(exercise?.sets))
+        !isWorkoutDetailFor(response.data, account?.id, workoutId)
       ) {
         throw mobileReadError(response.response.status, 'Не вдалося завантажити тренування.');
       }
-      // Increment only for a successful canonical GET. A PATCH cache update
+      // Increment only for a successful canonical GET. A mutation cache update
       // must never satisfy the proof required after an ambiguous write.
       if (current() && account?.id) {
         queryClient.setQueryData<number>(
@@ -163,6 +162,7 @@ function captureWorkoutSnapshot(
       client.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker &&
       client.getQueryCache().find({ queryKey: detailKey, exact: true }) === entry &&
       state?.status === 'success' &&
+      !state.isInvalidated &&
       state.fetchStatus === 'idle' &&
       state.data === snapshot &&
       state.dataUpdatedAt === updatedAt &&
@@ -175,14 +175,18 @@ type TransitionRequest = {
   action: WorkoutTransition;
   accountId: string;
   workoutId: string;
+  online: boolean;
   isCurrent: () => boolean;
-  canSend?: () => boolean;
+  unchanged: () => boolean;
+  canSend: () => boolean;
 };
 
-export function useWorkoutTransition(workoutId: string) {
+export function useWorkoutTransition(workoutId: string, readVersion?: number) {
   const { account, getScopedApi, signOut } = useAuth();
   const queryClient = useQueryClient();
-  const markerKey = accountQueryKeys.me(account?.id ?? 'signed-out');
+  const retryAt = useRef(0);
+  const accountId = account?.id ?? 'signed-out';
+  const markerKey = accountQueryKeys.me(accountId);
   const marker = queryClient.getQueryCache().find({ queryKey: markerKey, exact: true });
   const current = () =>
     Boolean(
@@ -191,57 +195,59 @@ export function useWorkoutTransition(workoutId: string) {
       queryClient.getQueryData(markerKey) &&
       queryClient.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker,
     );
-
+  const version = () =>
+    queryClient.getQueryData<number>(accountQueryKeys.workoutDetailRead(accountId, workoutId)) ?? 0;
   const mutation = useMutation({
-    mutationFn: async ({
-      action,
-      workoutId,
-      isCurrent,
-      canSend,
-    }: TransitionRequest): Promise<WorkoutDetails> => {
-      if (!onlineManager.isOnline()) throw new Error('Немає мережі. Дію не надіслано.');
-      const allowed = () => isCurrent() && onlineManager.isOnline() && (canSend?.() ?? true);
-      if (!allowed()) throw new Error('Стан тренування змінився. Перевірте підходи повторно.');
+    networkMode: 'always',
+    retry: false,
+    mutationFn: async (request: TransitionRequest): Promise<WorkoutDetails> => {
+      const { action, workoutId, isCurrent, unchanged, canSend } = request;
+      if (!request.online || !onlineManager.isOnline()) throw new WorkoutWriteFailure('offline');
+      if (!isCurrent()) throw new WorkoutWriteFailure('session');
+      const allowed = () => isCurrent() && onlineManager.isOnline() && unchanged() && canSend();
+      if (!allowed()) throw new WorkoutWriteFailure('conflict', version());
       const api = getScopedApi(allowed);
-      if (!api || !allowed()) throw new Error('Сесія або стан тренування змінилися.');
+      if (!api) throw new WorkoutWriteFailure('unavailable');
       const params = { path: { id: workoutId } };
-      const response =
-        action === 'start'
-          ? await api.POST('/v1/workouts/{id}/start', { params })
-          : await api.POST('/v1/workouts/{id}/complete', { params });
-
-      if (!isCurrent()) throw new Error('Сесія змінилася.');
-      if (isSessionExpired(response.response.status)) {
-        await signOut();
-        throw new MobileSessionExpiredError('Сесію завершено.');
-      }
-      if (response.response.status !== 200 || !response.data) {
-        throw new Error(
-          response.response.status === 409
-            ? 'Неможливо змінити статус. Перевірте стан підходів.'
-            : 'Не вдалося змінити статус тренування.',
-        );
-      }
-      return response.data;
+      return verifyWorkoutWrite({
+        queryClient,
+        ownerId: request.accountId,
+        workoutId,
+        current: isCurrent,
+        signOut,
+        retryAt,
+        send: () =>
+          action === 'start'
+            ? api.POST('/v1/workouts/{id}/start', { params })
+            : api.POST('/v1/workouts/{id}/complete', { params }),
+        // A concurrent refresh may already have advanced the workout.
+        matches: (result) =>
+          unchanged() && result.status === (action === 'start' ? 'IN_PROGRESS' : 'COMPLETED'),
+      });
     },
-    onSuccess: async (workout, request) => {
-      // The request carries its original marker, even if observer options
-      // change after a same-ID sign-in while the response is in flight.
-      if (!request.isCurrent()) return;
+    onSuccess: (workout, request) => {
+      if (!request.isCurrent() || !request.unchanged()) return;
       queryClient.setQueryData(
         accountQueryKeys.workoutDetail(request.accountId, request.workoutId),
         workout,
       );
-      await queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: accountQueryKeys.workouts(request.accountId),
       });
     },
-    networkMode: 'always',
-    retry: false,
   });
-
+  const feedback = useWorkoutWriteFeedback(
+    mutation.error,
+    mutation.reset,
+    readVersion ?? version(),
+    retryAt,
+  );
   return {
-    ...mutation,
+    ...feedback,
+    isPending: mutation.isPending,
+    isError: mutation.isError,
+    isSuccess: mutation.isSuccess,
+    error: mutation.error,
     mutate(
       action: WorkoutTransition,
       options?: MutateOptions<WorkoutDetails, Error, TransitionRequest> & {
@@ -249,8 +255,27 @@ export function useWorkoutTransition(workoutId: string) {
       },
     ) {
       const { canSend, ...callbacks } = options ?? {};
+      const state = queryClient.getQueryState<WorkoutDetails>(
+        accountQueryKeys.workoutDetail(accountId, workoutId),
+      );
+      const unchanged = captureWorkoutSnapshot(
+        queryClient,
+        accountId,
+        workoutId,
+        state?.data,
+        state?.dataUpdatedAt ?? 0,
+      );
+      const expected = action === 'start' ? 'PLANNED' : 'IN_PROGRESS';
       mutation.mutate(
-        { action, accountId: account?.id ?? 'signed-out', workoutId, isCurrent: current, canSend },
+        {
+          action,
+          accountId,
+          workoutId,
+          isCurrent: current,
+          online: onlineManager.isOnline(),
+          unchanged,
+          canSend: () => state?.data?.status === expected && (canSend?.() ?? true),
+        },
         callbacks,
       );
     },
