@@ -94,6 +94,15 @@ grep -Fq "unable to load info file" "$root/wrong-key.log"
 grep -Fq "/repo/backup/fixture/backup.info" "$root/wrong-key.log"
 echo wrong-key-rejected
 pbr info | grep -q 'status: ok'
+# Rehearse the full/differential schedule with real local encrypted backups.
+# The additional table changes the source after the full backup.
+src -c "CREATE TABLE schedule_fixture (id integer PRIMARY KEY); INSERT INTO schedule_fixture VALUES (1);"
+pbr --type=diff --no-expire-auto backup
+pbr info > "$root/scheduled-info"
+grep -q 'status: ok' "$root/scheduled-info"
+grep -q 'full backup:' "$root/scheduled-info"
+grep -q 'diff backup:' "$root/scheduled-info"
+echo SCHEDULED_FULL_DIFFERENTIAL_PASS
 # Simulate loss of access to the encrypted repository while writes continue.
 # This is an actual pgBackRest repository I/O failure, not a mocked success.
 [ "$(stat -c '%a' /repo)" = 700 ]
@@ -171,6 +180,7 @@ done
 grep -Fq "restored log file \"$wal\" from archive" "$root/target.log"
 grep -q 'recovery stopping at restore point "ovranto_encrypted_target"' "$root/target.log"
 [ "$(dst -c "SELECT string_agg(id||':'||value,',' ORDER BY id) FROM fixture;")" = '1:before-backup,2:recover-me' ]
+[ "$(dst -c 'SELECT count(*) FROM schedule_fixture WHERE id=1;')" = 1 ]
 dst -c "INSERT INTO fixture VALUES (4,'restored-write');"
 [ "$(dst -c 'SELECT count(*) FROM fixture;')" = 3 ]
 pg_ctl -D "$target" -m fast -w -t 30 stop
