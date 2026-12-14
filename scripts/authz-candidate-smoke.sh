@@ -35,7 +35,8 @@ export TEST_DATABASE_URL="$DATABASE_URL" REDIS_URL=redis://127.0.0.1:6379 TEST_R
 export AUTHZ_CANDIDATE_REHEARSAL=1 NOTIFICATION_DISPATCH_ENABLED=false NOTIFICATION_EMAIL_ENABLED=false
 export NOTIFICATION_RETENTION_MODE=off ADMIN_MEMBERSHIP_SHADOW_MODE=off
 export APP_URL=http://localhost:3000 JWT_ISSUER=http://localhost:3000 CORS_ORIGINS=http://localhost:3000
-export JWT_SECRET="$(openssl rand -hex 32)"
+JWT_SECRET="$(openssl rand -hex 32)"
+export JWT_SECRET
 # Do not dump container config or application logs; only fixed readiness marker.
 docker run --pull never -d --name "$api" --network "container:$pg" --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=32m --cap-drop ALL --security-opt no-new-privileges \
