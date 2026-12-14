@@ -1,0 +1,26 @@
+# OPT-IN TEMPLATE ONLY. The tracked runner deliberately returns HOLD.
+[Unit]
+Description=OVRANTO staging pgBackRest %i backup (inactive template)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ovranto-backup
+Group=ovranto-backup
+WorkingDirectory=/opt/ovranto
+StateDirectory=ovranto-pgbackrest-scheduler
+StateDirectoryMode=0700
+ExecStart=/usr/bin/flock --nonblock --conflict-exit-code 75 /var/lib/ovranto-pgbackrest-scheduler/backup.lock /usr/bin/env node /opt/ovranto/scripts/postgres-recovery-backup-scheduler.mjs %i
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+KillMode=control-group
+TimeoutStartSec=2h
+TimeoutStopSec=30s
