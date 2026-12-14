@@ -239,3 +239,37 @@ journal validation and a separately reviewed trusted runtime collector,
 signature verifier, and post-write lifecycle policy. Existing legacy
 boot, resume and edge gates remain unchanged. A consistent handoff
 still returns HOLD and never authorizes automatic boot or deployment.
+
+## VPS10d — monotonic transition journal (HOLD)
+
+The journal contract in `scripts/staging-vps-transition-journal.mjs`
+binds a single operation, machine, legacy receipt, immutable candidate,
+barrier digest and the three distinct volume identities. Entries are
+strictly ordered, numbered, timestamped and linked by SHA-256 of the
+preceding serialized entry (the first links to the binding). Each
+entry includes a reviewed evidence digest.
+
+The normal sequence is WRITERS_FENCED, FINAL_COPY_VERIFIED,
+PREVIOUS_STOPPED, CANDIDATE_ISOLATED, WRITE_EXPOSURE_POSSIBLE and
+TRAFFIC_RELEASED. INTERRUPTION is recorded as the terminal
+`INTERRUPTED` event; it preserves the previously reached write boundary.
+The boundary becomes POSSIBLE before any candidate writer can connect.
+No later entry can reset it. A journal after possible exposure only
+allows forward-recovery or reconciliation review, never automatic rollback.
+
+Guardian now requires the exact journal bytes to match both the receipt
+and an independently collected current checkpoint digest. It validates
+the chain, operation and volume binding, pre-write phase and final-copy
+manifest digest and rejects a journal that postdates the isolated receipt.
+A historical valid prefix is rejected against a newer checkpoint.
+
+The append planner returns proposed bytes, not a persisted entry. A
+future trusted executor must hold the exclusive operation lock, durably
+publish the extension (file and directory fsync), independently advance
+and verify the current checkpoint, and only then permit a separately
+approved writer release. A crash between either publication step is HOLD;
+do not regenerate or truncate the journal to reconcile it automatically.
+A hash chain alone cannot prove that history was not replaced by a
+privileged actor, or that the current checkpoint was independently
+obtained. There is no live journal writer, checkpoint store, automatic
+recovery or deployment permission in this PR.
