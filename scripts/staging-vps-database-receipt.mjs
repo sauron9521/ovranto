@@ -79,9 +79,12 @@ export function validateDatabaseTransitionReceipt(policy, publication, bytes, co
   for (const value of Object.values(receipt.evidence)) assert.match(value, hex);
   assert.equal(receipt.evidence.publicationReceiptSha256, policy.publicationReceiptSha256);
   assert.deepEqual(receipt.evidence, context.reviewedEvidence);
+  const observedAt = time(context.observed.observedAt);
+  assert.ok(issued <= observedAt && observedAt <= now && now - observedAt <= 60000);
   // Exact projection comparison, not raw Docker inspect or secret config.
   assert.deepEqual(context.observed, {
     operationId: receipt.operationId,
+    observedAt: context.observed.observedAt,
     previous,
     candidate,
     rehearsalVolumeIdentitySha256: receipt.rehearsalVolumeIdentitySha256,
