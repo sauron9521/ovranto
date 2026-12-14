@@ -13,12 +13,26 @@ import { accountQueryKeys, createMobileQueryClient } from '@/shared/api/query-cl
 
 vi.mock('@/features/auth', () => ({ useAuth: vi.fn() }));
 
+const haptic = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('expo-haptics', () => ({
+  notificationAsync: haptic,
+  NotificationFeedbackType: { Success: 'success' },
+}));
 const patch = vi.fn();
 const signOut = vi.fn();
 const accountId = 'athlete-1';
 const workoutId = 'workout-1';
 const setId = 'set-1';
-const payload = { setId, body: { status: 'SKIPPED' as const } };
+const payload = { setId, body: { status: 'SKIPPED' as const, expectedRevision: 2 } };
+const original = { id: setId, workoutExerciseId: 'exercise', revision: 2, status: 'PENDING' };
+const saved = { ...original, status: 'SKIPPED', revision: 3 };
+const detailKey = accountQueryKeys.workoutDetail(accountId, workoutId);
+const workout = (set: typeof original) => ({
+  id: workoutId,
+  athleteId: accountId,
+  status: 'IN_PROGRESS',
+  exercises: [{ id: 'exercise', sets: [set, { ...original, id: 'sibling' }] }],
+});
 
 async function harness({
   read = async () => ({ status: 'COMPLETED' }),
@@ -30,7 +44,7 @@ async function harness({
   const client = createMobileQueryClient();
   const key = accountQueryKeys.workoutDetail(accountId, workoutId);
   if (seedAccount) client.setQueryData(accountQueryKeys.me(accountId), { id: accountId });
-  client.setQueryData(key, { status: 'PENDING' });
+  client.setQueryData(key, workout(original));
   const get = vi.fn(read);
   const observer = new QueryObserver(client, {
     queryKey: key,
@@ -48,7 +62,8 @@ async function harness({
   const unsubscribe = observer.subscribe(() => undefined);
   vi.mocked(useAuth).mockReturnValue({
     account: { id: accountId },
-    getApi: () => ({ PATCH: patch }),
+    capabilities: { athlete: true, admin: false, trainer: false },
+    getScopedApi: (current: () => boolean) => (current() ? { PATCH: patch } : null),
     signOut,
   } as unknown as ReturnType<typeof useAuth>);
   const wrapper = ({ children }: PropsWithChildren) => (
@@ -86,6 +101,236 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
   });
   afterEach(() => {
     onlineManager.setOnline(true);
+  });
+
+  it.each([200, 401, 503])(
+    'ignores late HTTP %i after unmount and same-account sign-in',
+    async (status) => {
+      const h = await harness();
+      let release!: (value: unknown) => void;
+      patch.mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      let request!: Promise<unknown>;
+      await act(async () => {
+        request = h.result.current.mutateAsync(payload).catch(() => null);
+      });
+      expect(patch).toHaveBeenCalledOnce();
+      await h.unmount();
+      h.client.clear();
+      h.client.setQueryData(accountQueryKeys.me(accountId), { id: accountId });
+      const fresh = workout({ ...original, revision: 4, status: 'COMPLETED' });
+      h.client.setQueryData(detailKey, fresh);
+      release({ response: { status }, data: status === 200 ? saved : undefined });
+      await request;
+      expect(signOut).not.toHaveBeenCalled();
+      expect(h.client.getQueryData(detailKey)).toEqual(fresh);
+      expect(h.client.getQueryState(detailKey)?.isInvalidated).toBe(false);
+      expect(h.get).not.toHaveBeenCalled();
+      expect(haptic).not.toHaveBeenCalled();
+      h.client.clear();
+    },
+  );
+
+  it.each([
+    { id: 'sibling' },
+    { workoutExerciseId: 'other' },
+    { revision: 2 },
+    { revision: 4 },
+    { status: 'COMPLETED' },
+  ])('verifies a mismatched receipt via GET only %#', async (change) => {
+    const h = await harness({ read: async () => workout(original) });
+    try {
+      patch.mockResolvedValueOnce({ response: { status: 200 }, data: { ...saved, ...change } });
+      expect(await submit(h.result)).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
+      expect(h.get).toHaveBeenCalledOnce();
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.client.getQueryData(detailKey)).toEqual(workout(original));
+      expect(haptic).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('honors an HTTP-date instead of the fallback', async () => {
+    const h = await harness();
+    try {
+      const date = new Date(Date.now() + 123000).toUTCString();
+      patch.mockResolvedValueOnce({
+        response: { status: 429, headers: new Headers({ 'Retry-After': date }) },
+      });
+      const error = (await submit(h.result)) as WorkoutSetRateLimitError;
+      expect(error.retryAfterSeconds).toBeGreaterThan(120);
+      expect(error.retryAfterSeconds).toBeLessThanOrEqual(123);
+    } finally {
+      await h.dispose();
+    }
+  });
+  it.each(['SKIPPED', 'COMPLETED'] as const)(
+    'acknowledges exactly the requested %s result',
+    async (status) => {
+      const h = await harness();
+      const receipt = { ...saved, status };
+      patch.mockResolvedValueOnce({ response: { status: 200 }, data: receipt });
+      try {
+        await act(async () => {
+          await expect(
+            h.result.current.mutateAsync({ setId, body: { status, expectedRevision: 2 } }),
+          ).resolves.toEqual(receipt);
+        });
+        expect(patch).toHaveBeenCalledOnce();
+        expect(h.client.getQueryData(detailKey)).toEqual(workout(receipt));
+        expect(h.get).not.toHaveBeenCalled();
+        expect(haptic).toHaveBeenCalledOnce();
+      } finally {
+        await h.dispose();
+      }
+    },
+  );
+
+  it.each([401, 403, 409] as const)(
+    'handles current HTTP %i without an automatic GET',
+    async (status) => {
+      const h = await harness();
+      try {
+        h.client.setQueryData(accountQueryKeys.workoutDetailRead(accountId, workoutId), 7);
+        patch.mockResolvedValueOnce({ response: { status } });
+        const e = await submit(h.result);
+        expect(e).toMatchObject(
+          status === 401
+            ? { code: 'expired' }
+            : status === 403
+              ? { code: 'forbidden' }
+              : { code: 'conflict', readVersionAtFailure: 7 },
+        );
+        expect(signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+        expect(h.get).not.toHaveBeenCalled();
+        expect(haptic).not.toHaveBeenCalled();
+      } finally {
+        await h.dispose();
+      }
+    },
+  );
+
+  it.each([
+    ['invalid', 60],
+    ['9999999', 86400],
+    ['15', 15],
+  ] as const)('bounds Retry-After %s', async (header, seconds) => {
+    const h = await harness();
+    try {
+      patch.mockResolvedValueOnce({
+        response: { status: 429, headers: new Headers({ 'Retry-After': header }) },
+      });
+      expect(await submit(h.result)).toMatchObject({ retryAfterSeconds: seconds });
+      expect(h.get).not.toHaveBeenCalled();
+      expect(patch).toHaveBeenCalledOnce();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it.each([{ athleteId: 'other' }, { id: 'other' }, { status: 'COMPLETED' }, workout(saved)])(
+    'rejects a stale cached target before dispatch %#',
+    async (change) => {
+      const h = await harness();
+      try {
+        h.client.setQueryData(detailKey, { ...workout(original), ...change });
+        expect(await submit(h.result)).toMatchObject({ code: 'conflict' });
+        expect(patch).not.toHaveBeenCalled();
+        expect(h.get).not.toHaveBeenCalled();
+      } finally {
+        await h.dispose();
+      }
+    },
+  );
+
+  it('does not downgrade a newer result that arrived during the PATCH', async () => {
+    const latest = workout({ ...original, status: 'COMPLETED', revision: 4 });
+    const h = await harness({ read: async () => latest });
+    try {
+      patch.mockImplementationOnce(async () => {
+        h.client.setQueryData(detailKey, latest);
+        return { response: { status: 200 }, data: saved };
+      });
+      expect(await submit(h.result)).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
+      expect(h.client.getQueryData(detailKey)).toEqual(latest);
+      expect(haptic).not.toHaveBeenCalled();
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).toHaveBeenCalledOnce();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('stops reconciliation when the account marker is replaced while cancelling reads', async () => {
+    const h = await harness();
+    try {
+      patch.mockRejectedValueOnce(new Error('lost'));
+      const cancel = h.client.cancelQueries.bind(h.client);
+      vi.spyOn(h.client, 'cancelQueries').mockImplementationOnce(async (options) => {
+        await cancel(options);
+        const marker = accountQueryKeys.me(accountId);
+        h.client.removeQueries({ queryKey: marker, exact: true });
+        h.client.setQueryData(marker, { id: accountId });
+      });
+      await submit(h.result);
+      expect(h.client.getQueryState(detailKey)?.isInvalidated).toBe(false);
+      expect(h.get).not.toHaveBeenCalled();
+      expect(patch).toHaveBeenCalledOnce();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('never sends an offline press if the connection returns before mutation execution', async () => {
+    const h = await harness();
+    try {
+      await act(async () => {
+        onlineManager.setOnline(false);
+        const request = h.result.current.mutateAsync(payload);
+        onlineManager.setOnline(true);
+        await expect(request).rejects.toMatchObject({ code: 'offline' });
+      });
+      expect(patch).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+  it('accepts a matching read that settled ahead of the PATCH receipt', async () => {
+    const h = await harness();
+    try {
+      patch.mockImplementationOnce(async () => {
+        h.client.setQueryData(detailKey, workout(saved));
+        return { response: { status: 200 }, data: saved };
+      });
+      expect(await submit(h.result)).toBeUndefined();
+      expect(haptic).toHaveBeenCalledOnce();
+      expect(h.get).not.toHaveBeenCalled();
+      expect(h.client.getQueryData(detailKey)).toEqual(workout(saved));
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('does not dispatch a delayed submit after the same account signs in again', async () => {
+    const h = await harness();
+    try {
+      const previous = h.result.current;
+      const marker = accountQueryKeys.me(accountId);
+      h.client.removeQueries({ queryKey: marker, exact: true });
+      h.client.setQueryData(marker, { id: accountId });
+      await h.rerender(undefined);
+      await act(async () => {
+        await expect(previous.mutateAsync(payload)).rejects.toMatchObject({ code: 'session' });
+      });
+      expect(patch).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
   });
 
   it('a lost response checks GET once and never automatically repeats PATCH', async () => {
@@ -157,14 +402,14 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
     }
   });
 
-  it('a lost response after sign-out cannot issue a private GET', async () => {
+  it('refuses both PATCH and GET without a verified account', async () => {
     patch.mockRejectedValue(new TypeError('response lost'));
     const h = await harness({ seedAccount: false });
     try {
       const error = await submit(h.result);
-      expect(error).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
+      expect(error).toMatchObject({ code: 'session' });
       expect(h.get).not.toHaveBeenCalled();
-      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).not.toHaveBeenCalled();
     } finally {
       await h.dispose();
     }

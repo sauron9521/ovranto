@@ -222,6 +222,19 @@ offline write queue or a device-level E2E acceptance claim.
 
 ### Ambiguous workout-set writes: lost PATCH response (#324 follow-up)
 
+Set writes require a verified athlete and an active workout containing the
+requested set at its expected revision. The scoped client checks the session
+during token retrieval. A response from a previous session cannot sign out a
+replacement session, update its cache or initiate reconciliation, even if the
+same account signs in again. Success requires matching set and exercise IDs,
+the requested status and exactly one revision increment. A mismatched receipt
+uses the same GET-only verification as a lost response.
+
+HTTP 409 leaves writes blocked on the current screen until a newer detail GET
+succeeds. The explicit verification button remains available after a failed
+read. HTTP 429 pauses the row using Retry-After seconds or an HTTP date
+(default 60 seconds, capped at one day). Expiry only enables a manual action.
+
 A rejected HTTP 409/429 and an offline **preflight** are definitive failures:
 no automatic GET reconciliation is needed for a request that the server rejected
 or that the client never sent. Once a PATCH has been attempted, however, a

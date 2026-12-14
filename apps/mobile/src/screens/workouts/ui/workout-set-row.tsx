@@ -106,6 +106,8 @@ export function WorkoutSetRow(
     submitting,
     limited,
     uncertainWriteUnverified,
+    conflict,
+    submitDisabled,
     writingBlocked,
     saving,
     savingDisabled,
@@ -263,8 +265,8 @@ export function WorkoutSetRow(
             <Pressable
               testID={`set-complete-${set.id}`}
               accessibilityRole="button"
-              disabled={savingDisabled}
-              accessibilityState={{ disabled: savingDisabled, busy: saving }}
+              disabled={submitDisabled}
+              accessibilityState={{ disabled: submitDisabled, busy: saving }}
               style={[styles.button, savingDisabled && styles.disabled]}
               onPress={() => void saveCompleted()}
             >
@@ -275,8 +277,8 @@ export function WorkoutSetRow(
             <Pressable
               testID={`set-skip-${set.id}`}
               accessibilityRole="button"
-              disabled={savingDisabled}
-              accessibilityState={{ disabled: savingDisabled, busy: saving }}
+              disabled={submitDisabled}
+              accessibilityState={{ disabled: submitDisabled, busy: saving }}
               style={[styles.secondary, savingDisabled && styles.disabled]}
               onPress={() => void skipSet()}
             >
@@ -297,7 +299,7 @@ export function WorkoutSetRow(
           ) : null}
         </>
       ) : null}
-      {uncertainWriteUnverified ? (
+      {uncertainWriteUnverified && !conflict ? (
         <Text accessibilityRole="alert" testID={`set-uncertain-${set.id}`} style={styles.error}>
           {t('unverified')}
         </Text>
@@ -309,7 +311,7 @@ export function WorkoutSetRow(
       ) : null}
       {saving ? <ActivityIndicator accessibilityLabel={t('savingLabel')} /> : null}
       {errorMessage !== null ? (
-        <Text accessibilityRole="alert" style={styles.error}>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
           {t(errorMessage)}
         </Text>
       ) : null}

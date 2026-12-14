@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
+import { onlineManager } from '@tanstack/react-query';
 import { Keyboard } from 'react-native';
 
 import {
@@ -23,6 +24,7 @@ export type WorkoutSetRowOptions = {
   workoutId: string;
   set: WorkoutSet;
   editable: boolean;
+  online?: boolean;
   reconciling?: boolean;
   canonicalSnapshotAt?: number;
   canonicalReadVersion?: number;
@@ -38,6 +40,7 @@ export function useWorkoutSetRow({
   workoutId,
   set,
   editable,
+  online = true,
   reconciling = false,
   canonicalSnapshotAt,
   canonicalReadVersion = 0,
@@ -96,7 +99,10 @@ export function useWorkoutSetRow({
 
   const captureWriteFailure = (error: unknown, previousSnapshotAt: number) => {
     captureRateLimit(error);
-    if (error instanceof WorkoutSetOutcomeUnknownError && !error.canonicalStateVerified) {
+    if (
+      (error instanceof WorkoutSetOutcomeUnknownError && !error.canonicalStateVerified) ||
+      (error instanceof WorkoutSetRequestError && error.code === 'conflict')
+    ) {
       const required = Math.max(previousSnapshotAt, error.readVersionAtFailure);
       setUnverifiedReadVersion(required);
       return required;
@@ -116,6 +122,8 @@ export function useWorkoutSetRow({
       submitLock.current ||
       mutation.isPending ||
       !editable ||
+      !online ||
+      !onlineManager.isOnline() ||
       !isEditing ||
       limited ||
       writingBlocked
@@ -158,6 +166,8 @@ export function useWorkoutSetRow({
       submitLock.current ||
       mutation.isPending ||
       !editable ||
+      !online ||
+      !onlineManager.isOnline() ||
       !isEditing ||
       limited ||
       writingBlocked
@@ -198,18 +208,18 @@ export function useWorkoutSetRow({
     setEditing(false);
     onEditEnd?.(set.id);
   };
-  const errorMessage = mutation.isError
-    ? mutation.error instanceof WorkoutSetOutcomeUnknownError &&
-      (mutation.error.canonicalStateVerified ||
-        (unverifiedReadVersion !== null && !uncertainWriteUnverified))
-      ? 'verified'
-      : mutation.error instanceof WorkoutSetRequestError
-        ? mutation.error.code
-        : mutation.error instanceof WorkoutSetOutcomeUnknownError ||
-            mutation.error instanceof WorkoutSetRateLimitError
-          ? null
-          : 'failed'
-    : null;
+  const conflict =
+    mutation.error instanceof WorkoutSetRequestError && mutation.error.code === 'conflict';
+  const verified = unverifiedReadVersion !== null && !uncertainWriteUnverified;
+  function failureMessage() {
+    const { error, isError } = mutation;
+    if (!isError || error instanceof WorkoutSetRateLimitError) return null;
+    if (error instanceof WorkoutSetOutcomeUnknownError)
+      return error.canonicalStateVerified || verified ? 'verified' : null;
+    if (error instanceof WorkoutSetRequestError)
+      return conflict && verified ? 'verified' : error.code;
+    return 'failed';
+  }
 
   return {
     visibleSet,
@@ -219,6 +229,8 @@ export function useWorkoutSetRow({
     submitting,
     limited,
     uncertainWriteUnverified,
+    conflict,
+    submitDisabled: savingDisabled || !online,
     writingBlocked,
     saving,
     savingDisabled,
@@ -231,6 +243,6 @@ export function useWorkoutSetRow({
       setEditing(true);
     },
     cancelEditing,
-    errorMessage,
+    errorMessage: failureMessage(),
   };
 }

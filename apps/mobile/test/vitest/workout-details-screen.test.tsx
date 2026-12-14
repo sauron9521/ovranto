@@ -538,6 +538,50 @@ describe('WorkoutDetailsScreen (real React Native renderer)', () => {
     expect(view.getByTestId('workout-status-action').props.accessibilityState.disabled).toBe(false);
   });
 
+  it('does not offer set editing for an unrelated active workout', async () => {
+    prepareWorkout('IN_PROGRESS', 'PENDING');
+    const query = vi.mocked(useWorkoutDetailsQuery);
+    const active = query('workout-123');
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    const row = () => vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0];
+    expect(row().editable).toBe(true);
+    for (const patch of [{ id: 'other' }, { athleteId: 'another-athlete' }]) {
+      query.mockReturnValue({ ...active, data: { ...active.data!, ...patch } } as typeof active);
+      await view.rerender(<WorkoutDetailsScreen id="workout-123" />);
+      expect(row().editable).toBe(false);
+    }
+  });
+
+  it('keeps a read-only retry accessible after a failed set verification', async () => {
+    prepareWorkout('IN_PROGRESS', 'PENDING');
+    const page = () => (
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutDetailsScreen id="workout-123" />
+      </IntlProvider>
+    );
+    const view = await render(page());
+    const row = vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0];
+    await act(async () => {
+      row.onWriteStart?.('set-1');
+      row.onWriteSettled?.('set-1', 5);
+    });
+    const query = vi.mocked(useWorkoutDetailsQuery);
+    query.mockReturnValue({
+      ...query('workout-123'),
+      isError: true,
+      error: new Error('private detail'),
+    } as ReturnType<typeof useWorkoutDetailsQuery>);
+    await view.rerender(page());
+    expect(view.queryByText('private detail')).toBeNull();
+    expect(view.getByText(/Could not check the workout/)).toBeTruthy();
+    await act(async () => onlineManager.setOnline(false));
+    expect(view.getByTestId('workout-verify-sets').props.accessibilityState.disabled).toBe(true);
+    await act(async () => onlineManager.setOnline(true));
+    await fireEvent.press(view.getByRole('button', { name: 'Check set results' }));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('starts the rest timer on a new confirmed set event and leaves progress derived from server data', async () => {
     prepareWorkout('IN_PROGRESS', 'PENDING');
     const view = await render(<WorkoutDetailsScreen id="workout-123" />);
