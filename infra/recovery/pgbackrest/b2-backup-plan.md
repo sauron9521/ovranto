@@ -159,3 +159,62 @@ not injected: a later bounded separate test must establish the
 writer-fencing and capacity response without endangering a live host.
 No current staging database, credentials, storage, archive settings or
 timers are used or modified.
+
+## VPS09b — read-only WAL and disk health observer
+
+The opt-in collector `scripts/monitoring-pgbackrest-health.mjs` reads
+the actual PostgreSQL archive-status directory and filesystem statistics.
+It counts pending WAL markers, calculates their oldest age and measures
+the minimum available bytes on PGDATA and WAL filesystems. Symlinked
+directories, unexpected ready markers, unreadable data or concurrent
+marker removal produce an unknown local observation. It does not read
+WAL contents or modify PostgreSQL.
+
+The operator must bind the reviewed real PGDATA path and trusted input
+report to the same admitted staging cluster and candidate. The collector
+does not discover container identity or independently authenticate the
+report. Use a dedicated restricted operator identity, read-only access
+to the reviewed directory and write access only to the textfile
+collector directory. Do not relax live PGDATA permissions or give the
+monitor Docker socket access or database credentials.
+
+Feed a bounded, sanitized JSON report through stdin. The report profile
+is `staging-pgbackrest-operator-observation`. Required fields:
+
+- candidateRef and observedAt, bound to the actual runtime;
+- lastVerifiedBackupAt, lastVerifiedArchiveProbeAt and repositoryCheckPassed;
+- currentArchiver and previousArchiver, each with observedAt,
+  clusterIdentitySha256, statsResetAt and failedCount.
+
+All timestamps use canonical UTC ISO-8601 with milliseconds.
+A separately reviewed reporter must obtain actual pg_stat_archiver
+observations and verified remote archive evidence. A missing baseline,
+reset, changed cluster identity, counter decrease, future timestamp or
+stale sample is unknown. The reporter must not fabricate a reset
+timestamp when PostgreSQL reports null. The collector does not
+perform a remote probe, switch WAL or run backup.
+
+Set the absolute reviewed PGDATA path in PGBACKREST_MONITOR_PGDATA
+and the absolute output filename ending in
+`ovranto_staging_pgbackrest.prom` in PGBACKREST_MONITOR_TEXTFILE.
+On the authorized operator host, after the separate rollout approval:
+
+```sh
+node scripts/monitoring-pgbackrest-health.mjs < private-observation.json
+```
+
+The collector uses the existing atomic textfile writer, exports only
+fixed unlabeled numeric gauges and reports unhealthy on missing
+evidence. Unknown numeric observations are -1. It returns nonzero
+on unhealthy or failed publication. Never export paths, credentials,
+cluster identifiers, WAL filenames or raw backup reports.
+
+The separate opt-in Prometheus rules
+`ops/monitoring/pgbackrest-health.rules.yml` cover unhealthy, missing
+and stale observations, WAL backlog and disk pressure. They assume one
+reviewed staging collector; multi-target alert routing and independent
+exporter availability need separate configuration. The existing logical
+backup metrics and rules are unchanged. CI tests alert firing with
+synthetic time series; actual alert delivery, reporter integration,
+permissions, scheduling and B2 probes remain unverified. No timer,
+service, live collector or automatic write fence is installed.
