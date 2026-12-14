@@ -81,7 +81,9 @@ test('publication never authorizes inventory completion, deletion or private cop
   ]) {
     assert.throws(() => validate(fixture(), { ...record, [key]: true }));
   }
-  assert.throws(() => validate(fixture(), { ...record, registryDigest: record.runtimeConfigDigest }));
+  assert.throws(() =>
+    validate(fixture(), { ...record, registryDigest: record.runtimeConfigDigest }),
+  );
   assert.throws(() => validate(fixture(), record, { ...security, publicationAllowed: false }));
   assert.throws(() =>
     validate(fixture(), record, {
