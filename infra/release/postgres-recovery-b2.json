@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "profile": "staging-pgbackrest-b2-planning",
+  "status": "HOLD",
+  "repository": "sauron9521/ovranto",
+  "provider": "backblaze-b2-s3",
+  "candidateRef": "ghcr.io/sauron9521/ovranto-postgres-recovery@sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
+  "postgresMajor": 17,
+  "pgbackrestVersion": "2.58.0",
+  "stanza": "ovranto-staging",
+  "repositoryPath": "/ovranto/staging/postgres",
+  "cipher": "aes-256-cbc",
+  "transport": "TLS_VERIFIED",
+  "archiveMode": "SYNCHRONOUS",
+  "archiveTimeoutSeconds": 300,
+  "backupScheduleProposal": {
+    "timeZone": "UTC",
+    "full": "Sun 02:00",
+    "differential": "Mon-Sat 02:00"
+  },
+  "retention": "HOLD_ALL",
+  "automaticExpire": false,
+  "targets": {
+    "rpoSeconds": 3600,
+    "rtoSeconds": 14400
+  },
+  "healthThresholdProposal": {
+    "maxBackupAgeSeconds": 93600,
+    "maxProbeAgeSeconds": 900,
+    "maxWalReadyAgeSeconds": 600,
+    "minFreeBytes": 10737418240
+  },
+  "activationAuthorized": false,
+  "archiveChangeAuthorized": false,
+  "retentionDeletionAuthorized": false,
+  "productionAuthorized": false,
+  "betaAuthorized": false
+}
