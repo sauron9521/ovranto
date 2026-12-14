@@ -1,6 +1,10 @@
 # Default deny. Keep only workspace manifests and the Admin Web build graph.
 **
 !package.json
+!infra/
+infra/**
+!infra/release/
+!infra/release/runtime-package-managers.sh
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !apps

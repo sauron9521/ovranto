@@ -183,3 +183,56 @@ retirement require separate review. No report is an executable deletion
 list. Owner approval, independent evidence readback, live consumers,
 OCI referrers/blobs and registry changes remain explicit blockers.
 No deletion endpoint, apply flag, credential expansion or schedule.
+
+## SEC01 — final image package-manager removal
+
+The signed full-stack publisher run
+[49409474289](https://github.com/sauron9521/ovranto/actions/runs/49409474289)
+and AUTHZ candidate publisher
+[49415794180](https://github.com/sauron9521/ovranto/actions/runs/49415794180)
+for source `b82c819a83f1ebbe7cd1095bd2e0920841624ea6` show 28 High
+findings in the inherited global npm tree (tar 7.5.22: 22; undici
+6.28.0: 4; brace-expansion 5.0.9: 2). SPDX source paths and inspection
+of the exact signed candidate filesystem locate those package manifests
+under `/usr/local/lib/node_modules/npm/node_modules/`, not the deployed
+API dependency tree. This does not determine Node's embedded undici
+vulnerability status or prove exploitability.
+
+All five application Dockerfiles (six final targets including API
+migrate) now run the same explicitly allowlisted, read-only build-context
+helper to strip npm/npx, Corepack, pnpm/pnpx and Yarn/yarnpkg paths from
+the final official Node Debian base filesystem. Builders retain their
+existing package tooling and frozen install. Application dependency
+trees, Node binary/alias, Node entrypoint, Prisma CLI, CMD, health checks,
+non-root users and the pinned Debian/Node base digest are unchanged.
+The helper fails closed if the listed global tools or directories remain.
+Only the helper enters the default-deny Docker contexts; no extra
+infrastructure files are copied. The helper is not persisted in images.
+
+Verify a newly built final image without network, privileged access or
+writes to its root filesystem:
+
+```sh
+bash infra/release/verify-runtime-package-managers.sh "$IMAGE"
+```
+
+The full-stack builder runs this check on all six new images, then the
+independent archive verification job repeats it after loading the exact
+archive. Existing historical publisher/receipt/rollback verification
+contracts are not retroactively changed. A new AUTHZ candidate derived
+from the new runtime inherits the removed paths. No existing signed
+digest is mutated. File removal creates OCI whiteouts: earlier inherited
+layers still contain bytes, so this is removal from the merged runnable
+filesystem, not a claim of layer-byte elimination or smaller downloads.
+
+Local contract checks cover all six stages, the exact helper and
+context allowlists, retained build tooling, independent archive check
+and unchanged historical publisher. The API Docker contracts and all
+five context-allowlist fixture builds pass. Fresh release builds,
+SBOM/Grype scans and security review must verify the reduction on
+the actual new images; do not subtract findings from a scanner report
+or mark a CVE fixed from the filesystem check alone. Base OS security
+refresh, migration-only dependency/engine review and individual residual
+High findings are separate follow-ups. Rebuild/sign/publish only with
+the next exact-source owner approval; staging deployment and cutover
+remain HOLD.
