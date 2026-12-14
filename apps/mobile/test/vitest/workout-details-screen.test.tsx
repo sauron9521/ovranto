@@ -17,13 +17,20 @@ import { usePreviousSetHints } from '@/features/workouts/model/previous-set-hint
 import { WorkoutSetRow } from '@/screens/workouts/ui/workout-set-row';
 import { WorkoutDetailsScreen } from '@/screens/workouts/ui/workout-details-screen';
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock('expo-router', () => ({
+  useRouter: () => ({ push }),
   useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
 }));
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), signOut: vi.fn(), copy: vi.fn(), save: vi.fn() }));
 vi.mock('@/features/auth', () => ({
-  useAuth: () => ({ getScopedApi: () => api, signOut: api.signOut }),
+  useAuth: () => ({
+    account: { id: 'athlete-a' },
+    capabilities: { athlete: true, trainer: false, admin: false },
+    getScopedApi: () => api,
+    signOut: api.signOut,
+  }),
 }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: api.copy }));
 vi.mock('@/shared/lib/save-export', () => ({ saveExport: api.save }));
@@ -640,7 +647,26 @@ describe('single workout export', () => {
     prepareWorkout(status);
     const view = await render(<WorkoutDetailsScreen id="workout-123" />);
     expect(view.queryByText('Експорт результатів')).toBeNull();
+    expect(view.queryByTestId('workout-repeat')).toBeNull();
     expect(api.GET).not.toHaveBeenCalled();
+  });
+  it('navigates to the builder with only a workout id for the current athlete', async () => {
+    prepareWorkout('IN_PROGRESS');
+    const query = vi.mocked(useWorkoutDetailsQuery);
+    const current = query('workout-123');
+    const data = { ...current.data!, status: 'COMPLETED' as const };
+    query.mockReturnValue({ ...current, data } as typeof current);
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    await fireEvent.press(view.getByText('Повторити тренування'));
+    expect(push).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/workouts/new',
+      params: { repeatFrom: 'workout-123' },
+    });
+    expect(api.GET).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+    query.mockReturnValue({ ...current, data: { ...data, athleteId: 'other' } } as typeof current);
+    await view.rerender(<WorkoutDetailsScreen id="workout-123" />);
+    expect(view.queryByTestId('workout-repeat')).toBeNull();
   });
   it('requires an explicit preview, then copies, shares or saves only the exported payload', async () => {
     const share = vi

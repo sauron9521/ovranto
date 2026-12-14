@@ -4,6 +4,7 @@ import { useExercisesQuery } from './exercises-query';
 
 export type ExercisePickerOptions = {
   selectedId: string;
+  fallbackName?: string;
   disabled?: boolean;
   onSelect: (id: string) => void;
 };
@@ -16,6 +17,7 @@ type RememberedSelection = {
 /** Coordinates the modal, debounced query and controlled exercise selection. */
 export function useExercisePicker({
   selectedId,
+  fallbackName,
   disabled = false,
   onSelect,
 }: ExercisePickerOptions) {
@@ -47,7 +49,7 @@ export function useExercisePicker({
 
   const selectedName = selectedId
     ? (entries.find((exercise) => exercise.id === selectedId)?.name ??
-      (remembered?.id === selectedId ? remembered.name : 'Вправу обрано'))
+      (remembered?.id === selectedId ? remembered.name : fallbackName || 'Вправу обрано'))
     : null;
   const visibleEntries = isSearching || initialError ? [] : entries;
 

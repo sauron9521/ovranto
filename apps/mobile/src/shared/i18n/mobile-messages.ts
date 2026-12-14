@@ -222,6 +222,23 @@ const navigationMessages = {
     uk: 'Підказки з останнього силового тренування, без зміни введених значень. Лише на цьому пристрої.',
     en: 'Hints from the last strength workout, without changing entered values. On this device only.',
   },
+  'mobile.workout.repeat': { uk: 'Повторити тренування', en: 'Repeat workout' },
+  'mobile.planning.repeatHint': {
+    uk: 'Перевірте план перед створенням. Пропущені підходи залишилися в плані. Результати, нотатки й дату не перенесено.',
+    en: 'Review the plan before creating a workout. Skipped sets are included. Results, notes and dates are left out.',
+  },
+  'mobile.planning.repeatMissing': {
+    uk: 'Щоб повторити тренування, відкрийте його знову в історії.',
+    en: 'Reopen the completed workout in your history to repeat it.',
+  },
+  'mobile.planning.repeatDraft': {
+    uk: 'Спочатку перевірте збережену чернетку. Після цього знову відкрийте тренування в історії.',
+    en: 'Review the existing draft first. Then reopen the workout in your history.',
+  },
+  'mobile.planning.manageDraft': { uk: 'Перейти до чернетки', en: 'Manage draft' },
+  'mobile.planning.WARMUP': { uk: 'Розминка', en: 'Warm-up' },
+  'mobile.planning.DROP_SET': { uk: 'Дроп-сет', en: 'Drop set' },
+  'mobile.planning.AMRAP': { uk: 'AMRAP', en: 'AMRAP' },
   'mobile.planning.title': { uk: 'Назва', en: 'Title' },
   'mobile.planning.titleLabel': { uk: 'Назва тренування', en: 'Workout title' },
   'mobile.planning.titleHint': { uk: 'Тренування грудей', en: 'Chest workout' },

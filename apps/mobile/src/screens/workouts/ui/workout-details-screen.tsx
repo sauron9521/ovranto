@@ -1,4 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
+import { useRouter } from 'expo-router';
+import { useAuth } from '@/features/auth';
+import { hasAthleteAccess } from '@/features/auth/capabilities';
 import { useIntl } from 'react-intl';
 import { onlineManager } from '@tanstack/react-query';
 import {
@@ -82,6 +85,8 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
   const styles = useStyles();
   const intl = useIntl();
   const t = (key: string) => intl.formatMessage({ id: `mobile.workout.${key}` });
+  const router = useRouter();
+  const { account, capabilities } = useAuth();
   const online = useSyncExternalStore(subscribeOnline, getOnline, getOnline);
   const {
     details,
@@ -161,12 +166,28 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
             workout.id === id &&
             accountId &&
             workout.athleteId === accountId && (
-              <WorkoutResultExport
-                key={exportKey + intl.locale}
-                owner={accountId}
-                id={id}
-                onDenied={() => setDenied(exportKey)}
-              />
+              <>
+                {account?.id === accountId &&
+                  hasAthleteAccess(capabilities) &&
+                  workout.exercises.length > 0 && (
+                    <Pressable
+                      testID="workout-repeat"
+                      accessibilityRole="button"
+                      onPress={() =>
+                        router.push({ pathname: '/workouts/new', params: { repeatFrom: id } })
+                      }
+                      style={styles.button}
+                    >
+                      <Text style={styles.buttonText}>{t('repeat')}</Text>
+                    </Pressable>
+                  )}
+                <WorkoutResultExport
+                  key={exportKey + intl.locale}
+                  owner={accountId}
+                  id={id}
+                  onDenied={() => setDenied(exportKey)}
+                />
+              </>
             )}
           {workout.status === 'PLANNED' ? (
             <WorkoutTitleEditor

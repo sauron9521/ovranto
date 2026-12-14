@@ -51,7 +51,8 @@ test('create route is protected and mutation only navigates after success', () =
   const model = read('../src/features/workouts/model/workout-create.ts');
   assert.match(layout, /name="workouts\/new"/);
   assert.ok(layout.includes('<Stack.Protected guard={hasAthleteAccess(capabilities)}>'));
-  assert.match(screen, /useCreateWorkoutForm\(lifecycle\)/);
+  assert.match(screen, /useCreateWorkoutForm\(lifecycle, repeat\?\.form\)/);
+  assert.ok(controller.includes("router.replace({ pathname: '/workouts/[id]', params: { id } })"));
   assert.match(controller, /await createWorkout\.mutateAsync/);
   assert.match(controller, /router\.back\(\)/);
   assert.match(model, /api\.POST\('\/v1\/workouts'/);

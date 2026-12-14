@@ -6,11 +6,20 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { getMobileMessages } from '@/shared/i18n/mobile-messages';
 import { OfflineDraftLifecycle } from '@/features/workouts/model/offline-draft-lifecycle';
 import type { EncryptedOfflineDraftStorage } from '@/features/workouts/model/encrypted-draft-storage-contract';
-import { createOfflineWorkoutDraft } from '@/features/workouts/lib/offline-workout-draft';
+import { accountQueryKeys } from '@/shared/api/query-client';
+import CreateWorkoutRoute from '@/app/workouts/new';
+import { buildMobileMultiWorkoutBody } from '@/features/workouts/lib/create-workout-schema';
+import {
+  createOfflineWorkoutDraft,
+  reserveWorkoutDraft,
+} from '@/features/workouts/lib/offline-workout-draft';
 
 import { useExercisesQuery } from '@/features/exercises/model/exercises-query';
 import { useCreateMultiMobileWorkout } from '@/features/workouts/model/workout-create';
-import { CreateWorkoutScreen } from '@/screens/workouts/ui/create-workout-screen';
+import {
+  CreateWorkoutScreen,
+  RepeatWorkoutScreen,
+} from '@/screens/workouts/ui/create-workout-screen';
 
 const back = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
@@ -24,7 +33,12 @@ vi.mock('@/features/auth', () => ({
   }),
 }));
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ back }) }));
+const replace = vi.hoisted(() => vi.fn());
+const params = vi.hoisted(() => vi.fn());
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ back, replace }),
+  useLocalSearchParams: params,
+}));
 vi.mock('@/features/exercises/model/exercises-query', () => ({
   useExercisesQuery: vi.fn(),
 }));
@@ -801,4 +815,214 @@ describe('Multi-exercise CreateWorkoutScreen (native)', () => {
       alert.mockRestore();
     }
   });
+});
+
+describe('Repeat from completed history', () => {
+  const id = 'aaaaaaaa-1111-4111-8111-000000000000';
+  const second = 'bbbbbbbb-1111-4111-8111-000000000000';
+  const key = accountQueryKeys.workoutDetail(ownerId, id);
+  const source = {
+    id,
+    athleteId: ownerId,
+    title: 'Intervals',
+    status: 'COMPLETED',
+    notes: 'private',
+    programAssignmentId: 'assignment',
+    scheduledAt: '2026-12-13T10:00:00Z',
+    exercises: [
+      {
+        exerciseId: second,
+        exerciseNameSnapshot: 'Bike',
+        notes: 'coach notes',
+        sets: [
+          {
+            setType: 'WARMUP',
+            status: 'SKIPPED',
+            plannedDurationSeconds: 60,
+            plannedDistanceMeters: '0',
+            restSeconds: 0,
+            actualDurationSeconds: 120,
+          },
+          {
+            setType: 'WORKING',
+            status: 'COMPLETED',
+            plannedDistanceMeters: '150.5',
+            actualDistanceMeters: '201',
+            targetRpe: '7.5',
+            targetRir: 0,
+            rpe: '9',
+            rir: 1,
+          },
+        ],
+      },
+      {
+        exerciseId,
+        exerciseNameSnapshot: 'Bench',
+        sets: [
+          {
+            setType: 'DROP_SET',
+            status: 'COMPLETED',
+            plannedReps: 8,
+            plannedWeightKg: '60.25',
+            actualReps: 7,
+            actualWeightKg: '65',
+            notes: 'private',
+            revision: 2,
+          },
+          { setType: 'AMRAP', status: 'COMPLETED', plannedReps: null, actualReps: 12 },
+        ],
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    params.mockReturnValue({ repeatFrom: id });
+    mutateAsync.mockResolvedValue('created');
+    prepare();
+  });
+
+  function open(client: QueryClient, lifecycle?: OfflineDraftLifecycle) {
+    return render(
+      <QueryClientProvider client={client}>
+        <IntlProvider locale="en" messages={getMobileMessages('en')}>
+          {lifecycle ? (
+            <RepeatWorkoutScreen sourceId={id} ownerId={ownerId} lifecycle={lifecycle} />
+          ) : (
+            <CreateWorkoutRoute />
+          )}
+        </IntlProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('prefills only the original plan and preserves edits and set types through explicit creation', async () => {
+    const client = new QueryClient();
+    client.setQueryData(key, source);
+    const view = await open(client);
+    expect(view.getByText('Bike')).toBeTruthy();
+    expect(view.getByText('Set 1 · Warm-up')).toBeTruthy();
+    expect(view.getByTestId('workout-plan-reps-1-1').props.value).toBe('');
+    expect(view.getByTestId('workout-plan-weightKg-1-0').props.value).toBe('60.25');
+    expect(mutateAsync).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId('create-workout-submit'));
+    expect(await view.findByText('Enter reps, time or distance.')).toBeTruthy();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    await fireEvent.changeText(view.getByTestId('workout-plan-reps-1-1'), '10');
+    await fireEvent.changeText(view.getByLabelText('Workout title'), 'New plan');
+    await fireEvent.press(view.getByLabelText('Move set 2 of exercise 2 up'));
+    await fireEvent.press(view.getByLabelText('Add 1 copy of set 1 in exercise 1'));
+    await fireEvent.press(view.getByTestId('create-workout-submit'));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
+    const warmup = {
+      setType: 'WARMUP',
+      plannedDurationSeconds: 60,
+      plannedDistanceMeters: 0,
+      restSeconds: 0,
+    };
+    expect(buildMobileMultiWorkoutBody(mutateAsync.mock.calls[0]![0])).toEqual({
+      title: 'New plan',
+      exercises: [
+        {
+          exerciseId: second,
+          sets: [
+            warmup,
+            warmup,
+            { setType: 'WORKING', plannedDistanceMeters: 150.5, targetRpe: 7.5, targetRir: 0 },
+          ],
+        },
+        {
+          exerciseId,
+          sets: [
+            { setType: 'AMRAP', plannedReps: 10 },
+            { setType: 'DROP_SET', plannedReps: 8, plannedWeightKg: 60.25 },
+          ],
+        },
+      ],
+    });
+    expect(source.exercises[0]!.sets).toHaveLength(2);
+    expect(source.title).toBe('Intervals');
+    expect(replace).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/workouts/[id]',
+      params: { id: 'created' },
+    });
+    expect(back).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null,
+    { athleteId: 'other' },
+    { id: 'other' },
+    { status: 'PLANNED' },
+    { status: 'CANCELLED' },
+    { status: 'IN_PROGRESS' },
+    { exercises: [] },
+  ])('rejects an unavailable or mismatched source %j', async (patch) => {
+    const client = new QueryClient();
+    if (patch) client.setQueryData(key, { ...source, ...patch });
+    const view = await open(client);
+    expect(view.getByRole('alert')).toBeTruthy();
+    expect(view.queryByTestId('create-workout-submit')).toBeNull();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('saves a repeat locally and restores the set types independently of the history cache', async () => {
+    const client = new QueryClient();
+    client.setQueryData(key, source);
+    const h = await draftHarness();
+    const view = await open(client, h.lifecycle);
+    await waitFor(() =>
+      expect(view.getByTestId('workout-draft-save').props.accessibilityState.disabled).toBe(false),
+    );
+    await fireEvent.changeText(view.getByTestId('workout-plan-reps-1-1'), '12');
+    await fireEvent.press(view.getByTestId('workout-draft-save'));
+    await view.findByTestId('workout-draft-send');
+    expect(JSON.parse(h.value!).schemaVersion).toBe(4);
+    expect(h.value).not.toContain('private');
+    expect(h.value).not.toContain('assignment');
+    await view.unmount();
+    const restored = await draftHarness(h.value);
+    const next = await renderScreen(restored.lifecycle, 'en');
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      await fireEvent.press(await next.findByTestId('workout-draft-restore'));
+      await confirmAlert();
+      expect(await next.findByText('Set 1 · Warm-up')).toBeTruthy();
+      expect(next.getByText('Set 1 · Drop set')).toBeTruthy();
+      expect(next.getByText('Set 2 · AMRAP')).toBeTruthy();
+      expect(next.getByTestId('workout-plan-reps-1-1').props.value).toBe('12');
+      expect(post).not.toHaveBeenCalled();
+      expect(mutateAsync).not.toHaveBeenCalled();
+    } finally {
+      alert.mockRestore();
+    }
+  });
+
+  it.each(['review', 'pending'])(
+    'does not overwrite an existing %s draft or issue a POST',
+    async (state) => {
+      const client = new QueryClient();
+      client.setQueryData(key, source);
+      const initial =
+        state === 'review'
+          ? persisted
+          : JSON.stringify(
+              reserveWorkoutDraft(
+                createOfflineWorkoutDraft(ownerId, storedForm),
+                'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              ),
+            );
+      const h = await draftHarness(initial);
+      const view = await open(client, h.lifecycle);
+      await fireEvent.press(await view.findByText('Manage draft'));
+      expect(replace).toHaveBeenCalledExactlyOnceWith('/workouts/new');
+      expect(view.queryByTestId('workout-draft-title-input')).toBeNull();
+      expect(h.value).toBe(initial);
+      expect(h.storage.write).not.toHaveBeenCalled();
+      expect(h.storage.remove).not.toHaveBeenCalled();
+      expect(post).not.toHaveBeenCalled();
+      expect(mutateAsync).not.toHaveBeenCalled();
+    },
+  );
 });
