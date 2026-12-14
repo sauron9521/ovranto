@@ -11,6 +11,7 @@ target="$root/target"
 config="$root/pgbackrest.conf"
 mkdir -p "$root/source-socket" "$root/target-socket" "$root/lock" "$root/log" "$root/spool"
 cleanup() {
+  chmod 700 /repo 2>/dev/null || true
   for dir in "$target" "$source"; do
     if [ -f "$dir/postmaster.pid" ]; then
       pg_ctl -D "$dir" -m immediate -w -t 15 stop >/dev/null 2>&1 || true
@@ -29,6 +30,8 @@ repo1-cipher-pass=$pass
 repo1-retention-full=2
 repo1-retention-archive=2
 repo1-retention-archive-type=full
+archive-async=n
+expire-auto=n
 lock-path=$root/lock
 log-path=$root/log
 spool-path=$root/spool
@@ -91,22 +94,63 @@ grep -Fq "unable to load info file" "$root/wrong-key.log"
 grep -Fq "/repo/backup/fixture/backup.info" "$root/wrong-key.log"
 echo wrong-key-rejected
 pbr info | grep -q 'status: ok'
+# Simulate loss of access to the encrypted repository while writes continue.
+# This is an actual pgBackRest repository I/O failure, not a mocked success.
+[ "$(stat -c '%a' /repo)" = 700 ]
+failures="$(src -c 'SELECT failed_count FROM pg_stat_archiver;')"
+chmod 000 /repo
 src -c "INSERT INTO fixture VALUES (2,'recover-me');"
 src -c "SELECT pg_create_restore_point('ovranto_encrypted_target');" >/dev/null
-src -c "UPDATE fixture SET value='later-change' WHERE id=1; INSERT INTO fixture VALUES (3,'after-target');"
 wal="$(src -c 'SELECT pg_walfile_name(pg_current_wal_insert_lsn());')"
 src -c 'SELECT pg_switch_wal();' >/dev/null
+src -c "UPDATE fixture SET value='later-change' WHERE id=1; INSERT INTO fixture VALUES (3,'after-target');"
+later_wal="$(src -c 'SELECT pg_walfile_name(pg_current_wal_insert_lsn());')"
+[ "$later_wal" != "$wal" ]
+src -c 'SELECT pg_switch_wal();' >/dev/null
+
+# The failing archiver must keep both completed segments in PGDATA.
 i=0
-while [ "$i" -lt 30 ] && [ "$(src -c "SELECT coalesce(last_archived_wal >= '$wal', false) FROM pg_stat_archiver;")" != t ]; do
+while [ "$i" -lt 90 ]; do
+  if [ "$(src -c 'SELECT failed_count FROM pg_stat_archiver;')" -gt "$failures" ] &&
+    [ -f "$source/pg_wal/archive_status/$wal.ready" ] &&
+    [ -f "$source/pg_wal/archive_status/$later_wal.ready" ]; then
+    break
+  fi
   i=$((i+1))
   sleep 1
 done
-[ "$i" -lt 30 ] || { echo 'Encrypted WAL archive did not complete' >&2; exit 1; }
+[ "$i" -lt 90 ] || { echo 'Repository failure/backlog not observed' >&2; exit 1; }
+for segment in "$wal" "$later_wal"; do
+  [ -s "$source/pg_wal/$segment" ]
+  [ ! -e "$source/pg_wal/archive_status/$segment.done" ]
+done
+first_sha="$(sha256sum "$source/pg_wal/$wal" | cut -d' ' -f1)"
+later_sha="$(sha256sum "$source/pg_wal/$later_wal" | cut -d' ' -f1)"
+echo WAL_OUTAGE_BACKLOG_PRESERVED
+
+# Restore access, not the database. PostgreSQL must retry its actual queue.
+chmod 700 /repo
+i=0
+while [ "$i" -lt 120 ]; do
+  if [ -f "$source/pg_wal/archive_status/$wal.done" ] &&
+    [ -f "$source/pg_wal/archive_status/$later_wal.done" ] &&
+    [ ! -e "$source/pg_wal/archive_status/$wal.ready" ] &&
+    [ ! -e "$source/pg_wal/archive_status/$later_wal.ready" ]; then
+    break
+  fi
+  i=$((i+1))
+  sleep 1
+done
+[ "$i" -lt 120 ] || { echo 'WAL retry did not drain the backlog' >&2; exit 1; }
 mkdir "$root/retrieved"
 pbr archive-get "$wal" "$root/retrieved/$wal"
-echo wal-retrieved
-[ -s "$root/retrieved/$wal" ]
+pbr archive-get "$later_wal" "$root/retrieved/$later_wal"
+[ "$(sha256sum "$root/retrieved/$wal" | cut -d' ' -f1)" = "$first_sha" ]
+[ "$(sha256sum "$root/retrieved/$later_wal" | cut -d' ' -f1)" = "$later_sha" ]
 [ "$(wc -c < "$root/retrieved/$wal" | tr -d ' ')" = 16777216 ]
+[ "$(wc -c < "$root/retrieved/$later_wal" | tr -d ' ')" = 16777216 ]
+echo wal-retrieved
+echo WAL_OUTAGE_RETRY_AND_HASH_PASS
 [ "$(src -c "SELECT string_agg(id||':'||value,',' ORDER BY id) FROM fixture;")" = '1:later-change,2:recover-me,3:after-target' ]
 pg_ctl -D "$source" -m fast -w -t 30 stop
 [ ! -e "$target" ]
@@ -133,4 +177,5 @@ pg_ctl -D "$target" -m fast -w -t 30 stop
 pg_ctl -D "$source" -l "$root/source.log" -w -t 30 start
 [ "$(src -c "SELECT string_agg(id||':'||value,',' ORDER BY id) FROM fixture;")" = '1:later-change,2:recover-me,3:after-target' ]
 pg_ctl -D "$source" -m fast -w -t 30 stop
+echo WAL_OUTAGE_NAMED_PITR_PASS
 echo 'pgBackRest PASS: AES-256-CBC encrypted repository, wrong-key rejection, full backup, archived WAL, named-point restore, restored write and unchanged source.'
