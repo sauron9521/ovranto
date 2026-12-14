@@ -13,7 +13,12 @@ const read = (name) =>
 const policy = read('postgres-recovery-transition');
 const publication = read('postgres-recovery-publication');
 const now = Date.parse('2026-12-14T11:00:00.000Z');
-const denied = ['deploymentAuthorized', 'rollbackAuthorized', 'deletionAuthorized', 'betaAuthorized'];
+const denied = [
+  'deploymentAuthorized',
+  'rollbackAuthorized',
+  'deletionAuthorized',
+  'betaAuthorized',
+];
 
 function held(result) {
   assert.equal(result.status, 'HOLD');
@@ -48,7 +53,9 @@ test('policy binds the immutable published candidate and never authorizes deploy
   for (const key of denied) {
     assert.throws(() => validatePolicy({ ...policy, [key]: true }, publication));
   }
-  assert.throws(() => validatePolicy({ ...policy, candidateRef: publication.packageName }, publication));
+  assert.throws(() =>
+    validatePolicy({ ...policy, candidateRef: publication.packageName }, publication),
+  );
   assert.throws(() => validatePolicy({ ...policy, status: 'GO' }, publication));
 });
 
@@ -122,7 +129,10 @@ test('pre-write rollback is review-only and requires every safety observation', 
     assert.equal(reviewRollback({ ...input, [key]: false }).disposition, 'FENCE_AND_REVIEW');
   }
   assert.equal(reviewRollback({ ...input, journalSha256: null }).disposition, 'FENCE_AND_REVIEW');
-  assert.equal(reviewRollback({ ...input, writeBoundary: 'UNKNOWN' }).disposition, 'FENCE_AND_REVIEW');
+  assert.equal(
+    reviewRollback({ ...input, writeBoundary: 'UNKNOWN' }).disposition,
+    'FENCE_AND_REVIEW',
+  );
 });
 
 test('possible application access prohibits ordinary rollback even without observed writes', () => {
