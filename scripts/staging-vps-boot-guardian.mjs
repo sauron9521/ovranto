@@ -1,5 +1,6 @@
 // VPS04b: explicit local boot preparation/check; never starts Docker itself.
 import assert from 'node:assert/strict';
+import { assertLegacyVpsDatabaseMode } from './staging-vps-database-barrier.mjs';
 import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -147,6 +148,7 @@ function closed() {
 
 export function readVpsBootContext() {
   closed();
+  assertLegacyVpsDatabaseMode();
   verifyOwnedPath('/etc/machine-id', 'file');
   const identity = observeVpsIdentity();
   const vps = read(vpsReceiptName);
