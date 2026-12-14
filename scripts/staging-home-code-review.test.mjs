@@ -103,14 +103,22 @@ test('VPS transition inventory requires all fixed modules and boot hooks and bin
   assert.equal(result.effectiveBootWiringVerified, false);
   for (const missing of vpsTransitionRequiredPaths) {
     assert.throws(() =>
-      reviewVpsTransitionInventory(listing(vpsTransitionRequiredPaths.filter((path) => path !== missing))),
+      reviewVpsTransitionInventory(
+        listing(vpsTransitionRequiredPaths.filter((path) => path !== missing)),
+      ),
     );
   }
   const changed = Buffer.from(full.toString().replace('a'.repeat(40), 'b'.repeat(40)));
-  assert.notEqual(reviewVpsTransitionInventory(changed).requiredTransitionInventorySha256, result.requiredTransitionInventorySha256);
+  assert.notEqual(
+    reviewVpsTransitionInventory(changed).requiredTransitionInventorySha256,
+    result.requiredTransitionInventorySha256,
+  );
   const extended = Buffer.concat([full, Buffer.from(entry('scripts/additional.mjs'))]);
   const extension = reviewVpsTransitionInventory(extended);
-  assert.equal(extension.requiredTransitionInventorySha256, result.requiredTransitionInventorySha256);
+  assert.equal(
+    extension.requiredTransitionInventorySha256,
+    result.requiredTransitionInventorySha256,
+  );
   assert.notEqual(extension.reviewedCodeTreeSha256, result.reviewedCodeTreeSha256);
 });
 
@@ -119,7 +127,9 @@ test('transition review is opt-in, still checks forward lineage and exact archiv
   const current = 'c'.repeat(40);
   const target = 'd'.repeat(40);
   const paths = vpsTransitionRequiredPaths;
-  let listing = Buffer.from(paths.map((path) => '100644 blob ' + 'a'.repeat(40) + '\t' + path + '\0').join(''));
+  let listing = Buffer.from(
+    paths.map((path) => '100644 blob ' + 'a'.repeat(40) + '\t' + path + '\0').join(''),
+  );
   const git = (args) => {
     if (args[0] === 'cat-file') return Buffer.from('commit\n');
     if (args[0] === 'merge-base') return Buffer.alloc(0);
@@ -133,7 +143,14 @@ test('transition review is opt-in, still checks forward lineage and exact archiv
   assert.equal(reviewed.archiveMatchesSource, true);
   assert.equal(reviewed.installationAuthorized, false);
   assert.equal(reviewed.transitionAuthorized, false);
-  assert.throws(() => reviewCodeArchive({ ...request, archive: Buffer.from('tampered') }, git, true));
-  listing = Buffer.from(paths.filter((path) => path !== 'scripts/staging-vps-transition-journal-store.mjs').map((path) => '100644 blob ' + 'a'.repeat(40) + '\t' + path + '\0').join(''));
+  assert.throws(() =>
+    reviewCodeArchive({ ...request, archive: Buffer.from('tampered') }, git, true),
+  );
+  listing = Buffer.from(
+    paths
+      .filter((path) => path !== 'scripts/staging-vps-transition-journal-store.mjs')
+      .map((path) => '100644 blob ' + 'a'.repeat(40) + '\t' + path + '\0')
+      .join(''),
+  );
   assert.throws(() => reviewCodeArchive(request, git, true));
 });
