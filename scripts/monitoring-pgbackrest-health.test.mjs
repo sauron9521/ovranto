@@ -165,5 +165,3 @@ test('publishes fixed numeric metrics, including unknown and failed samples', as
     ),
   );
 });
-
-[executed on device: sauron-MS (0fe84f25-0ae3-432c-8c8d-a8d24659522e)]
