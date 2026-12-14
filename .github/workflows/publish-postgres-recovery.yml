@@ -176,6 +176,15 @@ jobs:
           set -euo pipefail
           jq -e '.publicationAllowed == true' publication/security.json >/dev/null
           node scripts/postgres-recovery-publisher.mjs receipt "$GITHUB_OUTPUT"
+      - name: Authenticate GHCR for verified OCI attestations
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -e '.publicationAllowed == true' publication/security.json >/dev/null
+          test -s publication/receipt.json
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: Attest inactive OCI provenance
         if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         uses: actions/attest@v4

@@ -297,3 +297,36 @@ test('manual publisher defaults to verification, never deploys and retains recov
   }
   assert.ok(!packages.includes('ovranto-postgres-recovery'));
 });
+
+test('both authorized signing paths authenticate GHCR after verified receipt, never in VERIFY_ONLY', () => {
+  const receipt = job.steps.find((step) => step.id === 'published');
+  const login = job.steps.find(
+    (step) => step.name === 'Authenticate GHCR for verified OCI attestations',
+  );
+  const signers = job.steps.filter(
+    (step) => step.uses?.startsWith('actions/attest@') && step.with?.['push-to-registry'] === true,
+  );
+  const gate =
+    "inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'";
+  assert.ok(receipt && login);
+  assert.equal(receipt.if, gate);
+  assert.equal(login.if, gate);
+  assert.equal(login.env.GH_TOKEN, '${{ github.token }}');
+  assert.match(login.run, /set -euo pipefail/);
+  assert.match(login.run, /publicationAllowed == true/);
+  assert.match(login.run, /test -s publication\/receipt\.json/);
+  assert.ok(
+    login.run.includes(
+      'printf \'%s\' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin',
+    ),
+  );
+  assert.doesNotMatch(login.run, /docker (push|tag|build)/);
+  assert.equal(login['continue-on-error'], undefined);
+  assert.ok(job.steps.indexOf(receipt) < job.steps.indexOf(login));
+  assert.equal(signers.length, 2);
+  for (const signer of signers) {
+    assert.equal(signer.if, gate);
+    assert.ok(job.steps.indexOf(login) < job.steps.indexOf(signer));
+  }
+  assert.equal(job.steps.filter((step) => step.run?.includes('docker push "$tag"')).length, 1);
+});
