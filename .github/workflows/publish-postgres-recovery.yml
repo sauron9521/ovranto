@@ -89,6 +89,17 @@ jobs:
           docker image inspect "$tag" > "$RUNNER_TEMP/candidate-image.json"
           node scripts/postgres-recovery-publisher.mjs image "$RUNNER_TEMP/candidate-image.json"
           echo "CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Verify VEX component absence in isolated exact image
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --user 70:70 --entrypoint /bin/sh "$CANDIDATE_TAG" -ec '
+              apk info -v | grep -Fx libssh2-1.11.1-r4
+              if apk info -e libssh; then exit 1; fi
+              libssh_files="$(find /usr/lib /lib -name "libssh.so*" -print)"
+              test -z "$libssh_files"
+              find /usr/lib /lib -name "libssh2.so*" -print
+            '
       - name: Generate fresh SPDX inventory
         uses: anchore/sbom-action@v0
         with:

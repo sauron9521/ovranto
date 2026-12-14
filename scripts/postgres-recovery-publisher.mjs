@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateGrype, validateSpdx } from './release-supply-chain.mjs';
 import { hashFile, validateAdmission } from './postgres-recovery-admission.mjs';
+import { classifyRecoveryHigh } from './postgres-recovery-vex.mjs';
 
 const name = 'ghcr.io/sauron9521/ovranto-postgres-recovery';
 const namespace = name.slice('ghcr.io/'.length);
@@ -93,7 +94,7 @@ export function verifyRegistryManifest(bytes, headerDigest, contentType, imageId
   return headerDigest;
 }
 
-export function checkSecurity(record, manifest, review, fresh) {
+export function checkSecurity(record, manifest, review, fresh, sbom, now = Date.now()) {
   validateAdmission(record, manifest);
   const scan = validateGrype(fresh);
   assert.equal(fresh.ignoredMatches?.length ?? 0, 0);
@@ -104,17 +105,9 @@ export function checkSecurity(record, manifest, review, fresh) {
       ),
     ),
   );
-  const approved =
-    review.schemaVersion === 1 &&
-    review.status === 'APPROVED' &&
-    review.sourceSha === record.sourceSha &&
-    review.imageId === record.imageId &&
-    review.originalScanSha256 === manifest.sha256.scan &&
-    typeof review.rationale === 'string' &&
-    review.rationale.trim().length >= 40 &&
-    typeof review.evidenceUrl === 'string' &&
-    /^https:\/\//.test(review.evidenceUrl);
-  return { scan, publicationAllowed: approved && scan.severities.high === 0 };
+  validateSpdx(sbom);
+  const vex = classifyRecoveryHigh(record, manifest, review, fresh, sbom, now);
+  return { scan, vex, publicationAllowed: vex.reviewValid && vex.unresolvedHigh === 0 };
 }
 
 async function registryToken() {
@@ -174,12 +167,12 @@ async function main() {
   } else if (mode === 'security' && args.length === 1) {
     const dir = args[0];
     const manifest = await json('release/manifest.json');
-    validateSpdx(await json(dir + '/fresh.spdx.json'));
     const result = checkSecurity(
       record,
       manifest,
       await json('infra/release/postgres-recovery-security-review.json'),
       await json(dir + '/fresh.grype.json'),
+      await json(dir + '/fresh.spdx.json'),
     );
     await writeFile(dir + '/security.json', JSON.stringify(result) + '\n', { flag: 'wx' });
     console.log(JSON.stringify(result));
@@ -212,6 +205,7 @@ async function main() {
       freshSbomSha256: await hashFile('publication/fresh.spdx.json'),
       freshScanSha256: await hashFile('publication/fresh.grype.json'),
       securityReviewSha256: await hashFile('infra/release/postgres-recovery-security-review.json'),
+      securityDispositionSha256: await hashFile('publication/security.json'),
       candidateManifestSha256: await hashFile('release/manifest.json'),
       deploymentAuthorized: false,
     };

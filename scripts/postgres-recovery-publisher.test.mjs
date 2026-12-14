@@ -32,7 +32,12 @@ const candidate = {
   tag: 'ovranto-postgres-recovery-candidate:' + record.sourceSha,
   deploymentAuthorized: false,
   registryPublicationAuthorized: false,
-  sha256: { archive: hex, sbom: hex, scan: review.originalScanSha256, rehearsal: hex },
+  sha256: {
+    archive: hex,
+    sbom: review.originalSbomSha256,
+    scan: review.originalScanSha256,
+    rehearsal: hex,
+  },
 };
 const scan = (matches = [], ignoredMatches = []) => ({
   descriptor: { name: 'grype' },
@@ -143,39 +148,121 @@ test('refuses existing tags and ambiguous registry errors', () => {
   assert.throws(() => assertAbsent(404, {}));
 });
 
-test('current reviewed candidate is HOLD even if fresh scan becomes clean', () => {
-  assert.equal(review.status, 'HOLD');
-  assert.equal(checkSecurity(record, candidate, review, scan()).publicationAllowed, false);
-  const approved = {
-    ...review,
-    status: 'APPROVED',
-    rationale: 'Independent vendor and package advisory review documented for this exact image.',
-    evidenceUrl: 'https://github.com/sauron9521/ovranto/issues/323',
-  };
-  assert.equal(checkSecurity(record, candidate, approved, scan()).publicationAllowed, true);
+const now = Date.parse('2026-12-15T12:00:00Z');
+const purl = review.vex.matchedPackage;
+const sshPackage = {
+  name: 'libssh2',
+  versionInfo: '1.11.1-r4',
+  SPDXID: 'SPDXRef-libssh2',
+  externalRefs: [
+    { referenceCategory: 'PACKAGE-MANAGER', referenceType: 'purl', referenceLocator: purl },
+  ],
+};
+const sbom = {
+  spdxVersion: 'SPDX-2.3',
+  SPDXID: 'SPDXRef-DOCUMENT',
+  dataLicense: 'CC0-1.0',
+  name: 'fixture',
+  documentNamespace: 'https://example.invalid/sbom',
+  packages: [sshPackage],
+};
+const high = {
+  vulnerability: {
+    id: 'CVE-2026-59850',
+    severity: 'High',
+    namespace: 'nvd:cpe',
+    dataSource: 'https://nvd.nist.gov/vuln/detail/CVE-2026-59850',
+    description: review.vex.description,
+    fix: { versions: [], state: '' },
+  },
+  artifact: { name: 'libssh2', version: '1.11.1-r4', type: 'apk', purl },
+  relatedVulnerabilities: [],
+  matchDetails: [
+    {
+      type: 'cpe-match',
+      matcher: 'apk-matcher',
+      searchedBy: {
+        namespace: 'nvd:cpe',
+        cpes: ['cpe:2.3:a:libssh:libssh:1.11.1:*:*:*:*:*:*:*'],
+        package: { name: 'libssh2', version: '1.11.1-r4' },
+      },
+      found: {
+        vulnerabilityID: 'CVE-2026-59850',
+        versionConstraint: 'none (unknown)',
+        cpes: ['cpe:2.3:a:libssh:libssh:*:*:*:*:*:*:*:*'],
+      },
+    },
+  ],
+};
+const evaluate = (matches, disposition = review, inventory = sbom, date = now) =>
+  checkSecurity(record, candidate, disposition, scan(matches), inventory, date);
+
+test('exact reviewed High match receives a disposition without altering raw report', () => {
+  const input = scan([high]);
+  const before = structuredClone(input);
+  const result = checkSecurity(record, candidate, review, input, sbom, now);
+  assert.equal(result.publicationAllowed, true);
+  assert.equal(result.scan.severities.high, 1);
+  assert.equal(result.vex.notAffectedHigh, 1);
+  assert.equal(result.vex.unresolvedHigh, 0);
+  assert.deepEqual(input, before);
+  assert.equal(evaluate([]).publicationAllowed, true);
+});
+test('unreviewed or expired or changed identity holds even with zero High', () => {
+  for (const patch of [
+    { status: 'HOLD' },
+    { imageId: 'sha256:' + hex },
+    { sourceSha: 'f'.repeat(40) },
+    { originalScanSha256: hex },
+    { originalSbomSha256: hex },
+  ]) {
+    assert.equal(evaluate([], { ...review, ...patch }).publicationAllowed, false);
+  }
   assert.equal(
-    checkSecurity(record, candidate, { ...approved, originalScanSha256: hex }, scan())
-      .publicationAllowed,
+    evaluate([high], review, sbom, Date.parse(review.vex.expiresAt)).publicationAllowed,
     false,
   );
-  assert.equal(
-    checkSecurity(
-      record,
-      candidate,
-      approved,
-      scan([{ vulnerability: { id: 'CVE-test', severity: 'High' } }]),
-    ).publicationAllowed,
-    false,
-  );
-  assert.throws(() =>
-    checkSecurity(
-      record,
-      candidate,
-      approved,
-      scan([{ vulnerability: { id: 'CVE-test', severity: 'Critical' } }]),
-    ),
-  );
-  assert.throws(() => checkSecurity(record, candidate, approved, scan([], [{}])));
+  assert.equal(evaluate([high], review, sbom, Date.parse('2026-12-13')).publicationAllowed, false);
+  for (const patch of [
+    { status: 'affected' },
+    { justification: 'vulnerable_code_not_in_execute_path' },
+    { matchedPackage: 'pkg:apk/alpine/libssh@1' },
+    { expiresAt: '2027-12-31T00:00:00Z' },
+  ]) {
+    assert.equal(
+      evaluate([high], { ...review, vex: { ...review.vex, ...patch } }).publicationAllowed,
+      false,
+    );
+  }
+});
+test('new High or duplicate or changed advisory remains blocking', () => {
+  const other = { vulnerability: { id: 'CVE-new', severity: 'High' } };
+  assert.equal(evaluate([high, other]).vex.unresolvedHigh, 1);
+  assert.equal(evaluate([high, other]).publicationAllowed, false);
+  assert.equal(evaluate([high, high]).publicationAllowed, false);
+  for (const patch of [
+    { artifact: { ...high.artifact, version: '1.11.2-r0' } },
+    { artifact: { ...high.artifact, name: 'libssh' } },
+    { artifact: { ...high.artifact, purl: 'pkg:apk/alpine/libssh@1.11.1-r4' } },
+    { vulnerability: { ...high.vulnerability, description: 'Changed affected component' } },
+    { vulnerability: { ...high.vulnerability, fix: { versions: ['1.12'], state: 'fixed' } } },
+    { matchDetails: [] },
+    { relatedVulnerabilities: [{ id: 'alias' }] },
+  ])
+    assert.equal(evaluate([{ ...high, ...patch }]).publicationAllowed, false);
+  assert.throws(() => evaluate([{ vulnerability: { id: 'CVE-test', severity: 'Critical' } }]));
+  assert.throws(() => evaluate([{ vulnerability: { id: 'CVE-test', severity: 'Unknown' } }]));
+  assert.throws(() => checkSecurity(record, candidate, review, scan([], [{}]), sbom, now));
+});
+test('SBOM must corroborate exact package and absence of libssh', () => {
+  for (const packages of [
+    [{ ...sshPackage, versionInfo: '1.11.2-r0' }],
+    [{ ...sshPackage, externalRefs: [] }],
+    [sshPackage, { name: 'libssh', SPDXID: 'SPDXRef-libssh' }],
+    [sshPackage, sshPackage],
+  ]) {
+    assert.equal(evaluate([high], review, { ...sbom, packages }).publicationAllowed, false);
+  }
 });
 
 test('manual publisher defaults to verification, never deploys and retains recovery namespace outside retirement scope', () => {
