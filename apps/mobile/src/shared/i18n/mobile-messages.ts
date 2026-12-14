@@ -326,6 +326,25 @@ const navigationMessages = {
   'mobile.set.pending': { uk: 'Очікує', en: 'Pending' },
   'mobile.set.completed': { uk: '✓ Збережено', en: '✓ Saved' },
   'mobile.set.skipped': { uk: '✓ Пропущено', en: '✓ Skipped' },
+  'mobile.comparison.title': { uk: 'План і результат', en: 'Plan and result' },
+  'mobile.comparison.counts': {
+    uk: 'Виконано підходів — {completed} · Пропущено — {skipped}',
+    en: 'Sets completed {completed} · Skipped {skipped}',
+  },
+  'mobile.comparison.coverage': {
+    uk: 'План → результат (різниця). Частка показує, скільки виконаних підходів мають обидва значення.',
+    en: 'Plan → result (difference). The fraction shows how many completed sets have both values.',
+  },
+  'mobile.comparison.row': {
+    uk: '{name}. Враховано {count} із {completed} виконаних підходів. План {plan}, результат {result}, різниця {delta}.',
+    en: '{name}. Included {count} of {completed} completed sets. Plan {plan}, result {result}, difference {delta}.',
+  },
+  'mobile.comparison.noTotals': {
+    uk: 'Для підсумку потрібні план і результат за повтореннями, силовим обсягом, часом або дистанцією.',
+    en: 'Totals require both planned and recorded reps, strength volume, time or distance.',
+  },
+  'mobile.set.volume': { uk: 'Силовий обсяг, кг × повт.', en: 'Strength volume, kg × reps' },
+  'mobile.set.difference': { uk: 'Різниця {values}', en: 'Difference {values}' },
   'mobile.set.plan': { uk: 'План: {values}', en: 'Plan: {values}' },
   'mobile.set.result': { uk: 'Результат: {values}', en: 'Result: {values}' },
   'mobile.set.edit': { uk: 'Редагувати результат', en: 'Edit result' },

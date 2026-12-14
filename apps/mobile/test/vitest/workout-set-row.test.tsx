@@ -47,6 +47,58 @@ describe('WorkoutSetRow (React Native)', () => {
     } as unknown as ReturnType<typeof useWorkoutSetMutation>);
   });
 
+  it('compares paired fields with signed local decimals and no rest delta', async () => {
+    const result = {
+      ...set,
+      status: 'COMPLETED' as const,
+      actualReps: 10,
+      actualWeightKg: '57.25',
+      plannedDurationSeconds: 45,
+      actualDurationSeconds: 45,
+      plannedDistanceMeters: '100',
+      actualDistanceMeters: '110.01',
+      restSeconds: 0,
+      targetRpe: '8',
+      rpe: '7.5',
+      targetRir: 1,
+      rir: 0,
+    };
+    const view = await render(
+      <WorkoutSetRow workoutId="workout-1" set={result} editable={false} showComparison />,
+    );
+    expect(
+      view.getByText('Різниця +2 повт. · -2,75 кг · 0 с · +10,01 м · RPE -0,5 · RIR -1'),
+    ).toBeTruthy();
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(['PENDING', 'SKIPPED'] as const)(
+    'omits differences for %s even when measurements remain',
+    async (status) => {
+      const view = await render(
+        <WorkoutSetRow
+          workoutId="workout-1"
+          set={{ ...set, status, actualReps: 6 }}
+          editable={false}
+          showComparison
+        />,
+      );
+      expect(view.queryByTestId('set-difference-set-1')).toBeNull();
+    },
+  );
+
+  it('keeps saved sets in an active session out of the history comparison', async () => {
+    const view = await render(
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={{ ...set, status: 'COMPLETED', actualReps: 10 }}
+        editable
+        showComparison
+      />,
+    );
+    expect(view.queryByTestId('set-difference-set-1')).toBeNull();
+  });
+
   it('records a timed distance set, keeps targets separate and displays the server result in English', async () => {
     const run = {
       ...set,

@@ -171,6 +171,34 @@ describe('WorkoutDetailsScreen (real React Native renderer)', () => {
     collapsePreference.enabled = false;
   });
 
+  it('shows the comparison only on a settled completed workout owned by the athlete', async () => {
+    prepareWorkout('IN_PROGRESS');
+    const query = vi.mocked(useWorkoutDetailsQuery);
+    const current = query('workout-123');
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    expect(view.queryByTestId('workout-comparison')).toBeNull();
+    const data = { ...current.data!, status: 'COMPLETED' as const };
+    query.mockReturnValue({ ...current, data } as typeof current);
+    await view.rerender(<WorkoutDetailsScreen id="workout-123" />);
+    expect(view.getByText('План і результат')).toBeTruthy();
+    expect(vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0].showComparison).toBe(true);
+    query.mockReturnValue({ ...current, data, isFetching: true } as typeof current);
+    await view.rerender(<WorkoutDetailsScreen id="workout-123" />);
+    expect(view.queryByTestId('workout-comparison')).toBeNull();
+    for (const patch of [
+      { athleteId: 'other' },
+      { id: 'other' },
+      { status: 'CANCELLED' as const },
+    ]) {
+      query.mockReturnValue({ ...current, data: { ...data, ...patch } } as typeof current);
+      await view.rerender(<WorkoutDetailsScreen id="workout-123" />);
+      expect(view.queryByTestId('workout-comparison')).toBeNull();
+      expect(vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0].showComparison).toBe(false);
+    }
+    expect(api.GET).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
   it('shows a review by preference, permits cancellation and submits only once after explicit confirmation', async () => {
     confirmationPreference.enabled = true;
     prepareWorkout('IN_PROGRESS');

@@ -24,6 +24,7 @@ import { useWorkoutDetails } from '../model/use-workout-details';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 import { useAppSettings } from '@/features/app-settings';
 import { WorkoutResultExport } from './workout-result-export';
+import { WorkoutComparison } from './workout-comparison';
 import { WorkoutExerciseCard } from './workout-exercise-card';
 import { WorkoutSetRow } from './workout-set-row';
 
@@ -124,6 +125,18 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
   const autoCollapse = useAppSettings((state) => state.settings.autoCollapseExercises);
+  const showComparison = Boolean(
+    workout?.status === 'COMPLETED' &&
+    workout.id === id &&
+    accountId &&
+    workout.athleteId === accountId &&
+    account?.id === accountId &&
+    hasAthleteAccess(capabilities) &&
+    total > 0 &&
+    !details.isError &&
+    !reconciling &&
+    !uncertain,
+  );
   const exportKey = JSON.stringify([accountId, id]);
   if (denied === exportKey)
     return (
@@ -162,6 +175,13 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           <Text style={styles.title}>{workout.title}</Text>
           <Text style={styles.muted}>{workoutStatusLabel(workout.status)}</Text>
           {workout.notes ? <Text style={styles.muted}>{workout.notes}</Text> : null}
+          {showComparison && (
+            <WorkoutComparison
+              exercises={workout.exercises}
+              completed={progress.completed}
+              skipped={progress.skipped}
+            />
+          )}
           {workout.status === 'COMPLETED' &&
             workout.id === id &&
             accountId &&
@@ -282,6 +302,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
                       : undefined
                   }
                   editable={workout.status === 'IN_PROGRESS'}
+                  showComparison={showComparison}
                   reconciling={reconciling}
                   actionBlocked={isSetActionBlocked(set.id)}
                   onEditStart={beginSetEdit}
