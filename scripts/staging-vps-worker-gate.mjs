@@ -1,6 +1,7 @@
 // VPS06b.4c: trusted local admission and one-shot worker handoff.
 // The candidate unit remains hard-blocked until the full Guardian is reviewed.
 import assert from 'node:assert/strict';
+import { assertLegacyVpsDatabaseMode } from './staging-vps-database-barrier.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -161,6 +162,7 @@ export function verifyVpsRuntimeContext(state, assertOwnership) {
   const boot = read(vpsBootApprovalName);
   const record = validateVpsBootApproval(boot, vps, identity);
   const guard = () => {
+    assertLegacyVpsDatabaseMode();
     assertOwnership();
     assert.deepEqual(observeVpsIdentity(), identity);
     assert.deepEqual(read(vpsReceiptName), vps);
