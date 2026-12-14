@@ -239,6 +239,27 @@ const navigationMessages = {
     uk: 'Видалити вправу {exercise}',
     en: 'Remove exercise {exercise}',
   },
+  'mobile.planning.exerciseUp': {
+    uk: 'Перемістити вправу {exercise} вгору',
+    en: 'Move exercise {exercise} up',
+  },
+  'mobile.planning.exerciseDown': {
+    uk: 'Перемістити вправу {exercise} вниз',
+    en: 'Move exercise {exercise} down',
+  },
+  'mobile.planning.setUp': {
+    uk: 'Перемістити підхід {n} вправи {exercise} вгору',
+    en: 'Move set {n} of exercise {exercise} up',
+  },
+  'mobile.planning.setDown': {
+    uk: 'Перемістити підхід {n} вправи {exercise} вниз',
+    en: 'Move set {n} of exercise {exercise} down',
+  },
+  'mobile.planning.copies': { uk: 'Копії', en: 'Copies' },
+  'mobile.planning.copySet': {
+    uk: 'Додати {count, plural, one {# копію} other {# копії}} підходу {n} вправи {exercise}',
+    en: 'Add {count, plural, one {# copy} other {# copies}} of set {n} in exercise {exercise}',
+  },
   'mobile.planning.addSetLabel': {
     uk: 'Додати підхід до вправи {exercise}',
     en: 'Add a set to exercise {exercise}',

@@ -36,7 +36,7 @@ export function useCreateWorkoutForm(lifecycle?: OfflineDraftLifecycle) {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = form;
-  const { fields, append, remove } = useFieldArray({ control, name: 'exercises' });
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'exercises' });
   const draft = useWorkoutDraftForm(form, submitLock, attempted, lifecycle);
   const disabled = isSubmitting || createWorkout.isPending || draft.busy;
 
@@ -67,6 +67,7 @@ export function useCreateWorkoutForm(lifecycle?: OfflineDraftLifecycle) {
     fields,
     append,
     remove,
+    move,
     disabled,
     createWorkout,
     submit,

@@ -21,6 +21,7 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
     fields,
     append,
     remove,
+    move,
     disabled,
     createWorkout,
     submit,
@@ -78,7 +79,8 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
                 key={field.id}
                 index={index}
                 disabled={disabled || draft.readOnly}
-                canRemove={fields.length > 1}
+                exerciseCount={fields.length}
+                onMove={(destination) => move(index, destination)}
                 onRemove={() => remove(index)}
               />
             ))}

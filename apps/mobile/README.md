@@ -415,11 +415,16 @@ verified profile response.
 ## Create workout
 
 The protected `/workouts/new` route requires current athlete capability. The
-exercise picker lists accessible exercises. Each working set starts with ten
+exercise picker lists accessible exercises. Each new blank set starts with ten
 reps. Clear the reps field to plan a timed or distance-only set. Enter at
 least one of reps, seconds or metres. Optional targets include weight in
 kilograms, rest in seconds, RPE and RIR. Decimal inputs accept a comma or
 a point. Blank targets are omitted from the request and zeroes are preserved.
+
+Use +1, +2 or +3 to insert independent copies immediately after a set, up to
+100 sets per exercise. Arrows reorder exercises or sets within an exercise.
+Save the draft explicitly to keep the edited order and values. Copying and
+moving are local edits and are unavailable during submission or read-only review.
 
 The bearer client sends `POST /v1/workouts` under a synchronous submit lock.
 Manual retries of the same canonical request reuse its idempotency key. Only
