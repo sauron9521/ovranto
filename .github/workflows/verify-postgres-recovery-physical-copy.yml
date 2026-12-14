@@ -126,7 +126,7 @@ jobs:
       - name: Preserve verified public evidence and synthetic test log
         uses: actions/upload-artifact@v7
         with:
-          name: postgres-recovery-physical-copy-fixture-${{ github.run_id }-${{ github.run_attempt }
+          name: postgres-recovery-physical-copy-fixture-${{ github.run_id }}-${{ github.run_attempt }}
           path: publication-check/
           if-no-files-found: error
           retention-days: 30
