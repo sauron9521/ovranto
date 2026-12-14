@@ -31,7 +31,6 @@ export function validateCodeTreeListing(bytes) {
   return seen.size;
 }
 
-
 export const vpsTransitionRequiredPaths = Object.freeze([
   'infra/release/postgres-recovery-publication.json',
   'infra/release/postgres-recovery-transition.json',
