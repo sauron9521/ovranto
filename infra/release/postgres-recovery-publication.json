@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "repository": "sauron9521/ovranto",
+  "packageName": "ghcr.io/sauron9521/ovranto-postgres-recovery",
+  "registryDigest": "sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
+  "runtimeDigest": "sha256:76db21fd300d241004935cd6d8391b019bd090170be1635693a9f5a77c7093ae",
+  "runtimeConfigDigest": "sha256:0ebebc4c9c069967803f8501dcbeece2c7c021bac78aefba358990c29c348c4f",
+  "attestationDigest": "sha256:028f2de11a5f73541b0a22eb4b3a4217b670781c8c3affe6f95debd00d0b00c4",
+  "publisherSha": "61c4d35cc6924981eb65f8714d9c26a295c8a491",
+  "publisherRunId": "49244708331",
+  "publisherRunAttempt": "1",
+  "artifactId": "16730522496",
+  "artifactZipSha256": "a7ee81a6cde422981b6f77d0ed6757cd98e3e5cf7aacf12a033754864b02ee87",
+  "receiptSha256": "48bcd3bcc7bd66b1675c1f55846d0ef6d59aed00292bd24ee06bf19765df7e31",
+  "retention": "HOLD_ALL",
+  "inventoryComplete": false,
+  "deletionAuthorized": false,
+  "deploymentAuthorized": false,
+  "privateCopyAuthorized": false
+}
