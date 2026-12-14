@@ -5,7 +5,10 @@ import { test } from 'vitest';
 import { artifactIdentity, canonicalRepository } from './repository-identity.mjs';
 import { vpsReceiptDigest } from './staging-vps-lifecycle-policy.mjs';
 import { validateDatabaseTransitionReceipt } from './staging-vps-database-receipt.mjs';
-import { readDatabaseGuardianFiles, reviewDatabaseGuardianHandoff } from './staging-vps-database-guardian.mjs';
+import {
+  readDatabaseGuardianFiles,
+  reviewDatabaseGuardianHandoff,
+} from './staging-vps-database-guardian.mjs';
 
 const json = async (name) =>
   JSON.parse(
@@ -358,18 +361,40 @@ test('Guardian handoff validates all recovery reports and repeats observations u
   assert.equal(result.writerReleaseAuthorized, false);
   assert.equal(result.ingressAuthorized, false);
   assert.deepEqual(f.calls, [
-    'lock', 'guard', 'files', 'signature', 'guard', 'context', 'recovery',
-    'guard', 'files', 'context', 'recovery', 'guard', 'files', 'unlock',
+    'lock',
+    'guard',
+    'files',
+    'signature',
+    'guard',
+    'context',
+    'recovery',
+    'guard',
+    'files',
+    'context',
+    'recovery',
+    'guard',
+    'files',
+    'unlock',
   ]);
 });
 
 test('Guardian refuses changed private files, runtime, recovery evidence or missing adapters', async () => {
   for (const mutate of [
-    (f) => { delete f.adapters.verifyReceiptSignature; },
-    (f) => { f.adapters.verifyReceiptSignature = () => hex(99); },
-    (f) => { f.files.barrier = Buffer.from('changed barrier'); },
-    (f) => { f.files.journal = Buffer.from('changed journal'); },
-    (f) => { f.recovery.reports.redis = Buffer.from('changed report'); },
+    (f) => {
+      delete f.adapters.verifyReceiptSignature;
+    },
+    (f) => {
+      f.adapters.verifyReceiptSignature = () => hex(99);
+    },
+    (f) => {
+      f.files.barrier = Buffer.from('changed barrier');
+    },
+    (f) => {
+      f.files.journal = Buffer.from('changed journal');
+    },
+    (f) => {
+      f.recovery.reports.redis = Buffer.from('changed report');
+    },
     (f) => {
       f.recovery.evidence.restoreMachineIdSha256 = f.context.identity.machineIdSha256;
     },
@@ -421,11 +446,16 @@ test('private handoff reader checks fixed paths, bounded reads and fails closed'
     },
   });
   assert.deepEqual(Object.keys(data).sort(), ['barrier', 'journal', 'receipt']);
-  assert.equal(data.barrier.toString(), '/etc/ovranto/staging-home/vps-postgres-transition-barrier.json');
+  assert.equal(
+    data.barrier.toString(),
+    '/etc/ovranto/staging-home/vps-postgres-transition-barrier.json',
+  );
   assert.equal(checked.filter((entry) => entry === 'guard').length, 5);
-  assert.throws(() => readDatabaseGuardianFiles({
-    guard: () => {},
-    verifyPath: () => {},
-    read: () => Buffer.alloc(32769),
-  }));
+  assert.throws(() =>
+    readDatabaseGuardianFiles({
+      guard: () => {},
+      verifyPath: () => {},
+      read: () => Buffer.alloc(32769),
+    }),
+  );
 });
