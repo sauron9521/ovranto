@@ -136,7 +136,10 @@ test('manual published-image verification preserves exact-image outage evidence'
   const upload = steps.findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
   assert.ok(verify >= 0 && verify < outage && outage < upload);
   const commands = steps[outage].run;
-  assert.match(commands, /jq -er \.registryDigest infra\/release\/postgres-recovery-publication\.json/);
+  assert.match(
+    commands,
+    /jq -er \.registryDigest infra\/release\/postgres-recovery-publication\.json/,
+  );
   assert.match(commands, /verify\.sh "\$image" \| tee publication-check\/wal-outage\.log/);
   for (const marker of [
     'WAL_OUTAGE_BACKLOG_PRESERVED',
