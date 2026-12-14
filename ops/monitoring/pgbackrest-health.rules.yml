@@ -1,0 +1,44 @@
+# Opt-in; load only after a separately approved staging collector rollout.
+groups:
+  - name: ovranto-staging-pgbackrest
+    interval: 1m
+    rules:
+      - alert: OvrantoStagingPgBackRestObservationFailed
+        expr: ovranto_staging_pgbackrest_observation_healthy != 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Staging pgBackRest health observation is unhealthy or unknown'
+
+      - alert: OvrantoStagingPgBackRestObservationMissing
+        expr: absent(ovranto_staging_pgbackrest_last_check_timestamp_seconds) or absent(ovranto_staging_pgbackrest_observation_healthy)
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Staging pgBackRest monitoring metrics are missing'
+
+      - alert: OvrantoStagingPgBackRestObservationStale
+        expr: time() - ovranto_staging_pgbackrest_last_check_timestamp_seconds > 900 or ovranto_staging_pgbackrest_last_check_timestamp_seconds > time()
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Staging pgBackRest monitoring timestamp is stale or in the future'
+
+      - alert: OvrantoStagingPgBackRestWalBacklog
+        expr: ovranto_staging_pgbackrest_wal_oldest_ready_age_seconds > 600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Staging PostgreSQL WAL archive backlog exceeds ten minutes'
+
+      - alert: OvrantoStagingPgBackRestDiskPressure
+        expr: ovranto_staging_pgbackrest_free_bytes >= 0 and ovranto_staging_pgbackrest_free_bytes < 10737418240
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Staging PostgreSQL has less than ten GiB available'
