@@ -5,6 +5,7 @@ import { readPrivateRecoveryFile } from './staging-home-recovery-gate.mjs';
 import { databaseTransitionBarrier } from './staging-vps-database-barrier.mjs';
 import { validateDatabaseTransitionReceipt } from './staging-vps-database-receipt.mjs';
 import { validateVpsRecoveryEvidence } from './staging-vps-recovery-policy.mjs';
+import { journalBinding, validateTransitionJournal } from './staging-vps-transition-journal.mjs';
 
 const root = '/etc/ovranto/staging-home';
 const files = Object.freeze({
@@ -68,6 +69,14 @@ function checkReview(policy, publication, bytes, context, recovery, verifiedSha,
     { ...context, verifiedReceiptSha256: verifiedSha },
     now,
   );
+  const journal = validateTransitionJournal(
+    bytes.journal,
+    journalBinding(JSON.parse(bytes.receipt.toString('utf8'))),
+    context.journalCheckpointSha256,
+    now,
+  );
+  assert.equal(journal.phase, 'CANDIDATE_ISOLATED');
+  assert.equal(journal.writeBoundary, 'NEVER_OPENED');
   assert.equal(result.operatorReviewed, true);
   return receipt;
 }
