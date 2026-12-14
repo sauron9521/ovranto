@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
@@ -48,17 +56,32 @@ const read = (file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8
 
 test('legacy trusted entrypoints recheck the barrier at their existing guards', () => {
   const boot = read('staging-vps-boot-guardian.mjs');
-  assert.match(boot, /function readVpsBootContext\(\) \{\n  closed\(\);\n  assertLegacyVpsDatabaseMode\(\);/);
+  assert.match(
+    boot,
+    /function readVpsBootContext\(\) \{\n  closed\(\);\n  assertLegacyVpsDatabaseMode\(\);/,
+  );
   const resume = read('staging-home-resume.mjs');
   assert.match(resume, /checkTrustedVpsBoot\(vps\)/);
   const install = read('staging-home-executor.mjs');
-  assert.match(install, /const observeLocalVps = \(\) => \{\n    assert\.ok\(profile === 'vps' && locked\);\n    verifyTrustedHomePaths\(\);\n    assertLegacyVpsDatabaseMode\(\);/);
+  assert.match(
+    install,
+    /const observeLocalVps = \(\) => \{\n    assert\.ok\(profile === 'vps' && locked\);\n    verifyTrustedHomePaths\(\);\n    assertLegacyVpsDatabaseMode\(\);/,
+  );
   assert.match(install, /verifyVps\(approvedRequest\)/);
   const origin = read('staging-vps-private-edge.mjs');
   assert.match(origin, /const guard = \(\) => \{\n      assertLegacyVpsDatabaseMode\(\);/);
   const worker = read('staging-vps-worker-gate.mjs');
-  assert.match(worker, /const guard = \(\) => \{\n    assertLegacyVpsDatabaseMode\(\);\n    assertOwnership\(\);/);
+  assert.match(
+    worker,
+    /const guard = \(\) => \{\n    assertLegacyVpsDatabaseMode\(\);\n    assertOwnership\(\);/,
+  );
   const guardian = read('staging-vps-connector-guardian.mjs');
-  assert.match(guardian, /function collectTrustedVpsAdmission\(invocation, phase, connectorId\) \{\n  verifyTrustedHomePaths\(\);\n  assertLegacyVpsDatabaseMode\(\);/);
-  assert.match(guardian, /const guard = \(\) => \{\n    assertLegacyVpsDatabaseMode\(\);\n    assertGuardian\(invocation\);/);
+  assert.match(
+    guardian,
+    /function collectTrustedVpsAdmission\(invocation, phase, connectorId\) \{\n  verifyTrustedHomePaths\(\);\n  assertLegacyVpsDatabaseMode\(\);/,
+  );
+  assert.match(
+    guardian,
+    /const guard = \(\) => \{\n    assertLegacyVpsDatabaseMode\(\);\n    assertGuardian\(invocation\);/,
+  );
 });
