@@ -14,6 +14,11 @@ const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...keys].sort());
 const limit = 32768;
 
+export function assertNoPendingJournalPublication(entries) {
+  assert.ok(Array.isArray(entries));
+  assert.ok(!entries.some((entry) => entry.startsWith(temporaryPrefix)));
+}
+
 function readPrivate(path, uid) {
   let fd;
   try {
@@ -47,7 +52,7 @@ export function createTransitionJournalFileStore({ directory, guard, verifyPath,
     const info = lstatSync(directory);
     assert.ok(info.isDirectory() && info.uid === uid);
     assert.equal(info.mode & 0o7777, 0o700);
-    assert.ok(!readdirSync(directory).some((entry) => entry.startsWith(temporaryPrefix)));
+    assertNoPendingJournalPublication(readdirSync(directory));
   }
   function read() {
     check();
