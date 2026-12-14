@@ -382,6 +382,15 @@ on iOS and Android. Verify clipboard, text sharing and file handoff on devices.
 The authenticated workouts list now opens an individual workout route.
 A typed, user-scoped TanStack Query loads its details. Users can edit a planned workout title, start a planned workout, explicitly confirm cancellation of a planned or active workout, and complete an active workout when its sets permit completion. In-progress set results support explicit updates; uncertain outcomes require canonical read-only reconciliation. API conflicts remain authoritative. Live native/device testing is still required.
 
+For the athlete's own completed workout, the comparison card counts completed
+and skipped sets separately. Each total uses only completed sets with both
+values for that metric. The fraction is the included count over all completed
+sets. Strength volume uses paired weight and repetitions on strength exercises.
+Per-set differences are actual minus planned, including RPE and RIR. A positive
+difference only describes direction. Rest has a single field, so it has no
+difference. Missing data stays missing. The comparison reads the existing
+detail response and makes no requests or writes.
+
 ## Vitest contract and React Native component tests
 
 Mobile uses Vitest 5 for both suites. `test:contracts` runs the Node-only
