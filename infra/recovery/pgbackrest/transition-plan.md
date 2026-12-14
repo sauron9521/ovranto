@@ -207,3 +207,35 @@ The precheck always returns HOLD; it cannot resume the legacy or new
 runtime, release writers, open ingress, or deploy. The existing receipt
 and boot/edge gates remain intact. A separate post-write lifecycle
 receipt and monotonic journal will be required before routine boot.
+
+## VPS10c — isolated database Guardian handoff review (HOLD)
+
+The separate `scripts/staging-vps-database-guardian.mjs` composition
+reuses the database-aware receipt precheck and the full existing VPS
+recovery validator, including PostgreSQL, Redis, media and private
+inputs. The receipt's independent-recovery digest binds the exact
+JSON serialization of the existing VPS recovery evidence; that
+evidence in turn binds the review and all report hashes. The barrier
+and journal digests bind their exact private file bytes.
+
+The proposed fixed-path reader uses the existing bounded, no-follow,
+root-owned private recovery file reader with an injected trusted path
+and operation-lock guard. It reads the barrier, transition receipt
+and transition journal from the private staging directory; it does
+not create or publish them. The composition requires a shared lock,
+guard, independent signature verifier, runtime context collector,
+recovery reader and clock. It checks the receipt bytes, verifies
+the recovery gate twice, compares both fresh runtime observations
+(except the observation timestamp), and rereads the private files
+before returning. Missing evidence, revocation, expired evidence or
+identity drift fail closed.
+
+This is an isolated candidate handoff precheck with injected adapters,
+not a daemon pre-start or post-cutover boot implementation. It does
+not call the legacy boot path, remove the legacy deny marker, apply
+firewall changes, start Docker or release writers. It does not validate
+journal history semantics yet. The next stage must implement monotonic
+journal validation and a separately reviewed trusted runtime collector,
+signature verifier, and post-write lifecycle policy. Existing legacy
+boot, resume and edge gates remain unchanged. A consistent handoff
+still returns HOLD and never authorizes automatic boot or deployment.
