@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'vitest';
-import { proposeJournalAppend, validateTransitionJournal } from './staging-vps-transition-journal.mjs';
+import {
+  proposeJournalAppend,
+  validateTransitionJournal,
+} from './staging-vps-transition-journal.mjs';
 
 const hex = (n) => n.toString(16).padStart(2, '0').repeat(32);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -50,6 +53,7 @@ test('ordered history crosses the sticky write boundary before traffic release',
   assert.equal(released.writeBoundary, 'POSSIBLE');
   assert.equal(released.rollbackAuthorized, false);
   assert.throws(() => append(released, 'WRITERS_FENCED'));
+  assert.equal(append(released, 'INTERRUPTED').writeBoundary, 'POSSIBLE');
 });
 
 test('interrupted journal is terminal and retains the last write boundary', () => {
@@ -75,10 +79,21 @@ test('rejects skipped, reversed and unknown phases, future or decreasing timesta
 test('external checkpoint rejects a valid historical prefix and altered bytes', () => {
   const isolated = through(4);
   const exposed = append(isolated, 'WRITE_EXPOSURE_POSSIBLE');
-  assert.throws(() => validateTransitionJournal(isolated.bytes, binding, exposed.checkpointSha256, now));
-  assert.throws(() => validateTransitionJournal(exposed.bytes, binding, isolated.checkpointSha256, now));
+  assert.throws(() =>
+    validateTransitionJournal(isolated.bytes, binding, exposed.checkpointSha256, now),
+  );
+  assert.throws(() =>
+    validateTransitionJournal(exposed.bytes, binding, isolated.checkpointSha256, now),
+  );
   assert.throws(() => validateTransitionJournal(exposed.bytes, binding, null, now));
-  assert.throws(() => validateTransitionJournal(exposed.bytes, { ...binding, machineIdSha256: hex(99) }, exposed.checkpointSha256, now));
+  assert.throws(() =>
+    validateTransitionJournal(
+      exposed.bytes,
+      { ...binding, machineIdSha256: hex(99) },
+      exposed.checkpointSha256,
+      now,
+    ),
+  );
 });
 
 test('even rehashed malformed histories cannot reset exposure or break the chain', () => {
