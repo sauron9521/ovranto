@@ -432,3 +432,9 @@ See the [PostgreSQL staging transition and rollback plan](transition-plan.md)
 for the HOLD policy, evidence requirements, distinct-volume cutover and
 sticky write-exposure boundary. The planning CLI is read-only; neither
 complete evidence references nor synthetic acceptance authorize cutover.
+
+### VPS09 — Backblaze B2 backup planning
+
+See the [B2 backup and WAL archive contract](b2-backup-plan.md) for
+inactive repository policy, admission evidence, archive health and
+independent restore gates. No backup, archive or timer is activated.
