@@ -5,6 +5,7 @@ import { test } from 'vitest';
 import { artifactIdentity, canonicalRepository } from './repository-identity.mjs';
 import { vpsReceiptDigest } from './staging-vps-lifecycle-policy.mjs';
 import { validateDatabaseTransitionReceipt } from './staging-vps-database-receipt.mjs';
+import { readDatabaseGuardianFiles, reviewDatabaseGuardianHandoff } from './staging-vps-database-guardian.mjs';
 
 const json = async (name) =>
   JSON.parse(
@@ -225,4 +226,206 @@ test('rejects expired or stale observations and security reviews', () => {
     mutate(f);
     assert.throws(() => verify(f));
   }
+});
+
+function guardianFixture() {
+  const f = fixture();
+  const { vps, identity } = f.context;
+  const reports = Object.fromEntries(
+    ['postgres', 'redis', 'media', 'privateInputs'].map((name) => [
+      name,
+      Buffer.from('synthetic ' + name),
+    ]),
+  );
+  const review = {
+    schemaVersion: 1,
+    project: vps.receipt.request.project,
+    release: structuredClone(vps.receipt.request),
+    reviewedAt: iso(-240000),
+    drillStartedAt: iso(-3600000),
+    drillCompletedAt: iso(-300000),
+    recoveryPointAt: iso(-4000000),
+    review: 'OWNER_REVIEWED_INDEPENDENT_RESTORE',
+    artifacts: Object.fromEntries(
+      ['postgres', 'redis', 'media'].map((name) => [
+        name,
+        {
+          sha256: hash(reports[name]),
+          storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+          result: 'ISOLATED_RESTORE_REVIEWED_PASS',
+        },
+      ]),
+    ),
+  };
+  const evidence = {
+    schemaVersion: 1,
+    profile: 'vps',
+    receiptSha256: vpsReceiptDigest(vps),
+    reviewSha256: hash(JSON.stringify(review)),
+    sourceMachineIdSha256: identity.machineIdSha256,
+    restoreMachineIdSha256: hex(70),
+    repositoryIdSha256: hex(71),
+    storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+    recoveryPointAt: review.recoveryPointAt,
+    snapshots: Object.fromEntries(
+      Object.entries({
+        postgres: 'DATABASE_AND_MIGRATIONS_VERIFIED',
+        redis: 'AOF_TTL_AND_SECURITY_STATE_VERIFIED',
+        media: 'REFERENCES_HASHES_AND_TOMBSTONES_VERIFIED',
+      }).map(([name, result], i) => [
+        name,
+        {
+          snapshotIdSha256: hex(i + 72),
+          pointAt: review.recoveryPointAt,
+          verifiedAt: review.drillCompletedAt,
+          result,
+        },
+      ]),
+    ),
+    consistency: 'QUIESCED_WRITERS_REVIEWED',
+    privateInputs: {
+      reportSha256: hash(reports.privateInputs),
+      result: 'SEPARATE_KEY_AND_PRIVATE_INPUT_RECOVERY_REVIEWED',
+      storage: 'INDEPENDENT_ENCRYPTED_OFF_HOST',
+    },
+    review: review.review,
+  };
+  const recovery = { evidence, review, reports };
+  const files = {
+    barrier: Buffer.from('synthetic barrier'),
+    journal: Buffer.from('synthetic journal'),
+  };
+  Object.assign(f.receipt.evidence, {
+    barrierSha256: hash(files.barrier),
+    journalSha256: hash(files.journal),
+    independentRecoverySha256: hash(JSON.stringify(evidence)),
+  });
+  f.context.reviewedEvidence = structuredClone(f.receipt.evidence);
+  files.receipt = Buffer.from(JSON.stringify(f.receipt));
+  const calls = [];
+  let locked = false;
+  const adapters = {
+    withLock: async (fn) => {
+      assert.equal(locked, false);
+      locked = true;
+      calls.push('lock');
+      try {
+        return await fn();
+      } finally {
+        locked = false;
+        calls.push('unlock');
+      }
+    },
+    guard: () => {
+      assert.equal(locked, true);
+      calls.push('guard');
+    },
+    readFiles: () => {
+      assert.equal(locked, true);
+      calls.push('files');
+      return files;
+    },
+    verifyReceiptSignature: (bytes) => {
+      assert.equal(locked, true);
+      calls.push('signature');
+      return hash(bytes);
+    },
+    collectContext: () => {
+      assert.equal(locked, true);
+      calls.push('context');
+      return f.context;
+    },
+    readRecovery: (vps, identity) => {
+      assert.equal(locked, true);
+      assert.deepEqual(vps, f.context.vps);
+      assert.deepEqual(identity, f.context.identity);
+      calls.push('recovery');
+      return recovery;
+    },
+    clock: () => now,
+  };
+  return { ...f, files, recovery, calls, adapters };
+}
+
+test('Guardian handoff validates all recovery reports and repeats observations under the lock', async () => {
+  const f = guardianFixture();
+  const result = await reviewDatabaseGuardianHandoff(policy, publication, f.adapters);
+  assert.equal(result.guardianReviewConsistent, true);
+  assert.equal(result.existingRecoveryGateChecked, true);
+  assert.equal(result.status, 'HOLD');
+  assert.equal(result.automaticBootAuthorized, false);
+  assert.equal(result.candidateResumeAuthorized, false);
+  assert.equal(result.writerReleaseAuthorized, false);
+  assert.equal(result.ingressAuthorized, false);
+  assert.deepEqual(f.calls, [
+    'lock', 'guard', 'files', 'signature', 'guard', 'context', 'recovery',
+    'guard', 'files', 'context', 'recovery', 'guard', 'files', 'unlock',
+  ]);
+});
+
+test('Guardian refuses changed private files, runtime, recovery evidence or missing adapters', async () => {
+  for (const mutate of [
+    (f) => { delete f.adapters.verifyReceiptSignature; },
+    (f) => { f.adapters.verifyReceiptSignature = () => hex(99); },
+    (f) => { f.files.barrier = Buffer.from('changed barrier'); },
+    (f) => { f.files.journal = Buffer.from('changed journal'); },
+    (f) => { f.recovery.reports.redis = Buffer.from('changed report'); },
+    (f) => {
+      f.recovery.evidence.restoreMachineIdSha256 = f.context.identity.machineIdSha256;
+    },
+    (f) => {
+      const original = f.adapters.readFiles;
+      let reads = 0;
+      f.adapters.readFiles = () => {
+        const result = original();
+        if (++reads === 3) result.journal = Buffer.from('changed at final check');
+        return result;
+      };
+    },
+    (f) => {
+      const original = f.adapters.collectContext;
+      let reads = 0;
+      f.adapters.collectContext = () => {
+        const result = original();
+        if (++reads === 2) result.observed.writerFenceVerified = false;
+        return result;
+      };
+    },
+    (f) => {
+      const original = f.adapters.readRecovery;
+      let reads = 0;
+      f.adapters.readRecovery = (...args) => {
+        const result = original(...args);
+        if (++reads === 2) result.reports.privateInputs = Buffer.from('changed input report');
+        return result;
+      };
+    },
+  ]) {
+    const f = guardianFixture();
+    mutate(f);
+    await assert.rejects(
+      reviewDatabaseGuardianHandoff(policy, publication, f.adapters),
+      /^Error: Database Guardian handoff rejected; HOLD$/,
+    );
+  }
+});
+
+test('private handoff reader checks fixed paths, bounded reads and fails closed', () => {
+  const checked = [];
+  const data = readDatabaseGuardianFiles({
+    guard: () => checked.push('guard'),
+    verifyPath: (path, kind) => checked.push(kind + ':' + path),
+    read: (path, limit) => {
+      assert.equal(limit, 32768);
+      return Buffer.from(path);
+    },
+  });
+  assert.deepEqual(Object.keys(data).sort(), ['barrier', 'journal', 'receipt']);
+  assert.equal(data.barrier.toString(), '/etc/ovranto/staging-home/vps-postgres-transition-barrier.json');
+  assert.equal(checked.filter((entry) => entry === 'guard').length, 5);
+  assert.throws(() => readDatabaseGuardianFiles({
+    guard: () => {},
+    verifyPath: () => {},
+    read: () => Buffer.alloc(32769),
+  }));
 });
