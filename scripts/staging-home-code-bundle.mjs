@@ -143,9 +143,10 @@ function verifyGitHubManifest(bytes, identity) {
 
 export function main(args) {
   const [command, commit, run, attempt, directory, current, repository] = args;
-  assert.ok(['create', 'verify', 'review'].includes(command));
-  assert.equal(args.length, command === 'review' ? 7 : 5);
-  if (command === 'review') {
+  assert.ok(['create', 'verify', 'review', 'review-vps-transition'].includes(command));
+  const review = command === 'review' || command === 'review-vps-transition';
+  assert.equal(args.length, review ? 7 : 5);
+  if (review) {
     assert.match(current, sha);
     assert.notEqual(current, commit);
   }
@@ -168,8 +169,11 @@ export function main(args) {
     archive,
     verifyGitHubManifest,
   );
-  if (command === 'review') {
-    return { ...verified, ...localCodeReview(repository, { current, target: commit, archive }) };
+  if (review) {
+    return {
+      ...verified,
+      ...localCodeReview(repository, { current, target: commit, archive }, command === 'review-vps-transition'),
+    };
   }
   return verified;
 }
