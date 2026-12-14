@@ -20,7 +20,12 @@ const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...k
 
 // A future trusted caller supplies the existing operation-lock guard and
 // root-owned ancestor verifier. No CLI, caller-selected paths or writes.
-export function readDatabaseGuardianFiles({ guard, verifyPath, read = readPrivateRecoveryFile, list = readdirSync }) {
+export function readDatabaseGuardianFiles({
+  guard,
+  verifyPath,
+  read = readPrivateRecoveryFile,
+  list = readdirSync,
+}) {
   guard();
   verifyPath(root, 'directory');
   assertNoPendingJournalPublication(list(root));
