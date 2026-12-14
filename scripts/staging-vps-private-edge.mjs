@@ -1,6 +1,7 @@
 import { assertVpsConnectorQuiescent } from './staging-vps-closed-connector.mjs';
 // VPS06b.1: manual local TLS origin only. No connector, token or ACL grant.
 import assert from 'node:assert/strict';
+import { assertLegacyVpsDatabaseMode } from './staging-vps-database-barrier.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -203,6 +204,7 @@ export async function authorizePrivateVpsEdge() {
     const approval = read(originApprovalName);
     const record = validateVpsBootApproval(bootApproval, vps, identity);
     const guard = () => {
+      assertLegacyVpsDatabaseMode();
       assert.deepEqual(observeVpsIdentity(), identity);
       assert.deepEqual(read(vpsReceiptName), vps);
       assert.deepEqual(read(vpsBootApprovalName), bootApproval);
