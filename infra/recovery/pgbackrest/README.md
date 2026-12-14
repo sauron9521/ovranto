@@ -325,3 +325,16 @@ the OCI attestations and sign a receipt binding the immutable index,
 runtime/config, original partial publication and reviewed evidence.
 The existing absent-tag guard remains for the initial publication path.
 No deployment or package deletion is authorized.
+
+Reconciliation run 49238839603 verified the original failure evidence,
+fresh security gate, OCI index and children, and generated a receipt.
+It failed on the first OCI attestation with
+`No credentials found for registry ghcr.io`: authenticated manifest
+reads use a registry bearer token, not Docker credential storage.
+A shared signing authentication step now logs in to GHCR with the
+job-scoped token via stdin after the verified receipt and before either
+OCI attestation. It is skipped in VERIFY_ONLY. The initial push remains
+separately gated. Any partial attestation from the failed run is retained
+as historical evidence, not an accepted publication receipt; a successful
+new run must still verify both predicates and its own signed receipt
+against its exact publisher SHA.
