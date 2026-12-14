@@ -124,3 +124,38 @@ its inputs. A hash-shaped reference does not verify an external report.
    review gate; do not replace or weaken it.
 6. Review timer installation, alert delivery and retention as separate
    operational decisions. Production and Beta remain NO_GO.
+
+## VPS09a — offline repository outage rehearsal
+
+The existing encrypted pgBackRest fixture now injects a real local
+repository permission failure after a successful full backup. Two
+distinct completed WAL segments contain the recovery-point transaction
+and subsequent changes. The fixture requires an increased PostgreSQL
+archiver failure counter, both pending archive-status markers, both
+retained WAL files and no success markers while access is unavailable.
+
+After restoring repository access, PostgreSQL must retry and archive both
+segments without manual queue deletion or success overrides. The fixture
+retrieves both segments using pgBackRest archive-get, compares SHA-256
+with the retained originals and restores to the named point during the
+outage. It verifies the restored state, a new write and the unchanged
+source. Synchronous archive and disabled automatic expiration are
+explicit. All paths belong to bounded disposable tmpfs in the existing
+network-disabled container.
+
+The required recovery-contracts CI runs the fixture on its locally
+built candidate. The separate manual exact-main physical-copy workflow
+also runs it against the independently verified published image and
+preserves the synthetic WAL outage log. Require all three markers:
+
+- WAL_OUTAGE_BACKLOG_PRESERVED
+- WAL_OUTAGE_RETRY_AND_HASH_PASS
+- WAL_OUTAGE_NAMED_PITR_PASS
+
+A passing run is evidence of a local I/O outage and actual PostgreSQL
+retry behavior, not a test of the B2 network, provider durability,
+remote credentials or independent-host restore. Disk exhaustion is
+not injected: a later bounded separate test must establish the
+writer-fencing and capacity response without endangering a live host.
+No current staging database, credentials, storage, archive settings or
+timers are used or modified.
