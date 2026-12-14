@@ -1,0 +1,130 @@
+# PostgreSQL staging transition and rollback plan (VPS08d)
+
+Status: **HOLD — planning only.** Refs #323. No live Compose modification,
+container restart, data migration, database image activation or cleanup is
+authorized by this document or its companion validator.
+
+## Binding and current evidence
+
+Use the [publication record](../../release/postgres-recovery-publication.json)
+and [transition policy](../../release/postgres-recovery-transition.json).
+The current source Docker image ID is observed, not a verified portable
+registry reference. Before cutover, independently preserve and test its
+exact immutable image archive or registry reference, matching the observed
+ID, along with the rendered private configuration and volume identity.
+A changed source or target requires a reviewed contract update.
+
+The signed publication passed (run 49244708331), and the synthetic
+physical-copy fixture passed (run 49261569648, artifact 16738456507).
+VERIFY_ONLY run 49266962961 passed with no Critical or unresolved High;
+its evidence is historical, not a continuing security approval. The
+publication ZIP, fixture ZIP and scan ZIP were downloaded and SHA-256
+matched in restricted operator storage. The candidate is present on the
+VPS by immutable digest. The empty private rehearsal volume and operator
+scripts were prepared. **No private pg_basebackup or target boot has
+been completed.** The manual authentication step remains pending.
+
+## Evidence before any transition
+
+Record only evidence digests in the planning input. Each digest must bind
+the exact staging environment, observed main and accepted CI, previous
+image/config/volume, candidate publication, rehearsal and operation ID.
+A trusted operator must inspect the actual evidence and verify the signed
+transition receipt independently. A hash-shaped string alone is not proof.
+Do not put host identifiers, credentials, PGDATA, database logs, or
+private configuration in GitHub or CI artifacts.
+
+The planning CLI reads JSON and reports missing references, identity
+drift, distinct-volume requirements, security age and maintenance-window
+checks. It neither verifies signatures nor inspects the VPS. Every
+output remains HOLD even when all references are present.
+
+```sh
+node scripts/postgres-recovery-transition.mjs transition private-plan.json
+node scripts/postgres-recovery-transition.mjs rollback private-observation.json
+```
+
+Required evidence includes a successful VPS08c.4b with private
+postflight, independent backup/restore verification (separate recovery
+point, not just a restart of the rehearsal copy), signed publication
+verification, complete database package/referrer inventory and retention
+protection, a current scan and valid VEX, a verified previous runtime
+recovery path, writer inventory/fencing, final-copy and health plans,
+rollback and sticky write-boundary plan, signed transition receipt and
+explicit owner maintenance approval.
+
+## Proposed cutover sequence (not implemented or executed)
+
+1. Establish a signed, time-limited maintenance receipt binding the
+   exact current green main, source and candidate, independent recovery
+   point, previous/final/rehearsal volume identities, configuration
+   hashes and operator decision. Protect all three volumes separately.
+   Keep the existing application release receipt and guardian contracts
+   unchanged. A separately reviewed database-aware receipt integration
+   must prevent any automated restart, promotion or rollback from
+   silently selecting the wrong database image or volume.
+2. Fence all writers before taking the final copy: API, background jobs,
+   cron, migrations, operator connections and any other write-capable
+   service. Inventory actual processes, not just known Compose services.
+   Verify the fence at both service and database levels, drain active
+   transactions and ensure there is no outstanding writer or prepared
+   transaction. Maintain an explicit maintenance state throughout.
+3. Record the quiesced source system identifier, database/role/grant
+   invariants, WAL boundary and sanitized consistency checks. Create a
+   fresh final physical copy using authenticated pg_basebackup and WAL
+   streaming. Do not reuse the rehearsal volume or its probe writes.
+   Verify the backup manifest, ownership, locale, extensions and config.
+   Keep the writers fenced; do not take a raw filesystem copy of
+   running PGDATA.
+4. Stop the previous PostgreSQL cleanly and preserve its exact image,
+   config and original volume, with no candidate attached to it.
+   Confirm the source is stopped and the final volume is distinct.
+   Run the candidate against the final volume only. Establish read-only
+   isolated health and invariant checks; do not run schema migrations.
+   If the candidate fails, keep the write fence in place.
+5. Independently verify the candidate, private connection configuration,
+   restart behavior, and signed database-aware staging receipt/guardian
+   compatibility. Atomically record the irreversible write boundary
+   before allowing any application to connect with write privileges.
+   Reopening access requires separate owner approval and health checks.
+6. Preserve both previous and final state, rollback evidence, timing and
+   sanitized outcomes. Do not enable archive_mode, B2 schedules,
+   new egress or change Cloudflare in this cutover. VPS09 is separate.
+
+## Rollback decision boundary
+
+The operation journal must persist a monotonic write-exposure boundary.
+Once candidate application write access is possible, the boundary is
+POSSIBLE; lack of observed commits is not evidence that no writes occurred.
+Unknown phase or incomplete evidence is a stop-and-review condition.
+
+| Observation | Disposition |
+| --- | --- |
+| Before switch, previous runtime healthy and candidate stopped | Keep previous runtime |
+| Writers fenced, candidate isolated, write access never opened, both runtimes stopped and previous state independently verified | Pre-write rollback review only |
+| Unknown phase, incomplete fence or missing prior recovery evidence | Fence and review |
+| Application write access possible or traffic released | Forward recovery or reviewed reconciliation required |
+
+Before the write boundary, a separately approved rollback may restore
+the previously verified image/config and original volume. Stop and
+verify the candidate is stopped first; never run two database servers
+against one volume. Keep all writers fenced until previous runtime
+health, data identity and receipt/guardian state are verified. Preserve
+the failed candidate volume and journal. No blind rollback command or
+automated Compose restart is supplied here.
+
+After the write boundary, restarting the original volume can discard
+new transactions. Fence writers, preserve the new database and WAL,
+assess committed changes and recover or reconcile using an explicitly
+reviewed plan and data-loss boundary. Neither the planner nor a failed
+health check grants rollback permission. Do not delete any volume,
+image, attestation or backup evidence.
+
+## Acceptance
+
+The next implementation may add the actual guarded operator tooling
+only after private rehearsal, fresh recovery evidence and separate
+owner review. Test pre-write failure and post-write denial on disposable
+synthetic data before considering a real maintenance window. The current
+planner has no Docker, SSH, Compose, registry mutation, credential,
+or network access. Production and Beta remain NO_GO.
