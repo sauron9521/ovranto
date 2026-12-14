@@ -136,3 +136,40 @@ describe('planned metrics draft compatibility', () => {
     }
   });
 });
+
+it('keeps non-working types in v4 and rejects downgraded and tampered retry bodies', () => {
+  const typed = {
+    ...form,
+    exercises: [
+      {
+        exerciseId: exercise,
+        sets: [
+          { setType: 'WARMUP', reps: '5', weightKg: '0' },
+          { setType: 'DROP_SET', reps: '8', weightKg: '40' },
+          { setType: 'AMRAP', reps: '', weightKg: '', durationSeconds: '30' },
+        ],
+      },
+    ],
+  };
+  const draft = createOfflineWorkoutDraft(owner, typed);
+  const pending = reserveWorkoutDraft(draft, 'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  expect(draft.schemaVersion).toBe(4);
+  expect(pending.schemaVersion).toBe(4);
+  expect(JSON.parse(pending.bodyJson).exercises[0].sets.map((s) => s.setType)).toEqual([
+    'WARMUP',
+    'DROP_SET',
+    'AMRAP',
+  ]);
+  for (const record of [draft, pending]) {
+    expect(parseOwnedWorkoutDraft(JSON.stringify(record), owner)).toEqual(record);
+    expect(
+      parseOwnedWorkoutDraft(JSON.stringify({ ...record, schemaVersion: 3 }), owner),
+    ).toBeNull();
+  }
+  expect(
+    parseOwnedWorkoutDraft(
+      JSON.stringify({ ...pending, bodyJson: pending.bodyJson.replace('WARMUP', 'WORKING') }),
+      owner,
+    ),
+  ).toBeNull();
+});

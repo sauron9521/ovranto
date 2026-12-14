@@ -59,6 +59,7 @@ const plannedWeightSchema = z
 
 const plannedSetSchema = z
   .object({
+    setType: z.enum(['WARMUP', 'DROP_SET', 'AMRAP']).optional(),
     reps: metricInputs.reps,
     weightKg: plannedWeightSchema,
     durationSeconds: metricInputs.durationSeconds.optional(),
@@ -96,7 +97,7 @@ export function buildMobileMultiWorkoutBody(form: MobileMultiWorkoutForm): Creat
     exercises: form.exercises.map((exercise) => ({
       exerciseId: exercise.exerciseId,
       sets: exercise.sets.map((set) => ({
-        setType: 'WORKING' as const,
+        setType: set.setType ?? ('WORKING' as const),
         // Preserve key order and omit blank fields for frozen draft request bodies.
         ...(set.reps && { plannedReps: Number(set.reps) }),
         ...(set.weightKg && { plannedWeightKg: decimal(set.weightKg) }),

@@ -426,13 +426,23 @@ Use +1, +2 or +3 to insert independent copies immediately after a set, up to
 Save the draft explicitly to keep the edited order and values. Copying and
 moving are local edits and are unavailable during submission or read-only review.
 
+**Repeat workout** on a completed workout opens the same editor. Only the
+source ID travels through navigation. The editor reads a successful detail
+snapshot from the signed-in athlete's cache once. On a cold start, reopen the
+workout in history first. It copies the title, exercise order and planned
+sets (including skipped sets), types, rest and targets. Results, notes,
+scheduling and program links stay with the original. Fill any missing targets
+before submitting. The server still checks exercise availability. An existing
+draft must be handled separately before saving a repeated plan.
+
 The bearer client sends `POST /v1/workouts` under a synchronous submit lock.
 Manual retries of the same canonical request reuse its idempotency key. Only
-verified success returns to the previous screen and invalidates the workout
-list. The app does not automatically retry a write.
+verified success invalidates the workout list. Repeated workouts open their
+new detail screen on success. Blank-form creation returns to the previous screen. The app does not automatically retry a write.
 
-Native drafts with extended targets use schema version 3 so older clients
-cannot silently drop those fields. Reps and weight alone retain version 1
+Drafts with warm-up, drop or AMRAP sets require schema version 4 to prevent
+older readers from converting them to working sets. Working sets with
+extended targets retain version 3. Reps and weight alone retain version 1
 for review and version 2 for pending or acknowledged submissions. Before
 downgrading, resolve any pending draft on a compatible build. Reopening a
 pending submission shows the saved values read-only. An explicit, confirmed

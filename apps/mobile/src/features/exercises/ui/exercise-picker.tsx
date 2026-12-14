@@ -19,7 +19,12 @@ import { AsyncResourceState } from '@/shared/ui/async-resource-state';
  * Account-scoped results are searched and paginated in a virtualized modal.
  * The parent remains the source of truth for the selected exercise ID.
  */
-export function ExercisePicker({ selectedId, disabled = false, onSelect }: ExercisePickerOptions) {
+export function ExercisePicker({
+  selectedId,
+  fallbackName,
+  disabled = false,
+  onSelect,
+}: ExercisePickerOptions) {
   const styles = useStyles();
   const { palette } = useMobileTheme();
   const {
@@ -35,7 +40,7 @@ export function ExercisePicker({ selectedId, disabled = false, onSelect }: Exerc
     openPicker,
     close,
     chooseExercise,
-  } = useExercisePicker({ selectedId, disabled, onSelect });
+  } = useExercisePicker({ selectedId, fallbackName, disabled, onSelect });
 
   return (
     <View style={styles.container}>

@@ -6,10 +6,10 @@ import {
   type MobileMultiWorkoutForm,
 } from './create-workout-schema';
 
-// Older clients strip unknown form fields. Version 3 makes them reject a richer
-// draft instead of reopening it with just reps and weight. Keep existing v1/v2
-// records, including ambiguous submissions, byte-compatible.
-function hasPlannedMetrics(form: MobileMultiWorkoutForm) {
+// Older readers strip unknown fields. Require v4 for non-working set types
+// so a downgrade cannot silently turn them into working sets.
+function reviewVersion(form: MobileMultiWorkoutForm) {
+  if (form.exercises.some(({ sets }) => sets.some((set) => set.setType))) return 4;
   return form.exercises.some(({ sets }) =>
     sets.some((set) =>
       Boolean(
@@ -20,16 +20,19 @@ function hasPlannedMetrics(form: MobileMultiWorkoutForm) {
         set.targetRir,
       ),
     ),
-  );
+  )
+    ? 3
+    : 1;
 }
 
 function versionMatches(record: { schemaVersion: number; form: MobileMultiWorkoutForm }) {
-  return (record.schemaVersion === 3) === hasPlannedMetrics(record.form);
+  const version = reviewVersion(record.form);
+  return (record.schemaVersion === 2 ? 1 : record.schemaVersion) === version;
 }
 
 const draftSchema = z
   .strictObject({
-    schemaVersion: z.literal([1, 3]),
+    schemaVersion: z.literal([1, 3, 4]),
     ownerId: z.uuid(),
     savedAt: z.number().int().nonnegative(),
     form: mobileMultiWorkoutFormSchema,
@@ -43,7 +46,7 @@ export type OfflineWorkoutDraft = z.infer<typeof draftSchema>;
 // the body builder must explicitly migrate/reconcile these records, not
 // generate a replacement key.
 const submissionFields = {
-  schemaVersion: z.literal([2, 3]),
+  schemaVersion: z.literal([2, 3, 4]),
   ownerId: z.uuid(),
   savedAt: z.number().int().nonnegative(),
   form: mobileMultiWorkoutFormSchema,
@@ -80,7 +83,7 @@ export function draftBodyJson(form: MobileMultiWorkoutForm) {
 export function reserveWorkoutDraft(draft: OfflineWorkoutDraft, key: string): PendingWorkoutDraft {
   return pendingSchema.parse({
     ...draft,
-    schemaVersion: draft.schemaVersion === 3 ? 3 : 2,
+    schemaVersion: draft.schemaVersion === 1 ? 2 : draft.schemaVersion,
     state: 'SUBMISSION_PENDING',
     key,
     bodyJson: draftBodyJson(draft.form),
@@ -94,7 +97,7 @@ export function createOfflineWorkoutDraft(
 ): OfflineWorkoutDraft {
   const parsed = mobileMultiWorkoutFormSchema.parse(form);
   return draftSchema.parse({
-    schemaVersion: hasPlannedMetrics(parsed) ? 3 : 1,
+    schemaVersion: reviewVersion(parsed),
     ownerId,
     savedAt: now,
     form: parsed,

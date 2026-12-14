@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import { repeatWorkoutPlan } from '../model/repeat-workout';
 import { useIntl } from 'react-intl';
 import { Controller, FormProvider } from 'react-hook-form';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
@@ -9,7 +13,36 @@ import type { OfflineDraftLifecycle } from '@/features/workouts/draft-lifecycle'
 import { WorkoutDraftPanel } from './workout-draft-panel';
 import { WorkoutExerciseFields } from './workout-exercise-fields';
 
-export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLifecycle } = {}) {
+type FormProps = {
+  lifecycle?: OfflineDraftLifecycle;
+  repeat?: NonNullable<ReturnType<typeof repeatWorkoutPlan>>;
+};
+
+export function RepeatWorkoutScreen({
+  ownerId,
+  sourceId,
+  lifecycle,
+}: {
+  ownerId: string;
+  sourceId: string;
+  lifecycle?: OfflineDraftLifecycle;
+}) {
+  const client = useQueryClient();
+  const intl = useIntl();
+  const styles = useWorkoutFormStyles();
+  // The route is keyed by account and source. Refetches must never reset user edits.
+  const [plan] = useState(() => repeatWorkoutPlan(client, ownerId, sourceId));
+  if (!plan)
+    return (
+      <Text accessibilityRole="alert" style={styles.error}>
+        {intl.formatMessage({ id: 'mobile.planning.repeatMissing' })}
+      </Text>
+    );
+  return <CreateWorkoutScreen lifecycle={lifecycle} repeat={plan} />;
+}
+
+export function CreateWorkoutScreen({ lifecycle, repeat }: FormProps = {}) {
+  const router = useRouter();
   const intl = useIntl();
   const t = (key: string) => intl.formatMessage({ id: 'mobile.planning.' + key });
   const styles = { ...useStyles(), ...useWorkoutFormStyles() };
@@ -27,7 +60,30 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
     submit,
     draft,
     submissionStarted,
-  } = useCreateWorkoutForm(lifecycle);
+  } = useCreateWorkoutForm(lifecycle, repeat?.form);
+
+  // Existing drafts (including uncertain writes) must be handled on their own.
+  if (
+    repeat &&
+    !draft.bound &&
+    draft.scope.status === 'ready' &&
+    (draft.presence === 'exists' ||
+      draft.presence === 'submission-pending' ||
+      draft.presence === 'error')
+  ) {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <Text style={styles.text}>{t('repeatDraft')}</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.button}
+          onPress={() => router.replace('/workouts/new')}
+        >
+          <Text style={styles.buttonText}>{t('manageDraft')}</Text>
+        </Pressable>
+      </ScrollView>
+    );
+  }
 
   return (
     <FormProvider {...form}>
@@ -48,8 +104,11 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
           disabled={disabled}
           submissionStarted={submissionStarted}
         />
-        {!draft.hideForm ? (
+        {!draft.hideForm && !(repeat && draft.presence === 'acknowledged') ? (
           <>
+            {repeat && !draft.bound && draft.feedback === null && (
+              <Text style={styles.hint}>{t('repeatHint')}</Text>
+            )}
             <Text style={styles.label}>{t('title')}</Text>
             <Controller
               control={control}
@@ -77,6 +136,7 @@ export function CreateWorkoutScreen({ lifecycle }: { lifecycle?: OfflineDraftLif
             {fields.map((field, index) => (
               <WorkoutExerciseFields
                 key={field.id}
+                exerciseNames={repeat?.exerciseNames}
                 index={index}
                 disabled={disabled || draft.readOnly}
                 exerciseCount={fields.length}

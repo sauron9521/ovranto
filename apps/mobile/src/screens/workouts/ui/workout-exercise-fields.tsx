@@ -51,6 +51,7 @@ function OrderButtons({ position, count, upLabel, downLabel, onMove }: OrderProp
 type ExerciseFieldsProps = {
   index: number;
   disabled: boolean;
+  exerciseNames?: ReadonlyMap<string, string>;
   exerciseCount: number;
   onMove: OrderProps['onMove'];
   onRemove: () => void;
@@ -59,6 +60,7 @@ type ExerciseFieldsProps = {
 export function WorkoutExerciseFields({
   index,
   disabled,
+  exerciseNames,
   exerciseCount,
   onMove,
   onRemove,
@@ -120,6 +122,7 @@ export function WorkoutExerciseFields({
       </View>
       <ExercisePicker
         selectedId={selectedId}
+        fallbackName={exerciseNames?.get(selectedId)}
         disabled={disabled}
         onSelect={(id) =>
           setValue(`exercises.${index}.exerciseId`, id, {
@@ -215,7 +218,10 @@ function WorkoutSetFields({
   return (
     <View style={styles.set}>
       <View style={styles.row}>
-        <Text style={styles.label}>{metric('title')}</Text>
+        <Text style={styles.label}>
+          {metric('title')}
+          {set?.setType ? ' · ' + t(set.setType) : ''}
+        </Text>
         {!disabled && (
           <OrderButtons
             position={setIndex}

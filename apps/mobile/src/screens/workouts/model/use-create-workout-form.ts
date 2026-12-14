@@ -11,7 +11,10 @@ import type { OfflineDraftLifecycle } from '@/features/workouts/draft-lifecycle'
 import { useWorkoutDraftForm } from './use-workout-draft-form';
 
 /** Screen-local form orchestration; mutation owns request idempotency. */
-export function useCreateWorkoutForm(lifecycle?: OfflineDraftLifecycle) {
+export function useCreateWorkoutForm(
+  lifecycle?: OfflineDraftLifecycle,
+  initial?: MobileMultiWorkoutForm,
+) {
   const router = useRouter();
   const createWorkout = useCreateMultiMobileWorkout();
   const submitLock = useRef(false);
@@ -26,7 +29,7 @@ export function useCreateWorkoutForm(lifecycle?: OfflineDraftLifecycle) {
   const [submissionStarted, setSubmissionStarted] = useState(false);
   const form = useForm<MobileMultiWorkoutForm>({
     resolver: zodResolver(mobileMultiWorkoutFormSchema),
-    defaultValues: {
+    defaultValues: initial ?? {
       title: '',
       exercises: [{ exerciseId: '', sets: [{ reps: '10', weightKg: '' }] }],
     },
@@ -45,8 +48,10 @@ export function useCreateWorkoutForm(lifecycle?: OfflineDraftLifecycle) {
     attempted.current = true;
     setSubmissionStarted(true);
     try {
-      await createWorkout.mutateAsync(values);
-      if (active.current) router.back();
+      const id = await createWorkout.mutateAsync(values);
+      if (!active.current) return;
+      if (initial) router.replace({ pathname: '/workouts/[id]', params: { id } });
+      else router.back();
     } catch {
       // Preserve form values for correction or an idempotent manual retry.
     }
