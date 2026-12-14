@@ -98,12 +98,12 @@ Once candidate application write access is possible, the boundary is
 POSSIBLE; lack of observed commits is not evidence that no writes occurred.
 Unknown phase or incomplete evidence is a stop-and-review condition.
 
-| Observation | Disposition |
-| --- | --- |
-| Before switch, previous runtime healthy and candidate stopped | Keep previous runtime |
-| Writers fenced, candidate isolated, write access never opened, both runtimes stopped and previous state independently verified | Pre-write rollback review only |
-| Unknown phase, incomplete fence or missing prior recovery evidence | Fence and review |
-| Application write access possible or traffic released | Forward recovery or reviewed reconciliation required |
+| Observation                                                                                                                    | Disposition                                          |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| Before switch, previous runtime healthy and candidate stopped                                                                  | Keep previous runtime                                |
+| Writers fenced, candidate isolated, write access never opened, both runtimes stopped and previous state independently verified | Pre-write rollback review only                       |
+| Unknown phase, incomplete fence or missing prior recovery evidence                                                             | Fence and review                                     |
+| Application write access possible or traffic released                                                                          | Forward recovery or reviewed reconciliation required |
 
 Before the write boundary, a separately approved rollback may restore
 the previously verified image/config and original volume. Stop and
