@@ -312,8 +312,16 @@ function guardianFixture() {
     'CANDIDATE_ISOLATED',
   ]) {
     next = proposeJournalAppend(
-      next.bytes, binding, next.checkpointSha256,
-      { phase, recordedAt: iso(-180000), evidenceSha256: phase === 'FINAL_COPY_VERIFIED' ? f.receipt.evidence.finalCopyManifestSha256 : hex(80) }, now,
+      next.bytes,
+      binding,
+      next.checkpointSha256,
+      {
+        phase,
+        recordedAt: iso(-180000),
+        evidenceSha256:
+          phase === 'FINAL_COPY_VERIFIED' ? f.receipt.evidence.finalCopyManifestSha256 : hex(80),
+      },
+      now,
     );
   }
   files.journal = next.bytes;
