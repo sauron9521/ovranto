@@ -72,9 +72,11 @@ const plannedSetSchema = z
     message: 'missingPlan',
   });
 
+export const maxPlannedSets = 100;
+
 const multiExerciseSchema = z.object({
   exerciseId: z.uuid('Оберіть вправу.'),
-  sets: z.array(plannedSetSchema).min(1).max(100),
+  sets: z.array(plannedSetSchema).min(1).max(maxPlannedSets),
 });
 
 export const mobileMultiWorkoutFormSchema = z.object({
