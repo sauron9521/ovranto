@@ -93,7 +93,10 @@ test('counter resets, stale samples, missing history and different cluster ident
     { observedAt: '2026-12-14T11:54:00.000Z' },
     { observedAt: '2026-12-14T12:01:00.000Z' },
   ]) {
-    assert.equal(failureDelta({ ...r.currentArchiver, ...patch }, r.previousArchiver, now), undefined);
+    assert.equal(
+      failureDelta({ ...r.currentArchiver, ...patch }, r.previousArchiver, now),
+      undefined,
+    );
   }
   assert.equal(failureDelta(r.currentArchiver, undefined, now), undefined);
 });
@@ -120,7 +123,15 @@ test('requires fresh trusted report and rejects future or missing evidence', () 
 test('publishes fixed numeric metrics, including unknown and failed samples', async () => {
   const calls = [];
   const publish = async (path, value) => calls.push({ path, value });
-  const result = await collect(policy, transition, config, report(), now, async () => local, publish);
+  const result = await collect(
+    policy,
+    transition,
+    config,
+    report(),
+    now,
+    async () => local,
+    publish,
+  );
   assert.equal(result.healthy, true);
   assert.equal(calls[0].path, config.output);
   assert.match(calls[0].value, /ovranto_staging_pgbackrest_observation_healthy 1\n/);
@@ -141,8 +152,18 @@ test('publishes fixed numeric metrics, including unknown and failed samples', as
   assert.match(calls[1].value, /ovranto_staging_pgbackrest_observation_healthy 0\n/);
   assert.doesNotMatch(calls[1].value, /private input path/);
   await assert.rejects(
-    collect(policy, transition, config, report(), now, async () => local, async () => {
-      throw new Error('write failure');
-    }),
+    collect(
+      policy,
+      transition,
+      config,
+      report(),
+      now,
+      async () => local,
+      async () => {
+        throw new Error('write failure');
+      },
+    ),
   );
 });
+
+[executed on device: sauron-MS (0fe84f25-0ae3-432c-8c8d-a8d24659522e)]
