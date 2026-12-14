@@ -32,22 +32,32 @@ type TitleEditorProps = {
   title: string;
   disabled: boolean;
   pending: boolean;
+  saveBlocked: boolean;
   failure: string | null;
   onSave: (title: string) => void;
 };
 
 /** Keyed by the server title, so successful PATCH resets the local input. */
-function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: TitleEditorProps) {
+function WorkoutTitleEditor({
+  title,
+  disabled,
+  pending,
+  saveBlocked,
+  failure,
+  onSave,
+}: TitleEditorProps) {
   const styles = useStyles();
+  const intl = useIntl();
+  const saveLabel = intl.formatMessage({ id: 'mobile.workout.saveTitle' });
   const [editedTitle, setEditedTitle] = useState(title);
   const normalized = editedTitle.trim();
   const error = workoutTitleError(editedTitle);
-  const saveDisabled = disabled || Boolean(error) || normalized === title;
+  const saveDisabled = disabled || saveBlocked || Boolean(error) || normalized === title;
 
   return (
     <View style={styles.editor}>
       <TextInput
-        accessibilityLabel="Нова назва тренування"
+        accessibilityLabel={intl.formatMessage({ id: 'mobile.workout.newTitle' })}
         testID="workout-title-edit"
         value={editedTitle}
         onChangeText={setEditedTitle}
@@ -57,21 +67,23 @@ function WorkoutTitleEditor({ title, disabled, pending, failure, onSave }: Title
       />
       {error && normalized !== title ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {error}
+          {intl.formatMessage({ id: error })}
         </Text>
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Зберегти назву"
-        accessibilityState={{ disabled: saveDisabled }}
+        accessibilityLabel={saveLabel}
+        accessibilityState={{ disabled: saveDisabled, busy: pending }}
         disabled={saveDisabled}
         style={styles.button}
         onPress={() => onSave(normalized)}
       >
-        <Text style={styles.buttonText}>{pending ? 'Зберігаємо…' : 'Зберегти назву'}</Text>
+        <Text style={styles.buttonText}>
+          {pending ? intl.formatMessage({ id: 'mobile.workout.savingTitle' }) : saveLabel}
+        </Text>
       </Pressable>
       {failure ? (
-        <Text accessibilityRole="alert" style={styles.error}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
           {failure}
         </Text>
       ) : null}
@@ -94,6 +106,7 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
     transition,
     titleUpdate,
     cancellation,
+    verifyEdit,
     workout,
     progress,
     total,
@@ -121,6 +134,16 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
     settleSetWrite,
     startRest,
   } = useWorkoutDetails(id);
+  const editMessage = (failure: typeof titleUpdate.failure) => {
+    if (!failure) return null;
+    const { code, seconds } = failure;
+    const prefix =
+      code === 'session' || code === 'unavailable' || code === 'throttled'
+        ? 'mobile.planning.failure.'
+        : 'mobile.workout.edit.';
+    return intl.formatMessage({ id: prefix + code }, { seconds });
+  };
+  const cancelDisabled = busy || !online || cancellation.limited;
   const [denied, setDenied] = useState<string | null>(null);
   const histories = usePreviousSetHints(details.isError ? undefined : workout);
   const accountId = useAppSettings((state) => state.settings.accountId);
@@ -164,7 +187,26 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           Перевіряємо актуальний стан підходів…
         </Text>
       ) : null}
-      {details.isError ? (
+      {verifyEdit ? (
+        <View>
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+            {details.isError
+              ? t('verifyFailed')
+              : editMessage(titleUpdate.needsRead ? titleUpdate.failure : cancellation.failure)}
+          </Text>
+          <Pressable
+            testID="workout-verify-edit"
+            accessibilityRole="button"
+            disabled={!online || reconciling}
+            accessibilityState={{ disabled: !online || reconciling, busy: reconciling }}
+            style={styles.button}
+            onPress={() => void details.refetch()}
+          >
+            <Text style={styles.buttonText}>{t('verifyEdit')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {details.isError && !verifyEdit ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {details.error.message}
         </Text>
@@ -173,6 +215,11 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
       {workout && !details.isError ? (
         <>
           <Text style={styles.title}>{workout.title}</Text>
+          {!online && (workout.status === 'PLANNED' || workout.status === 'IN_PROGRESS') ? (
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              {t('editOffline')}
+            </Text>
+          ) : null}
           <Text style={styles.muted}>{workoutStatusLabel(workout.status)}</Text>
           {workout.notes ? <Text style={styles.muted}>{workout.notes}</Text> : null}
           {showComparison && (
@@ -215,7 +262,8 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
               title={workout.title}
               disabled={busy}
               pending={titleUpdate.isPending}
-              failure={titleUpdate.isError ? titleUpdate.error.message : null}
+              saveBlocked={!online || titleUpdate.limited}
+              failure={titleUpdate.needsRead ? null : editMessage(titleUpdate.failure)}
               onSave={saveTitle}
             />
           ) : null}
@@ -319,19 +367,23 @@ export function WorkoutDetailsScreen({ id }: { id: string }) {
           {workout.status === 'PLANNED' || workout.status === 'IN_PROGRESS' ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Скасувати тренування"
-              accessibilityState={{ disabled: busy }}
+              accessibilityLabel={t('cancelAction')}
+              accessibilityState={{ disabled: cancelDisabled, busy: cancellation.isPending }}
               testID="workout-cancel"
-              disabled={busy}
+              disabled={cancelDisabled}
               onPress={confirmCancellation}
               style={styles.cancelButton}
             >
-              <Text style={styles.cancelText}>Скасувати тренування</Text>
+              <Text style={styles.cancelText}>
+                {t(cancellation.isPending ? 'cancelling' : 'cancelAction')}
+              </Text>
             </Pressable>
           ) : null}
-          {cancellation.isError ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {cancellation.error.message}
+          {cancellation.failure &&
+          !cancellation.needsRead &&
+          (workout.status === 'PLANNED' || workout.status === 'IN_PROGRESS') ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+              {editMessage(cancellation.failure)}
             </Text>
           ) : null}
           {reviewCurrent ? (

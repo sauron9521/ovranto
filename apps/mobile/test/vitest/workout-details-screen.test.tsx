@@ -128,6 +128,7 @@ function prepareWorkout(
     isError: false,
     canonicalReadVersion: 5,
     dataUpdatedAt: 100,
+    captureEditGuard: () => currentSnapshot,
     captureCompletionGuard: () => currentSnapshot,
     refetch,
     error: null,
@@ -142,13 +143,17 @@ function prepareWorkout(
   vi.mocked(useUpdateWorkoutTitle).mockReturnValue({
     mutate: mutateTitle,
     isPending: false,
-    isError: false,
-  } as unknown as ReturnType<typeof useUpdateWorkoutTitle>);
+    limited: false,
+    needsRead: false,
+    failure: null,
+  });
   vi.mocked(useCancelWorkout).mockReturnValue({
     mutate: mutateCancel,
     isPending: false,
-    isError: false,
-  } as unknown as ReturnType<typeof useCancelWorkout>);
+    limited: false,
+    needsRead: false,
+    failure: null,
+  });
 }
 
 beforeEach(() => {
@@ -588,6 +593,117 @@ describe('WorkoutDetailsScreen editing and cancellation (native)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it.each(['refresh', 'offline', 'blur'] as const)(
+    'discards a cancellation confirmation after %s',
+    async (reason) => {
+      prepareWorkout('PLANNED');
+      const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+      const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+      await fireEvent.press(view.getByTestId('workout-cancel'));
+      await act(async () => {
+        if (reason === 'refresh') currentSnapshot.mockReturnValue(false);
+        if (reason === 'offline') {
+          onlineManager.setOnline(false);
+          onlineManager.setOnline(true);
+        }
+        if (reason === 'blur') {
+          focusManager.setFocused(false);
+          focusManager.setFocused(true);
+        }
+        alert.mock.calls[0]?.[2]?.[1]?.onPress?.();
+      });
+      expect(mutateCancel).not.toHaveBeenCalled();
+      expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(false);
+    },
+  );
+
+  it('offers only GET verification for an unconfirmed cancellation and keeps it available after read failure', async () => {
+    prepareWorkout('IN_PROGRESS');
+    const cancel = vi.mocked(useCancelWorkout);
+    cancel.mockReturnValue({
+      ...cancel('workout-123'),
+      needsRead: true,
+      failure: { code: 'unconfirmed', seconds: 0 },
+    } as ReturnType<typeof useCancelWorkout>);
+    const page = (
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutDetailsScreen id="workout-123" />
+      </IntlProvider>
+    );
+    const view = await render(page);
+    expect(view.getByText(/The change is unconfirmed/).props.accessibilityRole).toBe('alert');
+    expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(true);
+    expect(view.getByTestId('workout-status-action').props.accessibilityState.disabled).toBe(true);
+    expect(vi.mocked(WorkoutSetRow).mock.calls.at(-1)![0].onWriteStart?.('set-1')).toBe(false);
+    await fireEvent.press(view.getByRole('button', { name: 'Check workout status' }));
+    expect(refetch).toHaveBeenCalledOnce();
+    const query = vi.mocked(useWorkoutDetailsQuery);
+    query.mockReturnValue({
+      ...query('workout-123'),
+      isError: true,
+      error: new Error('private detail'),
+    } as ReturnType<typeof useWorkoutDetailsQuery>);
+    await view.rerender(
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutDetailsScreen id="workout-123" />
+      </IntlProvider>,
+    );
+    expect(view.getByText(/Could not check the workout/)).toBeTruthy();
+    expect(view.queryByText('private detail')).toBeNull();
+    await fireEvent.press(view.getByTestId('workout-verify-edit'));
+    expect(refetch).toHaveBeenCalledTimes(2);
+    expect(mutateCancel).not.toHaveBeenCalled();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('localizes title validation, rate limits and destructive confirmation, keeping the input editable', async () => {
+    prepareWorkout('PLANNED');
+    const rename = vi.mocked(useUpdateWorkoutTitle);
+    rename.mockReturnValue({
+      ...rename('workout-123'),
+      limited: true,
+      failure: { code: 'throttled', seconds: 30 },
+    } as ReturnType<typeof useUpdateWorkoutTitle>);
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const view = await render(
+      <IntlProvider locale="en" messages={getMobileMessages('en')}>
+        <WorkoutDetailsScreen id="workout-123" />
+      </IntlProvider>,
+    );
+    const input = view.getByLabelText('New workout title');
+    await fireEvent.changeText(input, 'A');
+    expect(view.getByText('Use 2–120 characters for the title.')).toBeTruthy();
+    await fireEvent.changeText(input, 'Back');
+    expect(view.getByText(/Try again manually in 30 s/).props.accessibilityLiveRegion).toBe(
+      'polite',
+    );
+    expect(view.getByRole('button', { name: 'Save title', disabled: true })).toBeTruthy();
+    expect(mutateTitle).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId('workout-cancel'));
+    expect(alert.mock.calls[0]?.slice(0, 2)).toEqual([
+      'Cancel workout?',
+      'This action cannot be undone.',
+    ]);
+    expect(alert.mock.calls[0]?.[2]?.[1]).toMatchObject({
+      text: 'Cancel workout',
+      style: 'destructive',
+    });
+  });
+
+  it('retains typed text offline and never sends on reconnect', async () => {
+    prepareWorkout('PLANNED');
+    onlineManager.setOnline(false);
+    const view = await render(<WorkoutDetailsScreen id="workout-123" />);
+    await fireEvent.changeText(view.getByTestId('workout-title-edit'), 'Нова назва');
+    expect(view.getByRole('button', { name: 'Зберегти назву', disabled: true })).toBeTruthy();
+    expect(view.getByTestId('workout-cancel').props.accessibilityState.disabled).toBe(true);
+    await act(async () => onlineManager.setOnline(true));
+    expect(view.getByTestId('workout-title-edit').props.value).toBe('Нова назва');
+    expect(view.getByRole('button', { name: 'Зберегти назву', disabled: false })).toBeTruthy();
+    expect(mutateTitle).not.toHaveBeenCalled();
+    expect(mutateCancel).not.toHaveBeenCalled();
   });
 
   it('edits only a planned workout and passes a trimmed title to the mutation', async () => {

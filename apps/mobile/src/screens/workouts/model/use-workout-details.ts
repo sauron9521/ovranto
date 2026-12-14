@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useStore } from 'zustand';
+import { useIntl } from 'react-intl';
 import { Alert } from 'react-native';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { canCompleteWorkout, workoutSetProgress } from '@ovranto/domain';
@@ -26,8 +27,11 @@ export function useWorkoutDetails(id: string) {
   );
   const details = useWorkoutDetailsQuery(id);
   const transition = useWorkoutTransition(id);
-  const titleUpdate = useUpdateWorkoutTitle(id);
-  const cancellation = useCancelWorkout(id);
+  const intl = useIntl();
+  const titleUpdate = useUpdateWorkoutTitle(id, details.canonicalReadVersion);
+  const cancellation = useCancelWorkout(id, details.canonicalReadVersion);
+  const verifyEdit = titleUpdate.needsRead || cancellation.needsRead;
+  const reviewEpoch = useRef(0);
   const writeLock = useRef(false);
   const setWriteLock = useRef<string | null>(null);
   const requiredRead = useRef<number | null>(null);
@@ -47,16 +51,20 @@ export function useWorkoutDetails(id: string) {
   useFocusEffect(
     useCallback(() => {
       if (!accountId || !id) return;
+      const invalidateReview = () => {
+        reviewEpoch.current++;
+        setReview(null);
+      };
       const unsubscribeOnline = onlineManager.subscribe((online) => {
-        if (!online) setReview(null);
+        if (!online) invalidateReview();
       });
       const unsubscribeFocus = focusManager.subscribe((focused) => {
-        if (!focused) setReview(null);
+        if (!focused) invalidateReview();
       });
       return () => {
         unsubscribeOnline();
         unsubscribeFocus();
-        setReview(null);
+        invalidateReview();
       };
     }, [accountId, id]),
   );
@@ -89,6 +97,7 @@ export function useWorkoutDetails(id: string) {
   const readVersion = details.canonicalReadVersion ?? 0;
   const uncertain = requiredReadVersion !== null && readVersion <= requiredReadVersion;
   const actionBusy =
+    verifyEdit ||
     transition.isPending ||
     titleUpdate.isPending ||
     cancellation.isPending ||
@@ -96,6 +105,7 @@ export function useWorkoutDetails(id: string) {
     reconciling;
   const busy = actionBusy || pendingSet !== null || uncertain;
   const setWritesBlocked = () =>
+    verifyEdit ||
     setWriteLock.current !== null ||
     (requiredRead.current !== null && readVersion <= requiredRead.current);
   const beginSetEdit = useCallback((setId: string) => {
@@ -137,31 +147,62 @@ export function useWorkoutDetails(id: string) {
   };
 
   const saveTitle = (title: string) => {
-    if (writeLock.current || setWritesBlocked() || busy || workout?.status !== 'PLANNED') return;
+    if (
+      titleUpdate.limited ||
+      writeLock.current ||
+      setWritesBlocked() ||
+      busy ||
+      workout?.status !== 'PLANNED'
+    )
+      return;
     writeLock.current = true;
     setActionLocked(true);
-    titleUpdate.mutate(title, { onSettled: releaseLock });
+    titleUpdate.mutate(title, { canSend: details.captureEditGuard(), onSettled: releaseLock });
   };
 
   const confirmCancellation = () => {
-    if (writeLock.current || setWritesBlocked() || busy || !cancellable) return;
+    if (
+      cancellation.limited ||
+      writeLock.current ||
+      setWritesBlocked() ||
+      busy ||
+      !cancellable ||
+      !onlineManager.isOnline()
+    )
+      return;
+    const epoch = reviewEpoch.current;
+    const current = details.captureEditGuard();
+    const canSend = () => epoch === reviewEpoch.current && focusManager.isFocused() && current();
+    if (!canSend()) return;
+    let handled = false;
     writeLock.current = true;
     setActionLocked(true);
     setReview(null);
     Alert.alert(
-      'Скасувати тренування?',
-      'Цю дію не можна скасувати.',
+      intl.formatMessage({ id: 'mobile.workout.cancelTitle' }),
+      intl.formatMessage({ id: 'mobile.workout.cancelWarning' }),
       [
         {
-          text: 'Назад',
+          text: intl.formatMessage({ id: 'mobile.workout.cancelBack' }),
           style: 'cancel',
-          onPress: releaseLock,
+          onPress: () => {
+            if (handled) return;
+            handled = true;
+            releaseLock();
+          },
         },
         {
-          text: 'Скасувати тренування',
+          text: intl.formatMessage({ id: 'mobile.workout.cancelAction' }),
           style: 'destructive',
           onPress: () => {
+            if (handled) return;
+            handled = true;
+            if (!canSend() || !onlineManager.isOnline()) {
+              releaseLock();
+              return;
+            }
             cancellation.mutate(undefined, {
+              canSend,
               onSettled: releaseLock,
             });
           },
@@ -249,6 +290,7 @@ export function useWorkoutDetails(id: string) {
     transition,
     titleUpdate,
     cancellation,
+    verifyEdit,
     workout,
     progress,
     total,
