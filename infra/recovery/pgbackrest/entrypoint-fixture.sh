@@ -24,7 +24,11 @@ start() {
   while [ "$i" -lt 60 ]; do
     if [ "$(cat "/proc/$pid/comm" 2>/dev/null || true)" = postgres ] &&
        su-exec postgres pg_isready -q; then break; fi
-    kill -0 "$pid" || { cat /tmp/entrypoint.log; exit 1; }
+    # The child can transition to UID 70 between polls. Without CAP_KILL,
+    # root cannot signal that child; EPERM is not evidence of process exit.
+    # Inspect procfs instead and fail on a missing, dead or zombie child.
+    awk '/^State:/ {live=($2!="Z" && $2!="X" && $2!="x")} END {exit !live}' \
+      "/proc/$pid/status" 2>/dev/null || { cat /tmp/entrypoint.log; exit 1; }
     i=$((i+1)); sleep 1
   done
   [ "$i" -lt 60 ] || { cat /tmp/entrypoint.log; exit 1; }
