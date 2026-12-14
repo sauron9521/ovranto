@@ -46,4 +46,7 @@ docker run "${common[@]}" --user 70:70 \
   --mount "type=volume,src=$volume,dst=/var/lib/postgresql/data,volume-nocopy" \
   --mount "type=bind,src=$root/physical-copy-target.sh,dst=/fixture.sh,readonly" \
   --entrypoint sh "$target_image" /fixture.sh
+[[ "$(docker volume inspect --format '{{index .Labels "ovranto.fixture"}}' "$volume")" == "$volume" ]]
+docker volume rm "$volume" >/dev/null
+created=false
 echo 'SYNTHETIC_PHYSICAL_COPY_PASS'
