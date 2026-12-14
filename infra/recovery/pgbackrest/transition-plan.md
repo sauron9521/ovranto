@@ -309,3 +309,45 @@ checkpoint implementation, signed operator package, trusted fence and
 runtime adapters, separate post-write lifecycle and independently
 verified restore remain prerequisites for live cutover. No journal,
 barrier or checkpoint is written on the current VPS by this PR.
+
+## VPS10f — signed transition code package review (HOLD)
+
+Reuse the existing manual, main-only
+`staging-home-code-bundle.yml` workflow. It requires both exact-source
+main CI workflows to succeed and attests the manifest binding the
+tracked scripts/infra archive to the source SHA and workflow run/attempt.
+Do not introduce a second signing authority or sign a PR branch.
+
+Once the exact reviewed main is green, an operator may separately
+dispatch the workflow with its exact source SHA. Download the resulting
+manifest and archive to restricted storage. Using an independently
+reviewed verifier, a trusted Git repository with sufficient history and
+an independently established installed source revision, run the
+transition-specific review:
+
+```sh
+node scripts/staging-home-code-bundle.mjs review-vps-transition <target-sha> <run-id> <attempt> <artifact-directory> <current-sha> <reviewed-local-repository>
+```
+
+This extends the existing signed-package and forward-only source review
+without changing its manifest or signature policy. It requires the
+fixed transition module, policy, recovery gate and systemd/boot-hook
+inventory in the exact reviewed Git tree. It reports the SHA-256 of the
+full tracked listing and of the required subset (path, Git blob identity
+and mode). It rejects missing members, unsafe tracked types and paths,
+non-forward lineage or any difference between the signed archive and
+the archive regenerated from reviewed Git objects.
+
+No candidate archive is extracted, installed or executed. These
+inventory fingerprints do not verify the actual installed tree,
+effective boot hooks, or the semantic safety of future source changes.
+Before installation, independently review the current code history,
+effective service configuration, writer and ingress fences, package
+ownership, durable update/recovery procedure and all remaining live
+transition gates. Preserve private receipts, locks, journals and the
+legacy barrier across a code update. An actual signed package run and
+independent verification remain separate acceptance steps. The
+independent checkpoint service, trusted runtime and fence adapters,
+transition-receipt signature verification, post-write lifecycle and
+independent restore are still required. No VPS mutation or GO is
+authorized.
