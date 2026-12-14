@@ -1,9 +1,32 @@
 {
-  "schemaVersion": 1,
-  "status": "HOLD",
+  "schemaVersion": 2,
+  "status": "APPROVED",
   "sourceSha": "c707be0b91709f479c65c06aecc064919a3152fb",
   "imageId": "sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
   "originalScanSha256": "5a0eb542c0412555ed5c874ff6930a8b123917ba34b608c5891603f4156584b7",
-  "rationale": "CVE-2026-59850 libssh CPE match against libssh2 remains unresolved; no risk acceptance.",
-  "evidenceUrl": null
+  "rationale": "Exact libssh CPE mismatch against distinct libssh2 package; affected component absent in the verified image. This reviewed disposition does not authorize publication or deployment.",
+  "evidenceUrl": "https://github.com/sauron9521/ovranto/actions/runs/49218827948/artifacts/16720227346",
+  "originalSbomSha256": "a274b4cca5c4d12339f6f9aa5b03a7a10d9e97fe50399a2356bee9e00664250f",
+  "vex": {
+    "vulnerability": "CVE-2026-59850",
+    "status": "not_affected",
+    "justification": "component_not_present",
+    "matchedPackage": "pkg:apk/alpine/libssh2@1.11.1-r4?arch=x86_64&distro=alpine-3.24.4",
+    "affectedComponent": "libssh",
+    "description": "A flaw was found in libssh. If data packets are processed after a channel is closed, channel data callbacks can be invoked after the associated data has already been freed, leading to crashes or possible use-after-free conditions.",
+    "impactStatement": "The signed candidate contains Alpine libssh2 1.11.1-r4, not the distinct libssh library. Both SBOM and local read-only runtime APK/file inspection corroborate absence. The scanner generated an incorrect libssh CPE for libssh2.",
+    "references": [
+      "https://nvd.nist.gov/vuln/detail/CVE-2026-59850",
+      "https://access.redhat.com/security/cve/cve-2026-59850",
+      "https://pkgs.alpinelinux.org/package/v3.24/main/x86_64/libssh2",
+      "https://libssh2.org/"
+    ],
+    "reviewedAt": "2026-12-14T06:03:53Z",
+    "expiresAt": "2027-01-12T00:00:00Z",
+    "preflightRunId": "49218827948",
+    "preflightArtifactId": "16720227346",
+    "preflightZipSha256": "f9e784b61178b29017d854b63086c859778919cd5fac850040dffcc7b5251b9f",
+    "preflightScanSha256": "d88c706e9c272289dbb542483ff29a9e3cddc3567f2375247055dbd4fd0e41ad",
+    "preflightSbomSha256": "1ae7d852535c072aff56032c90ffecf3ec3e92ca944b01ce8d10575b547024be"
+  }
 }
