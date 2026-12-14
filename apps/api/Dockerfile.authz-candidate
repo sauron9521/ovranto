@@ -1,0 +1,28 @@
+# Separate, local rehearsal image. Never select from the normal release workflow.
+# Caller must verify the immutable base runtime provenance before a signed build.
+ARG AUTHZ_BASE_RUNTIME
+FROM ${AUTHZ_BASE_RUNTIME} AS authz-candidate
+ARG AUTHZ_BASE_RUNTIME
+ARG AUTHZ_CANDIDATE_SOURCE_SHA
+
+# Reject mutable base tags and malformed source identities. These checks are
+# not signatures, nor proof that the base revision matches the candidate source.
+RUN node -e "if (!/@sha256:[0-9a-f]{64}$/.test(process.argv[1]) || !/^[0-9a-f]{40}$/.test(process.argv[2])) process.exit(1)" "$AUTHZ_BASE_RUNTIME" "$AUTHZ_CANDIDATE_SOURCE_SHA"
+LABEL org.opencontainers.image.revision="${AUTHZ_CANDIDATE_SOURCE_SHA}" \
+    org.opencontainers.image.base.name="${AUTHZ_BASE_RUNTIME}" \
+    com.ovranto.image.role="authz-candidate" \
+    com.ovranto.image.scope="isolated-rehearsal"
+
+# Only the reviewed entrypoint is introduced; reuse the compiled API and
+# production dependencies of the base. No Test module or development deps.
+COPY --chmod=0555 apps/api/test/support/authorization-candidate.entry.mjs /app/test/support/authorization-candidate.entry.mjs
+ENV NODE_ENV=test \
+    AVATAR_STORAGE_DIR=""
+WORKDIR /rehearsal
+USER node
+# Verify the copied entrypoint is traversable/readable under the actual runtime UID.
+RUN test -r /app/test/support/authorization-candidate.entry.mjs && test "$(id -u)" != 0
+HEALTHCHECK NONE
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["node", "/app/test/support/authorization-candidate.entry.mjs"]
+CMD []

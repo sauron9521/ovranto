@@ -300,6 +300,24 @@ Local receipt: frozen offline install, Prisma generation, API build and E2E type
 
 Next gate: review a distinct image/entrypoint build contract and private staging network/configuration, then obtain owner approval of exact SHA and scope before building/signing/publishing the candidate. The normal release image must not gain a candidate selection path. Current local-only entrypoint does not yet support an external staging listener or production-mode configuration; no signed image, deployment, populated load, live rollback, or cutover is authorized or claimed. HOLD; AUTHZ10/Beta NO-GO.
 
+### AUTHZ09.5e — isolated container packaging contract
+
+Base: `db3b3fdce5ba0581064f1a19f1b1d3c31a8827b8` (#1761). The separate `apps/api/Dockerfile.authz-candidate` target derives from an explicitly supplied immutable runtime digest, copies only the reviewed rehearsal entrypoint through a separate deny-by-default build context, labels the candidate role/source/base and sets a distinct ENTRYPOINT. The normal API Dockerfile, release/publish workflows, production Compose and migration target remain unchanged. The candidate uses production dependencies, non-root UID, an empty working directory, no default opt-in, no inherited fixed-port health check, and the existing loopback-only, test-mode startup constraints. The inherited EXPOSE metadata is not permission to publish a port. The build rejects mutable base tags and malformed source SHA; these syntactic checks do not authenticate the base or authorize publication.
+
+For a **local unsigned packaging check only**, use the following command with an already reviewed runtime digest and candidate source SHA; the shell variables must be populated from actual identities, not placeholders or mutable tags:
+
+```sh
+docker build --network none -f apps/api/Dockerfile.authz-candidate \
+  --target authz-candidate \
+  --build-arg AUTHZ_BASE_RUNTIME="$RUNTIME_DIGEST" \
+  --build-arg AUTHZ_CANDIDATE_SOURCE_SHA="$SOURCE_SHA" \
+  -t ovranto-authz-candidate:local .
+```
+
+The missing default base argument is intentional (BuildKit may report InvalidDefaultArgInFrom); no implicit runtime is allowed. Before signed use, independently verify the runtime and migration provenance, exact matching reviewed source SHA and publisher identity. The candidate label alone is not proof of those identities. Use an isolated internal Docker network with a fresh PostgreSQL 17 container and Redis 7 sharing that network namespace. Run the paired migration image against the disposable database. Start the candidate with the same dedicated namespace, explicit test-only settings from AUTHZ09.5d, read-only root, dropped capabilities, no-new-privileges, capped CPU/memory/PIDs and tmpfs. No host ports, existing staging services or production secrets. Read the sanitized readiness marker and test from inside that namespace. Require live/ready 200, anonymous profile 401, non-root UID and clean SIGTERM exit. Remove only task-owned containers and network. The two-minute lifetime is a local rehearsal limit; it is not a long-lived staging service contract.
+
+Local packaging receipt: derived from the already available older runtime `ghcr.io/sauron9521/ovranto-full-stack-runtime@sha256:5b6196c7492def7ecf9a30e5d4b4ca21d3c264ff9993515a3aed23372673cc88` and paired migration `ghcr.io/sauron9521/ovranto-full-stack-migrate@sha256:a43a943a049792073d056320641223f84d7b3a49e3c26e5726179bbe25d4f2f2`, both labeled source `18b48f43e92e40984eb599e21149dc9ed21224b5`. They are not exact candidate source builds; the lockfile differs. No fresh signature verification was performed. Initial image packaging failed because COPY mode 0444 also removed traversal permission from new directories; use 0555 and a build-time non-root readability check. Local unsigned image build, default-start refusal, 32 migrations, live/ready 200, guest profile 401, non-root runtime and clean SIGTERM passed. Task-owned containers and internal network removed; no port published. This is packaging and startup evidence only, not signed current-source staging, populated performance or rollback acceptance. No change to Contabo or production. Exact-source signed candidate build/publication requires separate owner approval and a reviewed dedicated workflow; cutover HOLD, AUTHZ10/Beta NO-GO.
+
 ## Owner decision record
 
 | Gate                                      | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
