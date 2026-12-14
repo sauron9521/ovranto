@@ -14,6 +14,7 @@ on:
         options:
           - VERIFY_ONLY
           - PUBLISH_INACTIVE_RECOVERY
+          - RECONCILE_EXISTING_RECOVERY
 permissions:
   contents: read
 concurrency:
@@ -50,7 +51,7 @@ jobs:
           umask 077
           test "$PUBLISHER_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$PUBLISHER_SHA"
-          test "$CONFIRM" = VERIFY_ONLY || test "$CONFIRM" = PUBLISH_INACTIVE_RECOVERY
+          test "$CONFIRM" = VERIFY_ONLY || test "$CONFIRM" = PUBLISH_INACTIVE_RECOVERY || test "$CONFIRM" = RECONCILE_EXISTING_RECOVERY
           bash scripts/require-release-ci.sh "$PUBLISHER_SHA"
           record=infra/release/postgres-recovery-admission.json
           source=$(jq -er .sourceSha "$record")
@@ -128,7 +129,6 @@ jobs:
           retention-days: 30
       - name: Publish only after explicit approval and absent tag
         if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
-        id: published
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -148,16 +148,43 @@ jobs:
           node scripts/postgres-recovery-publisher.mjs image "$RUNNER_TEMP/candidate-image.json"
           docker tag "$CANDIDATE_TAG" "$tag"
           docker push "$tag"
+      - name: Verify prior partial publication evidence (no image push)
+        if: inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM" = RECONCILE_EXISTING_RECOVERY
+          jq -e '.publicationAllowed == true' publication/security.json >/dev/null
+          evidence=infra/release/postgres-recovery-oci-index.json
+          run=$(jq -er .failedRunId "$evidence")
+          artifact=$(jq -er .failedPreflightArtifactId "$evidence")
+          [[ "$run" =~ ^[1-9][0-9]{0,15}$ ]]
+          [[ "$artifact" =~ ^[1-9][0-9]{0,15}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "$RUNNER_TEMP/failed-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$RUNNER_TEMP/failed-artifact.json"
+          node scripts/postgres-recovery-publisher.mjs reconcile-metadata "$RUNNER_TEMP/failed-run.json" "$RUNNER_TEMP/failed-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/failed-preflight.zip"
+          printf '%s  %s\n' "$(jq -er .failedPreflightZipSha256 "$evidence")" "$RUNNER_TEMP/failed-preflight.zip" | sha256sum -c
+          unzip -p "$RUNNER_TEMP/failed-preflight.zip" security.json | jq -e '.publicationAllowed == true' >/dev/null
+      - name: Verify existing immutable OCI index and generate receipt
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq -e '.publicationAllowed == true' publication/security.json >/dev/null
           node scripts/postgres-recovery-publisher.mjs receipt "$GITHUB_OUTPUT"
       - name: Attest inactive OCI provenance
-        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         uses: actions/attest@v4
         with:
           subject-name: ${{ steps.published.outputs.name }}
           subject-digest: ${{ steps.published.outputs.digest }}
           push-to-registry: true
       - name: Attest inactive OCI SPDX
-        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         uses: actions/attest@v4
         with:
           subject-name: ${{ steps.published.outputs.name }}
@@ -165,12 +192,12 @@ jobs:
           sbom-path: publication/fresh.spdx.json
           push-to-registry: true
       - name: Attest publication receipt
-        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         uses: actions/attest@v4
         with:
           subject-path: publication/receipt.json
       - name: Verify exact publisher attestations
-        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         env:
           GH_TOKEN: ${{ github.token }}
           OCI_REF: ${{ steps.published.outputs.ref }}
@@ -185,7 +212,7 @@ jobs:
               --predicate-type "$predicate"
           done
       - name: Preserve signed publication receipt
-        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY'
+        if: inputs.confirm == 'PUBLISH_INACTIVE_RECOVERY' || inputs.confirm == 'RECONCILE_EXISTING_RECOVERY'
         uses: actions/upload-artifact@v7
         with:
           name: postgres-recovery-publication-${{ github.run_id }}-${{ github.run_attempt }}

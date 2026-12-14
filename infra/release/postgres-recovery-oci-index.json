@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "sourceSha": "c707be0b91709f479c65c06aecc064919a3152fb",
+  "indexDigest": "sha256:242591a0e2aa1bdd7356144fbb951b7ffc4111917fc59e847fd1641f587bfd76",
+  "runtimeDigest": "sha256:76db21fd300d241004935cd6d8391b019bd090170be1635693a9f5a77c7093ae",
+  "runtimeConfigDigest": "sha256:0ebebc4c9c069967803f8501dcbeece2c7c021bac78aefba358990c29c348c4f",
+  "attestationDigest": "sha256:028f2de11a5f73541b0a22eb4b3a4217b670781c8c3affe6f95debd00d0b00c4",
+  "attestationConfigDigest": "sha256:3ffe987ec8b71fda1530e64c5d5605cbc725d0b7a98076af050168ce32385fae",
+  "failedRunId": "49227425620",
+  "failedRunAttempt": "1",
+  "failedPublisherSha": "2331fc3b463e37a4ca748e2e6bf18dfbe60aba95",
+  "failedPreflightArtifactId": "16722769434",
+  "failedPreflightZipSha256": "d68bd9240fac7d084590600a174ff8761fd678efb6fe733a77958cba4c5a1c53",
+  "deploymentAuthorized": false
+}

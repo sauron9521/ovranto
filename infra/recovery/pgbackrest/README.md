@@ -299,3 +299,29 @@ security decision hash in addition to the raw scan and review hashes.
 Medium/Low findings remain visible and are not reclassified by this PR.
 After owner merge and green exact-main CI, run VERIFY_ONLY again; a
 successful security disposition is not authorization to publish or deploy.
+
+### VPS08c.3c — reconcile partial OCI publication
+
+Run 49227425620 completed every admission and security step and pushed
+the candidate, but the publisher requested only single-image manifest
+media types. GHCR returned 404 for the OCI index; the signing and receipt
+steps did not run. The tag already exists. The index digest is the
+admitted Docker containerd image ID, not the runtime config digest.
+Independent read-only registry inspection matched the root and both
+child manifests byte-for-byte against the original signed candidate
+archive. The reviewed index evidence record binds the root, Linux amd64
+runtime manifest/config, build attestation manifest/config, failed run
+and preflight artifact hashes.
+
+Do not rerun the failed push. The separate manual
+`RECONCILE_EXISTING_RECOVERY` mode requires owner authorization and
+green exact-main CI, revalidates the original signed archive and fresh
+security gate, validates the exact failed run and its preflight ZIP,
+then reads the existing tag, immutable root and both child manifests.
+It requires exact digest and byte/size checks, a single Linux amd64
+runtime and its associated attestation child. No image tag or push
+operation runs in reconciliation mode. The publisher may then attach
+the OCI attestations and sign a receipt binding the immutable index,
+runtime/config, original partial publication and reviewed evidence.
+The existing absent-tag guard remains for the initial publication path.
+No deployment or package deletion is authorized.

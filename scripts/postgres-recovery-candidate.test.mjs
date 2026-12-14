@@ -71,6 +71,10 @@ test('runtime image replaces vulnerable UID helper and fixtures remain isolated'
   const entrypoint = read('infra/recovery/pgbackrest/entrypoint-fixture.sh');
   assert.match(entrypoint, /POSTGRES_ENTRYPOINT_UID_RESTART_PASS/);
   assert.match(entrypoint, /SELECT id FROM entrypoint_fixture/);
+  assert.match(entrypoint, /State:/);
+  assert.match(entrypoint, /\/proc\/\$pid\/status/);
+  assert.doesNotMatch(entrypoint, /kill -0/);
+  assert.doesNotMatch(fixture, /--cap-add KILL/);
 });
 
 test('failed scans preserve diagnostics without allowing attestation or candidate upload', () => {
