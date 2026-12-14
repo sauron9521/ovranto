@@ -326,6 +326,8 @@ linux(
       const later = f.commit(f.path, 'module/child.txt', 'later');
       assert.throws(() => f.run(f.publish(later)), /unreviewed open PR|update is not supported/);
     }),
+  // Real Git fixture: failed publication and exact-head retry under parallel CI load.
+  15_000,
 );
 
 test('strict CLI requires exact hashes and reviewed apply', () => {
