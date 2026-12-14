@@ -64,7 +64,9 @@ test('rejects wrong stanza, repository, encryption, errors and duplicate backup 
     { backup: [{ ...full, error: true }] },
     { backup: [full, full] },
   ]) {
-    assert.throws(() => readBackupInventory([{ ...inventory([full])[0], ...patch }], policy.stanza));
+    assert.throws(() =>
+      readBackupInventory([{ ...inventory([full])[0], ...patch }], policy.stanza),
+    );
   }
 });
 
