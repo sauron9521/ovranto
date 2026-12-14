@@ -17,11 +17,7 @@ const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...k
 
 // A future trusted caller supplies the existing operation-lock guard and
 // root-owned ancestor verifier. No CLI, caller-selected paths or writes.
-export function readDatabaseGuardianFiles({
-  guard,
-  verifyPath,
-  read = readPrivateRecoveryFile,
-}) {
+export function readDatabaseGuardianFiles({ guard, verifyPath, read = readPrivateRecoveryFile }) {
   guard();
   verifyPath(root, 'directory');
   const snapshot = Object.fromEntries(
@@ -59,7 +55,10 @@ function checkReview(policy, publication, bytes, context, recovery, verifiedSha,
   );
   // The existing recovery evidence includes the review and all four report
   // hashes. Bind its exact serialization, not a separate asserted GO.
-  assert.equal(context.reviewedEvidence.independentRecoverySha256, hash(JSON.stringify(recovery.evidence)));
+  assert.equal(
+    context.reviewedEvidence.independentRecoverySha256,
+    hash(JSON.stringify(recovery.evidence)),
+  );
   assert.equal(context.reviewedEvidence.barrierSha256, hash(bytes.barrier));
   assert.equal(context.reviewedEvidence.journalSha256, hash(bytes.journal));
   const receipt = validateDatabaseTransitionReceipt(
@@ -84,7 +83,15 @@ const stableContext = (context) => {
 // future integration requirements, not established by this composition.
 export async function reviewDatabaseGuardianHandoff(policy, publication, adapters) {
   try {
-    for (const name of ['withLock', 'guard', 'readFiles', 'verifyReceiptSignature', 'collectContext', 'readRecovery', 'clock'])
+    for (const name of [
+      'withLock',
+      'guard',
+      'readFiles',
+      'verifyReceiptSignature',
+      'collectContext',
+      'readRecovery',
+      'clock',
+    ])
       assert.equal(typeof adapters?.[name], 'function');
     return await adapters.withLock(async () => {
       await adapters.guard();
@@ -95,7 +102,15 @@ export async function reviewDatabaseGuardianHandoff(policy, publication, adapter
       const context = structuredClone(await adapters.collectContext());
       const recovery = await adapters.readRecovery(context.vps, context.identity);
       const recoveryDigest = hash(JSON.stringify(recovery.evidence));
-      const initial = checkReview(policy, publication, first, context, recovery, verifiedSha, adapters.clock());
+      const initial = checkReview(
+        policy,
+        publication,
+        first,
+        context,
+        recovery,
+        verifiedSha,
+        adapters.clock(),
+      );
       await adapters.guard();
       const second = snapshot(await adapters.readFiles());
       assert.deepEqual(second, first);
@@ -104,7 +119,10 @@ export async function reviewDatabaseGuardianHandoff(policy, publication, adapter
       assert.ok(Date.parse(current.observed.observedAt) >= Date.parse(context.observed.observedAt));
       const refreshed = await adapters.readRecovery(current.vps, current.identity);
       assert.equal(hash(JSON.stringify(refreshed.evidence)), recoveryDigest);
-      assert.deepEqual(checkReview(policy, publication, second, current, refreshed, verifiedSha, adapters.clock()), initial);
+      assert.deepEqual(
+        checkReview(policy, publication, second, current, refreshed, verifiedSha, adapters.clock()),
+        initial,
+      );
       await adapters.guard();
       assert.deepEqual(snapshot(await adapters.readFiles()), first);
       return {
