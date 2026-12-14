@@ -1,6 +1,7 @@
 // Offline source comparison only. Never extracts, installs or executes a package.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 const sha = /^[a-f0-9]{40}$/;
@@ -30,7 +31,69 @@ export function validateCodeTreeListing(bytes) {
   return seen.size;
 }
 
-export function reviewCodeArchive({ current, target, archive }, git) {
+export const vpsTransitionRequiredPaths = Object.freeze([
+  'infra/release/postgres-recovery-publication.json',
+  'infra/release/postgres-recovery-transition.json',
+  'infra/recovery/pgbackrest/transition-plan.md',
+  'infra/services/ovranto-vps-boot-guardian.service',
+  'infra/services/ovranto-vps-resume.service',
+  'infra/services/ovranto-vps-private-edge.service',
+  'infra/services/ovranto-vps-connector-guardian.service',
+  'infra/services/ovranto-vps-connector.service',
+  'infra/services/vps-boot/docker.service.d/90-ovranto-vps-boot.conf',
+  'infra/services/vps-boot/docker.socket.d/90-ovranto-vps-boot.conf',
+  'scripts/postgres-recovery-transition.mjs',
+  'scripts/postgres-recovery-restore-evidence.mjs',
+  'scripts/staging-home-code-bundle.mjs',
+  'scripts/staging-home-code-review.mjs',
+  'scripts/staging-home-code-history.mjs',
+  'scripts/staging-home-code-state.mjs',
+  'scripts/staging-home-executor.mjs',
+  'scripts/staging-home-resume.mjs',
+  'scripts/staging-vps-boot-guardian.mjs',
+  'scripts/staging-vps-lifecycle-policy.mjs',
+  'scripts/staging-vps-closed-connector.mjs',
+  'scripts/staging-vps-private-edge.mjs',
+  'scripts/staging-vps-connector-guardian.mjs',
+  'scripts/staging-vps-worker-gate.mjs',
+  'scripts/staging-vps-recovery-gate.mjs',
+  'scripts/staging-vps-recovery-policy.mjs',
+  'scripts/staging-vps-database-barrier.mjs',
+  'scripts/staging-vps-database-receipt.mjs',
+  'scripts/staging-vps-database-guardian.mjs',
+  'scripts/staging-vps-transition-journal.mjs',
+  'scripts/staging-vps-transition-journal-store.mjs',
+]);
+
+// Inventory of the exact reviewed Git tree; not an observation of installed
+// files, an effective systemd hook check, or proof that cutover is authorized.
+export function reviewVpsTransitionInventory(listing) {
+  const trackedFiles = validateCodeTreeListing(listing);
+  const entries = new Map(
+    listing
+      .toString('utf8')
+      .slice(0, -1)
+      .split('\0')
+      .map((entry) => [entry.split('\t')[1], entry]),
+  );
+  const required = vpsTransitionRequiredPaths.map((path) => {
+    assert.ok(entries.has(path), 'Required VPS transition package member missing');
+    return entries.get(path);
+  });
+  const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  return {
+    transitionProfile: 'vps-postgres-transition-code',
+    trackedFiles,
+    requiredTransitionFiles: required.length,
+    requiredTransitionInventorySha256: hash(required.join('\0') + '\0'),
+    reviewedCodeTreeSha256: hash(listing),
+    installedTreeVerified: false,
+    effectiveBootWiringVerified: false,
+    transitionAuthorized: false,
+  };
+}
+
+export function reviewCodeArchive({ current, target, archive }, git, vpsTransition = false) {
   assertCommit(current);
   assertCommit(target);
   assert.notEqual(current, target, 'Same revision is not a forward update');
@@ -41,9 +104,9 @@ export function reviewCodeArchive({ current, target, archive }, git) {
   // A shallow or incomplete local repository may reject valid lineage; never
   // infer a forward transition from timestamps, run numbers or SHA ordering.
   git(['merge-base', '--is-ancestor', current, target]);
-  const files = validateCodeTreeListing(
-    git(['ls-tree', '-r', '-z', '--full-tree', target, 'scripts', 'infra']),
-  );
+  assert.equal(typeof vpsTransition, 'boolean');
+  const listing = git(['ls-tree', '-r', '-z', '--full-tree', target, 'scripts', 'infra']);
+  const files = validateCodeTreeListing(listing);
   // Independently reproduce the exact archive from trusted local Git objects.
   // No parser or extractor receives the downloaded archive.
   const expected = git([
@@ -65,12 +128,13 @@ export function reviewCodeArchive({ current, target, archive }, git) {
     trackedFiles: files,
     forwardLineageVerified: true,
     archiveMatchesSource: true,
+    ...(vpsTransition ? reviewVpsTransitionInventory(listing) : {}),
     installationAuthorized: false,
     deploymentAuthorized: false,
   };
 }
 
-export function localCodeReview(repository, request) {
+export function localCodeReview(repository, request, vpsTransition = false) {
   const cwd = resolve(repository);
   const git = (args) =>
     execFileSync('git', ['--no-replace-objects', ...args], {
@@ -86,5 +150,5 @@ export function localCodeReview(repository, request) {
       maxBuffer: maxArchive,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  return reviewCodeArchive(request, git);
+  return reviewCodeArchive(request, git, vpsTransition);
 }
