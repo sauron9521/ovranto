@@ -252,3 +252,55 @@ are not provisioned. Do not grant Docker socket access to bypass this
 boundary. Initial full backup, remote probe and independent restore
 remain prerequisites to recurring scheduling. No service or timer is
 installed by CI; retention and existing logical backups are unchanged.
+
+## VPS09d — independent PostgreSQL restore evidence (HOLD)
+
+A restore on the source VPS, even with a different container or volume,
+is not a disaster recovery test. Provision a separately approved host
+with its own storage, restricted network and no dependency on the source
+VPS. The restore host must not receive a source PGDATA mount, source
+credentials or the backup writer's key. Recover the encryption key
+independently and use a separately tested read-only repository key.
+
+Before the drill, bind the exact published candidate and verified
+repository identity, backup chain and selected recovery point. Record
+the independently verified checksum of the target WAL, and a private
+source-side reference for data and migration invariants. Freeze writers
+for the coordinated PostgreSQL, Redis and media recovery point required
+by the existing gate. Record outage declaration before starting the
+recovery host provisioning or restore.
+
+On the restore host, verify the image/signatures, TLS, repository
+metadata and available disk, reject a wrong cipher key, and verify the
+selected backup chain and archived WAL. Restore into a new empty private
+volume with the exact backup label and reviewed recovery target. Keep
+outgoing archiving disabled, no published ports and no external application
+traffic. Check target reached, system identifier, schema/migrations,
+application data and absence of post-target changes. Test an isolated
+write and restart. Verify the source and repository remain unchanged.
+Never use a restore delta/force operation against an existing cluster.
+Preserve the private evidence; cleanup and actual failover are separate.
+
+The PostgreSQL-specific report validator reads a sanitized JSON report
+as the existing recovery review's postgres.report bytes. It binds those
+bytes by SHA-256 to review.json and checks the repository, distinct host
+and volume identities, candidate, snapshot, recovery-point and timing
+against evidence.json. It requires the 13 named checks and supporting
+report hashes, an independently recorded WAL checksum match and a
+nonzero dataset size. It computes RPO from outage declaration to the
+recovery point and RTO from outage declaration to completion of the
+entire coordinated drill, not merely database startup.
+
+```sh
+node scripts/postgres-recovery-restore-evidence.mjs postgres.report evidence.json review.json
+```
+
+This is an additional operator precheck, not a replacement for
+`scripts/staging-vps-recovery-policy.mjs` or its existing private-file
+gate. The complete existing review still must validate the signed
+release pair, host identity, PostgreSQL, Redis, media, private-input
+recovery, timestamps and file hashes. The new precheck never treats
+hashes or asserted check results as proof of a real independent drill;
+the owner must inspect the underlying private evidence. It always
+returns HOLD even for consistent metadata. No actual restore, cloud
+access, deployment or Beta acceptance is performed by this PR.
