@@ -8,15 +8,24 @@ import { SharedWorkoutTemplatesApiModule } from '../../../src/interfaces/shared/
 import { TemplateFoldersController } from '../../../src/interfaces/shared/workout-templates/controllers/template-folders.controller.js';
 import { enableUriVersioning } from '#common/http/uri-versioning';
 import { readFileSync } from 'node:fs';
-import { MODULE_METADATA } from '@nestjs/common/constants';
+import { METHOD_METADATA, MODULE_METADATA } from '@nestjs/common/constants';
 import type { INestApplication } from '@nestjs/common';
-import { ModulesContainer } from '@nestjs/core';
+import { ApplicationConfig, ModulesContainer } from '@nestjs/core';
 import { CronExpression, SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
-import { AuthenticationRegistry, AuthenticationStorage } from '@nestjs/authentication';
+import {
+  AuthenticationGuard,
+  AuthenticationRegistry,
+  AuthenticationStorage,
+} from '@nestjs/authentication';
+import { AuthorizationGuard } from '@nestjs/authorization';
+import {
+  AuthorizationDeclarationGuard,
+  classifyAuthorizationDeclaration,
+} from '#common/authorization/authorization-declaration.guard';
 import { EmailVerificationMailer } from '../../../src/core/authentication/mailers/email-verification.mailer.js';
 import { PasswordResetMailer } from '../../../src/core/authentication/mailers/password-reset.mailer.js';
 import { JwtAuth } from '../../../src/core/authentication/providers/jwt-auth.provider.js';
@@ -636,6 +645,40 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     );
     // Compare arrays, not sets: duplicates must fail, even if Swagger collapses them.
     expect(actual.sort()).toEqual([...expected, 'get /internal/metrics'].sort());
+  });
+
+  it('reconciles authorization declarations on the actual composed controllers without global cutover', () => {
+    const modules = [...app.get(ModulesContainer).values()];
+    const controllers = modules.flatMap((module) =>
+      [...module.controllers.values()].map((wrapper) => wrapper.metatype!),
+    );
+    expect(new Set(controllers).size).toBe(controllers.length);
+    const counts: Record<string, number> = {};
+    for (const controller of controllers) {
+      for (const name of Object.getOwnPropertyNames(controller.prototype)) {
+        const action = Object.getOwnPropertyDescriptor(controller.prototype, name)?.value as
+          object | undefined;
+        if (!action || !Reflect.hasMetadata(METHOD_METADATA, action)) continue;
+        const category = classifyAuthorizationDeclaration(controller, action);
+        expect(category, controller.name + '.' + name).not.toBeNull();
+        counts[category!] = (counts[category!] ?? 0) + 1;
+      }
+    }
+    expect(counts).toEqual({
+      'local-guard': 6,
+      admin: 8,
+      'ordinary-strict': 73,
+      'ordinary-owner': 33,
+      'ordinary-actor': 4,
+      optional: 4,
+      public: 15,
+    });
+    const config = app.get(ApplicationConfig);
+    const guards = config.getGlobalGuards();
+    expect(guards.filter((guard) => guard instanceof AuthenticationGuard)).toHaveLength(1);
+    expect(guards).not.toContainEqual(expect.any(AuthorizationGuard));
+    expect(guards).not.toContainEqual(expect.any(AuthorizationDeclarationGuard));
+    expect(config.getGlobalRequestGuards()).toHaveLength(0);
   });
 
   it('retains the full canonical OpenAPI contract', () => {
