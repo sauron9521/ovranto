@@ -467,6 +467,7 @@ test('private handoff reader checks fixed paths, bounded reads and fails closed'
   const data = readDatabaseGuardianFiles({
     guard: () => checked.push('guard'),
     verifyPath: (path, kind) => checked.push(kind + ':' + path),
+    list: () => [],
     read: (path, limit) => {
       assert.equal(limit, 32768);
       return Buffer.from(path);
@@ -482,7 +483,21 @@ test('private handoff reader checks fixed paths, bounded reads and fails closed'
     readDatabaseGuardianFiles({
       guard: () => {},
       verifyPath: () => {},
+      list: () => [],
       read: () => Buffer.alloc(32769),
+    }),
+  );
+});
+
+test('Guardian rejects orphaned pending journal publication before reading receipt', () => {
+  assert.throws(() =>
+    readDatabaseGuardianFiles({
+      guard: () => {},
+      verifyPath: () => {},
+      list: () => ['.vps-postgres-transition-journal.json.pending-crash'],
+      read: () => {
+        assert.fail('must not read files');
+      },
     }),
   );
 });

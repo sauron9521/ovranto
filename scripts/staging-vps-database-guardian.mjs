@@ -1,11 +1,13 @@
 // VPS10c: isolated candidate Guardian review, never an online boot gate.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { readPrivateRecoveryFile } from './staging-home-recovery-gate.mjs';
 import { databaseTransitionBarrier } from './staging-vps-database-barrier.mjs';
 import { validateDatabaseTransitionReceipt } from './staging-vps-database-receipt.mjs';
 import { validateVpsRecoveryEvidence } from './staging-vps-recovery-policy.mjs';
 import { journalBinding, validateTransitionJournal } from './staging-vps-transition-journal.mjs';
+import { assertNoPendingJournalPublication } from './staging-vps-transition-journal-store.mjs';
 
 const root = '/etc/ovranto/staging-home';
 const files = Object.freeze({
@@ -18,9 +20,15 @@ const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...k
 
 // A future trusted caller supplies the existing operation-lock guard and
 // root-owned ancestor verifier. No CLI, caller-selected paths or writes.
-export function readDatabaseGuardianFiles({ guard, verifyPath, read = readPrivateRecoveryFile }) {
+export function readDatabaseGuardianFiles({
+  guard,
+  verifyPath,
+  read = readPrivateRecoveryFile,
+  list = readdirSync,
+}) {
   guard();
   verifyPath(root, 'directory');
+  assertNoPendingJournalPublication(list(root));
   const snapshot = Object.fromEntries(
     Object.entries(files).map(([key, path]) => {
       guard();
@@ -31,6 +39,8 @@ export function readDatabaseGuardianFiles({ guard, verifyPath, read = readPrivat
     }),
   );
   guard();
+  verifyPath(root, 'directory');
+  assertNoPendingJournalPublication(list(root));
   return snapshot;
 }
 

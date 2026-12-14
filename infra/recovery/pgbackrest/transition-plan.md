@@ -273,3 +273,39 @@ A hash chain alone cannot prove that history was not replaced by a
 privileged actor, or that the current checkpoint was independently
 obtained. There is no live journal writer, checkpoint store, automatic
 recovery or deployment permission in this PR.
+
+## VPS10e — durable journal publication and interruption tests (HOLD)
+
+The file-store candidate in
+`scripts/staging-vps-transition-journal-store.mjs` uses an exclusive
+mode-0600 pending file, file fsync, same-directory atomic rename and
+directory fsync. Its trusted caller must supply the existing shared
+operation lock, root-owned path validation, writer/ingress fence guard
+and the fixed private staging directory. No executable or privileged
+entrypoint is provided. An orphaned pending file blocks both the
+publisher and the fixed-path Guardian reader; it is never automatically
+removed.
+
+The publication coordinator requires an independently provisioned
+checkpoint with operation ID, binding digest, sequence and journal
+digest. Explicit sequence zero is required for genesis; a missing
+checkpoint is not permission to initialize. The independent checkpoint
+adapter must provide durable atomic compare-and-set. The local journal
+is validated against the current checkpoint before publication, both
+are reread before mutation, and the new pair is verified after advancing
+the checkpoint. Publication failures do not roll back the journal or
+release writers. A stale or missing checkpoint, changed journal,
+or incomplete publication remains HOLD. If a checkpoint advance
+committed but its acknowledgment was lost, reinspection of the matching
+pair retains the recorded phase and write boundary, not a retry of the
+previous phase.
+
+The tests use disposable local directories and a synthetic checkpoint
+adapter, including a child process killed with SIGKILL after local
+publication but before checkpoint advancement. They demonstrate
+fail-closed interruption behavior, not physical power-loss durability
+or a real independent checkpoint service. An off-host authenticated
+checkpoint implementation, signed operator package, trusted fence and
+runtime adapters, separate post-write lifecycle and independently
+verified restore remain prerequisites for live cutover. No journal,
+barrier or checkpoint is written on the current VPS by this PR.
