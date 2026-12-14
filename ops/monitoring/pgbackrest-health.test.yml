@@ -89,5 +89,3 @@ tests:
           - exp_labels: { severity: critical }
             exp_annotations:
               summary: 'Staging pgBackRest monitoring timestamp is stale or in the future'
-
-[executed on device: sauron-MS (0fe84f25-0ae3-432c-8c8d-a8d24659522e)]
