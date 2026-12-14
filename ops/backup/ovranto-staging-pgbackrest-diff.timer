@@ -1,0 +1,12 @@
+# OPT-IN TEMPLATE ONLY. Do not install or enable before separate approval.
+[Unit]
+Description=OVRANTO staging pgBackRest daily differential backup (UTC)
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 02:00:00 UTC
+Persistent=false
+AccuracySec=1min
+Unit=ovranto-staging-pgbackrest-backup@diff.service
+
+[Install]
+WantedBy=timers.target
