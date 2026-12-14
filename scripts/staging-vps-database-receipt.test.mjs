@@ -10,6 +10,8 @@ import {
   reviewDatabaseGuardianHandoff,
 } from './staging-vps-database-guardian.mjs';
 
+import { journalBinding, proposeJournalAppend } from './staging-vps-transition-journal.mjs';
+
 const json = async (name) =>
   JSON.parse(
     await readFile(new URL('../infra/release/' + name + '.json', import.meta.url), 'utf8'),
@@ -296,13 +298,27 @@ function guardianFixture() {
   const recovery = { evidence, review, reports };
   const files = {
     barrier: Buffer.from('synthetic barrier'),
-    journal: Buffer.from('synthetic journal'),
   };
   Object.assign(f.receipt.evidence, {
     barrierSha256: hash(files.barrier),
-    journalSha256: hash(files.journal),
     independentRecoverySha256: hash(JSON.stringify(evidence)),
   });
+  const binding = journalBinding(f.receipt);
+  let next = { bytes: null, checkpointSha256: null };
+  for (const phase of [
+    'WRITERS_FENCED',
+    'FINAL_COPY_VERIFIED',
+    'PREVIOUS_STOPPED',
+    'CANDIDATE_ISOLATED',
+  ]) {
+    next = proposeJournalAppend(
+      next.bytes, binding, next.checkpointSha256,
+      { phase, recordedAt: iso(-180000), evidenceSha256: hex(80) }, now,
+    );
+  }
+  files.journal = next.bytes;
+  f.receipt.evidence.journalSha256 = next.checkpointSha256;
+  f.context.journalCheckpointSha256 = next.checkpointSha256;
   f.context.reviewedEvidence = structuredClone(f.receipt.evidence);
   files.receipt = Buffer.from(JSON.stringify(f.receipt));
   const calls = [];
@@ -391,6 +407,9 @@ test('Guardian refuses changed private files, runtime, recovery evidence or miss
     },
     (f) => {
       f.files.journal = Buffer.from('changed journal');
+    },
+    (f) => {
+      f.context.journalCheckpointSha256 = hex(99);
     },
     (f) => {
       f.recovery.reports.redis = Buffer.from('changed report');
