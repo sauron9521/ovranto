@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { test } from 'vitest';
 import { admissionMode, validateRecord } from './authz-candidate-admission.mjs';
 import {
   roles,
   validateVerifiedImages,
+  verifyScanIdentity,
+  validateScanIdentities,
   parsePerlInspection,
   summarize,
 } from './sec05-independent-review.mjs';
@@ -13,6 +16,8 @@ const read = (name) =>
   JSON.parse(readFileSync(new URL('../infra/release/' + name, import.meta.url)));
 const record = read('authz-candidate-admission-sec05.json');
 const baseline = read('residual-high-review.json');
+const observed = read('sec05-scan-identities.json');
+const hash = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 const absent =
   'UID=1000\nCAP_EFF=0\nNO_NEW_PRIVS=1\nPERL_MODULES_PACKAGE=absent\nMODULE_LOAD_INC=absent\nMODULE_LOAD_SEARCH=absent\nSEC05_PERL_INSPECTION_COMPLETE\n';
 
@@ -39,15 +44,44 @@ function fixture() {
     deploymentAuthorized: false,
     cutoverAuthorized: false,
   };
+  const identities = { ...structuredClone(observed), images: {} };
   const snapshots = Object.fromEntries(
     roles.map((role, index) => {
-      const id = 'sha256:' + String(index).repeat(64);
+      const id = images[role].split('@')[1];
+      const config = Buffer.from(JSON.stringify({ architecture: 'amd64', os: 'linux', role }));
+      const configDigest = hash(config);
+      const manifest = Buffer.from(
+        JSON.stringify({
+          schemaVersion: 2,
+          config: { digest: configDigest },
+          layers: [{ digest: 'sha256:' + String(index).repeat(64) }],
+        }),
+      );
+      const manifestDigest = hash(manifest);
+      identities.images[role] = {
+        ref: images[role],
+        dockerImageId: id,
+        scanConfigDigest: configDigest,
+        scanManifestDigest: manifestDigest,
+      };
       return [
         role,
         {
           image: { id, os: 'linux', architecture: 'amd64', repoDigests: [images[role]] },
           report: {
-            source: { type: 'image', target: { imageID: id } },
+            source: {
+              type: 'image',
+              target: {
+                imageID: configDigest,
+                manifestDigest,
+                config: config.toString('base64'),
+                manifest: manifest.toString('base64'),
+                userInput: images[role],
+                repoDigests: [images[role]],
+                os: 'linux',
+                architecture: 'amd64',
+              },
+            },
             descriptor: {
               name: 'grype',
               version: '0.110.0',
@@ -77,7 +111,7 @@ function fixture() {
       ];
     }),
   );
-  return { admission, snapshots };
+  return { admission, snapshots, identities };
 }
 
 test('historical admission remains default; SEC05 is explicit and pins the new publication', () => {
@@ -146,8 +180,8 @@ test('module evidence is bounded to the inspected paths and controls', () => {
 });
 
 test('baseline comparison is evidence only; changed DB and Unknown remain review-required', () => {
-  const { admission, snapshots } = fixture();
-  const result = summarize(record, admission, baseline, snapshots);
+  const { admission, snapshots, identities } = fixture();
+  const result = summarize(record, admission, baseline, snapshots, identities);
   assert.equal(result.status, 'EVIDENCE_COLLECTED_BASELINE_MATCH');
   assert.equal(result.residualRiskAccepted, false);
   assert.equal(result.deploymentAuthorized, false);
@@ -164,7 +198,7 @@ test('baseline comparison is evidence only; changed DB and Unknown remain review
     artifact: { name: 'perl-base', version: '5.40.1-6+deb13u1' },
   });
   snapshots.admin.perl = absent.replace('MODULE_LOAD_SEARCH=absent', 'MODULE_LOAD_SEARCH=present');
-  const changed = summarize(record, admission, baseline, snapshots);
+  const changed = summarize(record, admission, baseline, snapshots, identities);
   assert.equal(changed.status, 'EVIDENCE_COLLECTED_REVIEW_REQUIRED');
   assert.equal(changed.images.candidate.unknown[0].id, 'CVE-2026-151128');
   assert.equal(changed.images.candidate.comparison.scan.severities.high, 57);
@@ -200,8 +234,77 @@ test('refuse mixed DB, substituted image, ignored/critical findings or missing e
       delete s.admin;
     },
   ]) {
-    const { admission, snapshots } = fixture();
+    const { admission, snapshots, identities } = fixture();
     mutate(snapshots);
-    assert.throws(() => summarize(record, admission, baseline, snapshots));
+    assert.throws(() => summarize(record, admission, baseline, snapshots, identities));
   }
+});
+
+test('reviewed Docker and Grype identities are different but both exact', () => {
+  const refs = Object.fromEntries(
+    Object.entries(observed.images).map(([role, entry]) => [role, entry.ref]),
+  );
+  validateScanIdentities(record, refs, observed);
+  assert.equal(observed.observation.runId, '49509416297');
+  assert.equal(observed.observation.artifactId, '16863643216');
+  assert.equal(
+    observed.images.runtime.scanConfigDigest,
+    'sha256:c97ee40106857cb26cfffbd36440285bc3ca57cfb82eb5e3e739dffc3fd4eeaf',
+  );
+  assert.notEqual(observed.images.runtime.dockerImageId, observed.images.runtime.scanConfigDigest);
+  const { snapshots, identities } = fixture();
+  const { image, report } = snapshots.runtime;
+  const expected = identities.images.runtime;
+  assert.notEqual(image.id, report.source.target.imageID);
+  assert.equal(
+    verifyScanIdentity(expected, image, report).scanConfigDigest,
+    expected.scanConfigDigest,
+  );
+  assert.equal(
+    verifyScanIdentity(expected, { ...image, id: expected.scanConfigDigest }, report).imageId,
+    expected.scanConfigDigest,
+  );
+  for (const mutate of [
+    (r) => {
+      r.source.target.config = Buffer.from('{}').toString('base64');
+    },
+    (r) => {
+      r.source.target.manifest = Buffer.from('{}').toString('base64');
+    },
+    (r) => {
+      r.source.target.manifestDigest = identities.images.admin.scanManifestDigest;
+    },
+    (r) => {
+      r.source.target.userInput = identities.images.admin.ref;
+    },
+    (r) => {
+      r.source.target.repoDigests = [identities.images.admin.ref];
+    },
+    (r) => {
+      r.source.target.architecture = 'arm64';
+    },
+  ]) {
+    const copy = structuredClone(report);
+    mutate(copy);
+    assert.throws(() => verifyScanIdentity(expected, image, copy));
+  }
+  assert.throws(() =>
+    verifyScanIdentity(expected, { ...image, id: identities.images.admin.dockerImageId }, report),
+  );
+  const inconsistent = structuredClone(report);
+  const wrong = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 2,
+      config: { digest: identities.images.admin.scanConfigDigest },
+    }),
+  );
+  inconsistent.source.target.manifest = wrong.toString('base64');
+  inconsistent.source.target.manifestDigest = hash(wrong);
+  assert.throws(() =>
+    verifyScanIdentity({ ...expected, scanManifestDigest: hash(wrong) }, image, inconsistent),
+  );
+  assert.throws(() =>
+    validateScanIdentities(record, refs, { ...observed, residualRiskAccepted: true }),
+  );
+  assert.throws(() => validateScanIdentities(record, { ...refs, admin: refs.web }, observed));
 });

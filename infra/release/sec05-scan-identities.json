@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "sourceSha": "3d8dcd8ba56e379eba56938ba9740cb42f3cd95c",
+  "observation": {
+    "runId": "49509416297",
+    "runAttempt": 1,
+    "artifactId": "16863643216",
+    "artifactDigest": "sha256:09da16c9af452957235e5577e8dc22f35e8cefaf10ceb77a2ec1dbe6eb6079c9"
+  },
+  "publicationSecurityArtifact": {
+    "id": "16848338891",
+    "digest": "sha256:f1ead494f5dd7619dee682076a12ea28c2dc0e92c9a99341d16be70a592eba11"
+  },
+  "images": {
+    "runtime": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-runtime@sha256:8bbf1b8bb1b756b0d7a2c396824019f35350f90d2ed224478318deb78dea8218",
+      "dockerImageId": "sha256:8bbf1b8bb1b756b0d7a2c396824019f35350f90d2ed224478318deb78dea8218",
+      "scanConfigDigest": "sha256:c97ee40106857cb26cfffbd36440285bc3ca57cfb82eb5e3e739dffc3fd4eeaf",
+      "scanManifestDigest": "sha256:9ce271c182099ff705685ffda1a7c05f078591e07d564d39a22d7a8a450bfb89"
+    },
+    "migrate": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-migrate@sha256:871500f177062c0f46ecfa679d4485040dc27051fd2c9d3b87e265fafcc70742",
+      "dockerImageId": "sha256:871500f177062c0f46ecfa679d4485040dc27051fd2c9d3b87e265fafcc70742",
+      "scanConfigDigest": "sha256:64c68551efebd3e5a6850ee010f8325aad2755e0f05b2bf49f3fa959a76b3bbb",
+      "scanManifestDigest": "sha256:e3a3bf30b7376ec2b4da5a458cfddd73f7a6d0e0ffdfe172ccc25b2b72f5592b"
+    },
+    "landing": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-landing@sha256:cbc555f3971964a548d6d725edeedbaecbcdedb6a3287217f1cbc2fc6c4cf4e8",
+      "dockerImageId": "sha256:cbc555f3971964a548d6d725edeedbaecbcdedb6a3287217f1cbc2fc6c4cf4e8",
+      "scanConfigDigest": "sha256:a23cf64d258178312e0f50db400a61513ab308d53a0849e539e715f0e8fcfab7",
+      "scanManifestDigest": "sha256:4a57cdb5f053e1b7b4ae48130590391ddb372b0c0aee2b0e950b03e1db0a88a1"
+    },
+    "web": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-web@sha256:fd429dbea36e8734578fda94d996c1ae4221c426e6029ce48ea02c90afceacd6",
+      "dockerImageId": "sha256:fd429dbea36e8734578fda94d996c1ae4221c426e6029ce48ea02c90afceacd6",
+      "scanConfigDigest": "sha256:9bb5466efaa3045c9da4230d66dc59845834bd815a112d6e3ec63f8e820d737e",
+      "scanManifestDigest": "sha256:4fea7c6f510f4802f3f7b4ddf78f762b34cda71fc0217aadccf8792492ecb5a5"
+    },
+    "trainer": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-trainer@sha256:1a76786edab0cfb9d7e090d590dd504eb2d514404bdbc9b82042ab7101765c22",
+      "dockerImageId": "sha256:1a76786edab0cfb9d7e090d590dd504eb2d514404bdbc9b82042ab7101765c22",
+      "scanConfigDigest": "sha256:b022395b9029adeb92a2865134acfead1e71ddd47281460e47c03ea4adba1d70",
+      "scanManifestDigest": "sha256:8d09a4e4a736105535008262a34d87560b7a142b2e9a520c2a866a28b04a96d2"
+    },
+    "admin": {
+      "ref": "ghcr.io/sauron9521/ovranto-full-stack-admin@sha256:263d37eb88620cedd972e4bbdc53e38f0a336db6ba1715cf64c268100dac41f6",
+      "dockerImageId": "sha256:263d37eb88620cedd972e4bbdc53e38f0a336db6ba1715cf64c268100dac41f6",
+      "scanConfigDigest": "sha256:ba6034dc677f2a49f7a8614b9026cd57fa9c01e52bd04ab9a20c76dbadbe9bb3",
+      "scanManifestDigest": "sha256:b08f88a3dcac22fd9960ee91a566a66d46d4b0b5f21ba12f561816a1467cae0c"
+    },
+    "candidate": {
+      "ref": "ghcr.io/sauron9521/ovranto-authz-candidate@sha256:f683ff137f2e58f52bbc4a3a1a31b602eb0705178cd91b245cf42235ef22b0b7",
+      "dockerImageId": "sha256:f683ff137f2e58f52bbc4a3a1a31b602eb0705178cd91b245cf42235ef22b0b7",
+      "scanConfigDigest": "sha256:dd703e4d758a8d704ff2d06889d028197625d5d121faa7c168e5d80a45b3b5f3",
+      "scanManifestDigest": "sha256:1e986c1b459cbc33124daad5cef88d06f1dca0327476d77c3884092f7b5b267b"
+    }
+  },
+  "deploymentAuthorized": false,
+  "cutoverAuthorized": false,
+  "residualRiskAccepted": false
+}
