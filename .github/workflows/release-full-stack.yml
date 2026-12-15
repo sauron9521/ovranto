@@ -67,6 +67,7 @@ jobs:
             --label "org.ovranto.release.component=$component" \
             --label "org.ovranto.release.profile=full-stack-pilot-noindex" -t "$tag" .
             bash infra/release/verify-node-base.sh "$tag"
+            bash infra/release/verify-runtime-package-managers.sh "$tag"
             images+=("$tag")
           done
           install -d -m 0700 release
@@ -121,4 +122,5 @@ jobs:
           node scripts/full-stack-release.mjs verify-images "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
           for component in runtime migrate landing web trainer admin; do
             bash infra/release/verify-node-base.sh "gym-full-stack-$component:$GITHUB_SHA"
+            bash infra/release/verify-runtime-package-managers.sh "gym-full-stack-$component:$GITHUB_SHA"
           done

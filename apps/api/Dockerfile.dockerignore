@@ -4,6 +4,10 @@
 **
 # pnpm needs the root lockfile and the full workspace manifest graph.
 !package.json
+!infra/
+infra/**
+!infra/release/
+!infra/release/runtime-package-managers.sh
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !apps

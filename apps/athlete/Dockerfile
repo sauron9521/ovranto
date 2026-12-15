@@ -15,6 +15,9 @@ RUN pnpm --filter @ovranto/athlete build \
     && mkdir -p apps/athlete/public
 
 FROM ${NODE_BASE_IMAGE} AS runtime
+# SEC01: build tooling is unnecessary in the final image.
+RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/tmp/runtime-package-managers.sh \
+    sh /tmp/runtime-package-managers.sh --strip
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 \
     OVRANTO_API_INTERNAL_URL=http://api:3000 GYM_API_INTERNAL_URL=http://api:3000

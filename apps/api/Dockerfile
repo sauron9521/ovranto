@@ -46,6 +46,9 @@ FROM build AS migration-deps
 RUN pnpm --filter @ovranto/api deploy /app/migrate
 
 FROM ${NODE_BASE_IMAGE} AS migrate
+# SEC01: build tooling is unnecessary in the final image.
+RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/tmp/runtime-package-managers.sh \
+    sh /tmp/runtime-package-managers.sh --strip
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=migration-deps /app/migrate/ ./
@@ -58,6 +61,9 @@ FROM build AS production-deps
 RUN pnpm --filter @ovranto/api --prod deploy /app/pruned
 
 FROM ${NODE_BASE_IMAGE} AS runtime
+# SEC01: build tooling is unnecessary in the final image.
+RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/tmp/runtime-package-managers.sh \
+    sh /tmp/runtime-package-managers.sh --strip
 ENV NODE_ENV=production \
     PORT=3000 \
     AVATAR_STORAGE_DIR=/app/uploads/avatars

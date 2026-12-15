@@ -14,6 +14,9 @@ RUN pnpm --filter @ovranto/website build \
     && test -f apps/website/.next/standalone/apps/website/server.js
 
 FROM ${NODE_BASE_IMAGE} AS runtime
+# SEC01: build tooling is unnecessary in the final image.
+RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/tmp/runtime-package-managers.sh \
+    sh /tmp/runtime-package-managers.sh --strip
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 \
     LANDING_ENABLE_I18N_ROUTES=true LANDING_ALLOW_INDEXING=false
