@@ -12,3 +12,7 @@ allowBuilds:
   '@swc/core': true
   '@parcel/watcher': false
   '@scarf/scarf': false
+
+# SEC03: scoped security fix until Prisma config updates its exact dependency.
+overrides:
+  '@prisma/config@7.10.1>effect': 3.22.1

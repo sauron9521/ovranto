@@ -8,10 +8,12 @@ test('Dockerfile uses Node 24/pnpm and isolates the production runtime', async (
   const docker = await read('../Dockerfile');
   assert.ok(docker.includes('ARG NODE_BASE_IMAGE=node:24-trixie-slim'));
   assert.ok(docker.includes('FROM ${NODE_BASE_IMAGE} AS base'));
-  assert.ok(docker.includes('FROM build AS migration-deps'));
-  assert.ok(docker.includes('pnpm --filter @ovranto/api deploy /app/migrate'));
+  assert.ok(docker.includes('FROM base AS migration-deps'));
+  assert.ok(docker.includes('pnpm --filter @ovranto/prisma-migrate --prod deploy /app/migrate'));
   assert.ok(docker.includes('FROM ${NODE_BASE_IMAGE} AS migrate'));
-  assert.ok(docker.includes('COPY --from=migration-deps /app/migrate/ ./'));
+  assert.ok(
+    docker.includes('COPY --from=migration-deps /app/migrate/node_modules/ ./node_modules/'),
+  );
   assert.ok(docker.includes('CMD ["./node_modules/.bin/prisma", "migrate", "deploy"'));
   assert.ok(docker.includes('FROM ${NODE_BASE_IMAGE} AS runtime'));
   assert.ok(docker.includes('pnpm --filter @ovranto/api... install --frozen-lockfile'));
@@ -48,7 +50,7 @@ test('Docker build context excludes credentials and generated state', async () =
 
 test('Docker dependency install remains cached when only API source changes', async () => {
   const docker = await read('../Dockerfile');
-  const build = docker.split('FROM base AS build\n')[1]?.split('\nFROM build AS migration-deps')[0];
+  const build = docker.split('FROM base AS build\n')[1]?.split('\nFROM base AS migration-deps')[0];
   assert.ok(build, 'Build stage missing');
   const manifest = build.indexOf('COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./');
   const workspaces = build.indexOf(

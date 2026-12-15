@@ -31,6 +31,7 @@ packages/*/**
 !tooling/*
 tooling/*/**
 !tooling/*/package.json
+!tooling/prisma-migrate/prisma7.config.ts
 # Preserve every API source, Prisma schema/migration and Nest build asset.
 !apps/api/**
 
