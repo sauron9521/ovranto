@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-12-15",
+  "scope": "unsigned-local-runtime-and-migrate-only",
+  "scannerVersion": "0.110.0",
+  "databaseBuilt": "2026-12-14T06:33:18Z",
+  "scans": {
+    "runtime": {
+      "imageId": "sha256:1922cbad1576da61be6b2b453060aa7cdf88247c98981a611251403ab95336ad",
+      "scanSha256": "196d01bde0ee6c6b6454550f33c03952fb1eefb2ead9b306f9886563f6bc512c",
+      "tag": "ovranto-sec02-source:runtime-da33ab40",
+      "severities": {
+        "high": 57,
+        "low": 12,
+        "medium": 52,
+        "negligible": 53
+      }
+    },
+    "migrate": {
+      "imageId": "sha256:1f2541becf03d2447876d057662f3a73db9d3b17bc4c0e65da95ff480197a910",
+      "scanSha256": "cea9ab6cf67713c1ac3f7dba65b5e3082fd500d8cb6d6a6e5415dd49a22fc99a",
+      "tag": "ovranto-sec03-source:migrate-aa366b2",
+      "severities": {
+        "high": 57,
+        "low": 12,
+        "medium": 52,
+        "negligible": 53
+      }
+    }
+  },
+  "status": "reviewed-not-accepted",
+  "deploymentAuthorized": false,
+  "cutoverAuthorized": false,
+  "findings": [
+    {
+      "id": "CVE-2025-69720",
+      "sourcePackage": "ncurses",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2025-69720",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "infocmp command buffer overflow",
+      "assessment": "tool-prerequisite-limited",
+      "notes": "infocmp exists; no service command calls it. Do not run terminal-description tooling with untrusted input.",
+      "matches": [
+        {
+          "package": "libtinfo6",
+          "version": "6.5+20250216-2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "ncurses-base",
+          "version": "6.5+20250216-2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "ncurses-bin",
+          "version": "6.5+20250216-2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-102010",
+      "sourcePackage": "gcc-14",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-102010",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "C++ binary-heap erase_if memory safety",
+      "assessment": "native-reachability-unresolved",
+      "notes": "Template instantiation and native call paths are not established by package inventory or dynamic linking. Review Node, native addons and engine builds; no VEX.",
+      "matches": [
+        {
+          "package": "gcc-14-base",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libgcc-s1",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libstdc++6",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-119373",
+      "sourcePackage": "sqlite3",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-119373",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "FTS5 prefix query memory safety",
+      "assessment": "data-path-unresolved",
+      "notes": "Application database is PostgreSQL; system libsqlite3 is still installed. Check native and CLI use, do not permit untrusted SQLite databases or queries.",
+      "matches": [
+        {
+          "package": "libsqlite3-0",
+          "version": "3.46.1-7+deb13u2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-119374",
+      "sourcePackage": "sqlite3",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-119374",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "FTS5 index memory safety",
+      "assessment": "data-path-unresolved",
+      "notes": "PostgreSQL schema does not use SQLite FTS5. Do not load untrusted SQLite files; separate embedded SQLite implementations require their own review.",
+      "matches": [
+        {
+          "package": "libsqlite3-0",
+          "version": "3.46.1-7+deb13u2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-119379",
+      "sourcePackage": "sqlite3",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-119379",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Session changeset memory safety",
+      "assessment": "data-path-unresolved",
+      "notes": "No application SQLite changeset endpoint identified; native/CLI reachability not proven. Do not accept untrusted changesets.",
+      "matches": [
+        {
+          "package": "libsqlite3-0",
+          "version": "3.46.1-7+deb13u2",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-146837",
+      "sourcePackage": "glibc",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-146837",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Locale-controlled message catalog handling",
+      "assessment": "native-reachability-unresolved",
+      "notes": "Only C, C.utf8 and POSIX locales observed; require trusted process environment and catalog paths. Native catopen reachability not established.",
+      "matches": [
+        {
+          "package": "libc-bin",
+          "version": "2.41-12+deb13u6",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libc6",
+          "version": "2.41-12+deb13u6",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-146838",
+      "sourcePackage": "glibc",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-146838",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Legacy charset conversion buffer sizing",
+      "assessment": "native-reachability-unresolved",
+      "notes": "Only C, C.utf8 and POSIX locales observed, not yi_US. Do not accept attacker-controlled process locale or add legacy locales without review; native conversions remain unproven.",
+      "matches": [
+        {
+          "package": "libc-bin",
+          "version": "2.41-12+deb13u6",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libc6",
+          "version": "2.41-12+deb13u6",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-148636",
+      "sourcePackage": "perl",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-148636",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "open-unfixed",
+      "issue": "CPAN metadata YAML CPU exhaustion",
+      "assessment": "module-not-found-local",
+      "notes": "CPAN::Meta::YAML failed to load in both inspected images. Confirm exact fresh images and do not infer absence in all images or other Perl installations.",
+      "matches": [
+        {
+          "package": "perl-base",
+          "version": "5.40.1-6+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "not-fixed"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-54369",
+      "sourcePackage": "acl",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-54369",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-point-release",
+      "issue": "Path-based ACL operations following symlinks",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "libacl remains installed. No privileged ACL operation on untrusted paths is part of the runtime contract. Check writable volume ownership and prohibit privileged maintenance within app containers.",
+      "matches": [
+        {
+          "package": "libacl1",
+          "version": "2.3.2-2+b1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-54370",
+      "sourcePackage": "acl",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-54370",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-point-release",
+      "issue": "ACL command recursive path race",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "getfacl/setfacl absent in inspected images; libacl still installed. Require nonroot and no privileged ACL maintenance.",
+      "matches": [
+        {
+          "package": "libacl1",
+          "version": "2.3.2-2+b1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-76642",
+      "sourcePackage": "util-linux",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-76642",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Privileged post-mount handling",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "Require no privileged mount helpers or attacker-controlled fstab, no host namespace access and dropped capabilities.",
+      "matches": [
+        {
+          "package": "bsdutils",
+          "version": "1:2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libblkid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "liblastlog2-2",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libmount1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libsmartcols1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libuuid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "login",
+          "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "mount",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "util-linux",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-78408",
+      "sourcePackage": "util-linux",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-78408",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Privileged namespace/cgroup operation",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "No privileged namespace operations are part of the service contract. nsenter exists; require no host namespace access, dropped capabilities, and no-new-privileges.",
+      "matches": [
+        {
+          "package": "bsdutils",
+          "version": "1:2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libblkid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "liblastlog2-2",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libmount1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libsmartcols1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libuuid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "login",
+          "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "mount",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "util-linux",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-78409",
+      "sourcePackage": "util-linux",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-78409",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Restricted mount subdirectory handling",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "No configured fstab entries in the two inspected images. Require no privileged mount, host mounts or attacker-controlled mount configuration. Debian tracker still lists trixie vulnerable; do not infer absence from upstream version notes.",
+      "matches": [
+        {
+          "package": "bsdutils",
+          "version": "1:2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libblkid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "liblastlog2-2",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libmount1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libsmartcols1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libuuid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "login",
+          "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "mount",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "util-linux",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-78410",
+      "sourcePackage": "util-linux",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-78410",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "Restricted bind-mount path handling",
+      "assessment": "privilege-prerequisite-limited",
+      "notes": "Mount exists; ordinary service and migration commands do not require privileged mounts. Require no-new-privileges and dropped capabilities.",
+      "matches": [
+        {
+          "package": "bsdutils",
+          "version": "1:2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libblkid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "liblastlog2-2",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libmount1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libsmartcols1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libuuid1",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "login",
+          "version": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "mount",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "util-linux",
+          "version": "2.41.5-0+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-82560",
+      "sourcePackage": "perl",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-82560",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "POD formatter resource exhaustion",
+      "assessment": "module-not-found-local",
+      "notes": "Pod::Text failed to load in both inspected images. Confirm exact fresh images; no untrusted POD processing.",
+      "matches": [
+        {
+          "package": "perl-base",
+          "version": "5.40.1-6+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-9538",
+      "sourcePackage": "perl",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-9538",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "postponed-minor",
+      "issue": "Archive reader resource exhaustion",
+      "assessment": "module-not-found-local",
+      "notes": "Archive::Tar failed to load in both inspected images. Confirm exact fresh images; no untrusted archive processing through Perl.",
+      "matches": [
+        {
+          "package": "perl-base",
+          "version": "5.40.1-6+deb13u1",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-95619",
+      "sourcePackage": "gcc-14",
+      "tracker": "https://security-tracker.debian.org/tracker/CVE-2026-95619",
+      "debianStatus": "vulnerable",
+      "debianDisposition": "no-dsa-minor",
+      "issue": "C++ aligned allocation integer overflow",
+      "assessment": "native-reachability-unresolved",
+      "notes": "Node dynamically links libstdc++ and libgcc; native code and large allocations remain relevant. No proof vulnerable call path is unreachable. Require resource limits and upstream update review.",
+      "matches": [
+        {
+          "package": "gcc-14-base",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libgcc-s1",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        },
+        {
+          "package": "libstdc++6",
+          "version": "14.2.0-19",
+          "namespace": "debian:distro:debian:13",
+          "fixState": "wont-fix"
+        }
+      ]
+    }
+  ]
+}

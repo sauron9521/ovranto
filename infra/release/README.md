@@ -325,3 +325,91 @@ new signed release.
 No migration file, API runtime command, production deployment,
 historical receipt or release authorization changes. Fresh scan of the
 new signed release and residual security review remain mandatory.
+
+## SEC04 — residual High review (2026-12-15)
+
+The [residual review register](residual-high-review.json) records all 57
+High Grype matches (17 distinct CVEs; seven Debian source packages) from
+two local unsigned source-built images, SEC02 API Runtime and SEC03
+Prisma Migrate. Their exact scan hashes, config image IDs, scanner
+version 0.110.0 and database build 2026-12-14T06:33:18Z are recorded.
+The High multisets match exactly, with no ignored findings. Both scans
+have 174 total matches, zero Critical and zero Unknown. The register
+is not a new signed release receipt, risk acceptance or VEX document.
+
+Each CVE was reviewed against its Debian Security Tracker page on
+2026-12-15. Trixie is listed vulnerable in all 17 cases; the source
+package status does not establish exploitability of every binary
+package. Grype labels 56 matches wont-fix and one not-fixed. Debian
+no-DSA and postponed dispositions are not equivalent to fixed or
+not affected. The two ACL advisories anticipate a point release with
+ABI changes. A fresh authenticated APT index in a disposable migration
+container offered no newer candidate for util-linux, libacl1, libc6,
+libstdc++6, libsqlite3-0, ncurses-bin or perl-base; no packages were
+installed. Do not mix testing/unstable packages or force-remove
+essential Debian libraries to improve a scan count.
+
+| Source package | High matches | CVEs | Review                                           |
+| -------------- | -----------: | ---: | ------------------------------------------------ |
+| util-linux     |           36 |    4 | Privileged mount/namespace prerequisites limited |
+| gcc-14         |            6 |    2 | Native reachability unresolved                   |
+| glibc          |            4 |    2 | Native reachability unresolved                   |
+| sqlite3        |            3 |    3 | Data path unresolved                             |
+| ncurses        |            3 |    1 | CLI prerequisite limited                         |
+| perl           |            3 |    3 | Affected module load failed in local images      |
+| acl            |            2 |    2 | Privileged path/ACL prerequisites limited        |
+
+Read-only, nonroot, network-disabled inspection of both local images
+with all capabilities dropped and no-new-privileges confirmed UID
+1000, zero effective capabilities, NoNewPrivs 1, C/C.utf8/POSIX
+locales, unconfigured fstab, nsenter/mount/infocmp present and
+getfacl/setfacl/gcc not found on PATH. The affected Perl modules
+CPAN::Meta::YAML, Pod::Text and Archive::Tar failed to load.
+Node links libstdc++, libgcc and libc; Prisma schema engine links
+libc, libgcc and OpenSSL. This is not full symbol-level or static
+reachability analysis. PostgreSQL-only application design is not a
+proof that native or embedded SQLite is unreachable. No exploit
+reproduction, production access or live VPS inspection occurred.
+
+Current source Compose sets cap_drop ALL and no-new-privileges for
+the six application roles. API and migrate have read-only root
+filesystems; frontend root filesystems are not explicitly read-only.
+API/frontends have resource limits; the migrate baseline lacks
+explicit CPU/memory/PID limits. These are source-config observations,
+not live-host assertions. Do not weaken the controls. Review a
+bounded migration resource budget and frontend read-only compatibility
+as separate changes, with functional smoke; no changes to deployment
+configuration in this review.
+
+Run the local comparison on independently verified Grype reports:
+
+```sh
+node scripts/residual-high-review.mjs compare /path/to/image.grype.json
+```
+
+The optional historical mode verifies the exact recorded local report:
+
+```sh
+node scripts/residual-high-review.mjs verify-local runtime /path/to/local-runtime.grype.json
+node scripts/residual-high-review.mjs verify-local migrate /path/to/local-migrate.grype.json
+```
+
+BASELINE_MATCH_REVIEW_ONLY means the High multiset and scanner/DB
+identity match the reference and there are no Unknown findings. It
+does not attest provenance, establish safety, compare all lower
+severity rows or grant any admission authority. REVIEW_REQUIRED
+(exit 2) means drift in the High multiset, scanner/DB or Unknown
+findings. Invalid, Critical or ignored evidence is refused (exit 1).
+The historical mode additionally verifies the report hash, image ID
+and severity counts. This tool does not change publication policy,
+scanner severity, ignore rules or attestation verification.
+
+SEC05 is a separate exact-source owner-approved build/publication
+cycle. Obtain fresh scans for all six full-stack roles and the
+isolated AUTHZ Candidate, independently verify signatures/receipts,
+review every new or changed finding and update this dated register
+as necessary. Recheck Debian updates, image contents and the actual
+private rehearsal controls. Even an unchanged baseline requires
+explicit owner residual-risk review before isolated rehearsal;
+production/Beta require independent gates. No blanket suppression,
+risk acceptance, deployment or cutover is granted by this PR.
