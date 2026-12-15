@@ -1,0 +1,83 @@
+name: SEC05 independent publication review
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sec05-independent-publication-review
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'sauron9521/ovranto' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Independently verify exact signed publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir review
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node scripts/authz-candidate-admission.mjs --sec05 > review/admission.json
+          jq -e '.status == "VERIFIED_PUBLICATION_ONLY" and .deploymentAuthorized == false and .cutoverAuthorized == false' review/admission.json
+          for role in runtime migrate landing web trainer admin candidate; do
+            ref="$(jq -er --arg role "$role" '.images[$role]' review/admission.json)"
+            docker pull --platform linux/amd64 "$ref"
+            docker image inspect "$ref" --format '{{json .}}' | jq -e --arg ref "$ref"               'select(.RepoDigests | index($ref)) | {id: .Id, os: .Os, architecture: .Architecture, repoDigests: .RepoDigests}'               > "review/$role.image.json"
+          done
+          docker logout ghcr.io
+      - uses: anchore/scan-action/download-grype@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7
+        id: grype
+        with:
+          grype-version: v0.110.0
+          cache-db: false
+      - name: Refresh one database and scan all seven immutable local images
+        env:
+          GRYPE_CMD: ${{ steps.grype.outputs.cmd }}
+          GRYPE_DB_CACHE_DIR: ${{ runner.temp }}/sec05-grype-db
+          GRYPE_CHECK_FOR_APP_UPDATE: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          test -x "$GRYPE_CMD"
+          config="$RUNNER_TEMP/sec05-grype.yaml"
+          printf '{}\n' > "$config"
+          "$GRYPE_CMD" --config "$config" db update
+          db="$GRYPE_DB_CACHE_DIR/6/vulnerability.db"
+          test -s "$db"
+          sha256sum "$db" > review/database.sha256
+          export GRYPE_DB_AUTO_UPDATE=false
+          for role in runtime migrate landing web trainer admin candidate; do
+            ref="$(jq -er --arg role "$role" '.images[$role]' review/admission.json)"
+            "$GRYPE_CMD" --config "$config" "docker:$ref" -o json > "review/$role.grype.json"
+            sha256sum --check review/database.sha256
+            timeout 60 docker run --rm -i --network none --read-only --cap-drop ALL \
+              --security-opt no-new-privileges --memory 128m --cpus 0.5 --pids-limit 32 \
+              --entrypoint sh "$ref" -s < scripts/sec05-perl-inspection.sh > "review/$role.perl.log"
+          done
+      - name: Compare full High inventory, preserve Unknown and inspection evidence
+        run: |
+          set -euo pipefail
+          node scripts/sec05-independent-review.mjs review > review/summary.json
+          cat review/summary.json
+      - name: Preserve review evidence even on refusal
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sec05-independent-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: review/
+          if-no-files-found: error
+          retention-days: 30

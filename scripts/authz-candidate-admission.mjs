@@ -146,11 +146,22 @@ function readExact(dir, expected) {
 }
 const gh = (...args) => executeSignedStagingCommand('gh', args);
 const get = (repo, path) => JSON.parse(gh('api', 'repos/' + repo + path));
+export function admissionMode(args) {
+  assert.ok(args.length === 0 || (args.length === 1 && args[0] === '--sec05'));
+  return args.length === 1 ? 'sec05' : 'historical';
+}
+
 async function main() {
+  const mode = admissionMode(process.argv.slice(2));
   const record = validateRecord(
     JSON.parse(
       readFileSync(
-        new URL('../infra/release/authz-candidate-admission.json', import.meta.url),
+        new URL(
+          mode === 'sec05'
+            ? '../infra/release/authz-candidate-admission-sec05.json'
+            : '../infra/release/authz-candidate-admission.json',
+          import.meta.url,
+        ),
         'utf8',
       ),
     ),
@@ -274,7 +285,11 @@ with zipfile.ZipFile(path) as z:
       record.publishRunId,
     );
     assert.deepEqual(base, checked.base);
-    for (const ref of [record.runtimeRef, record.migrateRef])
+    const baseRefs =
+      mode === 'sec05'
+        ? Object.values(base.images).map((image) => image.ref)
+        : [record.runtimeRef, record.migrateRef];
+    for (const ref of baseRefs)
       for (const predicate of [slsa, spdx])
         verify('oci://' + ref, publisher, record.publisherSha, record.publishRunId, predicate);
     console.log(
@@ -283,6 +298,16 @@ with zipfile.ZipFile(path) as z:
           status: 'VERIFIED_PUBLICATION_ONLY',
           sourceSha: record.sourceSha,
           candidateRef: record.candidateRef,
+          ...(mode === 'sec05'
+            ? {
+                images: {
+                  ...Object.fromEntries(
+                    Object.entries(base.images).map(([role, image]) => [role, image.ref]),
+                  ),
+                  candidate: record.candidateRef,
+                },
+              }
+            : {}),
           sbom: checked.sbom,
           scan: checked.scan,
           deploymentAuthorized: false,

@@ -413,3 +413,53 @@ private rehearsal controls. Even an unchanged baseline requires
 explicit owner residual-risk review before isolated rehearsal;
 production/Beta require independent gates. No blanket suppression,
 risk acceptance, deployment or cutover is granted by this PR.
+
+## SEC05.1 — independent verification of the signed SEC05 publication
+
+The separate [SEC05 admission record](authz-candidate-admission-sec05.json)
+pins source `3d8dcd8ba56e379eba56938ba9740cb42f3cd95c`, release
+[49475354744](https://github.com/sauron9521/ovranto/actions/runs/49475354744),
+publisher [49476218400](https://github.com/sauron9521/ovranto/actions/runs/49476218400)
+and candidate [49497687045](https://github.com/sauron9521/ovranto/actions/runs/49497687045)
+attempt 1. The candidate artifact ID is 16858976749. Its ZIP SHA-256,
+receipt hash and paired immutable image references were independently
+compared with the downloaded artifact. The original historical admission
+record remains unchanged.
+
+The six publication reports used Grype 0.110.0 and DB build
+2026-12-14T06:33:18Z; the candidate used DB build 2026-12-15T06:25:18Z.
+All seven have the same 57 High matches as SEC04, with no Critical or
+ignored matches. The candidate adds Unknown CVE-2026-151128 and
+CVE-2026-151129 against perl-base. These are not waivers or proof of
+an affected/unaffected binary. Reconcile the same DB snapshot across
+all seven and check the actual Module::Load installation.
+
+Run the manual
+[SEC05 independent publication review](https://github.com/sauron9521/ovranto/actions/workflows/verify-sec05-publication.yml)
+on main after this change merges and CI passes. No workflow inputs are
+needed: only the exact committed SEC05 record can be used. The
+`--sec05` mode of the admission verifier independently checks the
+candidate receipt, original full-stack receipt and manifest, and
+provenance/SPDX attestations of **all seven** immutable references.
+Only then does the read-only-permission workflow pull those images.
+It downloads the pinned Grype version, refreshes a private database
+once, disables automatic updates and checks the database bytes after
+every scan. Each scan is tied to the pulled image's config ID and
+shared scanner/database metadata. The workflow retains raw reports,
+image identities, database hash, bounded module inspection logs and
+a summary even on failure. It does not upload new OCI images.
+
+The Perl check runs only a shell, with no network, nonroot identity,
+read-only filesystem, all capabilities dropped, no-new-privileges and
+resource limits. It records the installed Perl packages, Module::Load
+paths on default Perl @INC and searches /usr, /app and /opt; it never
+loads Module::Load. Missing paths are scoped observations, not an
+exhaustive reachability claim or VEX. Unreadable trees or incomplete
+checks fail closed. No application process or migration is started.
+
+The final summary distinguishes evidence collection from a security
+decision. New/missing High rows, any Unknown, changed database or
+present Module::Load evidence require review; Critical, ignored,
+mixed database or mismatched image evidence refuse the summary.
+No status grants deployment, cutover or residual-risk acceptance.
+The actual Contabo controls and separate owner approval remain gates.
