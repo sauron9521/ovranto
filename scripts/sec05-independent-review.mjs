@@ -1,6 +1,7 @@
 // Fresh scan comparison is evidence only: never an admission, VEX or waiver.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateRecord } from './authz-candidate-admission.mjs';
@@ -60,19 +61,88 @@ export function parsePerlInspection(log) {
   return result;
 }
 
-export function summarize(record, admission, review, snapshots) {
+// These are observed scanner representations, not registry manifest digests.
+// Require the exact immutable publication, plus the reviewed scan identity;
+// do not equate Docker inspect .Id with the scanner's config hash.
+export function validateScanIdentities(record, refs, identities) {
+  assert.equal(identities.schemaVersion, 1);
+  assert.equal(identities.sourceSha, record.sourceSha);
+  assert.equal(identities.deploymentAuthorized, false);
+  assert.equal(identities.cutoverAuthorized, false);
+  assert.equal(identities.residualRiskAccepted, false);
+  for (const id of [
+    identities.observation.runId,
+    identities.observation.artifactId,
+    identities.publicationSecurityArtifact.id,
+  ])
+    assert.match(id, /^[1-9][0-9]{0,15}$/);
+  assert.equal(identities.observation.runAttempt, 1);
+  assert.match(identities.observation.artifactDigest, digest);
+  assert.match(identities.publicationSecurityArtifact.digest, digest);
+  exactRoles(identities.images);
+  for (const role of roles) {
+    const entry = identities.images[role];
+    assert.equal(entry.ref, refs[role]);
+    assert.equal(entry.dockerImageId, entry.ref.split('@')[1]);
+    assert.match(entry.scanConfigDigest, digest);
+    assert.match(entry.scanManifestDigest, digest);
+  }
+  for (const key of ['scanConfigDigest', 'scanManifestDigest'])
+    assert.equal(
+      new Set(Object.values(identities.images).map((entry) => entry[key])).size,
+      roles.length,
+    );
+  return identities.images;
+}
+
+function hashedJson(encoded, expected) {
+  assert.equal(typeof encoded, 'string');
+  const bytes = Buffer.from(encoded, 'base64');
+  assert.ok(bytes.length > 0 && bytes.length <= 1024 * 1024);
+  assert.equal(bytes.toString('base64'), encoded, 'Noncanonical base64 image evidence');
+  assert.equal('sha256:' + createHash('sha256').update(bytes).digest('hex'), expected);
+  return JSON.parse(bytes.toString('utf8'));
+}
+
+export function verifyScanIdentity(expected, image, report) {
+  assert.match(image.id, digest);
+  assert.ok(
+    [expected.dockerImageId, expected.scanConfigDigest].includes(image.id),
+    'Unexpected Docker identity',
+  );
+  assert.equal(image.os, 'linux');
+  assert.equal(image.architecture, 'amd64');
+  assert.ok(image.repoDigests.includes(expected.ref));
+  assert.equal(report.source?.type, 'image');
+  const target = report.source.target;
+  assert.equal(target.userInput, expected.ref);
+  assert.ok(target.repoDigests.includes(expected.ref));
+  assert.equal(target.os, image.os);
+  assert.equal(target.architecture, image.architecture);
+  assert.equal(target.imageID, expected.scanConfigDigest);
+  assert.equal(target.manifestDigest, expected.scanManifestDigest);
+  const config = hashedJson(target.config, expected.scanConfigDigest);
+  const manifest = hashedJson(target.manifest, expected.scanManifestDigest);
+  assert.equal(manifest.schemaVersion, 2);
+  assert.equal(manifest.config.digest, expected.scanConfigDigest);
+  assert.equal(config.os, image.os);
+  assert.equal(config.architecture, image.architecture);
+  return {
+    imageId: image.id,
+    scanConfigDigest: expected.scanConfigDigest,
+    scanManifestDigest: expected.scanManifestDigest,
+  };
+}
+
+export function summarize(record, admission, review, snapshots, identities) {
   const refs = validateVerifiedImages(record, admission);
+  const expectedImages = validateScanIdentities(record, refs, identities);
   exactRoles(snapshots);
   let sharedDatabase;
   const images = {};
   for (const role of roles) {
     const { image, report, perl } = snapshots[role];
-    assert.match(image.id, digest);
-    assert.equal(image.os, 'linux');
-    assert.equal(image.architecture, 'amd64');
-    assert.ok(image.repoDigests.includes(refs[role]));
-    assert.equal(report.source?.type, 'image');
-    assert.equal(report.source.target.imageID, image.id);
+    const identity = verifyScanIdentity(expectedImages[role], image, report);
     const status = report.descriptor?.db?.status;
     assert.equal(report.descriptor.version, '0.110.0');
     assert.equal(status?.valid, true);
@@ -104,7 +174,7 @@ export function summarize(record, admission, review, snapshots) {
     const inspection = parsePerlInspection(perl);
     images[role] = {
       ref: refs[role],
-      imageId: image.id,
+      ...identity,
       comparison,
       unknown,
       perl: inspection,
@@ -146,7 +216,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         },
       ]),
     );
-    console.log(JSON.stringify(summarize(record, admission, review, snapshots), null, 2));
+    const identities = json(
+      new URL('../infra/release/sec05-scan-identities.json', import.meta.url),
+    );
+    console.log(
+      JSON.stringify(summarize(record, admission, review, snapshots, identities), null, 2),
+    );
   } catch (error) {
     console.error('SEC05 independent review refused:', error.message);
     process.exitCode = 1;

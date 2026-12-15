@@ -463,3 +463,36 @@ present Module::Load evidence require review; Critical, ignored,
 mixed database or mismatched image evidence refuse the summary.
 No status grants deployment, cutover or residual-risk acceptance.
 The actual Contabo controls and separate owner approval remain gates.
+
+### SEC05.1 identity correction
+
+Independent run [49509416297](https://github.com/sauron9521/ovranto/actions/runs/49509416297)
+passed the signature, pull, seven scans, database hash checks and
+bounded Perl inspections. Its summary refused an invalid assumption:
+Docker inspect reported the publication digest as its image ID, while
+Grype's Docker representation reported a separate config hash. The
+[reviewed scanner identities](sec05-scan-identities.json) pin all
+seven exact references, Docker IDs, scanner config hashes and scanner
+manifest hashes from artifact 16863643216 (ZIP SHA-256 checked).
+The scanner manifest digests also match the original publication
+reports from the full-stack security artifact and candidate receipt
+archive. These are scanner representations, not claims that a local
+manifest digest is the signed registry digest.
+
+The comparator now requires the reviewed reference, Docker ID (or
+the exact reviewed config ID), matching scanner user input and
+repository digest, amd64/Linux platform, exact scanner config and
+manifest digests, and recomputes both hashes from their embedded
+bytes. The manifest must bind that config. Unknown identity or
+representation drift fails closed; a future representation change
+requires a new reviewed record, not a wildcard. Existing independent
+signature verification and all Critical/ignored/mixed database gates
+are unchanged. No deployment or risk acceptance follows.
+
+The preserved first-run reports show 57 High, 52 Medium, 12 Low,
+53 Negligible, two Unknown and zero Critical/ignored matches per
+image. All seven bounded inspections reported no installed
+perl-modules package and no Module::Load in default @INC or the
+searched paths. These are observations from the failed-summary run,
+not a completed automated verdict; repeat the workflow after the
+identity correction merges and required CI passes.
