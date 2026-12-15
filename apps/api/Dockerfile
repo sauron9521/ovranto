@@ -40,10 +40,13 @@ RUN echo 'Docker context: API Prisma config' \
     && test ! -e packages/i18n/src
 RUN pnpm --filter @ovranto/api db:generate && pnpm --filter @ovranto/api build
 
-# Deploy only the API workspace with its migration tooling. Unlike the full
-# build stage, the migration image must not contain unrelated web/mobile deps.
-FROM build AS migration-deps
-RUN pnpm --filter @ovranto/api deploy /app/migrate
+# SEC03: independent production-only CLI dependency graph; no Nest build,
+# application source, seed scripts, or API development dependencies.
+FROM base AS migration-deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY --parents apps/*/package.json packages/*/package.json tooling/*/package.json ./
+RUN pnpm --filter @ovranto/prisma-migrate... install --prod --frozen-lockfile \
+    && pnpm --filter @ovranto/prisma-migrate --prod deploy /app/migrate
 
 FROM ${NODE_BASE_IMAGE} AS migrate
 # SEC02: exact Debian security package versions, no broad upgrade.
@@ -54,7 +57,11 @@ RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/t
     sh /tmp/runtime-package-managers.sh --strip
 ENV NODE_ENV=production
 WORKDIR /app
-COPY --from=migration-deps /app/migrate/ ./
+COPY --from=migration-deps /app/migrate/node_modules/ ./node_modules/
+COPY --from=migration-deps /app/migrate/package.json ./package.json
+COPY tooling/prisma-migrate/prisma7.config.ts ./prisma7.config.ts
+COPY apps/api/prisma/schemas/ ./prisma/schemas/
+COPY apps/api/prisma/migrations/ ./prisma/migrations/
 USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "prisma7.config.ts"]
 

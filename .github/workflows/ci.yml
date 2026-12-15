@@ -1210,7 +1210,16 @@ jobs:
             test -f prisma/migrations/migration_lock.toml
             test -d prisma/schemas
             test "$(id -u)" -ne 0
+            test ! -e src
+            test ! -e dist
+            test ! -e prisma/seed.ts
+            test ! -e node_modules/@nestjs/cli
+            test ! -e node_modules/@nestjs/core
+            test ! -e node_modules/vitest
+            test ! -e node_modules/oxlint
+            test ! -e node_modules/typescript
             node_modules/.bin/prisma --version
+            node -e "const a=require(\"node:assert/strict\");a.equal(require(\"prisma/package.json\").version,\"7.10.1\");a.equal(require(\"effect/package.json\").version,\"3.22.1\")"
           '
           echo "Docker image size (bytes):"
           docker image inspect ovranto-api:runtime-ci ovranto-api:migrate-ci \

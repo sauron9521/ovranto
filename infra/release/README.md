@@ -276,3 +276,52 @@ the prior signed AUTHZ receipt independently verifiable without
 republishing or mutating its images. New publication requires separate
 exact-source approval. Migration tooling, residual vulnerabilities,
 fresh scans and staging acceptance remain open.
+
+## SEC03 — minimal Prisma migration image
+
+The former migration target deployed the entire API workspace, including
+application code, compiled output, seed/admin maintenance scripts and
+development tooling. A separate private
+[`@ovranto/prisma-migrate` workspace](../../tooling/prisma-migrate/README.md)
+now builds only the frozen production Prisma CLI dependency graph,
+independently of the Nest build. The final image copies its dependency tree,
+manifest and deploy-only config together with the original API schemas and
+migration SQL. The one-shot command, config path and nonroot user remain
+unchanged. CI checks that API sources, seed, Nest, Vitest, TypeScript and
+oxlint are absent and checks actual Prisma and Effect versions.
+
+Prisma CLI, Client and engine stay at the reviewed 7.10.1 baseline. A
+narrow root override of `@prisma/config@7.10.1>effect` to 3.22.1 targets
+GHSA-7589-6fvf-x4pw; the upstream exact dependency is 3.20.0. The override
+is temporary until a compatible upstream release resolves it. It also
+affects the API development CLI, so generation and schema validation
+must pass. It does not upgrade the engine or waive remaining Unknown
+scanner findings. The lockfile retains all other dependency identities.
+
+Local source-built migration image sizes (Docker inspect, not registry
+transfer sizes): previous 1,205,981,403 bytes; new 687,322,493 bytes,
+a 43.0% decrease. The new final dependency tree is approximately 243 MiB.
+The CLI still ships its own transitive tooling; do not remove arbitrary
+engine or Studio files without reviewing the upstream CLI contract.
+Fresh schema deployment, repeated deploy, status/diff and old-to-new
+migration-history checks use disposable PostgreSQL, not existing staging.
+
+Both source-built migration images were scanned with Grype 0.110.0,
+using the same database built 2026-12-14T06:33:18Z and zero ignored
+matches. Critical stayed 0; High decreased 58 to 57, Medium stayed 52,
+Low decreased 13 to 12, Negligible stayed 53, and Unknown decreased
+5 to 0. The Effect advisory disappeared after the override; the
+minimatch advisory disappeared with the development dependency tree.
+All five Go stdlib matches pointed to the removed
+`@oxlint-tsgolint/linux-x64/tsgolint` executable, not Prisma's engine.
+The actual Prisma schema-engine binary SHA-256 is unchanged:
+`7116e00278a793ee13db6f0a732c1aaec10f795a37bc02e3a7df3b06b2f1311f`.
+All 32 migrations applied, a second deploy had no pending migrations,
+schema diff was empty, old and new status agreed, and migration-name
+and checksum histories matched across fresh and old-to-new databases.
+These are local unsigned source-image results, not acceptance of a
+new signed release.
+
+No migration file, API runtime command, production deployment,
+historical receipt or release authorization changes. Fresh scan of the
+new signed release and residual security review remain mandatory.
