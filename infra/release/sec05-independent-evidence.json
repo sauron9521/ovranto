@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "status": "reviewed-not-accepted",
+  "sourceSha": "3d8dcd8ba56e379eba56938ba9740cb42f3cd95c",
+  "verification": {
+    "commit": "69acccc76f0e9c1c59c7cadfc5c586cb2f38fa28",
+    "runId": "49559626674",
+    "runAttempt": 1,
+    "artifactId": "16888612245",
+    "artifactDigest": "sha256:9875117789125f9924a933bafeda769aefb42baf1c58bebe6102874bfd5aaf29",
+    "summarySha256": "eee9235d9136d2da2cfc73faee8e5d25d521e637c83efe2804866f7b8a978422",
+    "admissionSha256": "6ee602edba39ce8d8d4a113d9a36f74bcebef172274024ccc9956393fdbdece7",
+    "summaryStatus": "EVIDENCE_COLLECTED_REVIEW_REQUIRED"
+  },
+  "database": {
+    "scanner": "0.110.0",
+    "schema": "v6.1.10",
+    "built": "2026-12-15T06:25:18Z",
+    "sha256": "5506b18952db4659ca4029584c6006646bbb439e752de373dc079c8a47465b1d"
+  },
+  "perImageSeverities": {
+    "critical": 0,
+    "high": 57,
+    "medium": 52,
+    "low": 12,
+    "unknown": 2,
+    "negligible": 53
+  },
+  "ignoredMatchesPerImage": 0,
+  "highInventoryMissing": 0,
+  "highInventoryNewOrChanged": 0,
+  "reports": {
+    "runtime": "bb165307292b899786c213a2cc590081d08c55e89e0473984a975a64ea28c323",
+    "migrate": "84f10283cf53da644127c60ec3e584542952f12892c27b5319e1f84c0ce9521f",
+    "landing": "f05d39ace77274db9d253d05a30777d197a73206309a6eeb0ab6cdcfd9053a95",
+    "web": "c5033f08a48b6a8a904270cefb011ff0c2b1a37173b8ccd76a60af18d930306c",
+    "trainer": "dfbdf374834c05bf4a599a4bacc4dfba0eed8d67b7c0c8b6b23d1bb3ba3c8b1c",
+    "admin": "dc7ce1f2202ffe6f0c0c27f7c115b54a6cb59f62a2bc4432d278ed7eb1a44721",
+    "candidate": "09675862e447590f22f1ef17033481544d98423ebe0ceb32fb77d2e03d77736c"
+  },
+  "perlInspection": {
+    "logSha256AllSeven": "1e0f655d451b2cc405f6b3eddac91117092678e8ef3c53646a09a92355a3019a",
+    "package": "perl-base",
+    "version": "5.40.1-6+deb13u1",
+    "modulesPackage": "absent",
+    "defaultInc": "absent",
+    "searchedPaths": "absent",
+    "scope": "default @INC and /usr /app /opt in seven isolated nonroot containers",
+    "assessment": "affected-module-not-observed-in-scoped-inspection"
+  },
+  "unknown": [
+    "CVE-2026-151128",
+    "CVE-2026-151129"
+  ],
+  "deploymentAuthorized": false,
+  "cutoverAuthorized": false,
+  "residualRiskAccepted": false
+}

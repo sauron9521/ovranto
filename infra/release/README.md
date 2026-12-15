@@ -496,3 +496,58 @@ perl-modules package and no Module::Load in default @INC or the
 searched paths. These are observations from the failed-summary run,
 not a completed automated verdict; repeat the workflow after the
 identity correction merges and required CI passes.
+
+### SEC05.2 — completed independent evidence collection
+
+Successful verification run
+[49559626674](https://github.com/sauron9521/ovranto/actions/runs/49559626674)
+(attempt 1, verifier commit `69acccc76f0e9c1c59c7cadfc5c586cb2f38fa28`)
+independently verified the signed SEC05 publication from
+`3d8dcd8ba56e379eba56938ba9740cb42f3cd95c`. The
+[dated evidence record](sec05-independent-evidence.json) pins the
+successful run, artifact ZIP, summary, admission, database and seven
+report hashes. The artifact ZIP was downloaded and its SHA-256 matched
+GitHub metadata. Raw report counts and ignored matches were checked
+against the summary. The earlier failed run is preserved as historical
+diagnostic evidence; this successful run supersedes its incomplete verdict.
+
+Every image has 176 findings: 0 Critical, 57 High, 52 Medium,
+12 Low, 53 Negligible, 2 Unknown, and zero ignored matches.
+All High tuples match SEC04 exactly. A multiset comparison of
+CVE/package/version/namespace/fix-state/severity against the original
+publication reports found only the two new Unknown rows in the six
+full-stack reports and no differences in the candidate report.
+The seven rescans used the same Grype 0.110.0 database build
+2026-12-15T06:25:18Z. The automated summary correctly remains
+EVIDENCE_COLLECTED_REVIEW_REQUIRED because the database changed and
+Unknown findings remain.
+
+The two new findings are
+[CVE-2026-151128](https://security-tracker.debian.org/tracker/CVE-2026-151128)
+and
+[CVE-2026-151129](https://security-tracker.debian.org/tracker/CVE-2026-151129).
+The [CPAN security disclosure](https://www.openwall.com/lists/oss-security/2026/12/14/16)
+identifies Module::Load versions before 0.40 as affected (the latter
+CVE has a lower version bound of 0.22). Debian's
+[package file list](https://packages.debian.org/trixie/all/perl-modules-5.40/filelist)
+places Module/Load.pm in perl-modules-5.40. The scanner reports both
+against perl-base 5.40.1-6+deb13u1 as not-fixed. All seven inspection
+logs match byte-for-byte: UID 1000, zero effective capabilities,
+no-new-privileges, perl-modules absent, Module::Load absent from default
+Perl @INC and the searched /usr, /app and /opt trees. The module was
+not loaded or executed.
+
+The bounded evidence supports a source-package-level match without
+an observed affected module. It is not exhaustive filesystem or
+symbol reachability proof, an upstream fix, VEX, a scanner exclusion
+or a risk waiver. Debian tracker detail pages could not be reopened
+during the final review; the report preserves scanner fix-state
+rather than claiming a new vendor disposition. Recheck vendor
+status and current scans before any execution decision. Preserve
+all 57 High findings and both Unknown rows.
+
+Next gate: explicit owner review of the residual risk for a separately
+bounded synthetic AUTHZ rehearsal on Contabo. Read-only live host
+preflight and an exact isolation/resource/rollback plan remain
+required. No deployment, cutover, residual-risk acceptance, Beta
+approval or issue closure follows from this evidence record.
