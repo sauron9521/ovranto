@@ -364,6 +364,96 @@ Private Contabo rehearsal execution design (not authorized by this record):
 
 The existing ordinary signed integrated rollback run 49397300860 succeeded on a prior main revision; it is not AUTHZ candidate rollback evidence. No changes to Contabo, standard entrypoint, database schema, production service or global guard are part of this slice. AUTHZ09 cutover HOLD; AUTHZ10/Beta NO-GO.
 
+### AUTHZ09.6.1 — private rehearsal planning and read-only preflight
+
+Refs [#288](https://github.com/sauron9521/ovranto/issues/288),
+[#293](https://github.com/sauron9521/ovranto/issues/293),
+[#552](https://github.com/sauron9521/ovranto/issues/552) and
+[#352](https://github.com/sauron9521/ovranto/issues/352).
+Use the exact SEC05 admission record and completed independent evidence
+(see [release review](../../infra/release/README.md)). Do not replace
+the accepted staging installation with the candidate. This slice is
+a planning contract only, not a privileged execution adapter.
+
+The read-only operator observation on 2026-12-15 confirmed six vCPUs,
+approximately 9 GiB available memory, zero used swap, more than 80 GiB
+free on the Docker filesystem, cgroup v2 and healthy Docker. All eight
+existing staging containers and the independent Minecraft service were
+healthy. One stopped unrelated restore-validation container was also
+present. Preserve all ten container identities, existing networks,
+volumes, ports, firewall, ingress policy and accepted staging receipts.
+No Docker create/start/pull/stop/remove or backup operation was performed.
+
+The installed root-owned recovery gate and its acceptance/policy modules
+matched the reviewed main file hashes. The existing recovery verifier
+validated the private reports and VPS acceptance receipt for accepted
+source `18b48f43e92e40984eb599e21149dc9ed21224b5`.
+The review timestamp is 2026-12-13T15:17:23.800Z, and the recovery point
+is 2026-12-13T14:36:57.725Z. This is an operator-reviewed receipt,
+not proof of a new automated restore or a fresh backup. The pgBackRest
+full/differential and existing logical backup timer units were not
+installed on this observation. No claim is made about other backup
+mechanisms. A fresh independently verified encrypted off-host backup
+bound to the accepted staging source is still required.
+
+Run the read-only planner with a private sanitized observation, collected
+from a trusted host inspection within five minutes. Its field contract is
+in [the planner](../../scripts/authz-private-rehearsal-plan.mjs);
+the [tests](../../scripts/authz-private-rehearsal-plan.test.mjs) contain
+synthetic examples, not actual host observations. The recovery receipt
+fields must come from the existing VPS recovery gate, not a manually
+asserted PASS. Record any fresh backup only after independently verifying
+its source, timestamp, encrypted off-host storage and evidence hash.
+If verification is unavailable use a null latestBackup. The planner
+validates the shape and age of observations, not their authenticity.
+
+```sh
+node scripts/authz-private-rehearsal-plan.mjs private-observation.json "$(openssl rand -hex 16)"
+```
+
+The actual observed host passed the resource and health thresholds;
+the planner returned HOLD for unverified fresh off-host backup,
+separate owner residual-risk and execution approval, and absent
+execution adapter. Its overall capacityCandidate flag includes the
+recovery evidence gate, not just physical capacity.
+
+| Role        | Memory cap | CPU cap | PID cap |
+| ----------- | ---------: | ------: | ------: |
+| PostgreSQL  |    768 MiB |    0.75 |     128 |
+| Redis       |    256 MiB |    0.25 |      64 |
+| Migrate     |    768 MiB |    1.00 |     128 |
+| Candidate A |    512 MiB |    0.75 |     128 |
+| Candidate B |    512 MiB |    0.75 |     128 |
+
+The migration phase is capped at 1792 MiB, two vCPUs and 320 PIDs.
+The two-candidate phase is capped at 2048 MiB, 2.5 vCPUs and 448 PIDs;
+migration must terminate before that phase. Overall proposed ceiling
+is 3 GiB, three vCPUs, 512 PIDs, ten minutes and a 10 GiB disk reservation,
+with at least 3 GiB memory and 20 GiB disk retained after reservation.
+Disk reservation is a preflight threshold, not an enforced disk quota;
+a later executor must cap writable fixture storage/logs and account
+for image pulls. Each candidate still has its existing 120-second
+lifetime. Before execution, review exact PostgreSQL/Redis fixture
+digests, ownership and writable tmpfs needs, shared namespace behavior,
+actual egress restrictions and host pressure/health abort monitoring.
+No production data, credentials, network, host mounts or published ports.
+
+Cleanup planning accepts only recorded exact container IDs with their
+run-specific label and name; existing container IDs are protected.
+Unrecorded resources, mismatched ownership and missing identity are
+refused. Stop candidate processes before their dependencies; remove
+only the exact recorded empty internal network after reinspection.
+No image, volume or system prune is authorized. A future executor must
+persist task ownership, handle interruption and reobserve live host
+state at each mutation boundary; this pure planner performs no cleanup.
+
+Next slice: independently prove current backup freshness (or separately
+approve a bounded backup operation), implement and test the isolated
+execution adapter with synthetic fixtures, review the precise resource
+and rollback contract, then obtain exact-source residual-risk and
+execution approval. No rehearsal, cutover, deployment or Beta approval
+is granted by this planning record.
+
 ## Owner decision record
 
 | Gate                                      | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
