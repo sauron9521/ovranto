@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # DEP02: isolated, non-indexable container pilot; not a release image yet.
-ARG NODE_BASE_IMAGE=node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+ARG NODE_BASE_IMAGE=node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
 FROM ${NODE_BASE_IMAGE} AS build
 WORKDIR /workspace
 ENV HUSKY=0 NEXT_TELEMETRY_DISABLED=1
@@ -14,6 +14,9 @@ RUN pnpm --filter @ovranto/website build \
     && test -f apps/website/.next/standalone/apps/website/server.js
 
 FROM ${NODE_BASE_IMAGE} AS runtime
+# SEC02: exact Debian security package versions, no broad upgrade.
+RUN --mount=type=bind,source=infra/release/runtime-security-refresh.sh,target=/tmp/runtime-security-refresh.sh \
+    sh /tmp/runtime-security-refresh.sh --upgrade
 # SEC01: build tooling is unnecessary in the final image.
 RUN --mount=type=bind,source=infra/release/runtime-package-managers.sh,target=/tmp/runtime-package-managers.sh \
     sh /tmp/runtime-package-managers.sh --strip

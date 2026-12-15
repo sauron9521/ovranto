@@ -20,8 +20,10 @@ export const platform = 'linux/amd64';
 export const profile = 'full-stack-pilot-noindex';
 export const builder = '.github/workflows/release-full-stack.yml';
 export const publisher = '.github/workflows/publish-full-stack-ghcr.yml';
-export const baseImage =
+export const previousBaseImage =
   'node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4';
+export const baseImage =
+  'node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7';
 const sha = /^[a-f0-9]{40}$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const runId = /^[1-9][0-9]{0,15}$/;
@@ -70,13 +72,15 @@ export function validateRun(run, source, currentRepository = source.repository) 
     ].includes(run.path),
   );
 }
-export function validateManifest(m, source) {
+export function validateManifest(m, source, { currentBaseOnly = false } = {}) {
   exact(m, ['schemaVersion', 'source', 'platform', 'profile', 'baseImage', 'images', 'archive']);
   assert.equal(m.schemaVersion, 1);
   assert.deepEqual(m.source, source);
   assert.equal(m.platform, platform);
   assert.equal(m.profile, profile);
-  assert.equal(m.baseImage, baseImage);
+  // Existing signed Debian releases remain eligible for independent historical verification.
+  // The new builder separately requires the current exact base; Alpine and arbitrary digests remain refused.
+  assert.ok((currentBaseOnly ? [baseImage] : [baseImage, previousBaseImage]).includes(m.baseImage));
   exact(m.images, components);
   const expected = tags(source);
   for (const c of components) {
@@ -199,6 +203,11 @@ async function main() {
     return;
   }
   const m = validateManifest(await json(manifestPath), source);
+  if (mode === 'verify-current-base') {
+    assert.equal(extra.length, 0);
+    validateManifest(m, source, { currentBaseOnly: true });
+    return;
+  }
   if (mode === 'verify') {
     assert.equal(extra.length, 0);
     await verifyArchive(m, archive);

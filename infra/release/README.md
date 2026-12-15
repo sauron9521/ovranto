@@ -236,3 +236,43 @@ refresh, migration-only dependency/engine review and individual residual
 High findings are separate follow-ups. Rebuild/sign/publish only with
 the next exact-source owner approval; staging deployment and cutover
 remain HOLD.
+
+## SEC02 — reviewed Node and Debian security refresh
+
+The Docker Hub official Node 24/trixie-slim index observed on
+2026-12-15 is
+`sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7`
+(linux/amd64 child
+`sha256:ab7098609c8cae66ca95e00e2c3b535cf5993d3e0755da2ff62a7c08b1e24183`).
+The selected image uses Node 24.24.0, embedded OpenSSL 3.5.10 and
+Debian 13. Its system OpenSSL packages already contain
+`3.5.10-1~deb13u1` but its glibc packages still contain
+`2.41-12+deb13u5`. The signed Debian security repository supplied
+`libc6` and `libc-bin` version `2.41-12+deb13u6` on the review date.
+These versions address the previously identified 18 fixable OpenSSL
+and four fixable glibc High matches according to the preserved
+December 14 Grype report; actual scan reduction is not yet established.
+
+All six final application stages use the new immutable Node base
+and a narrowly allowlisted build-context helper to upgrade exactly
+the two glibc packages from authenticated Debian indexes. No broad
+upgrade, unsigned package source, downgrade or live container patch.
+The helper requires exact Node, embedded/system OpenSSL and glibc
+versions, then removes APT list/cache state before SEC01 cleanup.
+Both new full-stack and API-only release builds and archive reloads verify the versions in
+network-disabled, read-only, nonroot containers. Version-pinned
+Debian packages still depend on repository availability; removal
+or replacement in the signed index must fail the build, not silently
+select another version. This is not a byte-pinned Debian snapshot.
+The independent monitoring/reverse-proxy fixture pins are not part
+of this application-image refresh.
+
+The release manifest validator accepts only the two reviewed Debian
+base identities for historical signed receipts, while new release
+builder and archive verification require the current base. Existing
+Alpine rejection, repository/run identity, artifact hashes, image
+IDs, signatures and rollback requirements are unchanged. This keeps
+the prior signed AUTHZ receipt independently verifiable without
+republishing or mutating its images. New publication requires separate
+exact-source approval. Migration tooling, residual vulnerabilities,
+fresh scans and staging acceptance remain open.

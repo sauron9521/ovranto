@@ -50,9 +50,9 @@ jobs:
         id: base
         run: |
           set -euo pipefail
-          docker pull --platform linux/amd64 node:24-trixie-slim
-          base_image="$(docker image inspect --format '{{index .RepoDigests 0}}' node:24-trixie-slim)"
-          [[ "$base_image" == *@sha256:* ]] || exit 1
+          base_image='node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7'
+          docker pull --platform linux/amd64 "$base_image"
+          bash infra/release/verify-node-base.sh "$base_image"
           echo "ref=$base_image" >> "$GITHUB_OUTPUT"
 
       - name: Build versioned runtime and migration images
@@ -74,6 +74,11 @@ jobs:
             -t "$migrate" .
           test "$(docker image inspect --format '{{.Config.User}}' "$runtime")" = node
           test "$(docker image inspect --format '{{.Config.User}}' "$migrate")" = node
+          for image in "$runtime" "$migrate"; do
+            bash infra/release/verify-node-base.sh "$image"
+            bash infra/release/verify-runtime-package-managers.sh "$image"
+            bash infra/release/verify-runtime-security-refresh.sh "$image"
+          done
 
       - name: Package and locally verify image archive and manifest
         env:
@@ -170,6 +175,12 @@ jobs:
         run: |
           set -euo pipefail
           docker load -i release/images.tar.gz
+          for role in runtime migrate; do
+            image="gym-platform-api:$role-$GITHUB_SHA"
+            bash infra/release/verify-node-base.sh "$image"
+            bash infra/release/verify-runtime-package-managers.sh "$image"
+            bash infra/release/verify-runtime-security-refresh.sh "$image"
+          done
           node scripts/release-bundle.mjs verify-images \
             --manifest release/manifest.json --commit "$GITHUB_SHA" \
             --repository "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
