@@ -44,7 +44,7 @@ jobs:
       - name: Build six pilot images with immutable source labels
         run: |
           set -euo pipefail
-          base='node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4'
+          base='node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7'
           bash infra/release/verify-node-base.sh "$base"
           images=()
           for component in runtime migrate landing web trainer admin; do
@@ -68,11 +68,13 @@ jobs:
             --label "org.ovranto.release.profile=full-stack-pilot-noindex" -t "$tag" .
             bash infra/release/verify-node-base.sh "$tag"
             bash infra/release/verify-runtime-package-managers.sh "$tag"
+            bash infra/release/verify-runtime-security-refresh.sh "$tag"
             images+=("$tag")
           done
           install -d -m 0700 release
           docker save "${images[@]}" | gzip -n -6 > release/images.tar.gz
           node scripts/full-stack-release.mjs create "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
+          node scripts/full-stack-release.mjs verify-current-base "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
           node scripts/full-stack-release.mjs verify "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
           node scripts/full-stack-release.mjs verify-images "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
       - name: Attest archive and full manifest
@@ -112,6 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          node scripts/full-stack-release.mjs verify-current-base "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
           node scripts/full-stack-release.mjs verify "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$GITHUB_RUN_ID" release
           for file in release/images.tar.gz release/manifest.json; do
             gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
@@ -123,4 +126,5 @@ jobs:
           for component in runtime migrate landing web trainer admin; do
             bash infra/release/verify-node-base.sh "gym-full-stack-$component:$GITHUB_SHA"
             bash infra/release/verify-runtime-package-managers.sh "gym-full-stack-$component:$GITHUB_SHA"
+            bash infra/release/verify-runtime-security-refresh.sh "gym-full-stack-$component:$GITHUB_SHA"
           done

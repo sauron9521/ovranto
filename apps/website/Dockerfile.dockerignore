@@ -5,6 +5,7 @@
 infra/**
 !infra/release/
 !infra/release/runtime-package-managers.sh
+!infra/release/runtime-security-refresh.sh
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !apps

@@ -17,6 +17,7 @@ import {
   platform,
   profile,
   baseImage,
+  previousBaseImage,
   builder,
   publisher,
 } from './full-stack-release.mjs';
@@ -97,6 +98,15 @@ test('exact six-component manifest rejects substitutions, duplicates, unknown fi
     assert.throws(() => validateManifest(invalid, source));
   }
 });
+test('historic Debian base remains readable, but new release gate requires current base', () => {
+  const m = manifest();
+  assert.equal(validateManifest(m, source, { currentBaseOnly: true }), m);
+  const previous = { ...m, baseImage: previousBaseImage };
+  assert.equal(validateManifest(previous, source), previous);
+  assert.throws(() => validateManifest(previous, source, { currentBaseOnly: true }));
+  assert.throws(() => validateManifest({ ...m, baseImage: 'node:latest' }, source));
+});
+
 test('loaded image config, platform, source, component and profile must match', () => {
   const m = manifest();
   for (const c of components) verifyImage(image(m, c), m.images[c], source, c);
