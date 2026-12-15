@@ -48,10 +48,7 @@
     "scope": "default @INC and /usr /app /opt in seven isolated nonroot containers",
     "assessment": "affected-module-not-observed-in-scoped-inspection"
   },
-  "unknown": [
-    "CVE-2026-151128",
-    "CVE-2026-151129"
-  ],
+  "unknown": ["CVE-2026-151128", "CVE-2026-151129"],
   "deploymentAuthorized": false,
   "cutoverAuthorized": false,
   "residualRiskAccepted": false
