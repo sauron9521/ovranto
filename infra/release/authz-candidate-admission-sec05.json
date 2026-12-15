@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "repository": "sauron9521/ovranto",
+  "sourceSha": "3d8dcd8ba56e379eba56938ba9740cb42f3cd95c",
+  "runId": "49497687045",
+  "runAttempt": 1,
+  "artifactId": "16858976749",
+  "artifactDigest": "sha256:c2796658e5c7743bf0915687d7b64e3d522d7fc3aaaa3ec2a9f8f375034b8560",
+  "receiptSha256": "66630b7419c1aa13dd44ab21d7d86c26c8c31926fde034385bce9b1cf46e46df",
+  "candidateRef": "ghcr.io/sauron9521/ovranto-authz-candidate@sha256:f683ff137f2e58f52bbc4a3a1a31b602eb0705178cd91b245cf42235ef22b0b7",
+  "candidateImageId": "sha256:f683ff137f2e58f52bbc4a3a1a31b602eb0705178cd91b245cf42235ef22b0b7",
+  "runtimeRef": "ghcr.io/sauron9521/ovranto-full-stack-runtime@sha256:8bbf1b8bb1b756b0d7a2c396824019f35350f90d2ed224478318deb78dea8218",
+  "migrateRef": "ghcr.io/sauron9521/ovranto-full-stack-migrate@sha256:871500f177062c0f46ecfa679d4485040dc27051fd2c9d3b87e265fafcc70742",
+  "releaseRunId": "49475354744",
+  "publisherSha": "3d8dcd8ba56e379eba56938ba9740cb42f3cd95c",
+  "publishRunId": "49476218400",
+  "deploymentAuthorized": false,
+  "cutoverAuthorized": false
+}
