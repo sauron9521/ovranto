@@ -254,7 +254,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
 
       - name: Install locked dependencies
-        run: pnpm --filter ovranto --filter @ovranto/athlete... install --frozen-lockfile
+        run: pnpm --filter ovranto --filter @ovranto/athlete... --filter @ovranto/mobile... install --frozen-lockfile
 
       # These checks are shard-independent; the required matrix gate still fails closed.
       - name: Fast Web lint and typecheck gate
@@ -1219,7 +1219,7 @@ jobs:
             test ! -e node_modules/oxlint
             test ! -e node_modules/typescript
             node_modules/.bin/prisma --version
-            node -e "const a=require(\"node:assert/strict\");a.equal(require(\"prisma/package.json\").version,\"7.10.1\");a.equal(require(\"effect/package.json\").version,\"3.22.1\")"
+            node -e "const a=require(\"node:assert/strict\");a.equal(require(\"prisma/package.json\").version,\"7.10.1\");const r=require(\"node:module\").createRequire;const prisma=r(require.resolve(\"prisma/package.json\"));const config=r(prisma.resolve(\"@prisma/config\"));a.equal(config(\"effect/package.json\").version,\"3.22.1\")"
           '
           echo "Docker image size (bytes):"
           docker image inspect ovranto-api:runtime-ci ovranto-api:migrate-ci \

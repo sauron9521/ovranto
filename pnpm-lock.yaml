@@ -360,6 +360,9 @@ importers:
       '@nestjs/testing':
         specifier: ^12.6.3
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
+      '@playwright/test':
+        specifier: 1.65.2
+        version: 1.65.2
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
