@@ -693,6 +693,15 @@ historical evidence is deleted. If Windows becomes a supported
 development target again, restore dedicated compatibility checks
 with explicit acceptance criteria.
 
+### Proposed isolated linker compatibility exception
+
+The linker candidate adds a separate, narrowly triggered Windows Metro
+workflow for linker changes only. This is diagnostic migration evidence,
+not a restoration of ordinary Windows CI or a protected-check rename.
+Require a successful Windows result before owner acceptance of the linker
+change; retain the required Linux Metro and all existing gates. A passing
+JavaScript bundle does not establish native release readiness.
+
 ## Notebook CI retirement and staging role (CIO24 owner decision)
 
 Owner decision, 2026-12-05: the notebook is not a CI runner. It is an

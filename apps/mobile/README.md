@@ -288,31 +288,25 @@ The `pnpm --filter @ovranto/mobile build:ios` command bundles **iOS JavaScript**
 without Xcode, so CI detects native Metro entry failures as well as web errors.
 It is not a substitute for device/simulator testing or an EAS build.
 
-## Windows Metro development / isolated pnpm compatibility
+## Windows Metro development / isolated pnpm candidate
 
-Expo SDK 58 supports monorepos but some native Metro integrations fail under
-pnpm's isolated symlinks on Windows. Typical symptoms include errors resolving
-`expo/src/async-require/hmr.ts` or SHA-1 errors referencing
-`apps/mobile/node_modules/expo/internal/async-require-module.js`. This repo
-therefore uses Expo's documented fallback `nodeLinker: hoisted` in
-`pnpm-workspace.yaml`. It applies to the **entire monorepo** (not just mobile);
-do not add custom Metro resolver paths to work around these errors.
+Historically, native Metro integrations failed under isolated pnpm symlinks
+on Windows (including HMR resolution and SHA-1 file-map errors). The accepted
+fallback was `nodeLinker: hoisted`. This proposed migration uses
+`nodeLinker: isolated` for the entire monorepo to preserve per-app React peers.
+It is not accepted until the owner reviews the targeted Windows Metro result,
+full CI and production build evidence. Do not suppress Expo Doctor findings.
 
-After pulling this change, stop Metro and run the following **from the repo root**
-using PowerShell so pnpm can replace the old node_modules layout:
+When changing linker, stop Metro and reinstall from a clean checkout with
+`pnpm install --frozen-lockfile`; do not reuse an old node_modules layout.
+Rollback means reverting the linker change and reinstalling from the previous
+reviewed lockfile in a clean checkout. Do not delete user or native app data.
 
-```powershell
-Remove-Item -Recurse -Force .\\node_modules, .\\apps\\mobile\\node_modules -ErrorAction SilentlyContinue
-pnpm install --frozen-lockfile
-pnpm --filter @ovranto/mobile exec expo start --clear
-```
-
-The required `Mobile iOS Dev / Linux Metro` CI job requests an actual
-`dev=true` iOS JavaScript bundle on a hosted Ubuntu runner. Regular CI
-no longer tests Metro on Windows (CIO23). The workaround above remains
-available for Windows developers; Windows-specific HMR and SHA-1 file-map
-resolution require separate validation. Linux development and production
-bundles are not native iOS builds or device acceptance.
+The existing required Linux Metro check remains unchanged. The separate
+`Mobile / Linker compatibility (targeted)` workflow exercises real Windows
+Metro with `dev=true`, the installed React singleton, SDK dependency checks
+and Expo Doctor for linker-related changes. It does not restore Windows jobs
+to ordinary CI or certify native binaries, devices or release readiness.
 
 ## OVRANTO design tokens
 

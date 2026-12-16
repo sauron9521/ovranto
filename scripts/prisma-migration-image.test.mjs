@@ -87,4 +87,6 @@ test('CI checks the actual migration container contains no API or development to
   }
   assert.ok(check.includes('node_modules/.bin/prisma --version'));
   assert.ok(check.includes('3.22.1'));
+  assert.ok(check.includes(String.raw`prisma.resolve(\"@prisma/config\")`));
+  assert.ok(check.includes(String.raw`config(\"effect/package.json\")`));
 });

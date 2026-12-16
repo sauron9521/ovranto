@@ -13,7 +13,7 @@ const install = (job) =>
 test('focused jobs install root tooling and complete transitive workspace scopes', () => {
   const expected = {
     ci: {
-      'web-browser-e2e': ['athlete'],
+      'web-browser-e2e': ['athlete', 'mobile'],
       'admin-browser-e2e': ['api', 'admin'],
       'landing-browser-e2e': ['website'],
       'mobile-ios-dev-linux': ['mobile'],

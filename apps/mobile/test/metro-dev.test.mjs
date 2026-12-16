@@ -7,8 +7,8 @@ const workspace = readFileSync(new URL('pnpm-workspace.yaml', root), 'utf8');
 const ci = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
 const smoke = readFileSync(new URL('../scripts/smoke-ios-dev.mjs', import.meta.url), 'utf8');
 
-test('pnpm uses Expo-recommended linker for Windows native Metro compatibility', () => {
-  assert.match(workspace, /^nodeLinker: hoisted$/m);
+test('pnpm isolates workspace peer dependencies for the reviewed linker candidate', () => {
+  assert.match(workspace, /^nodeLinker: isolated$/m);
 });
 
 test('CI guards the native iOS development bundle, not just production export', () => {

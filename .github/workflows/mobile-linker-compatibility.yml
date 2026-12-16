@@ -1,0 +1,44 @@
+name: Mobile / Linker compatibility (targeted)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - pnpm-workspace.yaml
+      - .github/workflows/mobile-linker-compatibility.yml
+      - apps/mobile/test/react-installation.test.mjs
+      - apps/mobile/scripts/smoke-ios-dev.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-linker-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows-metro:
+    name: Mobile / Windows linker and Metro (targeted)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up OVRANTO workspace
+        uses: ./.github/actions/setup-workspace
+      - name: Install frozen root and Mobile dependency closure
+        run: pnpm --filter ovranto --filter @ovranto/mobile... install --frozen-lockfile
+      - name: Verify installed React identity
+        run: pnpm --filter @ovranto/mobile exec vitest run --config vitest.contracts.config.mts test/react-installation.test.mjs test/metro-dev.test.mjs
+      - name: Check Expo SDK dependency compatibility
+        run: pnpm --filter @ovranto/mobile exec expo install --check
+      - name: Run Expo Doctor without exclusions
+        run: pnpm --filter @ovranto/mobile exec expo-doctor
+      - name: Bundle iOS in Metro development mode on Windows
+        run: node apps/mobile/scripts/smoke-ios-dev.mjs

@@ -56,7 +56,14 @@ containers.
 
 ## Follow-up
 
-Review the remaining Mobile React installation duplication separately
-without changing the global linker or hiding Expo Doctor findings.
+Review the proposed isolated linker migration separately (see #854 and the
+Mobile README). The candidate changes the global linker only in its draft
+branch; the previous hoisted policy remains accepted until owner review.
+No React version unification or Expo Doctor suppression is allowed. Acceptance
+requires real installed React object identity per app, Expo Doctor, targeted
+Windows Metro, Linux Metro and full CI including production image builds.
+Native binary/device and persisted-data acceptance remain separate. Revert
+the migration and reinstall from the previous frozen lockfile if any gate
+regresses; do not accept a failing candidate.
 Repeated Prisma postinstall delays warrant a separate CI reliability
 change with bounded steps and cache verification, not disabled gates.

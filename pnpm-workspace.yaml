@@ -3,7 +3,7 @@ packages:
   - 'packages/*'
   - 'tooling/*'
 
-nodeLinker: hoisted
+nodeLinker: isolated
 
 allowBuilds:
   '@prisma/engines': true
