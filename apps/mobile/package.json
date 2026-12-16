@@ -19,7 +19,7 @@
     "test:unit": "vitest run --config vitest.config.mts"
   },
   "dependencies": {
-    "@gluestack-ui/core": "^5.0.15",
+    "@gluestack-ui/core": "^5.0.18",
     "@gluestack-ui/utils": "^5.0.6",
     "@hookform/resolvers": "7.0.15",
     "@ovranto/api-client": "workspace:*",
