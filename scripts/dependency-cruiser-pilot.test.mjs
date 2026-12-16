@@ -117,7 +117,7 @@ test.each([
 test('dependency-cruiser pilot does not bypass existing API guards', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.equal(pkg.devDependencies['dependency-cruiser'], '18.9.0');
+  assert.equal(pkg.devDependencies['dependency-cruiser'], '18.9.1');
   assert.match(pkg.scripts['architecture:cruise'], /--config \.dependency-cruiser\.cjs/);
   assert.match(ci, /architecture:check/);
   assert.match(ci, /architecture:deps/);
