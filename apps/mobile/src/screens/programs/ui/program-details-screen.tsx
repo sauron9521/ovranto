@@ -17,6 +17,7 @@ export function ProgramDetailsScreen({ id }: { id: string }) {
     submitLock.current = true;
     create.mutate(programWorkoutId, {
       onSuccess: (result) => {
+        if (!create.isCurrent()) return;
         router.push({ pathname: '/workouts/[id]', params: { id: result.id } });
       },
       onSettled: () => {
