@@ -97,7 +97,7 @@ beforeEach(() => {
   useQueryClientMock.mockReturnValue(client);
 });
 
-test('sends the captured revision, accepts a matching acknowledgement and preserves sibling sets', async () => {
+test('sends the captured revision, accepts a persisted matching set response and preserves sibling sets', async () => {
   const config = options();
   patchMock.mockResolvedValue({ response: { status: 200 }, data: persisted });
   expect(await config.mutationFn(input)).toEqual(persisted);
