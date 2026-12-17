@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { waitForProxyReadiness } from './reverse-proxy-readiness.mjs';
 
 const caddy =
   'caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0';
@@ -31,7 +31,6 @@ const hosts = staging
       'admin.ovranto.com': 3003,
       'api.ovranto.com': 3001,
     };
-const firstHost = Object.keys(hosts)[0];
 const source = fileURLToPath(
   new URL(
     staging ? '../infra/proxy/Caddyfile.staging' : '../infra/proxy/Caddyfile',
@@ -40,8 +39,9 @@ const source = fileURLToPath(
 );
 const dir = mkdtempSync(join(tmpdir(), 'ovranto-edge-'));
 const testConfig = join(dir, 'Caddyfile');
-const docker = (...args) =>
-  execFileSync('docker', args, { encoding: 'utf8', timeout: 120000 }).trim();
+const dockerWithTimeout = (timeout, ...args) =>
+  execFileSync('docker', args, { encoding: 'utf8', timeout }).trim();
+const docker = (...args) => dockerWithTimeout(120000, ...args);
 const ids = [];
 const fixture = String.raw`
 const http=require('node:http');
@@ -151,29 +151,35 @@ try {
     caddy,
   );
   ids.push(edge);
-  let ready = false;
-  for (let i = 0; i < 30; i++) {
-    try {
-      docker('cp', edge + ':/data/caddy/pki/authorities/local/root.crt', join(dir, 'root.crt'));
-      docker('cp', join(dir, 'root.crt'), backend + ':/tmp/edge-ca.crt');
-      docker(
-        'exec',
-        backend,
-        'node',
-        '-e',
-        "require('https').get({hostname:'127.0.0.1',servername:" +
-          JSON.stringify(firstHost) +
-          ',headers:{host:' +
-          JSON.stringify(firstHost) +
-          "},ca:require('fs').readFileSync('/tmp/edge-ca.crt')},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
-      );
-      ready = true;
-      break;
-    } catch {
-      await sleep(1000);
-    }
-  }
-  assert.ok(ready, 'Proxy did not start');
+  // Copy the same dependency-free probe used by the unit tests into the
+  // network-disabled synthetic upstream. Do not touch Caddy's certificate state.
+  docker(
+    'cp',
+    fileURLToPath(new URL('./reverse-proxy-readiness.mjs', import.meta.url)),
+    backend + ':/tmp/reverse-proxy-readiness.mjs',
+  );
+  await waitForProxyReadiness((remainingMs) => {
+    const deadline = performance.now() + remainingMs;
+    const attempt = (...args) => {
+      const timeout = Math.floor(deadline - performance.now());
+      assert.ok(timeout > 0, 'Proxy readiness deadline elapsed');
+      return dockerWithTimeout(Math.min(5000, timeout), ...args);
+    };
+    attempt('cp', edge + ':/data/caddy/pki/authorities/local/root.crt', join(dir, 'root.crt'));
+    attempt('cp', join(dir, 'root.crt'), backend + ':/tmp/edge-ca.crt');
+    attempt(
+      'exec',
+      backend,
+      'node',
+      '--input-type=module',
+      '-e',
+      "import { probeTlsHosts } from '/tmp/reverse-proxy-readiness.mjs';" +
+        "import { readFileSync } from 'node:fs';" +
+        'await probeTlsHosts(' +
+        JSON.stringify(Object.keys(hosts)) +
+        ", readFileSync('/tmp/edge-ca.crt'));",
+    );
+  });
   console.log(docker('exec', backend, 'node', '-e', test));
 } catch (error) {
   for (const id of ids) docker('logs', id);
