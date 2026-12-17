@@ -94,7 +94,7 @@ refresh token in SecureStore. The legacy `account.role` is display metadata,
 
 ## Native authentication and refresh-token rotation
 
-- On iOS/Android, only the opaque **refresh token** persists in Expo SecureStore
+- On iOS/Android, of the authentication credentials, only the opaque **refresh token** persists in Expo SecureStore
   (iOS Keychain / encrypted Android Keystore). Access tokens stay in memory.
 - On startup, the app reads the stored token and requests one rotation via
   `POST /v1/auth/token/refresh`. Only verified `GET /users/me` and current `GET /users/me/capabilities` responses
@@ -494,9 +494,31 @@ For an active assignment the athlete can create a workout through typed
 POST /workouts/from-program and then open the created workout.
 
 Manual retries for the same assignment/workout reuse a stable Idempotency-Key
-until the server confirms success. A synchronous button lock blocks duplicate
-taps; TanStack mutations never retry automatically. A successful creation
-invalidates all cached workout-list filters for the account.
+until the server confirms success. On iOS/Android the key is reserved in
+device-only SecureStore before any POST, at an address hashed from the API
+base URL, verified owner ID, assignment ID and program workout ID. No workout
+contents, raw identifiers or credentials are stored in this reservation. An
+unresolved opaque reservation is intentionally retained across logout and
+restart, isolated by that address, so returning to the same verified account
+can recover a lost response. Storage read/write errors or malformed stored
+keys stop the write; there is no plaintext fallback or silent key rotation.
+
+The server retains the idempotency key on the workout row (no standalone
+TTL); the app does not invent a time-based expiry or automatically replace an
+unresolved key. Acknowledgement requires a matching owner, creator, assignment
+and program workout. The acknowledged key is removed best effort; if cleanup
+fails, a later explicit retry can return the same workout. This is not a
+server-wide exactly-once guarantee after storage loss, backend data deletion,
+or process termination after acknowledged cleanup. Expo Web retains keys in
+memory only, including across screen remounts but not page reloads.
+
+A synchronous button lock plus a process-wide per-intent lock blocks duplicate
+taps. TanStack mutations never retry automatically; only another explicit press
+can retry. The verified-account cache epoch and session-scoped API guard late
+responses across backgrounding, sign-out and account changes. A successful
+creation invalidates all cached workout-list filters for the current account.
+The native SecureStore interruption, backup/reinstall, account-switch and
+lost-response behavior still needs physical-device acceptance under #347.
 
 The infinite-query list supports loading further pages and retrying failed page reads. The tab and details are gated by current athlete capability, including eligible dual-capability accounts. Real-device navigation and
 network-failure behavior still need physical-device testing.

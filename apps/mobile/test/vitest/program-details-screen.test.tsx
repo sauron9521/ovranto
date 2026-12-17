@@ -32,6 +32,7 @@ function prepare(status: 'ACTIVE' | 'COMPLETED') {
   } as unknown as ReturnType<typeof useProgramAssignment>);
   vi.mocked(useCreateWorkoutFromProgram).mockReturnValue({
     mutate,
+    isCurrent: () => true,
     isPending: false,
     isError: false,
   } as unknown as ReturnType<typeof useCreateWorkoutFromProgram>);
@@ -61,6 +62,22 @@ describe('ProgramDetailsScreen native workout scheduling', () => {
       pathname: '/workouts/[id]',
       params: { id: 'created-workout' },
     });
+  });
+
+  it('does not navigate on a late success after the account scope is invalidated', async () => {
+    const isCurrent = vi.fn(() => false);
+    vi.mocked(useCreateWorkoutFromProgram).mockReturnValue({
+      mutate,
+      isCurrent,
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCreateWorkoutFromProgram>);
+    const view = await render(<ProgramDetailsScreen id="assignment-1" />);
+    await fireEvent.press(view.getByTestId('program-create-workout-day-1'));
+    const callbacks = mutate.mock.calls[0]?.[1];
+    expect(callbacks).toBeDefined();
+    callbacks.onSuccess({ id: 'late-workout' });
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('hides mutation actions for completed assignments', async () => {

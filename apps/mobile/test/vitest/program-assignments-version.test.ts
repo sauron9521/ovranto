@@ -22,6 +22,14 @@ vi.mock('@tanstack/react-query', async (original) => ({
   useQuery: capture,
   useInfiniteQuery: capture,
 }));
+vi.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: vi.fn(),
+  randomUUID: vi.fn(),
+}));
+vi.mock('@/features/programs/model/program-workout-attempt-storage', () => ({
+  programWorkoutAttemptStorage: { read: vi.fn(), write: vi.fn(), remove: vi.fn() },
+}));
 vi.mock('@/features/auth', () => ({
   useAuth: () => ({
     account: { id: 'athlete' },
