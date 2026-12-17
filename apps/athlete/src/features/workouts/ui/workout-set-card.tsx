@@ -112,7 +112,7 @@ export function WorkoutSetCard({
       {editable &&
         (editing ? (
           <WorkoutSetForm
-            key={set.updatedAt}
+            key={set.id}
             workoutId={workoutId}
             set={set}
             previous={previous}

@@ -19,6 +19,7 @@ import { WorkoutSetForm } from '@features/workouts/ui/workout-set-form';
 const set = {
   id: 'set-1',
   status: 'PENDING',
+  revision: 0,
   plannedReps: 8,
   plannedWeightKg: '60.50',
   actualReps: null,
@@ -151,6 +152,6 @@ test('skipping never advances and preserves existing status-only request semanti
   expect(onSavedAndNext).not.toHaveBeenCalled();
   expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
     setId: 'set-1',
-    body: { status: 'SKIPPED' },
+    body: { status: 'SKIPPED', expectedRevision: 0 },
   });
 });

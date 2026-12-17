@@ -7,11 +7,13 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@shared/ui/button';
+import { getWorkoutSetStatusLabel } from '../lib/workout-details';
 import { useUpdateWorkoutSetMutation } from '../api/workout-set-mutation';
 import {
   buildWorkoutSetPayload,
   getWorkoutSetDefaults,
   getWorkoutSetPlanSuggestion,
+  isWorkoutSetRevision,
   workoutSetFormSchema,
   type WorkoutSetData,
   type WorkoutSetFormValues,
@@ -51,6 +53,14 @@ export function WorkoutSetForm({
   const mutation = useUpdateWorkoutSetMutation(workoutId);
   // A synchronous lock covers rapid taps before React paints isPending/disabled.
   const requestInFlight = useRef(false);
+  // Keep the revision tied to the form's starting values, even as the card
+  // receives a newer server snapshot while the user is editing.
+  const [baseRevision, setBaseRevision] = useState(set.revision);
+  const [review, setReview] = useState<{ latest?: WorkoutSetData; conflict: boolean } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const stale = set.revision !== baseRevision;
+  const latest = review ? review.latest : stale ? set : undefined;
+  const blocked = Boolean(review || stale || !isWorkoutSetRevision(baseRevision));
   const plan = getWorkoutSetPlanSuggestion(set);
   const [invalidAdvancedField, setInvalidAdvancedField] = useState<string | null>(null);
   const [showAdditional, setShowAdditional] = useState(
@@ -67,6 +77,7 @@ export function WorkoutSetForm({
     handleSubmit,
     setValue,
     getValues,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<WorkoutSetFormValues>({
     resolver: zodResolver(workoutSetFormSchema),
@@ -74,7 +85,7 @@ export function WorkoutSetForm({
     mode: 'onBlur',
     reValidateMode: 'onChange',
   });
-  const busy = isSubmitting || mutation.isPending;
+  const busy = isSubmitting || mutation.isPending || refreshing;
   const notesErrorId = `workout-set-${set.id}-notes-error`;
 
   // Keep the opened editor keyboard-ready without moving the viewport.
@@ -96,24 +107,55 @@ export function WorkoutSetForm({
     values: WorkoutSetFormValues,
     advance = false,
   ) {
-    if (requestInFlight.current || mutation.isPending) return;
+    if (requestInFlight.current || mutation.isPending || blocked || refreshing) return;
     requestInFlight.current = true;
     mutation.reset();
     try {
       await mutation.mutateAsync({
         setId: set.id,
-        body: buildWorkoutSetPayload(status, values),
+        body: buildWorkoutSetPayload(status, values, baseRevision),
       });
       toast.success(
         status === 'COMPLETED' ? 'Результат підходу збережено.' : 'Підхід позначено пропущеним.',
       );
       if (advance && onSavedAndNext) onSavedAndNext();
       else onSaved();
-    } catch {
-      // Mutation holds the status-specific error without dropping form values.
+    } catch (error) {
+      if (error && typeof error === 'object' && 'needsReview' in error && error.needsReview) {
+        const failure = error as { status?: number; latest?: WorkoutSetData };
+        setReview({ latest: failure.latest, conflict: failure.status === 409 });
+      }
+      // Keep the current editor and its unsaved values.
     } finally {
       requestInFlight.current = false;
     }
+  }
+
+  async function refreshResult() {
+    if (requestInFlight.current || busy) return;
+    requestInFlight.current = true;
+    setRefreshing(true);
+    try {
+      const current = await mutation.refreshSet(set.id);
+      setReview({ latest: current, conflict: review?.conflict ?? stale });
+    } finally {
+      setRefreshing(false);
+      requestInFlight.current = false;
+    }
+  }
+
+  function acceptRevision(keepEdits: boolean) {
+    if (
+      !latest ||
+      busy ||
+      !isWorkoutSetRevision(latest.revision) ||
+      latest.revision !== set.revision
+    )
+      return;
+    if (!keepEdits) reset(getWorkoutSetDefaults(latest));
+    setBaseRevision(latest.revision);
+    setReview(null);
+    mutation.reset();
   }
 
   function skip() {
@@ -264,13 +306,75 @@ export function WorkoutSetForm({
             : 'Перевіряємо дані підходу…'}
         </p>
       )}
-      {mutation.isError && (
+      {blocked && (
+        <section
+          className="space-y-3 rounded-lg border border-destructive/50 p-3"
+          aria-label="Перевірка результату підходу"
+        >
+          <p role="alert" className="text-sm text-destructive">
+            {review && !review.conflict
+              ? 'Результат не підтверджено. Перевірте збережені дані перед повтором.'
+              : 'Підхід змінився. Перевірте збережений результат перед новим записом.'}
+          </p>
+          {latest && latest.revision === set.revision && isWorkoutSetRevision(latest.revision) ? (
+            <>
+              <p className="text-sm font-medium">
+                Збережений результат · {getWorkoutSetStatusLabel(latest.status)}
+              </p>
+              <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                {[...primaryFields, ...additionalFields].map(({ name, label }) => (
+                  <div key={name} className="min-w-0">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd>{getWorkoutSetDefaults(latest)[name] || '—'}</dd>
+                  </div>
+                ))}
+                <div className="min-w-0">
+                  <dt className="text-muted-foreground">Нотатки</dt>
+                  <dd className="whitespace-pre-wrap break-words">{latest.notes || '—'}</dd>
+                </div>
+              </dl>
+              <p className="text-sm">
+                Ваші незбережені значення залишилися у формі. Виберіть, з якими даними продовжити.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full"
+                disabled={busy}
+                onClick={() => acceptRevision(false)}
+              >
+                Завантажити збережені значення
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full"
+                disabled={busy}
+                onClick={() => acceptRevision(true)}
+              >
+                Залишити мої зміни для нового запису
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 w-full"
+              disabled={busy}
+              onClick={() => void refreshResult()}
+            >
+              Перевірити збережений результат
+            </Button>
+          )}
+        </section>
+      )}
+      {mutation.isError && !blocked && (
         <p role="alert" className="text-sm text-destructive">
           {mutation.error.message}
         </p>
       )}
       <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-        <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={busy}>
+        <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={busy || blocked}>
           {isSubmitting || (mutation.isPending && mutation.variables?.body.status === 'COMPLETED')
             ? 'Зберігаємо…'
             : 'Позначити виконаним'}
@@ -280,7 +384,7 @@ export function WorkoutSetForm({
             type="button"
             variant="outline"
             className="min-h-11 w-full sm:w-auto"
-            disabled={busy}
+            disabled={busy || blocked}
             onClick={submitAndNext}
           >
             Зберегти й наступний
@@ -290,7 +394,7 @@ export function WorkoutSetForm({
           type="button"
           variant="outline"
           className="min-h-11 w-full sm:w-auto"
-          disabled={busy}
+          disabled={busy || blocked}
           onClick={() => void skip()}
         >
           {mutation.isPending && mutation.variables?.body.status === 'SKIPPED'

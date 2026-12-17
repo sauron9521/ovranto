@@ -18,6 +18,7 @@ import { WorkoutSetForm } from '@features/workouts/ui/workout-set-form';
 const savedSet = {
   id: 'set-1',
   status: 'PENDING',
+  revision: 0,
   actualReps: null,
   actualWeightKg: null,
   actualDurationSeconds: null,
@@ -92,7 +93,7 @@ test('skipping a set sends one status-only payload and confirms only after succe
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(mutateAsync).toHaveBeenCalledExactlyOnceWith({
     setId: 'set-1',
-    body: { status: 'SKIPPED' },
+    body: { status: 'SKIPPED', expectedRevision: 0 },
   });
   expect(successMock).toHaveBeenCalledWith('Підхід позначено пропущеним.');
 });
@@ -127,4 +128,58 @@ test('pending mutation shows accessible status and disables every action', () =>
   }
   fireEvent.click(screen.getByRole('button', { name: 'Пропускаємо…' }));
   expect(mutateAsync).not.toHaveBeenCalled();
+});
+
+test('a background revision change preserves input and requires an explicit choice before a new write', async () => {
+  mutateAsync.mockResolvedValue(undefined);
+  const view = mount();
+  const reps = screen.getByRole('textbox', { name: 'Повторення' });
+  fireEvent.change(reps, { target: { value: '8' } });
+  view.rerender(
+    <WorkoutSetForm
+      workoutId="workout-1"
+      set={{ ...savedSet, revision: 1, status: 'COMPLETED', actualReps: 10 }}
+      onSaved={onSaved}
+      onClose={onClose}
+    />,
+  );
+  expect((reps as HTMLInputElement).value).toBe('8');
+  const submit = screen.getByRole('button', { name: 'Позначити виконаним' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Залишити мої зміни для нового запису' }));
+  expect((reps as HTMLInputElement).value).toBe('8');
+  expect(mutateAsync).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(mutateAsync).toHaveBeenCalledOnce());
+  expect(mutateAsync.mock.calls[0]?.[0].body).toMatchObject({ expectedRevision: 1, actualReps: 8 });
+});
+
+test('unconfirmed write stays blocked across input changes until a read and explicit review', async () => {
+  const refreshSet = vi.fn().mockResolvedValue({ ...savedSet, revision: 0 });
+  mutateAsync.mockRejectedValue(Object.assign(new Error('lost'), { needsReview: true }));
+  useMutationMock.mockReturnValue({
+    mutateAsync,
+    refreshSet,
+    reset,
+    isPending: false,
+    isError: false,
+  });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Пропустити підхід' }));
+  await waitFor(() => expect(screen.getByText(/Результат не підтверджено/)).toBeTruthy());
+  fireEvent.change(screen.getByRole('textbox', { name: 'Повторення' }), { target: { value: '8' } });
+  const submit = screen.getByRole('button', { name: 'Позначити виконаним' }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Перевірити збережений результат' }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Залишити мої зміни для нового запису' }),
+    ).toBeTruthy(),
+  );
+  expect(mutateAsync).toHaveBeenCalledOnce();
+  expect(refreshSet).toHaveBeenCalledExactlyOnceWith('set-1');
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Залишити мої зміни для нового запису' }));
+  expect(submit.disabled).toBe(false);
+  expect(mutateAsync).toHaveBeenCalledOnce();
 });
