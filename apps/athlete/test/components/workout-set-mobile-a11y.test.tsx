@@ -19,6 +19,7 @@ const set = {
   id: 'set-mobile',
   setNumber: 2,
   status: 'PENDING',
+  revision: 0,
   plannedReps: 8,
   plannedWeightKg: '80',
   actualReps: null,

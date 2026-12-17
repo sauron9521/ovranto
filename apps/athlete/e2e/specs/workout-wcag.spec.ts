@@ -39,6 +39,7 @@ async function openActiveWorkout(page: Page) {
                 setNumber: 1,
                 setType: 'WORKING',
                 status: 'PENDING',
+                revision: 0,
                 plannedReps: 8,
                 plannedWeightKg: '60.50',
                 plannedDurationSeconds: null,

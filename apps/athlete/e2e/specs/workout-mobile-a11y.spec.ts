@@ -13,6 +13,7 @@ function makeSet(id: string, setNumber: number) {
     setNumber,
     setType: 'WORKING',
     status: 'PENDING',
+    revision: 0,
     plannedReps: 8,
     plannedWeightKg: '60.50',
     plannedDurationSeconds: null,
@@ -34,6 +35,7 @@ function makeSet(id: string, setNumber: number) {
 function makeWorkout() {
   return {
     id: workoutId,
+    athleteId: '00000000-0000-4000-8000-000000000001',
     title: 'Мобільне тренування',
     status: 'IN_PROGRESS',
     scheduledAt: null,
@@ -173,6 +175,7 @@ test('saving on a narrow viewport advances only after API acknowledgement', asyn
     };
     const saved = workout.exercises[0]!.sets[0]!;
     saved.status = body.status;
+    saved.revision += 1;
     saved.actualReps = body.actualReps;
     saved.actualWeightKg = body.actualWeightKg;
     saved.updatedAt = '2026-11-19T07:01:00.000Z';

@@ -24,8 +24,9 @@ test('set logging accepts decimal commas and sends exact typed values', () => {
   const result = workoutSetFormSchema.safeParse(values);
   assert.equal(result.success, true);
   if (!result.success) return;
-  assert.deepEqual(buildWorkoutSetPayload('COMPLETED', result.data), {
+  assert.deepEqual(buildWorkoutSetPayload('COMPLETED', result.data, 3), {
     status: 'COMPLETED',
+    expectedRevision: 3,
     actualReps: 8,
     actualWeightKg: 82.5,
     actualDurationSeconds: null,
@@ -54,7 +55,10 @@ test('set logging rejects negative, fractional reps, excess precision and invali
 });
 
 test('skipping a set does not send actual performance values', () => {
-  assert.deepEqual(buildWorkoutSetPayload('SKIPPED', values), { status: 'SKIPPED' });
+  assert.deepEqual(buildWorkoutSetPayload('SKIPPED', values, 2), {
+    status: 'SKIPPED',
+    expectedRevision: 2,
+  });
 });
 
 test('existing set results are loaded as editable form defaults', () => {
@@ -124,4 +128,11 @@ test('set logging uses RHF, Zod and the typed PATCH endpoint, only during active
   assert.match(setCard, /<WorkoutSetForm/);
   assert.match(setCard, /disabled=\{editingLocked\}/);
   assert.doesNotMatch(form, /localStorage|sessionStorage|dangerouslySetInnerHTML/);
+});
+
+test('missing or invalid revisions cannot produce an unconditional write', () => {
+  for (const revision of [undefined, null, -1, 0.5, NaN, 2147483648]) {
+    assert.throws(() => buildWorkoutSetPayload('SKIPPED', values, revision));
+    assert.throws(() => buildWorkoutSetPayload('COMPLETED', values, revision));
+  }
 });

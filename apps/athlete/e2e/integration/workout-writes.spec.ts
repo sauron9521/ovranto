@@ -137,3 +137,75 @@ test('real API: browser records and revises a workout set in PostgreSQL', async 
   });
   expect(Number(workout.exercises[0].sets[0].actualWeightKg)).toBe(63.5);
 });
+
+test('real API: stale editor protects the winning write and reconciles a subsequent lost response', async ({
+  page,
+}) => {
+  const { id } = await createPlannedWorkout(page);
+  await page.getByRole('button', { name: 'Розпочати тренування' }).click();
+  await page.getByRole('button', { name: 'Записати результат' }).click();
+  const form = page.getByRole('form', { name: 'Запис результатів підходу' });
+  await form.getByLabel('Повторення', { exact: true }).fill('8');
+  const initial = (await readWorkout(page, id)).exercises[0].sets[0];
+  const path = '/backend/v1/workouts/' + id + '/sets/' + initial.id;
+  const other = await page.request.patch(path, {
+    headers: { origin: webOrigin },
+    data: {
+      status: 'COMPLETED',
+      actualReps: 10,
+      actualWeightKg: 65,
+      expectedRevision: initial.revision,
+    },
+  });
+  expect(other.status()).toBe(200);
+  const response = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && r.url().endsWith(path),
+  );
+  await form.getByRole('button', { name: 'Пропустити підхід' }).click();
+  const rejected = await response;
+  expect(rejected.status()).toBe(409);
+  expect(rejected.request().postDataJSON()).toEqual({
+    status: 'SKIPPED',
+    expectedRevision: initial.revision,
+  });
+  await expect(form.getByText('Підхід змінився.', { exact: false })).toBeVisible();
+  await expect(form.getByLabel('Повторення', { exact: true })).toHaveValue('8');
+  await expect(form.getByRole('button', { name: 'Пропустити підхід' })).toBeDisabled();
+  const winner = (await readWorkout(page, id)).exercises[0].sets[0];
+  expect(winner).toMatchObject({
+    status: 'COMPLETED',
+    actualReps: 10,
+    revision: initial.revision + 1,
+  });
+  expect(Number(winner.actualWeightKg)).toBe(65);
+  await form.getByRole('button', { name: 'Завантажити збережені значення' }).click();
+  await expect(form.getByLabel('Повторення', { exact: true })).toHaveValue('10');
+  // Reuse this isolated athlete: registration is intentionally rate-limited
+  // per client IP (three registrations per integration spec).
+  let reads = 0;
+  await page.route('**/backend/v1/workouts/' + id, async (route) => {
+    if (route.request().method() === 'GET') reads++;
+    await route.continue();
+  });
+  let patches = 0;
+  await page.route('**/backend/v1/workouts/' + id + '/sets/' + initial.id, async (route) => {
+    patches++;
+    expect(route.request().postDataJSON().expectedRevision).toBe(winner.revision);
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.abort();
+  });
+  await form.getByLabel('Повторення', { exact: true }).fill('8');
+  await form.getByLabel('Вага (кг)').fill('65');
+  await form.getByRole('button', { name: 'Позначити виконаним' }).click();
+  await expect(page.getByRole('button', { name: 'Змінити результат' })).toBeVisible();
+  const saved = (await readWorkout(page, id)).exercises[0].sets[0];
+  expect(saved).toMatchObject({
+    status: 'COMPLETED',
+    actualReps: 8,
+    revision: winner.revision + 1,
+  });
+  expect(Number(saved.actualWeightKg)).toBe(65);
+  expect(patches).toBe(1);
+  expect(reads).toBe(1);
+});

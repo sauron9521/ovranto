@@ -6,7 +6,7 @@ import type { WorkoutDetailsData } from './workout-details';
 export type WorkoutSetData = WorkoutDetailsData['exercises'][number]['sets'][number];
 export type WorkoutSetPayload = NonNullable<
   operations['WorkoutsController_updateSet']['requestBody']
->['content']['application/json'];
+>['content']['application/json'] & { expectedRevision: number };
 
 function numericText(min: number, max: number, decimals: number, integer = false) {
   return z
@@ -75,10 +75,13 @@ function asNumber(value: string): number | null {
 export function buildWorkoutSetPayload(
   status: 'COMPLETED' | 'SKIPPED',
   values: WorkoutSetFormValues,
+  expectedRevision: number,
 ): WorkoutSetPayload {
-  if (status === 'SKIPPED') return { status };
+  if (!isWorkoutSetRevision(expectedRevision)) throw new Error('Invalid workout set revision');
+  if (status === 'SKIPPED') return { status, expectedRevision };
   return {
     status,
+    expectedRevision,
     actualReps: asNumber(values.actualReps),
     actualWeightKg: asNumber(values.actualWeightKg),
     actualDurationSeconds: asNumber(values.actualDurationSeconds),
@@ -97,4 +100,38 @@ export function getWorkoutSetSubmitError(status?: number): string {
   if (status === 403 || status === 404) return 'Підхід не знайдено або немає доступу.';
   if (status === 429) return 'Забагато запитів. Спробуйте пізніше.';
   return 'Не вдалося зберегти підхід. Перевірте з’єднання та спробуйте ще раз.';
+}
+
+export function isWorkoutSetRevision(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value <= 2147483647;
+}
+
+/** A read can confirm the intended result only at the next revision. Compare
+ * every submitted field (decimal values are serialized as strings by Prisma).
+ * SKIPPED clears actual performance while preserving omitted rest/notes. */
+export function matchesWorkoutSetWrite(set: WorkoutSetData, body: WorkoutSetPayload): boolean {
+  if (set.status !== body.status || set.revision !== body.expectedRevision + 1) return false;
+  const actualFields = [
+    'actualReps',
+    'actualWeightKg',
+    'actualDurationSeconds',
+    'actualDistanceMeters',
+    'rpe',
+    'rir',
+  ] as const;
+  const fields = [...actualFields, 'restSeconds'] as const;
+  for (const field of fields) {
+    const expected = body.status === 'SKIPPED' && field !== 'restSeconds' ? null : body[field];
+    if (expected === undefined) continue;
+    const actual = set[field];
+    if (
+      expected === null
+        ? actual !== null
+        : actual == null ||
+          (typeof actual === 'string' && actual.trim() === '') ||
+          Number(actual) !== expected
+    )
+      return false;
+  }
+  return body.notes === undefined || set.notes === body.notes;
 }
