@@ -21,7 +21,12 @@ function fixture(run) {
   };
 
   try {
-    run({ write, module, source, check: () => checkFeatureDependencies(root) });
+    run({
+      write,
+      module,
+      source,
+      check: (options = { checkLegacyUsage: false }) => checkFeatureDependencies(root, options),
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1928,5 +1933,50 @@ test.each([
         '@Module({ imports: [IdentityModule] }) export class ConsumerModule {}',
     );
     assert.deepEqual(check(), []);
+  });
+});
+
+test('SA03a reports unused legacy allowances when imports or files disappear', () => {
+  fixture(({ module, source, check }) => {
+    module('trainer-onboarding');
+    const file = 'domain/trainer-application.lifecycle.ts';
+    const allowance = "import type { TrainerApplicationStatus } from '#prisma/client';";
+    source('trainer-onboarding', file, allowance);
+    const audit = () => check({ checkLegacyUsage: true });
+    const target = 'src/core/trainer-onboarding/' + file + ': unused legacy inner import allowance';
+    assert.equal(
+      audit().some((error) => error.startsWith(target)),
+      false,
+    );
+
+    source('trainer-onboarding', file, 'export type Status = string;');
+    assert.match(
+      audit().join('\n'),
+      /trainer-application.lifecycle.ts: unused legacy inner import allowance/,
+    );
+
+    source(
+      'trainer-onboarding',
+      file,
+      "export type { TrainerApplicationStatus } from '#prisma/client';",
+    );
+    const errors = audit().join('\n');
+    assert.match(errors, /clean architecture domain import/);
+    assert.match(errors, /trainer-application.lifecycle.ts: unused legacy inner import allowance/);
+  });
+});
+
+test('SA03a reports allowances for missing legacy files and features', () => {
+  fixture(({ module, check }) => {
+    module('unrelated');
+    const errors = check({ checkLegacyUsage: true }).join('\n');
+    assert.match(
+      errors,
+      /src\/core\/trainer-onboarding\/domain\/trainer-application.lifecycle.ts: unused legacy/,
+    );
+    assert.match(
+      errors,
+      /src\/core\/notifications\/domain\/notification-inbox.policy.ts: unused legacy/,
+    );
   });
 });
