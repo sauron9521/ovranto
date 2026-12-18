@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
@@ -145,6 +145,86 @@ describe.each([
           select: { status: true, deletedAt: true },
         }),
       ).toEqual({ status: 'ACTIVE', deletedAt: null });
+    }, 20_000);
+
+    it('rejects intake after concurrent factor activation', async () => {
+      const id = randomUUID();
+      const repository = app.get(AccountDeletionRequestsRepository);
+      await prisma.user.create({
+        data: {
+          id,
+          email: `deletion-lock-${id}@example.test`,
+          passwordHash: await app.get(PasswordHasher).hash(password),
+          emailVerified: true,
+          role: 'ATHLETE',
+        },
+      });
+      let release!: () => void;
+      let locked!: (pid: number) => void;
+      const hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const acquired = new Promise<number>((resolve) => {
+        locked = resolve;
+      });
+      let activation: Promise<void> | undefined;
+      let submission: Promise<unknown> | undefined;
+      try {
+        const snapshot = await repository.findConfirmationCredentials(id);
+        if (!snapshot) throw new Error('Expected eligible fixture');
+        activation = prisma.$transaction(
+          async (tx) => {
+            const [backend] = await tx.$queryRaw<Array<{ pid: number }>>`
+              SELECT pg_backend_pid() AS pid
+            `;
+            await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${id} FOR UPDATE`;
+            // Model the persisted activation under the same owner lock used by
+            // enrollment. The synthetic secret is never used for verification.
+            await tx.mfaAuthenticator.create({
+              data: { userId: id, secret: 'synthetic-lock-fixture', confirmed: true },
+            });
+            locked(backend.pid);
+            await hold;
+          },
+          { timeout: 15_000 },
+        );
+        const pid = await Promise.race([
+          acquired,
+          activation.then(() => {
+            throw new Error('Activation ended before the owner lock was observed');
+          }),
+        ]);
+        // Attach a rejection handler immediately while observing the DB wait.
+        const result = repository.submit(id, snapshot).then(
+          (receipt) => ({ ok: true as const, receipt }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+        submission = result;
+        await vi.waitFor(
+          async () => {
+            const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+              SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity
+                WHERE ${pid} = ANY(pg_blocking_pids(pid))
+              ) AS blocked
+            `;
+            expect(state.blocked).toBe(true);
+          },
+          { timeout: 1_500, interval: 25 },
+        );
+        release();
+        await activation;
+        const outcome = await result;
+        if (!outcome.ok) throw outcome.error;
+        expect(outcome.receipt).toBeNull();
+        expect(await prisma.accountDeletionRequest.count({ where: { userId: id } })).toBe(0);
+      } finally {
+        release();
+        await Promise.allSettled([activation, submission]);
+        await prisma.accountDeletionRequest.deleteMany({ where: { userId: id } });
+        await prisma.mfaAuthenticator.deleteMany({ where: { userId: id } });
+        await prisma.user.deleteMany({ where: { id } });
+      }
     }, 20_000);
 
     it('rejects stale confirmation snapshots after credential or account changes', async () => {
