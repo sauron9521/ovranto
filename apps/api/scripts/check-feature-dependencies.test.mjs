@@ -1537,6 +1537,30 @@ test('AAR15.3c Workouts uses only the relationship access reader with its owning
       'workouts',
       "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';",
     );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      'workouts',
+      "import { TrainerAthleteRelationshipsModule as RelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [RelationshipsModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
+    module(
+      'workouts',
+      "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [OtherModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      'workouts',
+      "import type { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [TrainerAthleteRelationshipsModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      'workouts',
+      "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [TrainerAthleteRelationshipsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
     for (const clause of [
       '{ TrainerAthletesService }',
@@ -1682,6 +1706,30 @@ test('AAR15.4d Training Programs uses only the named relationship reader', () =>
     module(
       feature,
       "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';",
+    );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      feature,
+      "import { TrainerAthleteRelationshipsModule as RelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [RelationshipsModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
+    module(
+      feature,
+      "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [OtherModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      feature,
+      "import type { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [TrainerAthleteRelationshipsModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires TrainerAthleteRelationshipsModule/);
+    module(
+      feature,
+      "import { TrainerAthleteRelationshipsModule } from '#core/trainer-athlete-relationships/trainer-athlete-relationships.module';\n" +
+        '@Module({ imports: [TrainerAthleteRelationshipsModule] }) export class ConsumerModule {}',
     );
     assert.deepEqual(check(), []);
     for (const clause of [
