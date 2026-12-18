@@ -146,5 +146,52 @@ describe.each([
         }),
       ).toEqual({ status: 'ACTIVE', deletedAt: null });
     }, 20_000);
+
+    it('rejects stale confirmation snapshots after credential or account changes', async () => {
+      const id = randomUUID();
+      const passwords = app.get(PasswordHasher);
+      const repository = app.get(AccountDeletionRequestsRepository);
+      const originalHash = await passwords.hash(password);
+      const replacementHash = await passwords.hash('Replacement test password!');
+      await prisma.user.create({
+        data: {
+          id,
+          email: `deletion-stale-${id}@example.test`,
+          passwordHash: originalHash,
+          emailVerified: true,
+          role: 'ATHLETE',
+        },
+      });
+      try {
+        const original = await repository.findConfirmationCredentials(id);
+        if (!original) throw new Error('Expected eligible fixture');
+        await prisma.user.update({ where: { id }, data: { passwordHash: replacementHash } });
+        await expect(repository.submit(id, original)).resolves.toBeNull();
+
+        const beforeInvalidation = await repository.findConfirmationCredentials(id);
+        if (!beforeInvalidation) throw new Error('Expected eligible fixture');
+        await prisma.user.update({
+          where: { id },
+          data: { authInvalidatedAt: new Date('2026-01-01T00:00:00.000Z') },
+        });
+        await expect(repository.submit(id, beforeInvalidation)).resolves.toBeNull();
+
+        const beforeSuspension = await repository.findConfirmationCredentials(id);
+        if (!beforeSuspension) throw new Error('Expected eligible fixture');
+        await prisma.user.update({ where: { id }, data: { status: 'SUSPENDED' } });
+        await expect(repository.submit(id, beforeSuspension)).resolves.toBeNull();
+        expect(await prisma.accountDeletionRequest.count({ where: { userId: id } })).toBe(0);
+
+        await prisma.user.update({ where: { id }, data: { status: 'ACTIVE' } });
+        const current = await repository.findConfirmationCredentials(id);
+        if (!current) throw new Error('Expected eligible fixture');
+        const receipt = await repository.submit(id, current);
+        expect(receipt).toMatchObject({ id: expect.any(String), requestedAt: expect.any(Date) });
+        expect(await prisma.accountDeletionRequest.count({ where: { userId: id } })).toBe(1);
+      } finally {
+        await prisma.accountDeletionRequest.deleteMany({ where: { userId: id } });
+        await prisma.user.deleteMany({ where: { id } });
+      }
+    }, 20_000);
   },
 );
