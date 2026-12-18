@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
 import {
+  assertApiShadowPrerequisites,
   classifyApiShadow,
   compareApiAstCoverage,
   inspectApiResolverShadow,
@@ -470,4 +471,20 @@ test('CLA11 classifies only exact resolved Core aliases and metadata-test edges'
     [1, 2, 3, 4, 7, 8, 9].map((index) => violations[index]),
   );
   assert.equal(result.relative.length, 1);
+});
+
+test('API resolver shadow CLI prerequisites require the generated Prisma client file', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ovranto-shadow-prerequisite-'));
+  try {
+    assert.throws(
+      () => assertApiShadowPrerequisites(root),
+      /pnpm --filter @ovranto\/api db:generate/,
+    );
+    const client = join(root, 'apps/api/src/infra/database/generated/prisma/client.ts');
+    mkdirSync(dirname(client), { recursive: true });
+    writeFileSync(client, 'export {};');
+    assert.doesNotThrow(() => assertApiShadowPrerequisites(root));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
