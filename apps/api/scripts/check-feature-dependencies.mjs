@@ -280,7 +280,7 @@ function checkApiInterfaceImports(sourceRoot, known) {
  * references; checks Nest module imports and direct cross-feature boundaries.
  * No project compilation, Prisma, database or runtime imports are necessary.
  */
-export function checkFeatureDependencies(repositoryRoot) {
+export function checkFeatureDependencies(repositoryRoot, { checkLegacyUsage = true } = {}) {
   const sourceRoot = join(resolve(repositoryRoot), 'src');
   const modulesRoot = join(sourceRoot, 'core');
   if (!existsSync(modulesRoot)) return ['src/core: feature directory is missing'];
@@ -305,6 +305,7 @@ export function checkFeatureDependencies(repositoryRoot) {
     modules.map((name) => [name, parseNestModuleMetadata(moduleSources.get(name))]),
   );
   const errors = checkApiInterfaceImports(sourceRoot, known);
+  const usedLegacyByFile = new Map();
 
   for (const name of modules) {
     const files = walk(join(modulesRoot, name)).filter(
@@ -374,6 +375,9 @@ export function checkFeatureDependencies(repositoryRoot) {
         includeImportClause: cleanFiles.has(file) || strictConsumer,
       });
       const usedLegacyImports = new Set();
+      if (cleanFiles.has(file)) {
+        usedLegacyByFile.set(relative(modulesRoot, file).split(sep).join('/'), usedLegacyImports);
+      }
       for (const imported of imports) {
         if (imported.path === null) {
           errors.push(
@@ -805,6 +809,19 @@ export function checkFeatureDependencies(repositoryRoot) {
     if (cleanCycle) {
       const cycle = cleanCycle.map((file) => relative(featureRoot, file).split(sep).join('/'));
       errors.push(name + ': clean architecture file dependency cycle: ' + cycle.join(' -> '));
+    }
+  }
+
+  if (checkLegacyUsage) {
+    for (const [file, allowances] of legacyInnerImports) {
+      const used = usedLegacyByFile.get(file);
+      for (const [index, [path, clause]] of allowances.entries()) {
+        if (!used?.has(index)) {
+          errors.push(
+            'src/core/' + file + ': unused legacy inner import allowance ' + path + ' ' + clause,
+          );
+        }
+      }
     }
   }
 
