@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -268,6 +268,16 @@ export function inspectGeneratedBoundary(graph) {
   };
 }
 
+// CLI audits require the generated Prisma entrypoint to resolve #prisma/client.
+export function assertApiShadowPrerequisites(root = repositoryRoot) {
+  const client = join(root, 'apps/api/src/infra/database/generated/prisma/client.ts');
+  if (!statSync(client, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(
+      'Generated Prisma client is missing. Run pnpm --filter @ovranto/api db:generate before the API resolver shadow audit.',
+    );
+  }
+}
+
 export function inspectApiResolverShadow(root = repositoryRoot) {
   const baseline = cruise(root, '.dependency-cruiser.cjs');
   const candidate = cruise(root, '.dependency-cruiser.api-shadow.cjs');
@@ -321,6 +331,7 @@ export function inspectApiResolverShadow(root = repositoryRoot) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
+    assertApiShadowPrerequisites();
     const report = inspectApiResolverShadow();
     console.log(JSON.stringify(report, null, 2));
     // Findings are diagnostic. Execution failures still fail closed.
