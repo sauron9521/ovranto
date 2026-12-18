@@ -185,6 +185,17 @@ function checkCleanImport(sourceRoot, featureRoot, file, imported, files, graph,
   graph.get(file).add(target);
 }
 
+// Scoped to the existing Exercises reader pairs. A source import alone
+// does not register a Nest module; match the actual local value binding.
+function hasExercisesModuleImport(metadata) {
+  return metadata.namedImports.some(
+    ({ path, imported, local }) =>
+      sourceAliasPath(path) === 'core/exercises/exercises.module' &&
+      imported === 'ExercisesModule' &&
+      metadata.imports.has(local),
+  );
+}
+
 // ADR-010: audience adapters depend inward on explicitly public feature
 // contracts. This first guard is source-level only; Nest registration and
 // provider visibility are checked separately during the composition pilot.
@@ -598,15 +609,10 @@ export function checkFeatureDependencies(repositoryRoot) {
               errors.push(display + ': Workouts-to-Exercises must use the narrow named contract');
             }
             if (isPublicContract && imported.symbols.includes('WORKOUT_EXERCISE_READER')) {
-              const moduleImports = parseModuleImports(moduleSources.get(name));
-              if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') === 'core/exercises/exercises.module' &&
-                    !entry.typeOnly,
-                )
-              ) {
-                errors.push(display + ': WORKOUT_EXERCISE_READER requires ExercisesModule');
+              if (!hasExercisesModuleImport(registration)) {
+                errors.push(
+                  display + ': WORKOUT_EXERCISE_READER requires ExercisesModule in @Module imports',
+                );
               }
               if (!moduleMetadata.get(targetFeature).exports.has('WORKOUT_EXERCISE_READER')) {
                 errors.push(
@@ -679,16 +685,10 @@ export function checkFeatureDependencies(repositoryRoot) {
               );
             }
             if (isPublicContract && imported.symbols.includes('TRAINING_PROGRAM_EXERCISE_READER')) {
-              const moduleImports = parseModuleImports(moduleSources.get(name));
-              if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') === 'core/exercises/exercises.module' &&
-                    !entry.typeOnly,
-                )
-              ) {
+              if (!hasExercisesModuleImport(registration)) {
                 errors.push(
-                  display + ': TRAINING_PROGRAM_EXERCISE_READER requires ExercisesModule',
+                  display +
+                    ': TRAINING_PROGRAM_EXERCISE_READER requires ExercisesModule in @Module imports',
                 );
               }
               if (
