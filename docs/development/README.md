@@ -18,6 +18,7 @@ This is the canonical navigation for repository development and quality checks. 
 
 ## Frontend and delivery
 
+- [Trainer Web browser acceptance](trainer-web-browser-acceptance.md)
 - [Frontend FSD boundaries](frontend-fsd-boundaries.md)
 - [GitHub Project delivery setup](github-project-delivery.md)
 - [GitHub roadmap milestones](github-roadmap-milestones.md)
