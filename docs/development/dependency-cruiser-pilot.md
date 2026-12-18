@@ -558,3 +558,33 @@ diagnostics remain visible; no new blocking-rule exemption, CI cutover,
 issue closure or release approval. Owner #920 review and full required CI
 are still necessary. This branch is stacked on CLA10, not an independent
 merge to main.
+
+## API shadow evidence — 2026-12-18
+
+Reviewed main [b3dd8821](https://github.com/sauron9521/ovranto/commit/b3dd88214deb2727cc3460691ae31ac831618787). Run a frozen install and
+`pnpm --filter @ovranto/api db:generate` before
+`node scripts/dependency-cruiser-api-shadow.mjs`. The CLI checks the generated
+Prisma entrypoint. This is a local diagnostic run.
+
+| Observation             | Baseline | Candidate |
+| ----------------------- | -------: | --------: |
+| Graph modules           |      901 |       813 |
+| Dependency records      |     3392 |      3916 |
+| Unresolved records      |     1045 |         0 |
+| Unresolved Core aliases |       96 |         0 |
+| Raw rule findings       |        0 |       104 |
+
+The candidate's 104 raw findings comprise 92 exact-target Core alias
+classifications and 12 exact endpoint metadata test edges. Retained findings
+and relative Core crossings were zero. Source-set differences were zero in
+both directions. The independent AST inventory covered 765 files and 3859
+literal pairs, with zero computed imports, missing sources or unexplained
+candidate pairs. It classified 63 Node protocol representations. The candidate
+added 499 source/specifier pairs relative to the baseline and missed none.
+Both workspace policy reports had zero named or relative findings. One
+generated entrypoint had 164 incoming edges.
+
+The baseline's zero raw findings do not establish equivalent resolution.
+These observations do not prove runtime or symbol-level parity. Keep the
+current blocking gates and shadow mode. #918/#920 remain open for owner review
+of residual policy and acceptance evidence.
