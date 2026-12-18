@@ -398,4 +398,27 @@ describe('Trainer draft navigation protection', () => {
       link.remove();
     }
   });
+
+  it('protects staged changes until the trainer discards them', () => {
+    mount();
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit notes' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Exercise notes' }), {
+      target: { value: 'Local note' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply notes' }));
+
+    const stagedUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(stagedUnload);
+    expect(stagedUnload.defaultPrevented).toBe(true);
+    expect(screen.getByText('Local commands: 1/50')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard local changes' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const discardedUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(discardedUnload);
+    expect(discardedUnload.defaultPrevented).toBe(false);
+    expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+  });
 });
