@@ -185,13 +185,13 @@ function checkCleanImport(sourceRoot, featureRoot, file, imported, files, graph,
   graph.get(file).add(target);
 }
 
-// Scoped to the existing Exercises reader pairs. A source import alone
-// does not register a Nest module; match the actual local value binding.
-function hasExercisesModuleImport(metadata) {
+// A source import alone does not register a Nest module. Match the
+// actual named value binding used in the literal @Module imports.
+function hasRegisteredModule(metadata, modulePath, moduleName) {
   return metadata.namedImports.some(
     ({ path, imported, local }) =>
-      sourceAliasPath(path) === 'core/exercises/exercises.module' &&
-      imported === 'ExercisesModule' &&
+      sourceAliasPath(path) === modulePath &&
+      imported === moduleName &&
       metadata.imports.has(local),
   );
 }
@@ -609,7 +609,13 @@ export function checkFeatureDependencies(repositoryRoot) {
               errors.push(display + ': Workouts-to-Exercises must use the narrow named contract');
             }
             if (isPublicContract && imported.symbols.includes('WORKOUT_EXERCISE_READER')) {
-              if (!hasExercisesModuleImport(registration)) {
+              if (
+                !hasRegisteredModule(
+                  registration,
+                  'core/exercises/exercises.module',
+                  'ExercisesModule',
+                )
+              ) {
                 errors.push(
                   display + ': WORKOUT_EXERCISE_READER requires ExercisesModule in @Module imports',
                 );
@@ -642,13 +648,11 @@ export function checkFeatureDependencies(repositoryRoot) {
               errors.push(display + ': Workouts-to-Relationships must use EXERCISE_ACCESS_READER');
             }
             if (isPublicContract && imported.symbols.includes('EXERCISE_ACCESS_READER')) {
-              const moduleImports = parseModuleImports(moduleSources.get(name));
               if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') ===
-                      'core/trainer-athlete-relationships/trainer-athlete-relationships.module' &&
-                    !entry.typeOnly,
+                !hasRegisteredModule(
+                  registration,
+                  'core/trainer-athlete-relationships/trainer-athlete-relationships.module',
+                  'TrainerAthleteRelationshipsModule',
                 )
               ) {
                 errors.push(
@@ -685,7 +689,13 @@ export function checkFeatureDependencies(repositoryRoot) {
               );
             }
             if (isPublicContract && imported.symbols.includes('TRAINING_PROGRAM_EXERCISE_READER')) {
-              if (!hasExercisesModuleImport(registration)) {
+              if (
+                !hasRegisteredModule(
+                  registration,
+                  'core/exercises/exercises.module',
+                  'ExercisesModule',
+                )
+              ) {
                 errors.push(
                   display +
                     ': TRAINING_PROGRAM_EXERCISE_READER requires ExercisesModule in @Module imports',
@@ -725,13 +735,11 @@ export function checkFeatureDependencies(repositoryRoot) {
               );
             }
             if (isPublicContract && imported.symbols.includes('PROGRAM_RELATIONSHIP_READER')) {
-              const moduleImports = parseModuleImports(moduleSources.get(name));
               if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') ===
-                      'core/trainer-athlete-relationships/trainer-athlete-relationships.module' &&
-                    !entry.typeOnly,
+                !hasRegisteredModule(
+                  registration,
+                  'core/trainer-athlete-relationships/trainer-athlete-relationships.module',
+                  'TrainerAthleteRelationshipsModule',
                 )
               ) {
                 errors.push(
