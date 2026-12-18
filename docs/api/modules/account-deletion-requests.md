@@ -47,13 +47,13 @@ satisfy this requirement. Recovery and loss of the authenticator need a
 separately reviewed account-recovery procedure. Do not silently fall back
 to password-only confirmation.
 
-| Account or proof state | Proposed intake result |
-| --- | --- |
-| Active, no confirmed factor | Preserve current password-only confirmation |
-| Active, confirmed factor, fresh ordinary proof | Permit receipt creation after locked revalidation |
-| Missing, invalid, expired, replayed or wrong-realm proof | Reject without creating or changing a receipt |
-| Recovery-only proof or unavailable verifier | Reject; no password-only fallback |
-| Suspended, deleted or credentials invalidated | Reject even if proof was previously valid |
+| Account or proof state                                   | Proposed intake result                            |
+| -------------------------------------------------------- | ------------------------------------------------- |
+| Active, no confirmed factor                              | Preserve current password-only confirmation       |
+| Active, confirmed factor, fresh ordinary proof           | Permit receipt creation after locked revalidation |
+| Missing, invalid, expired, replayed or wrong-realm proof | Reject without creating or changing a receipt     |
+| Recovery-only proof or unavailable verifier              | Reject; no password-only fallback                 |
+| Suspended, deleted or credentials invalidated            | Reject even if proof was previously valid         |
 
 ### Ownership and transaction boundaries
 
