@@ -122,6 +122,7 @@ export function parseNestModuleMetadata(source, filename = 'feature.module.ts') 
     providers: new Set(),
     controllers: new Set(),
     exports: new Set(),
+    imports: new Set(),
   };
 
   for (const declaration of parsed.statements) {
@@ -145,7 +146,26 @@ export function parseNestModuleMetadata(source, filename = 'feature.module.ts') 
     }
   }
 
-  return metadata;
+  // Resolve literal named value bindings separately from Nest metadata.
+  // An alias is valid only when the local binding appears in @Module imports.
+  const namedImports = [];
+  for (const declaration of parsed.statements) {
+    if (!ts.isImportDeclaration(declaration)) continue;
+    const clause = declaration.importClause;
+    const bindings = clause?.namedBindings;
+    if (!clause || clause.isTypeOnly || !bindings || !ts.isNamedImports(bindings)) continue;
+    if (!ts.isStringLiteralLike(declaration.moduleSpecifier)) continue;
+    for (const binding of bindings.elements) {
+      if (!binding.isTypeOnly) {
+        namedImports.push({
+          path: declaration.moduleSpecifier.text,
+          imported: binding.propertyName?.text ?? binding.name.text,
+          local: binding.name.text,
+        });
+      }
+    }
+  }
+  return { ...metadata, namedImports };
 }
 
 /** Keep the original exports-only API for feature import validation. */

@@ -1459,6 +1459,30 @@ test('AAR15.3b Workouts uses the narrow Exercise reader and keeps the locked-wri
       '@Module({ exports: [WORKOUT_EXERCISE_READER, ExercisesService] }) export class ExercisesModule {}',
     );
     module('workouts', "import { ExercisesModule } from '#core/exercises/exercises.module';");
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      'workouts',
+      "import { ExercisesModule as CatalogModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [CatalogModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
+    module(
+      'workouts',
+      "import { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [OtherModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      'workouts',
+      "import type { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [ExercisesModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      'workouts',
+      "import { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [ExercisesModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
     for (const forbidden of [
       "import { ExercisesService } from '#core/exercises/public-api';",
@@ -1588,6 +1612,30 @@ test('AAR15.4c Training Programs uses only the named program exercise reader', (
       '@Module({ exports: [TRAINING_PROGRAM_EXERCISE_READER, ExercisesService] }) export class ExercisesModule {}',
     );
     module(feature, "import { ExercisesModule } from '#core/exercises/exercises.module';");
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      feature,
+      "import { ExercisesModule as CatalogModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [CatalogModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
+    module(
+      feature,
+      "import { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [OtherModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      feature,
+      "import type { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [ExercisesModule] }) export class ConsumerModule {}',
+    );
+    assert.match(check().join(' '), /requires ExercisesModule in @Module imports/);
+    module(
+      feature,
+      "import { ExercisesModule } from '#core/exercises/exercises.module';\n" +
+        '@Module({ imports: [ExercisesModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
     for (const forbidden of [
       "import { ExercisesService } from '#core/exercises/public-api';",
