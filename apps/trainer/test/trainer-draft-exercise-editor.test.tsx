@@ -353,3 +353,49 @@ describe('Trainer draft exercise editor lifecycle', () => {
     }
   });
 });
+
+describe('Trainer draft navigation protection', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('guards unsaved input on unload and shell links without blocking modified clicks', () => {
+    mount();
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit notes' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Exercise notes' }), {
+      target: { value: 'Unsaved notes' },
+    });
+
+    const dirtyUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    const link = document.createElement('a');
+    link.href = '/workspace/programs';
+    document.body.appendChild(link);
+    const prevented: boolean[] = [];
+    link.addEventListener('click', (event) => {
+      prevented.push(event.defaultPrevented);
+      event.preventDefault();
+    });
+    try {
+      fireEvent.click(link);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(prevented).toEqual([true]);
+      fireEvent.click(link, { ctrlKey: true });
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(prevented).toEqual([true, false]);
+      expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+    } finally {
+      link.remove();
+    }
+  });
+});
