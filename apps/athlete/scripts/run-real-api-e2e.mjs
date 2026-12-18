@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { parseRealApiShardConfig, selectRealApiSpecs } from './real-api-e2e-shards.mjs';
+import { selectTrainerWebSpecs } from './trainer-real-api-suite.mjs';
 
 const workspaceRoot = fileURLToPath(new URL('../', import.meta.url));
 const integrationDir = fileURLToPath(new URL('../e2e/integration/', import.meta.url));
@@ -11,8 +12,16 @@ const specs = readdirSync(integrationDir, { recursive: true })
   .map((name) => name.replaceAll('\\', '/'))
   .sort();
 
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--trainer')) {
+  throw new Error('Usage: run-real-api-e2e.mjs [--trainer]');
+}
 const shard = parseRealApiShardConfig();
-const selectedSpecs = selectRealApiSpecs(specs, shard);
+if (args[0] === '--trainer' && shard.count !== 1) {
+  throw new Error('The Trainer acceptance suite must run without CI shard settings');
+}
+const suite = args[0] === '--trainer' ? selectTrainerWebSpecs(specs) : specs;
+const selectedSpecs = selectRealApiSpecs(suite, shard);
 console.info(
   `Real-API browser shard ${shard.index}/${shard.count}: ${selectedSpecs.length} of ${specs.length} spec files`,
 );
