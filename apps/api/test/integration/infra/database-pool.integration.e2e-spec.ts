@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -8,6 +9,66 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 describe('PostgreSQL pool capacity and recovery', () => {
+  it('resumes a queued acquisition when the held connection is released', async () => {
+    useTestDatabase();
+    const config = new ConfigService<AppEnv, true>({
+      DATABASE_URL: process.env.DATABASE_URL!,
+      DATABASE_POOL_MAX: 1,
+      DATABASE_POOL_CONNECT_TIMEOUT_MS: 5_000,
+    });
+    const prisma = new PrismaService(config);
+    let entered!: () => void;
+    let release!: () => void;
+    const acquired = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let transaction: Promise<Array<{ pid: number }>> | undefined;
+    try {
+      await prisma.onModuleInit();
+      transaction = prisma.$transaction(
+        async (tx) => {
+          const rows = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+          entered();
+          await hold;
+          return rows;
+        },
+        { timeout: 15_000 },
+      );
+      await Promise.race([
+        acquired,
+        transaction.then(() => {
+          throw new Error('Transaction ended before acquisition');
+        }),
+      ]);
+
+      // Prisma queries are lazy. Attach handlers immediately to start the query
+      // and capture failures while the sole pool connection is held.
+      const queued = prisma.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`.then(
+        (rows) => ({ ok: true as const, rows }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      const settledWhileHeld = await Promise.race([
+        queued.then(() => true),
+        delay(75).then(() => false),
+      ]);
+      expect(settledWhileHeld).toBe(false);
+      release();
+      const [heldRows, result] = await Promise.all([transaction, queued]);
+      if (!result.ok) throw result.error;
+      expect(result.rows).toEqual(heldRows);
+    } finally {
+      release();
+      try {
+        await transaction;
+      } finally {
+        await prisma.onApplicationShutdown();
+      }
+    }
+  }, 20_000);
+
   it('isolates saturated replica pools, preserves UTC, and releases connections at shutdown', async () => {
     useTestDatabase();
     const url = new URL(process.env.DATABASE_URL!);
