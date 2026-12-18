@@ -30,3 +30,67 @@ During the staged MFA rollout, intake is password-only and available only to act
 - HTTP regressions: `apps/api/test/e2e/users/users.e2e-spec.ts`.
 - Use the [API testing guide](../testing.md) and a disposable database for E2E.
 - See [S03 privacy and data ownership](../../product-strategy/s03-privacy-data-ownership-v1.md) for the approved broader lifecycle, not an implementation claim.
+
+## Proposed enrolled-account confirmation policy (#948)
+
+**PROPOSED — owner and security review required.** The current password-only
+intake restriction remains in force. This proposal does not enable ordinary
+MFA issuance, change a route or authorize deletion execution.
+
+### Decision requested
+
+For ordinary accounts with a confirmed factor, require a fresh password
+check and a fresh TOTP proof specifically for deletion-request intake.
+An ordinary session alone is insufficient. A verified Admin session,
+Admin challenge, recovery code or a client-provided assurance claim cannot
+satisfy this requirement. Recovery and loss of the authenticator need a
+separately reviewed account-recovery procedure. Do not silently fall back
+to password-only confirmation.
+
+| Account or proof state                                   | Proposed intake result                            |
+| -------------------------------------------------------- | ------------------------------------------------- |
+| Active, no confirmed factor                              | Preserve current password-only confirmation       |
+| Active, confirmed factor, fresh ordinary proof           | Permit receipt creation after locked revalidation |
+| Missing, invalid, expired, replayed or wrong-realm proof | Reject without creating or changing a receipt     |
+| Recovery-only proof or unavailable verifier              | Reject; no password-only fallback                 |
+| Suspended, deleted or credentials invalidated            | Reject even if proof was previously valid         |
+
+### Ownership and transaction boundaries
+
+Authentication owns verification, throttling, replay protection and proof
+issuance. The intake module receives only a narrow server-verified result
+bound to the current user, ordinary realm and deletion-intake purpose.
+The proposed proof is short-lived (candidate maximum five minutes), single-use
+and bound to the current credential invalidation fence. Its representation,
+storage and transport require a separate security design review. Never
+accept an unsigned client assertion or reuse an Admin cookie as proof.
+
+Verify the password outside the database lock, then recheck the credential
+snapshot, active status, deletion state and confirmed-factor state under the
+existing owner lock. Coordinate factor verification and replay consumption
+with the receipt transaction so concurrent submissions cannot reuse a proof.
+If a transaction fails, no receipt may be created without a valid consumed
+proof. Preserve durable failed-attempt accounting and generic public errors.
+An ambiguous response must be reconciled through the existing receipt read.
+
+Keep password, TOTP, recovery codes and proof material out of logs, URLs,
+receipts and audit payloads. Retain existing per-account and HTTP limits,
+private no-store responses and owner isolation. Intake remains idempotent
+and never performs account deletion or session revocation.
+
+### Acceptance before activation
+
+- Verify the actual intended ordinary cookie and bearer compositions with
+  PostgreSQL and shared rate-limit storage. A test-only enabled verifier
+  alone cannot establish rollout readiness.
+- Cover missing, invalid, expired, replayed and wrong-purpose/realm proofs,
+  concurrent consumption, credential changes, suspension, factor activation
+  and verifier or storage failure. Confirm no receipt on rejection.
+- Verify Admin credentials cannot authorize ordinary intake, existing
+  password-only accounts retain their behavior, and cross-owner receipt
+  reads remain denied.
+- Review client compatibility, recovery handling, audit minimization and
+  rollout/rollback with the security owner. Keep enrolled intake disabled
+  until the ordinary MFA lifecycle and this policy are separately approved.
+
+This decision does not close #948 or approve Beta/production activation.
