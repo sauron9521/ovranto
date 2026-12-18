@@ -490,15 +490,11 @@ export function checkFeatureDependencies(repositoryRoot) {
               !imported.typeOnly &&
               imported.symbols.includes(allowedAuthProvider)
             ) {
-              const moduleImports = parseModuleImports(
-                moduleSources.get(name),
-                name + '.module.ts',
-              );
               if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') === 'core/accounts/accounts.module' &&
-                    !entry.typeOnly,
+                !hasRegisteredModule(
+                  registration,
+                  'core/accounts/accounts.module',
+                  'AccountsModule',
                 )
               ) {
                 errors.push(
@@ -560,12 +556,11 @@ export function checkFeatureDependencies(repositoryRoot) {
               );
             }
             if (isPublicContract && imported.symbols.includes('ACCOUNT_CAPABILITIES_READER')) {
-              const moduleImports = parseModuleImports(moduleSources.get(name));
               if (
-                !moduleImports.some(
-                  (entry) =>
-                    sourceAliasPath(entry.path ?? '') === 'core/accounts/accounts.module' &&
-                    !entry.typeOnly,
+                !hasRegisteredModule(
+                  registration,
+                  'core/accounts/accounts.module',
+                  'AccountsModule',
                 )
               ) {
                 errors.push(

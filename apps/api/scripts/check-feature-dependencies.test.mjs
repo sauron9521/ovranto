@@ -197,10 +197,15 @@ test('Workout Analytics uses the public Workouts athlete policy, not private int
 
 test('UsersRepository is private to Users, including Trainer–Athletes and Auth imports', () => {
   fixture(({ module, source, check }) => {
-    module('authentication', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'authentication',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     module(
       'trainer-athlete-relationships',
-      "import { AccountsModule } from '#core/accounts/accounts.module';",
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
     );
     module(
       'accounts',
@@ -261,7 +266,11 @@ test('Users public-api is stable but direct cross-feature capability policy impo
     ];
     module('accounts');
     for (const [consumer, repository] of consumers) {
-      module(consumer, "import { AccountsModule } from '#core/accounts/accounts.module';");
+      module(
+        consumer,
+        "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+          '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+      );
       source(
         consumer,
         repository,
@@ -917,7 +926,8 @@ test('ADR-010 allows root composition and independent audience adapters using ex
     write('src/core/accounts/public-api.ts', 'export class UsersRead {}');
     write(
       'src/interfaces/admin/admin-api.module.ts',
-      "import { AccountsModule } from '#core/accounts/accounts.module';",
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
     );
     write(
       'src/interfaces/admin/accounts/users.controller.ts',
@@ -1028,7 +1038,11 @@ test('SA02a Workouts-to-Accounts accepts the narrow token and type, rejects deep
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER, UsersService] }) export class AccountsModule {}',
     );
-    module('workouts', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'workouts',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     const file = 'services/workouts.service.ts';
     source(
       'workouts',
@@ -1089,7 +1103,11 @@ test('SA02a injected capability token requires owning module import and export',
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER] }) export class AccountsModule {}',
     );
-    module('workouts', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'workouts',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
   });
 });
@@ -1100,7 +1118,11 @@ test('SA02b Authentication-to-Accounts accepts canonical facade and type contrac
       'accounts',
       '@Module({ exports: [UsersAuthFacade, UsersService] }) export class AccountsModule {}',
     );
-    module('authentication', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'authentication',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     const file = 'services/credentials.service.ts';
     source(
       'authentication',
@@ -1172,7 +1194,11 @@ test('SA02b preserves module and export checks for the injected facade without r
     assert.match(check().join(' '), /UsersAuthFacade requires AccountsModule/);
     assert.match(check().join(' '), /UsersAuthFacade must be exported/);
     module('accounts', '@Module({ exports: [UsersAuthFacade] }) export class AccountsModule {}');
-    module('authentication', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'authentication',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
   });
 });
@@ -1298,7 +1324,11 @@ test('AAR15.2 Analytics accepts the capability token and rejects broad Accounts 
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER, UsersService] }) export class AccountsModule {}',
     );
-    module('workout-analytics', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'workout-analytics',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     const file = 'services/workout-analytics.service.ts';
     for (const allowed of [
       "import { ACCOUNT_CAPABILITIES_READER, type AccountCapabilitiesReader } from '#core/accounts/public-api';",
@@ -1342,7 +1372,11 @@ test('AAR15.2 Analytics token requires AccountsModule import and export', () => 
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER] }) export class AccountsModule {}',
     );
-    module('workout-analytics', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'workout-analytics',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
   });
 });
@@ -1353,7 +1387,11 @@ test('AAR15.2b Exercises accepts the capability token and rejects broad Accounts
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER, UsersService] }) export class AccountsModule {}',
     );
-    module('exercises', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'exercises',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     const file = 'services/exercises.service.ts';
     for (const allowed of [
       "import { ACCOUNT_CAPABILITIES_READER, type AccountCapabilityChecks } from '#core/accounts/public-api';",
@@ -1397,7 +1435,11 @@ test('AAR15.2b Exercises token requires AccountsModule import and export', () =>
       'accounts',
       '@Module({ exports: [ACCOUNT_CAPABILITIES_READER] }) export class AccountsModule {}',
     );
-    module('exercises', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'exercises',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
   });
 });
@@ -1422,7 +1464,11 @@ test.each([
         'accounts',
         '@Module({ exports: [ACCOUNT_CAPABILITIES_READER] }) export class AccountsModule {}',
       );
-      module(feature, "import { AccountsModule } from '#core/accounts/accounts.module';");
+      module(
+        feature,
+        "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+          '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+      );
       source(feature, repository, policy);
       source(
         feature,
@@ -1784,7 +1830,11 @@ test('R4d.1 restricts membership reader dependency to the private Admin Auth sha
       'accounts',
       '@Module({ exports: [ADMIN_MEMBERSHIP_READER, UsersAuthFacade] }) export class AccountsModule {}',
     );
-    module('authentication', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'authentication',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     assert.deepEqual(check(), []);
     source(
       'authentication',
@@ -1812,7 +1862,11 @@ test('R4d.2b permits the narrow reader only in the explicit persisted Admin sess
       'accounts',
       '@Module({ exports: [ADMIN_MEMBERSHIP_READER] }) export class AccountsModule {}',
     );
-    module('authentication', "import { AccountsModule } from '#core/accounts/accounts.module';");
+    module(
+      'authentication',
+      "import { AccountsModule } from '#core/accounts/accounts.module';\n" +
+        '@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
     const file = 'services/persisted-admin-session-authority.service.ts';
     source(
       'authentication',
@@ -1828,5 +1882,51 @@ test('R4d.2b permits the narrow reader only in the explicit persisted Admin sess
       "import { AdminMembershipRepository } from '#core/accounts/repositories/admin-membership.repository';",
     );
     assert.match(check().join(' '), /Authentication-to-Accounts must use public-api/);
+  });
+});
+
+test.each([
+  ['authentication', 'services/credentials.service.ts', 'UsersAuthFacade'],
+  ['authentication', 'services/admin-membership-shadow.service.ts', 'ADMIN_MEMBERSHIP_READER'],
+  ['workouts', 'services/workouts.service.ts', 'ACCOUNT_CAPABILITIES_READER'],
+  ['workout-analytics', 'services/workout-analytics.service.ts', 'ACCOUNT_CAPABILITIES_READER'],
+  ['exercises', 'services/exercises.service.ts', 'ACCOUNT_CAPABILITIES_READER'],
+  ['training-programs', 'services/example.service.ts', 'ACCOUNT_CAPABILITIES_READER'],
+  ['trainer-athlete-relationships', 'services/example.service.ts', 'ACCOUNT_CAPABILITIES_READER'],
+])('requires literal AccountsModule registration for %s %s', (consumer, file, token) => {
+  fixture(({ module, source, check }) => {
+    module('accounts', '@Module({ exports: [' + token + '] }) export class AccountsModule {}');
+    source(consumer, file, 'import { ' + token + " } from '#core/accounts/public-api';");
+    const importPath = "'#core/accounts/accounts.module'";
+    const imported = 'import { AccountsModule } from ' + importPath + ';';
+    for (const invalid of [
+      imported,
+      imported + '\n@Module({ imports: [OtherModule] }) export class ConsumerModule {}',
+      'import type { AccountsModule } from ' +
+        importPath +
+        ';\n@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+      'import { type AccountsModule } from ' +
+        importPath +
+        ';\n@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+      'import { OtherModule as AccountsModule } from ' +
+        importPath +
+        ';\n@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    ]) {
+      module(consumer, invalid);
+      assert.match(check().join(' '), /requires AccountsModule/);
+    }
+    module(
+      consumer,
+      imported + '\n@Module({ imports: [AccountsModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
+    module(
+      consumer,
+      'import { AccountsModule as IdentityModule } from ' +
+        importPath +
+        ';\n' +
+        '@Module({ imports: [IdentityModule] }) export class ConsumerModule {}',
+    );
+    assert.deepEqual(check(), []);
   });
 });
