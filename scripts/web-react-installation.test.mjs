@@ -19,3 +19,24 @@ for (const app of ['athlete', 'trainer', 'admin', 'website']) {
     }
   });
 }
+
+for (const app of ['athlete', 'trainer', 'admin', 'website']) {
+  test(`${app} shares the installed React instance with ui-web and its Radix Slot`, () => {
+    const require = createRequire(new URL(`../apps/${app}/package.json`, import.meta.url));
+    const react = require('react');
+    const uiRequire = createRequire(require.resolve('@ovranto/ui-web'));
+    assert.strictEqual(
+      uiRequire('react'),
+      react,
+      `${app}: ui-web resolves a different React instance`,
+    );
+
+    // Resolve the dependency from its owner, not from the consuming app or root.
+    const slotRequire = createRequire(uiRequire.resolve('@radix-ui/react-slot'));
+    assert.strictEqual(
+      slotRequire('react'),
+      react,
+      `${app}: ui-web Radix Slot resolves a different React instance`,
+    );
+  });
+}
