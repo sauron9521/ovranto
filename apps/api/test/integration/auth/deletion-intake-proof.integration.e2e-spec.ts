@@ -18,6 +18,12 @@ import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-m
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
+const ordinary = {
+  purpose: 'ordinary',
+  ordinaryMfaFlow: 'challenge-v1',
+  ordinaryMfaMethod: 'totp',
+};
+const day = 86_400_000;
 const password = 'Synthetic intake confirmation password!';
 const keyring = randomBytes(32).toString('base64url');
 const domain = `deletion-proof-${randomUUID()}.test`;
@@ -70,21 +76,23 @@ async function fixture(verifierKeyring = keyring) {
 
   const actor = {
     userId,
-    credentialId: randomUUID(),
+    credentialId: randomBytes(32).toString('base64url'),
     realm: 'ordinary',
     purpose: 'deletion-intake',
   } as const;
-  // Only the future ordinary credential reader is simulated. It cannot
-  // register a provider, issue a credential or unlock any HTTP route.
-  const credential = {
-    userId,
-    credentialId: actor.credentialId,
-    realm: 'ordinary',
-    assurance: 'totp',
-    issuedAt: new Date(Date.now() - 1000),
-    expiresAt: new Date(Date.now() + 600_000),
-  };
-  const authority = { resolve: vi.fn(async () => ({ ...credential })) };
+  // Fixture-only issuance. No ordinary enrolled cookie is minted by the app.
+  const issuedAt = new Date(Date.now() - 1000);
+  await db.session.create({
+    data: {
+      id: actor.credentialId,
+      userId,
+      createdAt: issuedAt,
+      lastActiveAt: issuedAt,
+      expiresAt: new Date(Date.now() + 600_000),
+      mfa: 'verified',
+      metadata: ordinary,
+    },
+  });
   const proof = new DeletionIntakeProofService(
     new ConfigService<AppEnv, true>({
       MFA_ENCRYPTION_KEYS: verifierKeyring,
@@ -94,7 +102,6 @@ async function fixture(verifierKeyring = keyring) {
     app.get(PasswordHasher),
     factors,
     app.get(DistributedThrottlerStorage),
-    authority,
   );
   const intake = new EnrolledDeletionIntake(proof);
   const input = { confirm: true as const, password, totpCode: codeAt(secret) };
@@ -105,7 +112,7 @@ async function fixture(verifierKeyring = keyring) {
     });
   const factor = () =>
     db.mfaAuthenticator.findUniqueOrThrow({ where: { userId }, select: { lastUsedStep: true } });
-  return { actor, input, credential, proof, intake, receipts, factor, secret };
+  return { actor, input, issuedAt, proof, intake, receipts, factor, secret };
 }
 
 describe('Internal enrolled deletion intake with PostgreSQL', () => {
@@ -130,44 +137,129 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     }
   }, 20_000);
 
-  it('rolls back the claim and receipt when the five-minute deadline is reached during the write', async () => {
-    const { actor, input, proof, factor, receipts, intake } = await fixture();
-    const before = await factor();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    let wrote = false;
-    try {
-      const now = Date.now();
-      vi.setSystemTime(now);
-      const outcome = await proof.execute(actor, input, async (tx, id) => {
-        const receipt = await recordDeletionReceipt(tx, id);
-        wrote = true;
-        vi.setSystemTime(now + 300_000);
-        return receipt;
+  it.each(['proof', 'idle', 'absolute', 'stored'] as const)(
+    'rolls back the claim and receipt at the %s deadline during the write',
+    async (kind) => {
+      const { actor, input, proof, factor, receipts, intake } = await fixture();
+      const before = await factor();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      let wrote = false;
+      try {
+        const now = Date.now();
+        vi.setSystemTime(now);
+        const deadline = now + (kind === 'proof' ? 300_000 : 120_000);
+        const where = { id: actor.credentialId };
+        if (kind === 'idle') {
+          const active = new Date(deadline - day);
+          await db.session.update({ where, data: { createdAt: active, lastActiveAt: active } });
+        }
+        if (kind === 'absolute') {
+          await db.session.update({ where, data: { createdAt: new Date(deadline - 7 * day) } });
+        }
+        if (kind === 'stored') {
+          await db.session.update({ where, data: { expiresAt: new Date(deadline) } });
+        }
+        const outcome = await proof.execute(actor, input, async (tx, id) => {
+          const receipt = await recordDeletionReceipt(tx, id);
+          wrote = true;
+          vi.setSystemTime(deadline);
+          return receipt;
+        });
+        expect(wrote).toBe(true);
+        expect(outcome).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+      await expect(intake.submit(actor, input)).resolves.toMatchObject({
+        request: { status: 'REQUESTED' },
       });
-      expect(wrote).toBe(true);
-      expect(outcome).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    },
+    20_000,
+  );
+
+  it('holds the exact session through the receipt write without extending activity', async () => {
+    const { actor, input, proof, issuedAt } = await fixture();
+    const probe = () => db.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "sessions" WHERE "id" = ${actor.credentialId} FOR UPDATE SKIP LOCKED
+    `;
+    expect(await probe()).toHaveLength(1);
+    const result = await proof.execute(actor, input, async (tx, id) => {
+      const receipt = await recordDeletionReceipt(tx, id);
+      // A separate connection cannot obtain the row for revocation yet.
+      expect(await probe()).toEqual([]);
+      return receipt;
+    });
+    expect(result).not.toBeNull();
+    expect(await probe()).toHaveLength(1);
+    expect(await db.session.findUniqueOrThrow({ where: { id: actor.credentialId } })).toMatchObject(
+      {
+        lastActiveAt: issuedAt,
+      },
+    );
+  }, 20_000);
+
+  it('rejects a valid session belonging to a different account', async () => {
+    const { actor, input, intake, receipts, factor } = await fixture();
+    const other = await fixture();
+    const before = await factor();
+    await expect(
+      intake.submit({ ...actor, credentialId: other.actor.credentialId }, input),
+    ).rejects.toMatchObject({ status: 403 });
     expect(await factor()).toEqual(before);
     expect(await receipts()).toEqual([]);
-    await expect(intake.submit(actor, input)).resolves.toMatchObject({
-      request: { status: 'REQUESTED' },
+    expect(await other.receipts()).toEqual([]);
+  }, 20_000);
+
+  it('rejects a revoked session even when another session remains valid', async () => {
+    const { actor, input, intake, receipts, factor } = await fixture();
+    const before = await factor();
+    const { userId, createdAt, lastActiveAt, expiresAt } = await db.session.delete({
+      where: { id: actor.credentialId },
     });
+    await db.session.create({
+      data: {
+        id: randomBytes(32).toString('base64url'),
+        userId,
+        createdAt,
+        lastActiveAt,
+        expiresAt,
+        mfa: 'verified',
+        metadata: ordinary,
+      },
+    });
+    await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+  }, 20_000);
+
+  it('rejects issuance exactly at the existing invalidation fence', async () => {
+    const { actor, input, intake, receipts, factor, issuedAt } = await fixture();
+    const before = await factor();
+    await db.user.update({ where: { id: actor.userId }, data: { authInvalidatedAt: issuedAt } });
+    await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
   }, 20_000);
 
   it.each([
-    ['foreign owner', { userId: randomUUID() }],
-    ['different credential', { credentialId: randomUUID() }],
-    ['Admin realm', { realm: 'admin' }],
-    ['recovery assurance', { assurance: 'recovery' }],
-    ['expired credential', { expiresAt: new Date(0) }],
+    ['pending MFA', { mfa: 'pending' }],
+    ['password only', { mfa: null }],
+    ['unmarked session', { metadata: {} }],
+    ['Admin realm', { metadata: { ...ordinary, purpose: 'admin' } }],
+    ['other flow', { metadata: { ...ordinary, ordinaryMfaFlow: 'legacy' } }],
+    ['mixed provenance', { metadata: { ...ordinary, adminMfaMethod: 'totp' } }],
+    ['recovery assurance', { metadata: { ...ordinary, ordinaryMfaMethod: 'recovery' } }],
+    ['expired session', { expiresAt: new Date(0) }],
+    ['impossible activity', { lastActiveAt: new Date(0) }],
+    ['future activity', { lastActiveAt: new Date('2100-01-01') }],
   ] as const)(
     'refuses %s before consuming a code',
-    async (_, change) => {
-      const { actor, input, intake, credential, receipts, factor } = await fixture();
+    async (_, data) => {
+      const { actor, input, intake, receipts, factor } = await fixture();
       const before = await factor();
-      Object.assign(credential, change);
+      await db.session.update({ where: { id: actor.credentialId }, data });
       await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
       expect(await factor()).toEqual(before);
       expect(await receipts()).toEqual([]);
