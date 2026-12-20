@@ -57,6 +57,16 @@ export class DeletionIntakeProofService implements DeletionIntakeProof<Prisma.Tr
     private readonly authority: Authority,
   ) {}
 
+  private encryption() {
+    try {
+      const keyring = this.config.get('MFA_ENCRYPTION_KEYS');
+      if (keyring) return createMfaEncryptionOptions(keyring, this.config.getOrThrow('JWT_SECRET'));
+    } catch {
+      // Keep key configuration details out of the caller's error.
+    }
+    throw new ServiceUnavailableException('Account confirmation unavailable');
+  }
+
   async execute<T>(
     { userId, credentialId, realm, purpose }: DeletionPrincipal,
     { password, totpCode }: Confirmation,
@@ -74,9 +84,7 @@ export class DeletionIntakeProofService implements DeletionIntakeProof<Prisma.Tr
 
     const started = Date.now();
     await assertDeletionAttempt(this.throttle, userId);
-    const keyring = this.config.get('MFA_ENCRYPTION_KEYS');
-    if (!keyring) throw new ServiceUnavailableException('Account confirmation unavailable');
-    const encryption = createMfaEncryptionOptions(keyring, this.config.getOrThrow('JWT_SECRET'));
+    const encryption = this.encryption();
     const where = {
       id: userId,
       status: 'ACTIVE',

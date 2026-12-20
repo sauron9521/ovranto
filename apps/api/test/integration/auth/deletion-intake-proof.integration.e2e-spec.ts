@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { AppEnv } from '#common/config/env.schema';
 import type { AppConfigService } from '#common/config/app-config.types';
 import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
 import { DistributedThrottlerStorage } from '#common/rate-limit/distributed-throttler.storage';
@@ -42,7 +43,6 @@ beforeAll(async () => {
   await app.init();
   db = app.get(PrismaService);
   config = app.get(ConfigService);
-  config.set('MFA_ENCRYPTION_KEYS', keyring);
   hash = await app.get(PasswordHasher).hash(password);
 }, 30_000);
 
@@ -54,7 +54,7 @@ afterAll(async () => {
   }
 });
 
-async function fixture() {
+async function fixture(verifierKeyring = keyring) {
   const userId = randomUUID();
   const email = userId + '@' + domain;
   await db.user.create({
@@ -86,7 +86,10 @@ async function fixture() {
   };
   const authority = { resolve: vi.fn(async () => ({ ...credential })) };
   const proof = new DeletionIntakeProofService(
-    config,
+    new ConfigService<AppEnv, true>({
+      MFA_ENCRYPTION_KEYS: verifierKeyring,
+      JWT_SECRET: config.getOrThrow('JWT_SECRET'),
+    }),
     db,
     app.get(PasswordHasher),
     factors,
@@ -172,7 +175,7 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     20_000,
   );
 
-  it('rejects another purpose, missing proof, recovery fields and an unavailable verifier', async () => {
+  it('rejects another purpose, missing proof and recovery fields', async () => {
     const { actor, input, intake, receipts, factor } = await fixture();
     const before = await factor();
     const wrongPurpose = { ...actor, purpose: 'sign-in' } as unknown as typeof actor;
@@ -183,15 +186,27 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     await expect(intake.submit(actor, { ...input, recoveryCode: 'unused' })).rejects.toMatchObject({
       status: 403,
     });
-    config.set('MFA_ENCRYPTION_KEYS', undefined);
-    try {
-      await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 503 });
-    } finally {
-      config.set('MFA_ENCRYPTION_KEYS', keyring);
-    }
     expect(await factor()).toEqual(before);
     expect(await receipts()).toEqual([]);
   }, 20_000);
+
+  it.each([
+    ['missing', ''],
+    ['malformed', 'invalid-keyring'],
+  ])(
+    'refuses a %s verifier keyring without disclosing configuration',
+    async (_, value) => {
+      const { actor, input, intake, receipts, factor } = await fixture(value);
+      const before = await factor();
+      await expect(intake.submit(actor, input)).rejects.toMatchObject({
+        status: 503,
+        message: 'Account confirmation unavailable',
+      });
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+    },
+    20_000,
+  );
 
   it.each(['password', 'invalidation'] as const)(
     'rejects a concurrent %s change after password verification',
