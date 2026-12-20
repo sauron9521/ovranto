@@ -55,12 +55,20 @@ export class AccountDeletionRequestsRepository {
       });
       if (!passwordOnlyOwner) return null;
 
-      return tx.accountDeletionRequest.upsert({
-        where: { userId },
-        create: { userId },
-        update: {},
-        select: receiptSelect,
-      });
+      return recordDeletionReceipt(tx, userId);
     });
   }
+}
+
+/** The caller must hold the owner lock and have revalidated the confirmation. */
+export function recordDeletionReceipt(
+  tx: Pick<Prisma.TransactionClient, 'accountDeletionRequest'>,
+  userId: string,
+) {
+  return tx.accountDeletionRequest.upsert({
+    where: { userId },
+    create: { userId },
+    update: {},
+    select: receiptSelect,
+  });
 }

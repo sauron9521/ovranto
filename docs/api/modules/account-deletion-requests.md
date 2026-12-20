@@ -94,3 +94,37 @@ and never performs account deletion or session revocation.
   until the ordinary MFA lifecycle and this policy are separately approved.
 
 This decision does not close #948 or approve Beta/production activation.
+
+## Internal implementation candidate (#948)
+
+`DeletionIntakeProofService` and `EnrolledDeletionIntake` are deliberately
+unregistered. No controller, feature flag or production credential resolver
+selects this code. Existing ordinary routes still deny enrolled intake.
+The Auth public contract adds types only.
+
+The candidate consumes proof inline. The trusted caller supplies a principal
+bound to a specific ordinary credential and the deletion-intake purpose.
+An independent Auth adapter must lock that credential under the owner lock
+and verify its live identity, realm, assurance, expiry and revocation state.
+The test suite supplies a synthetic reader for this future dependency.
+Neither a request body nor an Admin session can supply this authority.
+
+Both paths share the existing account quota. Password verification precedes
+the owner lock. The locked transaction checks the password hash, invalidation
+timestamp and confirmed factor again. The Auth library claims the TOTP step
+in the same transaction as the idempotent receipt upsert. A rejected code
+commits failure accounting. Late expiry or a failed write rolls back the
+claim and receipt together. The server checks the earlier of credential expiry
+and five minutes from operation start, including after the write. TOTP time
+windows remain enforced independently. No portable proof is issued or stored.
+
+Run the candidate regression with the existing disposable PostgreSQL setup
+in the [API testing guide](../testing.md).
+
+```sh
+pnpm --filter @ovranto/api test:e2e deletion-intake-proof.integration
+```
+
+The regression uses real password hashing, encrypted factors and PostgreSQL
+with synthetic identities. Ordinary enrolled cookie and bearer issuance,
+the credential adapter, HTTP acceptance and security review remain open.

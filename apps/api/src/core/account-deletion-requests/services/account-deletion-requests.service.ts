@@ -1,8 +1,7 @@
 import { PasswordHasher } from '@nestjs/authentication';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ThrottlerException } from '@nestjs/throttler';
 import { DistributedThrottlerStorage } from '#common/rate-limit/distributed-throttler.storage';
-import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
+import { assertDeletionAttempt } from '#common/rate-limit/deletion-confirmation-quota';
 import type { AccountDeletionRequestInput } from '../dto/account-deletion-request.dto.js';
 import { AccountDeletionRequestsRepository } from '../repositories/account-deletion-requests.repository.js';
 
@@ -20,15 +19,7 @@ export class AccountDeletionRequestsService {
   }
 
   async submit(userId: string, { password }: AccountDeletionRequestInput) {
-    const policy = RATE_LIMIT_POLICIES.auth;
-    const attempt = await this.throttle.increment(
-      `account-deletion:${userId}`,
-      policy.ttl,
-      policy.limit,
-      0,
-      'account-deletion',
-    );
-    if (attempt.isBlocked) throw new ThrottlerException();
+    await assertDeletionAttempt(this.throttle, userId);
 
     const credentials = await this.repository.findConfirmationCredentials(userId);
     const passwordMatches = await this.passwords.verify(password, credentials?.passwordHash);
