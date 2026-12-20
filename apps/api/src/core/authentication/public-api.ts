@@ -24,3 +24,7 @@ export { VerificationResendRateLimitGuard } from './guards/verification-resend-r
 export { AuthNoStoreInterceptor } from './interceptors/auth-no-store.interceptor.js';
 export { AuthNoStoreMiddleware } from './middleware/auth-no-store.middleware.js';
 export type { VerificationResendActor } from './types/verification-resend-actor.js';
+export type {
+  DeletionIntakeProof,
+  DeletionPrincipal,
+} from './services/deletion-intake-proof.service.js';
