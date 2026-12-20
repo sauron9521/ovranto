@@ -102,8 +102,17 @@ unregistered. No controller, feature flag or production credential resolver
 selects this code. Existing ordinary routes still deny enrolled intake.
 The Auth public contract adds types only.
 
-The candidate consumes proof inline. The trusted caller supplies a principal
-bound to a specific ordinary credential and the deletion-intake purpose.
+The private `bindDeletionCookie` adapter accepts a POST with one canonical
+`__Host-sid` from the configured Athlete or Trainer origin. Missing or Admin
+origins, an Authorization header, a simultaneous Admin cookie and duplicate
+session cookies fail closed in this candidate. Review the impact on browsers
+with both cookies before activation. Keep the existing CSRF and IP guards.
+
+Auth derives the session key from the cookie and resolves the account from
+PostgreSQL. It ignores caller-supplied identity headers. The resulting
+principal is scoped to deletion intake and identifies the account for the
+confirmation quota. This preliminary lookup grants no authority by itself.
+
 For the Web candidate, Auth locks the exact session row by owner and
 server-derived ID after locking the account. The row must still exist with
 `mfa=verified` and exactly the following server-owned metadata.
@@ -135,6 +144,8 @@ pnpm --filter @ovranto/api test:e2e deletion-intake-proof.integration
 ```
 
 The regression uses real password hashing, encrypted factors and PostgreSQL
-with synthetic identities and persisted session rows. Ordinary enrolled
-cookie issuance and binding, bearer support, HTTP acceptance and security
-review remain open.
+with synthetic identities and persisted session rows. An isolated HTTP
+test controller exercises the cookie adapter, fresh proof and receipt.
+Separate real AppModule requests verify that both route versions still
+reject marked sessions. Ordinary enrolled cookie issuance, bearer support,
+full HTTP composition and security review remain open.
