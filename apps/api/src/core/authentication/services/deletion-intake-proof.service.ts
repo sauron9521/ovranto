@@ -6,6 +6,7 @@ import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
 import { assertDeletionAttempt } from '#common/rate-limit/deletion-confirmation-quota';
 import type { DistributedThrottlerStorage } from '#common/rate-limit/distributed-throttler.storage';
 import type { PrismaService } from '#infra/database/index';
+import { lockDeletionSession } from '../stores/deletion-session-authority.js';
 import type { PrismaMfaStore } from '../stores/prisma-mfa.store.js';
 
 const maxAgeMs = 5 * 60_000;
@@ -28,25 +29,9 @@ export interface DeletionIntakeProof<Tx> {
   ): Promise<T | null>;
 }
 
-// A future ordinary MFA adapter must lock and revalidate the exact credential
-// after the owner lock, including expiry, revocation, assurance and realm.
-type Authority = {
-  resolve(
-    tx: Prisma.TransactionClient,
-    credentialId: string,
-  ): Promise<Readonly<{
-    userId: string;
-    credentialId: string;
-    realm: string;
-    assurance: string;
-    issuedAt: Date;
-    expiresAt: Date;
-  }> | null>;
-};
-
 class ConfirmationExpired extends Error {}
 
-/** Internal command only. No default authority, DI registration or reusable token. */
+/** Internal command only. No DI registration or reusable token. */
 export class DeletionIntakeProofService implements DeletionIntakeProof<Prisma.TransactionClient> {
   constructor(
     private readonly config: AppConfigService,
@@ -54,7 +39,6 @@ export class DeletionIntakeProofService implements DeletionIntakeProof<Prisma.Tr
     private readonly passwords: Pick<PasswordHasher, 'verify'>,
     private readonly factors: Pick<PrismaMfaStore, 'withLockedOwner'>,
     private readonly throttle: Pick<DistributedThrottlerStorage, 'increment'>,
-    private readonly authority: Authority,
   ) {}
 
   private encryption() {
@@ -105,13 +89,9 @@ export class DeletionIntakeProofService implements DeletionIntakeProof<Prisma.Tr
         )
           return null;
 
-        const credential = await this.authority.resolve(tx, credentialId);
+        const credential = await lockDeletionSession(tx, userId, credentialId);
         if (
           !credential ||
-          credential.userId !== userId ||
-          credential.credentialId !== credentialId ||
-          credential.realm !== 'ordinary' ||
-          credential.assurance !== 'totp' ||
           !(credential.issuedAt.getTime() <= started) ||
           (current.authInvalidatedAt && credential.issuedAt <= current.authInvalidatedAt)
         )

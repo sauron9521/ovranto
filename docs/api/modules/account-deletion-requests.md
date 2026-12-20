@@ -104,10 +104,19 @@ The Auth public contract adds types only.
 
 The candidate consumes proof inline. The trusted caller supplies a principal
 bound to a specific ordinary credential and the deletion-intake purpose.
-An independent Auth adapter must lock that credential under the owner lock
-and verify its live identity, realm, assurance, expiry and revocation state.
-The test suite supplies a synthetic reader for this future dependency.
-Neither a request body nor an Admin session can supply this authority.
+For the Web candidate, Auth locks the exact session row by owner and
+server-derived ID after locking the account. The row must still exist with
+`mfa=verified` and exactly the following server-owned metadata.
+
+```json
+{ "purpose": "ordinary", "ordinaryMfaFlow": "challenge-v1", "ordinaryMfaMethod": "totp" }
+```
+
+Only the PostgreSQL test fixtures write this proposed marker. Missing,
+legacy, mixed, Admin and recovery metadata are rejected. The reader never
+touches activity. It caps the deadline at stored expiry, one day since last
+activity and seven days since issuance. Revocation that wins the session
+lock prevents intake. A later revocation waits for the receipt transaction.
 
 Both paths share the existing account quota. Password verification precedes
 the owner lock. The locked transaction checks the password hash, invalidation
@@ -126,5 +135,6 @@ pnpm --filter @ovranto/api test:e2e deletion-intake-proof.integration
 ```
 
 The regression uses real password hashing, encrypted factors and PostgreSQL
-with synthetic identities. Ordinary enrolled cookie and bearer issuance,
-the credential adapter, HTTP acceptance and security review remain open.
+with synthetic identities and persisted session rows. Ordinary enrolled
+cookie issuance and binding, bearer support, HTTP acceptance and security
+review remain open.
