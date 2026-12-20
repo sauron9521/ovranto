@@ -6,11 +6,11 @@ const absoluteMs = 7 * idleMs;
 
 // Candidate provenance only. No live issuer creates this marker. JSONB equality
 // deliberately excludes additional keys, including mixed recovery/Admin state.
-const verifiedOrdinaryTotp = JSON.stringify({
+const verifiedOrdinaryTotp = {
   purpose: 'ordinary',
   ordinaryMfaFlow: 'challenge-v1',
   ordinaryMfaMethod: 'totp',
-});
+};
 
 type SessionTimes = { issuedAt: Date; lastActiveAt: Date; expiresAt: Date };
 
@@ -31,15 +31,46 @@ export async function lockDeletionSession(
            "expires_at" AS "expiresAt"
     FROM "sessions"
     WHERE "id" = ${credentialId} AND "user_id" = ${userId}
-      AND "mfa" = 'verified' AND "metadata" = ${verifiedOrdinaryTotp}::jsonb
+      AND "mfa" = 'verified' AND "metadata" = ${JSON.stringify(verifiedOrdinaryTotp)}::jsonb
     FOR UPDATE
   `;
-  if (!session) return null;
+  return session ? sessionWindow(session) : null;
+}
 
+function sessionWindow(session: SessionTimes) {
   const now = Date.now();
   const issued = session.issuedAt.getTime();
   const active = session.lastActiveAt.getTime();
   const deadline = Math.min(session.expiresAt.getTime(), issued + absoluteMs, active + idleMs);
   if (!(issued <= active && active <= now && now < deadline)) return null;
   return { issuedAt: session.issuedAt, expiresAt: new Date(deadline) };
+}
+
+/** Non-locking lookup only. Never use this result to authorize a write. */
+export async function findDeletionSessionOwner(
+  db: Pick<Prisma.TransactionClient, 'session'>,
+  credentialId: string,
+) {
+  const row = await db.session.findUnique({
+    where: {
+      id: credentialId,
+      mfa: 'verified',
+      metadata: { equals: verifiedOrdinaryTotp },
+      user: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        mfaAuthenticator: { is: { confirmed: true } },
+      },
+    },
+    select: {
+      userId: true,
+      createdAt: true,
+      lastActiveAt: true,
+      expiresAt: true,
+      user: { select: { authInvalidatedAt: true } },
+    },
+  });
+  if (!row || (row.user.authInvalidatedAt && row.createdAt <= row.user.authInvalidatedAt))
+    return null;
+  return sessionWindow({ ...row, issuedAt: row.createdAt }) ? row.userId : null;
 }

@@ -1,6 +1,16 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AuthenticationStorage, MfaService, PasswordHasher } from '@nestjs/authentication';
-import type { INestApplication } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  type INestApplication,
+  Post,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import request from 'supertest';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,8 +23,10 @@ import { PrismaService } from '#infra/database/index';
 import { AccountDeletionRequestsService } from '#core/account-deletion-requests/public-api';
 import { EnrolledDeletionIntake } from '../../../src/core/account-deletion-requests/services/enrolled-deletion-intake.js';
 import { recordDeletionReceipt } from '../../../src/core/account-deletion-requests/repositories/account-deletion-requests.repository.js';
+import { bindDeletionCookie } from '../../../src/core/authentication/services/deletion-cookie-binding.js';
 import { DeletionIntakeProofService } from '../../../src/core/authentication/services/deletion-intake-proof.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
+import { enableUriVersioning } from '#common/http/uri-versioning';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -46,6 +58,7 @@ beforeAll(async () => {
   const { AppModule } = await import('../../../src/app.module.js');
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
   app = module.createNestApplication();
+  enableUriVersioning(app);
   await app.init();
   db = app.get(PrismaService);
   config = app.get(ConfigService);
@@ -74,9 +87,11 @@ async function fixture(verifierKeyring = keyring) {
   const { secret } = await mfa.enroll(userId, email);
   expect(await confirmPreviousTotpStep(secret, (code) => mfa.confirm(userId, code))).toBeTruthy();
 
+  const token = randomBytes(32).toString('base64url');
+  const cookie = '__Host-sid=' + token;
   const actor = {
     userId,
-    credentialId: randomBytes(32).toString('base64url'),
+    credentialId: createHash('sha256').update(token).digest('base64url'),
     realm: 'ordinary',
     purpose: 'deletion-intake',
   } as const;
@@ -112,8 +127,161 @@ async function fixture(verifierKeyring = keyring) {
     });
   const factor = () =>
     db.mfaAuthenticator.findUniqueOrThrow({ where: { userId }, select: { lastUsedStep: true } });
-  return { actor, input, issuedAt, proof, intake, receipts, factor, secret };
+  return { actor, cookie, input, issuedAt, proof, intake, receipts, factor, secret };
 }
+
+function invalidTotp(secret: string) {
+  const step = Math.floor(Date.now() / 30_000);
+  const nearby = new Set([-2, -1, 0, 1, 2].map((offset) => codeAt(secret, step + offset)));
+  return ['100000', '200000', '300000', '400000', '500000', '600000'].find(
+    (code) => !nearby.has(code),
+  )!;
+}
+
+const origin = 'https://athlete.example.test';
+const trainer = 'https://trainer.example.test';
+const admin = 'https://admin.example.test';
+const browserConfig = new ConfigService<AppEnv, true>({
+  APP_URL: origin,
+  TRAINER_APP_URL: trainer,
+  ADMIN_APP_URL: admin,
+});
+
+// Test transport only. Keep the real AppModule separate and unchanged.
+async function withTransport(
+  intake: EnrolledDeletionIntake,
+  run: (http: ReturnType<typeof request>) => Promise<void>,
+) {
+  @Controller()
+  class TestTransport {
+    @Post()
+    @HttpCode(204)
+    async submit(@Req() req: Request, @Body() input: unknown) {
+      const actor = await bindDeletionCookie(req, browserConfig, db);
+      if (!actor) throw new UnauthorizedException();
+      await intake.submit(actor, input);
+    }
+  }
+
+  const module = await Test.createTestingModule({ controllers: [TestTransport] }).compile();
+  const transport = module.createNestApplication();
+  try {
+    await transport.init();
+    await run(request(transport.getHttpServer()));
+  } finally {
+    await transport.close();
+  }
+}
+
+describe('Deletion cookie binding with HTTP and PostgreSQL', () => {
+  it('accepts only a fresh proof for the cookie owner and rejects replay', async () => {
+    const { actor, cookie, input, intake, receipts, factor, secret } = await fixture();
+    const other = await fixture();
+    const before = await factor();
+    await withTransport(intake, async (http) => {
+      const post = () =>
+        http
+          .post('/')
+          .set('Origin', origin)
+          .set('Cookie', 'lang=uk; ' + cookie);
+      await post()
+        .send({ ...input, userId: other.actor.userId })
+        .expect(403);
+      await post().send({ confirm: true, password }).expect(403);
+      await post()
+        .send({ ...input, totpCode: invalidTotp(secret) })
+        .expect(403);
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+      await post().set('X-User-Id', other.actor.userId).send(input).expect(204);
+      await post().set('Origin', trainer).send(input).expect(403);
+    });
+    expect(await receipts()).toHaveLength(1);
+    expect(await other.receipts()).toEqual([]);
+    expect(
+      await bindDeletionCookie(
+        { method: 'POST', headers: { origin: trainer, cookie } },
+        browserConfig,
+        db,
+      ),
+    ).toEqual(actor);
+  }, 20_000);
+
+  it('rejects ambiguous credentials and untrusted origins before proof', async () => {
+    const { cookie, input, intake, receipts, factor } = await fixture();
+    const before = await factor();
+    const adminCookie = cookie.replace('__Host-sid', '__Host-admin-sid');
+    await withTransport(intake, async (http) => {
+      const post = () => http.post('/').set('Origin', origin);
+      await post().send(input).expect(401);
+      for (const value of [
+        adminCookie,
+        cookie + '; ' + adminCookie,
+        cookie + '; ' + cookie,
+        '__Host-sid; ' + cookie,
+        cookie + '=',
+        '__Host-sid=' + 'B'.repeat(43),
+        '__Host-sid=' + randomBytes(32).toString('base64url'),
+      ]) {
+        await post().set('Cookie', value).send(input).expect(401);
+      }
+      await post()
+        .set('Cookie', cookie)
+        .set('Authorization', 'Bearer unused')
+        .send(input)
+        .expect(401);
+      await http.post('/').set('Cookie', cookie).send(input).expect(401);
+      for (const value of [admin, origin + '.invalid', 'null']) {
+        await http.post('/').set('Cookie', cookie).set('Origin', value).send(input).expect(401);
+      }
+    });
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+  }, 20_000);
+
+  it('charges the same account quota across browser origins on verifier failure', async () => {
+    const { cookie, input, intake, factor, receipts } = await fixture('');
+    const before = await factor();
+    await withTransport(intake, async (http) => {
+      const post = (site: string) =>
+        http.post('/').set('Origin', site).set('Cookie', cookie).send(input);
+      for (const site of [origin, trainer, origin]) {
+        const response = await post(site).expect(503);
+        expect(response.body.message).toBe('Account confirmation unavailable');
+      }
+      await post(trainer).expect(429);
+    });
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+  }, 20_000);
+
+  it('rechecks revocation after binding and before TOTP consumption', async () => {
+    const { actor, cookie, input, intake, receipts, factor } = await fixture();
+    const before = await factor();
+    const req = { method: 'POST', headers: { origin, cookie } };
+    const bound = await bindDeletionCookie(req, browserConfig, db);
+    expect(bound).toEqual(actor);
+    await db.session.delete({ where: { id: actor.credentialId } });
+    expect(await bindDeletionCookie(req, browserConfig, db)).toBeNull();
+    await expect(intake.submit(bound!, input)).rejects.toMatchObject({ status: 403 });
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+  }, 20_000);
+
+  it('keeps real enrolled intake closed on both API paths even with a marked session', async () => {
+    const { cookie, input, receipts, factor } = await fixture();
+    const before = await factor();
+    for (const prefix of ['', '/v1']) {
+      await request(app.getHttpServer())
+        .post(prefix + '/users/me/account-deletion-request')
+        .set('Cookie', cookie)
+        .send(input)
+        .expect(401);
+    }
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+  }, 20_000);
+});
 
 describe('Internal enrolled deletion intake with PostgreSQL', () => {
   it('allows one concurrent claim and preserves the original receipt on fresh confirmation', async () => {
@@ -257,9 +425,16 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
   ] as const)(
     'refuses %s before consuming a code',
     async (_, data) => {
-      const { actor, input, intake, receipts, factor } = await fixture();
+      const { actor, cookie, input, intake, receipts, factor } = await fixture();
       const before = await factor();
       await db.session.update({ where: { id: actor.credentialId }, data });
+      expect(
+        await bindDeletionCookie(
+          { method: 'POST', headers: { origin, cookie } },
+          browserConfig,
+          db,
+        ),
+      ).toBeNull();
       await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
       expect(await factor()).toEqual(before);
       expect(await receipts()).toEqual([]);
@@ -338,11 +513,7 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
   it('persists failed TOTP attempts and shares the live quota without enabling enrolled intake', async () => {
     const { actor, input, intake, receipts, secret } = await fixture();
     const { userId } = actor;
-    const step = Math.floor(Date.now() / 30_000);
-    const nearby = new Set([-2, -1, 0, 1, 2].map((offset) => codeAt(secret, step + offset)));
-    const invalid = ['100000', '200000', '300000', '400000', '500000', '600000'].find(
-      (code) => !nearby.has(code),
-    )!;
+    const invalid = invalidTotp(secret);
     await expect(intake.submit(actor, { ...input, totpCode: invalid })).rejects.toMatchObject({
       status: 403,
     });
