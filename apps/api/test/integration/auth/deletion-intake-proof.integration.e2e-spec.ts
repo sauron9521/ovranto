@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AuthenticationStorage, MfaService, PasswordHasher } from '@nestjs/authentication';
+import { AuthenticationStorage, MfaService, PasswordHasher, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
@@ -52,7 +52,8 @@ let config: AppConfigService;
 let hash: string;
 let rehearsalIntake: EnrolledDeletionIntake | undefined;
 
-/** Test-only route. The production AppModule never registers this controller. */
+/** Test-only route. Its cookie adapter authenticates the request. */
+@Public()
 @Controller('users/me/account-deletion-request-rehearsal')
 class DeletionHttpRehearsalController {
   @Post()
