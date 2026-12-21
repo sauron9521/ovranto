@@ -7,7 +7,6 @@ import {
   type INestApplication,
   Post,
   Req,
-  ServiceUnavailableException,
   UnauthorizedException,
   Version,
   VERSION_NEUTRAL,
@@ -24,8 +23,10 @@ import type { AppConfigService } from '#common/config/app-config.types';
 import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
 import { DistributedThrottlerStorage } from '#common/rate-limit/distributed-throttler.storage';
 import { PrismaService } from '#infra/database/index';
+import { EnrolledDeletionCookieIntakeModule } from '../../../src/core/account-deletion-requests/enrolled-deletion-cookie-intake.module.js';
 import { AccountDeletionRequestsService } from '#core/account-deletion-requests/public-api';
 import { EnrolledDeletionIntake } from '../../../src/core/account-deletion-requests/services/enrolled-deletion-intake.js';
+import { EnrolledDeletionCookieIntake } from '../../../src/core/account-deletion-requests/services/enrolled-deletion-cookie-intake.js';
 import { recordDeletionReceipt } from '../../../src/core/account-deletion-requests/repositories/account-deletion-requests.repository.js';
 import { bindDeletionCookie } from '../../../src/core/authentication/services/deletion-cookie-binding.js';
 import { DeletionIntakeProofService } from '../../../src/core/authentication/services/deletion-intake-proof.service.js';
@@ -50,21 +51,19 @@ let app: INestApplication;
 let db: PrismaService;
 let config: AppConfigService;
 let hash: string;
-let rehearsalIntake: EnrolledDeletionIntake | undefined;
 
 /** Test-only route. Its cookie adapter authenticates the request. */
 @Public()
 @Controller('users/me/account-deletion-request-rehearsal')
 class DeletionHttpRehearsalController {
+  constructor(private readonly intake: EnrolledDeletionCookieIntake) {}
+
   @Post()
   @Version([VERSION_NEUTRAL, '1'])
   @HttpCode(200)
   @RateLimit('auth')
   async submit(@Req() req: Request, @Body() input: unknown) {
-    const actor = await bindDeletionCookie(req, browserConfig, db);
-    if (!actor) throw new UnauthorizedException();
-    if (!rehearsalIntake) throw new ServiceUnavailableException();
-    return rehearsalIntake.submit(actor, input);
+    return this.intake.submit(req, input);
   }
 }
 
@@ -81,7 +80,7 @@ beforeAll(async () => {
   useTestDatabase();
   const { AppModule } = await import('../../../src/app.module.js');
   const module = await Test.createTestingModule({
-    imports: [AppModule],
+    imports: [AppModule, EnrolledDeletionCookieIntakeModule],
     controllers: [DeletionHttpRehearsalController],
   }).compile();
   const server = module.createNestApplication<NestExpressApplication>();
@@ -209,9 +208,18 @@ async function withTransport(
 
 describe('Deletion HTTP composition rehearsal', () => {
   it('enforces CSRF, private caching, IP and account limits with persisted proof', async () => {
-    const { cookie, input, intake, receipts, factor } = await fixture();
+    const { cookie, input, receipts, factor } = await fixture();
     const before = await factor();
-    rehearsalIntake = intake;
+    const previous = {
+      app: config.getOrThrow('APP_URL'),
+      trainer: config.get('TRAINER_APP_URL'),
+      admin: config.get('ADMIN_APP_URL'),
+      keys: config.get('MFA_ENCRYPTION_KEYS'),
+    };
+    config.set('APP_URL', origin);
+    config.set('TRAINER_APP_URL', trainer);
+    config.set('ADMIN_APP_URL', admin);
+    config.set('MFA_ENCRYPTION_KEYS', keyring);
     const path = '/users/me/account-deletion-request-rehearsal';
     const post = (uri = path) =>
       request(app.getHttpServer()).post(uri).set('Origin', origin).set('Cookie', cookie);
@@ -238,7 +246,10 @@ describe('Deletion HTTP composition rehearsal', () => {
         .expect(429);
       expect(await receipts()).toHaveLength(1);
     } finally {
-      rehearsalIntake = undefined;
+      config.set('APP_URL', previous.app);
+      config.set('TRAINER_APP_URL', previous.trainer);
+      config.set('ADMIN_APP_URL', previous.admin);
+      config.set('MFA_ENCRYPTION_KEYS', previous.keys);
     }
   }, 30_000);
 });

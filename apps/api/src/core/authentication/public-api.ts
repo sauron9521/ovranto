@@ -4,6 +4,8 @@ export { AdminSignInService } from './services/admin-sign-in.service.js';
 export { CredentialsService } from './services/credentials.service.js';
 export { AuthHttpQuotaFacade } from './services/auth-http-quota.facade.js';
 
+export { DeletionCookieIntakeAuth } from './services/deletion-cookie-intake-auth.js';
+
 // HTTP validation and transport policies; keep existing implementations and metadata.
 export {
   signInSchema,
