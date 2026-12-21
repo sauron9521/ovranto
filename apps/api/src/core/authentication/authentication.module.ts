@@ -23,6 +23,7 @@ import { CredentialsService } from './services/credentials.service.js';
 import { TokenCleanupService } from './services/token-cleanup.service.js';
 import { AuthAccountThrottleService } from './services/auth-account-throttle.service.js';
 import { AuthCleanupLockService } from './services/auth-cleanup-lock.service.js';
+import { DeletionCookieIntakeAuth } from './services/deletion-cookie-intake-auth.js';
 import { PrismaMfaStore } from './stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from './stores/prisma-session.store.js';
 import { PrismaTokenStore } from './stores/prisma-token.store.js';
@@ -31,6 +32,7 @@ import { PrismaTokenStore } from './stores/prisma-token.store.js';
   imports: [AccountsModule, RateLimitStorageModule],
   controllers: [],
   providers: [
+    DeletionCookieIntakeAuth,
     AuthAccountThrottleService,
     SessionAuth,
     AdminCookieAuthService,
@@ -56,6 +58,12 @@ import { PrismaTokenStore } from './stores/prisma-token.store.js';
     TokenCleanupService,
     AuthCleanupLockService,
   ],
-  exports: [AdminSessionFacade, AdminSignInService, CredentialsService, AuthHttpQuotaFacade],
+  exports: [
+    AdminSessionFacade,
+    AdminSignInService,
+    CredentialsService,
+    AuthHttpQuotaFacade,
+    DeletionCookieIntakeAuth,
+  ],
 })
 export class AuthenticationModule {}

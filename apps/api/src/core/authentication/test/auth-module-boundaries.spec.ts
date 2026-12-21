@@ -7,6 +7,7 @@ import {
   AdminSignInService,
   CredentialsService,
   AuthHttpQuotaFacade,
+  DeletionCookieIntakeAuth,
 } from '../public-api.js';
 import { AuthAccountThrottleService } from '../services/auth-account-throttle.service.js';
 import { PersistedAdminSessionAuthorityService } from '../services/persisted-admin-session-authority.service.js';
@@ -20,7 +21,7 @@ import { AdminMfaSessionReader } from '../stores/admin-mfa-session-reader.js';
 import { TokenCleanupService } from '../services/token-cleanup.service.js';
 
 describe('AuthenticationModule public dependency boundary', () => {
-  it('exports only the narrow credential, Admin command and HTTP quota providers, keeping stores and cookie internals private', () => {
+  it('exports only narrow Auth contracts, keeping stores and cookie internals private', () => {
     const providers = Reflect.getMetadata(
       MODULE_METADATA.PROVIDERS,
       AuthenticationModule,
@@ -31,6 +32,7 @@ describe('AuthenticationModule public dependency boundary', () => {
       AdminSignInService,
       CredentialsService,
       AuthHttpQuotaFacade,
+      DeletionCookieIntakeAuth,
     ];
     expect(exports).toEqual(contracts);
     for (const contract of contracts) expect(providers).toContain(contract);

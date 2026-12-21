@@ -158,7 +158,8 @@ bootstrap CSRF origin policy and the private no-store middleware. The test
 checks an untrusted origin, validation failure, successful intake, replay,
 the HTTP limit across URI versions, and private cache headers.
 
-This rehearsal supplies synthetic marked sessions and an internal intake
-instance. It does not exercise ordinary MFA issuance or register the
-candidate on the live route. Production composition and security acceptance
-remain open under #948.
+The rehearsal imports the opt-in `EnrolledDeletionCookieIntakeModule` and
+resolves the Auth adapter and intake through Nest dependency injection.
+The test controller uses synthetic marked sessions and a test keyring.
+The module has no controller and is not imported by the live API. Ordinary
+MFA issuance, bearer binding and security acceptance remain open under #948.
