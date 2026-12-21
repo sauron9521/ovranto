@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,6 +10,115 @@ import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 describe('PostgreSQL pool capacity and recovery', () => {
+  it('measures queued query latency and independent-pool recovery under controlled contention', async () => {
+    useTestDatabase();
+    const config = new ConfigService<AppEnv, true>({
+      DATABASE_URL: process.env.DATABASE_URL!,
+      DATABASE_POOL_MAX: 1,
+      DATABASE_POOL_CONNECT_TIMEOUT_MS: 10_000,
+    });
+    const primary = new PrismaService(config);
+    const peer = new PrismaService(config);
+    let release!: () => void;
+    let entered!: () => void;
+    const acquired = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let transaction: Promise<Array<{ pid: number }>> | undefined;
+    let queued: Promise<PromiseSettledResult<{ pid: number; elapsedMs: number }>[]> | undefined;
+    try {
+      await primary.onModuleInit();
+      await peer.onModuleInit();
+      transaction = primary.$transaction(
+        async (tx) => {
+          const rows = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+          entered();
+          await hold;
+          return rows;
+        },
+        { timeout: 15_000 },
+      );
+      await Promise.race([
+        acquired,
+        transaction.then(() => {
+          throw new Error('Transaction ended before acquisition');
+        }),
+      ]);
+
+      let settled = 0;
+      const queries = Array.from({ length: 12 }, () => {
+        const start = performance.now();
+        return primary.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`.then(
+          ([row]) => {
+            settled++;
+            if (!row) throw new Error('Missing pool probe result');
+            return { pid: row.pid, elapsedMs: performance.now() - start };
+          },
+          (error: unknown) => {
+            settled++;
+            throw error;
+          },
+        );
+      });
+      queued = Promise.allSettled(queries);
+
+      const peerStart = performance.now();
+      const [independent] = await peer.$queryRaw<
+        Array<{ pid: number }>
+      >`SELECT pg_backend_pid() AS pid`;
+      const peerMs = performance.now() - peerStart;
+      await delay(100);
+      expect(settled).toBe(0);
+      release();
+
+      const [held] = await transaction;
+      const results = await queued;
+      expect(independent?.pid).not.toBe(held?.pid);
+      const times = results
+        .map((result) => {
+          if (result.status === 'rejected') throw result.reason;
+          expect(result.value.pid).toBe(held?.pid);
+          return result.value.elapsedMs;
+        })
+        .sort((a, b) => a - b);
+      expect(times).toHaveLength(12);
+      const recoveryStart = performance.now();
+      const [recovered] = await primary.$queryRaw<
+        Array<{ pid: number }>
+      >`SELECT pg_backend_pid() AS pid`;
+      const recoveryMs = performance.now() - recoveryStart;
+      expect(recovered?.pid).toBe(held?.pid);
+
+      // Acquisition, driver and SQL round-trip are included. This is not a
+      // standalone pool-wait measurement or a production latency baseline.
+      const percentile = (fraction: number) => times[Math.ceil(times.length * fraction) - 1]!;
+      const round = (value: number) => Math.round(value * 100) / 100;
+      console.info('POSTGRES_POOL_CONTENTION_EVIDENCE', {
+        poolMax: 1,
+        queuedQueries: times.length,
+        holdDelayMs: 100,
+        queuedQueryMs: {
+          p50: round(percentile(0.5)),
+          p95: round(percentile(0.95)),
+          p99: round(percentile(0.99)),
+        },
+        independentQueryMs: round(peerMs),
+        recoveryQueryMs: round(recoveryMs),
+      });
+    } finally {
+      release();
+      try {
+        await transaction;
+        await queued;
+      } finally {
+        await Promise.all([primary.onApplicationShutdown(), peer.onApplicationShutdown()]);
+      }
+    }
+  }, 30_000);
+
   it('resumes a queued acquisition when the held connection is released', async () => {
     useTestDatabase();
     const config = new ConfigService<AppEnv, true>({
