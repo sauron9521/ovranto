@@ -118,11 +118,7 @@ server-derived ID after locking the account. The row must still exist with
 `mfa=verified` and exactly the following server-owned metadata.
 
 ```json
-{
-  "purpose": "ordinary",
-  "ordinaryMfaFlow": "challenge-v1",
-  "ordinaryMfaMethod": "totp"
-}
+{ "purpose": "ordinary", "ordinaryMfaFlow": "challenge-v1", "ordinaryMfaMethod": "totp" }
 ```
 
 Only the PostgreSQL test fixtures write this proposed marker. Missing,
