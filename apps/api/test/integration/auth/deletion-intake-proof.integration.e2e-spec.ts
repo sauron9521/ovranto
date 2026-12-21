@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AuthenticationStorage, MfaService, PasswordHasher } from '@nestjs/authentication';
+import { AuthenticationStorage, MfaService, PasswordHasher, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
@@ -7,9 +7,13 @@ import {
   type INestApplication,
   Post,
   Req,
+  ServiceUnavailableException,
   UnauthorizedException,
+  Version,
+  VERSION_NEUTRAL,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -27,6 +31,9 @@ import { bindDeletionCookie } from '../../../src/core/authentication/services/de
 import { DeletionIntakeProofService } from '../../../src/core/authentication/services/deletion-intake-proof.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { enableUriVersioning } from '#common/http/uri-versioning';
+import { getCsrfTrustedOrigins } from '#common/config/http.config';
+import { PrivateApiNoStoreMiddleware } from '#common/http/private-api-no-store.middleware';
+import { RateLimit } from '#common/rate-limit/rate-limit.policies';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
@@ -43,6 +50,23 @@ let app: INestApplication;
 let db: PrismaService;
 let config: AppConfigService;
 let hash: string;
+let rehearsalIntake: EnrolledDeletionIntake | undefined;
+
+/** Test-only route. Its cookie adapter authenticates the request. */
+@Public()
+@Controller('users/me/account-deletion-request-rehearsal')
+class DeletionHttpRehearsalController {
+  @Post()
+  @Version([VERSION_NEUTRAL, '1'])
+  @HttpCode(200)
+  @RateLimit('auth')
+  async submit(@Req() req: Request, @Body() input: unknown) {
+    const actor = await bindDeletionCookie(req, browserConfig, db);
+    if (!actor) throw new UnauthorizedException();
+    if (!rehearsalIntake) throw new ServiceUnavailableException();
+    return rehearsalIntake.submit(actor, input);
+  }
+}
 
 beforeAll(async () => {
   const url = process.env.TEST_DATABASE_URL;
@@ -56,10 +80,20 @@ beforeAll(async () => {
   }
   useTestDatabase();
   const { AppModule } = await import('../../../src/app.module.js');
-  const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  app = module.createNestApplication();
-  enableUriVersioning(app);
-  await app.init();
+  const module = await Test.createTestingModule({
+    imports: [AppModule],
+    controllers: [DeletionHttpRehearsalController],
+  }).compile();
+  const server = module.createNestApplication<NestExpressApplication>();
+  app = server;
+  enableUriVersioning(server);
+  // Match the bootstrap CSRF policy for the synthetic browser origins.
+  server.enableCsrfProtection({
+    trustedOrigins: getCsrfTrustedOrigins(origin, [], admin, trainer),
+  });
+  const privateHeaders = new PrivateApiNoStoreMiddleware();
+  server.use(privateHeaders.use.bind(privateHeaders));
+  await server.init();
   db = app.get(PrismaService);
   config = app.get(ConfigService);
   hash = await app.get(PasswordHasher).hash(password);
@@ -173,6 +207,42 @@ async function withTransport(
   }
 }
 
+describe('Deletion HTTP composition rehearsal', () => {
+  it('enforces CSRF, private caching, IP and account limits with persisted proof', async () => {
+    const { cookie, input, intake, receipts, factor } = await fixture();
+    const before = await factor();
+    rehearsalIntake = intake;
+    const path = '/users/me/account-deletion-request-rehearsal';
+    const post = (uri = path) =>
+      request(app.getHttpServer()).post(uri).set('Origin', origin).set('Cookie', cookie);
+    try {
+      await request(app.getHttpServer())
+        .post(path)
+        .set('Origin', 'https://untrusted.example.test')
+        .set('Cookie', cookie)
+        .send(input)
+        .expect(403);
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+
+      const missing = await post().send({ confirm: true, password }).expect(403);
+      expect(missing.headers['cache-control']).toContain('no-store');
+      const accepted = await post('/v1' + path)
+        .send(input)
+        .expect(200);
+      expect(accepted.headers['cache-control']).toContain('no-store');
+      expect(accepted.body.request.status).toBe('REQUESTED');
+      await post().send(input).expect(403);
+      await post('/v1' + path)
+        .send(input)
+        .expect(429);
+      expect(await receipts()).toHaveLength(1);
+    } finally {
+      rehearsalIntake = undefined;
+    }
+  }, 30_000);
+});
+
 describe('Deletion cookie binding with HTTP and PostgreSQL', () => {
   it('accepts only a fresh proof for the cookie owner and rejects replay', async () => {
     const { actor, cookie, input, intake, receipts, factor, secret } = await fixture();
@@ -274,6 +344,7 @@ describe('Deletion cookie binding with HTTP and PostgreSQL', () => {
     for (const prefix of ['', '/v1']) {
       await request(app.getHttpServer())
         .post(prefix + '/users/me/account-deletion-request')
+        .set('Origin', origin)
         .set('Cookie', cookie)
         .send(input)
         .expect(401);

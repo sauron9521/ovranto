@@ -149,3 +149,16 @@ test controller exercises the cookie adapter, fresh proof and receipt.
 Separate real AppModule requests verify that both route versions still
 reject marked sessions. Ordinary enrolled cookie issuance, bearer support,
 full HTTP composition and security review remain open.
+
+### HTTP composition rehearsal
+
+The integration suite registers a test-only controller alongside `AppModule`
+at a separate route. It uses the real global throttler and storage, the
+bootstrap CSRF origin policy and the private no-store middleware. The test
+checks an untrusted origin, validation failure, successful intake, replay,
+the HTTP limit across URI versions, and private cache headers.
+
+This rehearsal supplies synthetic marked sessions and an internal intake
+instance. It does not exercise ordinary MFA issuance or register the
+candidate on the live route. Production composition and security acceptance
+remain open under #948.
