@@ -349,3 +349,13 @@ acceptance, realistic peak connection usage, separate-host failover,
 and signed two-release rollback evidence remain open under #921/#922/#923
 and #351. The existing two-release rollback procedure remains unchanged.
 Production stays single-instance until those gates and owner approval.
+
+### Controlled pool contention evidence
+
+The PostgreSQL pool integration suite records a
+`POSTGRES_POOL_CONTENTION_EVIDENCE` result with 12 queued queries against a
+single-connection pool, an independent peer query and a recovery query.
+The queued percentiles include acquisition, driver and SQL round-trip time.
+The deliberate 100 ms hold makes the queue observable. No production latency
+SLO or capacity conclusion is inferred from this test. Run representative
+staging workloads separately before accepting #922.
