@@ -163,3 +163,12 @@ resolves the Auth adapter and intake through Nest dependency injection.
 The test controller uses synthetic marked sessions and a test keyring.
 The module has no controller and is not imported by the live API. Ordinary
 MFA issuance, bearer binding and security acceptance remain open under #948.
+
+### Distributed cookie rehearsal
+
+The Redis E2E suite also imports the opt-in cookie intake module into two
+test applications. It verifies a shared account budget across URI versions,
+owner isolation, replay rejection and rejection of Bearer or mixed credentials.
+The outer IP guard is overridden to isolate the account budget. Synthetic
+marked sessions are used; the live route and ordinary MFA issuance remain
+unchanged. Run with `TEST_REDIS_URL` and a disposable test database.
