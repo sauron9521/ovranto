@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeletionCookieIntakeAuth } from '#core/authentication/public-api';
-import { AuthenticationModule } from '../authentication/authentication.module.js';
+import { AuthenticationModule } from '#core/authentication/authentication.module';
 import { EnrolledDeletionCookieIntake } from './services/enrolled-deletion-cookie-intake.js';
 import { EnrolledDeletionIntake } from './services/enrolled-deletion-intake.js';
 
