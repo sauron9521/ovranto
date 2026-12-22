@@ -22,6 +22,13 @@ the override after an independently reviewed upstream fix. It does not
 replace Prisma's native engines or establish that every CLI subcomponent is
 vulnerability-free.
 
+The scoped `prisma@7.10.1>mysql2` override temporarily resolves mysql2 to
+3.27.0 for the dependency audit findings (including GHSA-f763-mv98-7rv9).
+The exact Prisma CLI, PostgreSQL adapter, native engine and migration history
+remain unchanged. Remove the override after a separately reviewed upstream
+update resolves the advisory. The migration application uses PostgreSQL;
+the compatibility check loads the MySQL driver without connecting to a database.
+
 The image remains an explicit, nonroot, forward-only migration operation.
 It is not a seed, development, generic shell-tooling or application-runtime
 image. Existing signed images and rollback receipts remain unchanged.
