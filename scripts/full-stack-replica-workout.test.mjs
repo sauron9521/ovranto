@@ -12,6 +12,7 @@ const fixture = { key: 'fixture-key', exerciseId: id };
 function fakeApi({ mismatch = false, acceptConflict = false, staleSession = false } = {}) {
   const calls = [];
   let revoked = false;
+  let issued = false;
   const request = async (url, options) => {
     const parsed = new URL(url);
     const body = options.body && JSON.parse(options.body);
@@ -21,6 +22,17 @@ function fakeApi({ mismatch = false, acceptConflict = false, staleSession = fals
         status: 201,
         headers: { 'set-cookie': 'session=synthetic; HttpOnly' },
       });
+    }
+    if (parsed.pathname === '/auth/token') {
+      assert.equal(body.password, 'RehearsalOnly123!');
+      issued = true;
+      return Response.json({ refreshToken: 'initial' });
+    }
+    if (parsed.pathname === '/auth/token/refresh') {
+      assert.ok(issued);
+      if (revoked) return new Response(null, { status: 401 });
+      assert.equal(body.refreshToken, 'initial');
+      return Response.json({ refreshToken: 'replacement' });
     }
     assert.equal(options.headers.cookie, 'session=synthetic');
     if (parsed.pathname === '/auth/sign-out-everywhere') {
