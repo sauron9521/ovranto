@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 
 import { verifyTrainerAccess } from '../src/shared/api/server-capability';
 
@@ -102,4 +102,15 @@ describe('Trainer server capability boundary', () => {
     expect(page).toContain("if (access.kind !== 'allowed')");
     expect(page).not.toContain("'use client'");
   });
+});
+
+test('a previously accepted Trainer cookie must not retain access after grant revocation', async () => {
+  let checks = 0;
+  const send: typeof fetch = async () => {
+    checks += 1;
+    return Response.json({ athlete: true, trainer: checks === 1, admin: false });
+  };
+  expect(await verifyTrainerAccess(cookie, apiOrigin, send)).toEqual({ kind: 'allowed' });
+  expect(await verifyTrainerAccess(cookie, apiOrigin, send)).toEqual({ kind: 'forbidden' });
+  expect(checks).toBe(2);
 });

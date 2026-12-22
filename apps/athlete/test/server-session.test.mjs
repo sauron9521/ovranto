@@ -240,3 +240,22 @@ test('capability guard fails closed on auth failures, malformed grants, outages 
   );
   assert.deepEqual(offline, { kind: 'unavailable' });
 });
+
+test('a previously accepted Athlete cookie must not retain access after grant revocation', async () => {
+  const cookie = '__Host-sid=opaque';
+  const origin = 'https://api.internal.test';
+  let checks = 0;
+  const send = async (url) => {
+    if (!url.endsWith('/capabilities')) return Response.json(account);
+    checks += 1;
+    return Response.json({ athlete: checks === 1, trainer: false, admin: false });
+  };
+  assert.equal(
+    (await verifyServerCapability(cookie, 'athlete', origin, send)).kind,
+    'authenticated',
+  );
+  assert.deepEqual(await verifyServerCapability(cookie, 'athlete', origin, send), {
+    kind: 'forbidden',
+  });
+  assert.equal(checks, 2);
+});
