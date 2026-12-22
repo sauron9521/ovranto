@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import {
+  runReplicaWorkoutProbe,
+  replicaWorkoutProbeSource,
+} from './full-stack-replica-workout.mjs';
+
+const id = '12345678-1234-4234-8234-123456789abc';
+const addresses = ['172.20.0.2', '172.20.0.3'];
+const fixture = { key: 'fixture-key', exerciseId: id };
+
+function fakeApi({ mismatch = false, acceptConflict = false } = {}) {
+  const calls = [];
+  const request = async (url, options) => {
+    const parsed = new URL(url);
+    const body = options.body && JSON.parse(options.body);
+    calls.push({ host: parsed.hostname, path: parsed.pathname, options });
+    if (parsed.pathname === '/auth/register') {
+      return new Response('{}', {
+        status: 201,
+        headers: { 'set-cookie': 'session=synthetic; HttpOnly' },
+      });
+    }
+    assert.equal(options.headers.cookie, 'session=synthetic');
+    if (parsed.pathname === '/workouts') {
+      assert.equal(options.headers['idempotency-key'], fixture.key);
+      if (body.title === 'Different workout' && !acceptConflict)
+        return new Response('{}', { status: 409 });
+      const resultId =
+        mismatch && parsed.hostname === addresses[1] ? id.replace('12345678', '22345678') : id;
+      return Response.json({ id: resultId, title: body.title }, { status: 201 });
+    }
+    assert.equal(parsed.pathname, '/workouts/' + id);
+    return Response.json({ id });
+  };
+  return { request, calls };
+}
+
+test('probes concurrent creation, replay, conflicts and reads on both replicas', async () => {
+  const { request, calls } = fakeApi();
+  await runReplicaWorkoutProbe(
+    request,
+    assert,
+    addresses,
+    fixture,
+    'https://app.rehearsal.invalid',
+  );
+  for (const host of addresses) {
+    assert.equal(calls.filter((call) => call.host === host && call.path === '/workouts').length, 3);
+    assert.equal(
+      calls.filter((call) => call.host === host && call.path === '/workouts/' + id).length,
+      1,
+    );
+  }
+  assert.match(replicaWorkoutProbeSource(), /node:assert\/strict/);
+});
+
+test('rejects divergent results, missing conflicts and invalid upstreams', async () => {
+  for (const settings of [{ mismatch: true }, { acceptConflict: true }]) {
+    await assert.rejects(
+      runReplicaWorkoutProbe(
+        fakeApi(settings).request,
+        assert,
+        addresses,
+        fixture,
+        'https://app.rehearsal.invalid',
+      ),
+    );
+  }
+  await assert.rejects(
+    runReplicaWorkoutProbe(
+      fakeApi().request,
+      assert,
+      [addresses[0], addresses[0]],
+      fixture,
+      'https://app.rehearsal.invalid',
+    ),
+  );
+});

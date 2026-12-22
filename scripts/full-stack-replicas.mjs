@@ -1,5 +1,7 @@
 // Local, disposable two-container proof; not a production scale-up.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { replicaWorkoutProbeSource } from './full-stack-replica-workout.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -162,6 +164,59 @@ export async function probeFullStackReplicas({ project, directory, compose, outp
     await waitFor('balanced');
     // Real read endpoint, actual shared anonymous rate limit. No retries of quota requests.
     check('quota');
+    // The migration-only database has no seeded catalogue. Insert one synthetic
+    // global exercise into this validated disposable project only.
+    const fixture = { key: randomUUID(), exerciseId: randomUUID() };
+    const origin = rows[0].Config.Env.find((value) => value.startsWith('APP_URL='))?.slice(8);
+    assert.ok(origin, 'Missing rehearsal app origin');
+    const appOrigin = new URL(origin).origin;
+    const sql =
+      "INSERT INTO exercises (id, name, source, updated_at) VALUES ('" +
+      fixture.exerciseId +
+      "', 'Replica fixture', 'GLOBAL', now())";
+    output(
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-X',
+      '-Atq',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-U',
+      'rehearsal',
+      '-d',
+      'gym_rehearsal',
+      '-c',
+      sql,
+    );
+    docker(
+      'exec',
+      client,
+      'node',
+      '-e',
+      replicaWorkoutProbeSource(),
+      JSON.stringify([addresses, fixture, appOrigin]),
+    );
+    const workoutCount = Number(
+      output(
+        'exec',
+        '-T',
+        'postgres',
+        'psql',
+        '-X',
+        '-Atq',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-U',
+        'rehearsal',
+        '-d',
+        'gym_rehearsal',
+        '-c',
+        "SELECT count(*) FROM workouts WHERE idempotency_key = '" + fixture.key + "'",
+      ),
+    );
+    assert.equal(workoutCount, 1, 'Expected one persisted workout for the shared key');
     const db = Number(
       output(
         'exec',
@@ -204,7 +259,7 @@ export async function probeFullStackReplicas({ project, directory, compose, outp
     );
     await waitFor('balanced');
     console.log(
-      'Two API replicas PASS: round-robin, shared Redis quota 60/61, identical catalogue responses, ' +
+      'Two API replicas PASS: round-robin, shared Redis quota 60/61, workout idempotency across replicas, identical catalogue responses, ' +
         db +
         ' observed DB clients, SIGTERM exit, single-replica failover and recovery.',
     );
