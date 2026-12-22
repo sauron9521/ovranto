@@ -85,3 +85,17 @@ test('uses the same cookie and timeout on the legacy session verification', asyn
   assert.equal(calls[1].options.cache, 'no-store');
   assert.equal(calls[1].options.redirect, 'error');
 });
+
+test('a previously accepted Admin cookie must not retain access after session revocation', async () => {
+  const cookie = '__Host-admin-sid=opaque';
+  let calls = 0;
+  const send = async () => {
+    calls += 1;
+    return calls === 1
+      ? Response.json({ id: 'admin-id', role: 'ADMIN' })
+      : new Response(null, { status: 401 });
+  };
+  assert.equal((await readAdminSession(cookie, endpoint, send)).kind, 'admin');
+  assert.deepEqual(await readAdminSession(cookie, endpoint, send), { kind: 'unauthenticated' });
+  assert.equal(calls, 2);
+});
