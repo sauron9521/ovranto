@@ -1,6 +1,13 @@
 import type { AdminStaffRole, Prisma } from '#prisma/client';
 import type { AdminPermission } from '#common/rbac/admin-permissions';
 
+/** Locked membership reads need only the caller's parameterized raw query capability. */
+export type AdminMembershipTransaction = Pick<Prisma.TransactionClient, '$queryRaw'> & {
+  // Reject the root client; this is a static fence, not runtime proof of a transaction.
+  readonly $connect?: never;
+  readonly $disconnect?: never;
+};
+
 /** Current persisted authority snapshot; epoch is a revocation fence, not a credential. */
 export type AdminMembershipSessionAuthority = {
   staffRole: AdminStaffRole;
@@ -21,21 +28,21 @@ export type AdminMembershipPermissionComparison = {
 export interface AdminMembershipReader {
   readCurrentStaffRole(userId: string): Promise<AdminStaffRole | null>;
   readCurrentStaffRoleForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ): Promise<AdminStaffRole | null>;
   /** Staff-facet permission checks only; callers must prove Admin session/assurance separately. */
   hasCurrentPermissions(userId: string, required: readonly AdminPermission[]): Promise<boolean>;
   hasCurrentPermissionsForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     required: readonly AdminPermission[],
     lockMode?: 'skip-locked',
   ): Promise<boolean>;
   /** Lock the active owner and membership before authorizing an exact Admin session. */
   readSessionAuthorityForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ): Promise<AdminMembershipSessionAuthority | null>;

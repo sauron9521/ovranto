@@ -11,6 +11,19 @@ NestJS 12 / Prisma 7 API, migrated from the existing standalone repository.
 - Database-backed integration/e2e tests run on disposable PostgreSQL 17 and Redis 7 in CI. Local Docker Compose uses Redis 8 (see the infrastructure guide).
 - Production deployment is **not enabled yet**.
 
+## Transaction boundaries (DB03)
+
+Accounts' locked authorization contracts expose only the operations required by
+the owning repository: parameterized raw queries for staff membership, and
+raw queries plus the single TrainerProfile lookup for ordinary capabilities.
+Their types reject a root Prisma client (including PrismaService) while
+accepting the generated interactive transaction client. Callers still own the
+transaction: pass the same client that performs the guarded write. This is a
+compile-time fence, not runtime proof of transaction provenance; the existing
+SQL, lock order, isolation, denial semantics and PostgreSQL concurrency tests
+remain authoritative. Do not introduce generic transaction wrappers or move
+checks outside the guarded write.
+
 ## Notification worker composition (BW-R04)
 
 The existing combined `AppModule` imports `NotificationWorkerModule` explicitly.
