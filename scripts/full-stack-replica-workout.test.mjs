@@ -9,8 +9,9 @@ const id = '12345678-1234-4234-8234-123456789abc';
 const addresses = ['172.20.0.2', '172.20.0.3'];
 const fixture = { key: 'fixture-key', exerciseId: id };
 
-function fakeApi({ mismatch = false, acceptConflict = false } = {}) {
+function fakeApi({ mismatch = false, acceptConflict = false, staleSession = false } = {}) {
   const calls = [];
+  let revoked = false;
   const request = async (url, options) => {
     const parsed = new URL(url);
     const body = options.body && JSON.parse(options.body);
@@ -22,6 +23,14 @@ function fakeApi({ mismatch = false, acceptConflict = false } = {}) {
       });
     }
     assert.equal(options.headers.cookie, 'session=synthetic');
+    if (parsed.pathname === '/auth/sign-out-everywhere') {
+      assert.equal(options.method, 'POST');
+      revoked = true;
+      return new Response(null, { status: 204 });
+    }
+    if (parsed.pathname === '/users/me') {
+      return new Response('{}', { status: revoked && !staleSession ? 401 : 200 });
+    }
     if (parsed.pathname === '/workouts') {
       assert.equal(options.headers['idempotency-key'], fixture.key);
       if (body.title === 'Different workout' && !acceptConflict)
@@ -56,7 +65,7 @@ test('probes concurrent creation, replay, conflicts and reads on both replicas',
 });
 
 test('rejects divergent results, missing conflicts and invalid upstreams', async () => {
-  for (const settings of [{ mismatch: true }, { acceptConflict: true }]) {
+  for (const settings of [{ mismatch: true }, { acceptConflict: true }, { staleSession: true }]) {
     await assert.rejects(
       runReplicaWorkoutProbe(
         fakeApi(settings).request,

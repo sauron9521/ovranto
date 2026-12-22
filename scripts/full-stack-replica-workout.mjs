@@ -55,6 +55,27 @@ export async function runReplicaWorkoutProbe(request, assert, addresses, fixture
     assert.equal(read.status, 200);
     assert.equal((await read.json()).id, first.id);
   }
+
+  // Revoke on one API and verify the same persisted session on both.
+  for (const base of bases) {
+    assert.equal(
+      (await send(base, '/users/me', undefined, { cookie: cookies })).status,
+      200,
+      'Session must be valid on both replicas',
+    );
+  }
+  assert.equal(
+    (await send(bases[1], '/auth/sign-out-everywhere', {}, { cookie: cookies })).status,
+    204,
+    'Sign-out everywhere failed',
+  );
+  for (const base of bases) {
+    assert.equal(
+      (await send(base, '/users/me', undefined, { cookie: cookies })).status,
+      401,
+      'Revoked session must be rejected by both replicas',
+    );
+  }
 }
 
 // Serialize only code, never credentials or session material. Fixture IDs are
