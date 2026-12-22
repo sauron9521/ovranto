@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import {
   ACCOUNT_CAPABILITIES_READER,
@@ -74,10 +75,7 @@ export class TemplateFoldersRepository {
         return work(tx, principal);
       });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        ['P2002', 'P2025', 'P2034'].includes(error.code)
-      )
+      if (hasPrismaErrorCode(error, 'P2002', 'P2025', 'P2034'))
         throw new ConflictException('Folder library changed; reload before retrying');
       throw error;
     }

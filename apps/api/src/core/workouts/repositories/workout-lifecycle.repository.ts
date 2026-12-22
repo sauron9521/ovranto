@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { canCompleteWorkout } from '@ovranto/domain';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import {
   ACCOUNT_CAPABILITIES_READER,
@@ -40,7 +40,7 @@ export class WorkoutLifecycleRepository {
     try {
       return await this.completeWorkoutAtomically(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new WorkoutCompletionStateChanged();
       }
       throw error;
@@ -108,7 +108,7 @@ export class WorkoutLifecycleRepository {
     try {
       return await this.startWorkoutAtomically(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new WorkoutStartStateChanged();
       }
       throw error;

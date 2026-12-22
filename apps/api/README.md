@@ -11,6 +11,17 @@ NestJS 12 / Prisma 7 API, migrated from the existing standalone repository.
 - Database-backed integration/e2e tests run on disposable PostgreSQL 17 and Redis 7 in CI. Local Docker Compose uses Redis 8 (see the infrastructure guide).
 - Production deployment is **not enabled yet**.
 
+## Prisma error classification (DB02)
+
+Use the narrow `#infra/database/prisma-errors` entrypoint to recognize genuine
+known request errors from the canonical generated Prisma client. Do not
+structurally match arbitrary objects, parse messages, or unwrap causes.
+The shared helper returns only the original code or tests explicitly supplied
+codes; it does not map business failures, log details, or retry operations.
+Keep existing operation-specific mappings and the sanitized HTTP fallback
+unchanged until each is reviewed separately. This centralizes ORM class
+recognition, not all persistence error handling.
+
 ## Transaction boundaries (DB03)
 
 Accounts' locked authorization contracts expose only the operations required by

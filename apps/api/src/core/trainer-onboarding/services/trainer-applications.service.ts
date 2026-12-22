@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import type { TrainerApplicationInput } from '../dto/trainer-application.schemas.js';
 import { TrainerApplicationsRepository } from '../repositories/trainer-applications.repository.js';
@@ -34,7 +34,7 @@ export class TrainerApplicationsService {
       // The PostgreSQL partial unique index is the final concurrency guard.
       return await this.applications.create(userId, input.applicantNote);
     } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('Trainer application is already pending');
       }
       throw error;

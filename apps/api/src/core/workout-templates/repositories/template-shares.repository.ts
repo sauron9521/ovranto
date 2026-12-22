@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import {
   ACCOUNT_CAPABILITIES_READER,
@@ -44,10 +45,7 @@ export class TemplateSharesRepository {
     try {
       return await this.prisma.$transaction(work);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        ['P2002', 'P2003', 'P2025', 'P2034'].includes(error.code)
-      )
+      if (hasPrismaErrorCode(error, 'P2002', 'P2003', 'P2025', 'P2034'))
         throw new ConflictException('Template sharing changed; review before retrying');
       throw error;
     }

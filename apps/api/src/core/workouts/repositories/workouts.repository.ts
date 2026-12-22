@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import { WorkoutCreationUniqueConflict } from '../application/workout-creation.js';
 import type { CompleteWorkoutCommand } from '../application/workout-completion.js';
@@ -63,7 +64,7 @@ export class WorkoutsRepository extends WorkoutQueriesRepository {
     try {
       return await create();
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (error instanceof Error && hasPrismaErrorCode(error, 'P2002')) {
         throw new WorkoutCreationUniqueConflict(error);
       }
       throw error;

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { Prisma } from '#prisma/client';
 
 import { TrainerApplicationsService } from '../services/trainer-applications.service.js';
 import type { TrainerApplicationsRepository } from '../repositories/trainer-applications.repository.js';
@@ -62,6 +63,30 @@ describe('TrainerApplicationsService', () => {
     repository.create.mockResolvedValue({ id: 'new', status: 'PENDING' });
     expect(await service.submit('owner', note)).toMatchObject({ status: 'PENDING' });
     expect(repository.create).toHaveBeenCalledWith('owner', note.applicantNote);
+  });
+
+  it('maps only a genuine P2002 to the existing pending application conflict', async () => {
+    repository.findBlocking.mockResolvedValue(null);
+    repository.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('private constraint', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.submit('owner', note)).rejects.toThrow(
+      new ConflictException('Trainer application is already pending'),
+    );
+    for (const error of [
+      { code: 'P2002' },
+      new Prisma.PrismaClientKnownRequestError('other failure', {
+        code: 'P2025',
+        clientVersion: 'test',
+      }),
+      new Error('unavailable'),
+    ]) {
+      repository.create.mockRejectedValueOnce(error);
+      await expect(service.submit('owner', note)).rejects.toBe(error);
+    }
   });
 
   it('updates only a pending owner row and fails closed after a race', async () => {

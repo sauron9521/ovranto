@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import {
   WorkoutSetStateChanged,
@@ -24,7 +25,7 @@ export class WorkoutSetsRepository {
     try {
       return await this.updateSetAtomically(id, data, context);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new WorkoutSetStateChanged();
       }
       throw error;

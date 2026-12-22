@@ -10,7 +10,7 @@ import {
   TRAINING_PROGRAM_EXERCISE_READER,
   type TrainingProgramExerciseReader,
 } from '#core/exercises/public-api';
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import type { SaveTrainingProgramDraftDto } from '../dto/save-training-program-draft.dto.js';
 import { draftContentSnapshot } from '../policies/draft-content-revision.js';
 import { TrainingProgramVersionRepository } from '../repositories/training-program-version.repository.js';
@@ -129,10 +129,7 @@ export class TrainingProgramVersionService {
       );
     } catch (error) {
       if (error instanceof DraftVersionStateChanged) throw new ConflictException(error.message);
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        ['P2002', 'P2025', 'P2003'].includes(error.code)
-      )
+      if (hasPrismaErrorCode(error, 'P2002', 'P2025', 'P2003'))
         throw new ConflictException('Draft structure has changed. Reload and try again.');
       throw error;
     }
