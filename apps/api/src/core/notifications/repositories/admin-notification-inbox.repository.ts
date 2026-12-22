@@ -2,7 +2,8 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '#prisma/client';
 import { PrismaService } from '#infra/database/index';
-import { adminInboxWhere, isAdminReviewOperator } from '../domain/admin-notification.policy.js';
+import { isAdminReviewOperator } from '../domain/admin-notification.policy.js';
+import { adminInboxWhere } from './admin-notification.query.js';
 import {
   decodeInboxCursor,
   encodeInboxCursor,

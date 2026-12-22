@@ -1,9 +1,9 @@
 import type { Prisma, TrainerAthleteRelationshipStatus } from '#prisma/client';
-import { trainerEventTypes, type TrainerEventType } from './outbox-event.policy.js';
+import { trainerEventTypes, type TrainerEventType } from '../domain/outbox-event.policy.js';
 import {
   ordinaryNotificationParticipantWhere,
   ordinaryNotificationTrainerWhere,
-} from './ordinary-notification-eligibility.policy.js';
+} from './ordinary-notification-eligibility.query.js';
 
 const statuses: Record<TrainerEventType, TrainerAthleteRelationshipStatus> = {
   'trainer.invitation.created': 'PENDING',
