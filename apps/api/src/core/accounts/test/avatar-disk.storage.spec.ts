@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { NotFoundException } from '@nestjs/common';
 
 import { AvatarDiskStorage } from '../avatar/avatar-disk.storage.js';
+import { AvatarOrphanCleanupService } from '../avatar/avatar-orphan-cleanup.service.js';
+import type { UsersRepository } from '../repositories/users.repository.js';
 
 describe('AvatarDiskStorage', () => {
   let directory: string;
@@ -56,6 +58,42 @@ describe('AvatarDiskStorage', () => {
   it('treats a missing storage directory as an empty collection', async () => {
     await rm(directory, { recursive: true, force: true });
     expect(await storage.listOldKeys(new Date())).toEqual([]);
+  });
+
+  it('tolerates two cleanup workers deleting the same orphan', async () => {
+    await writeFile(join(directory, old), 'orphan');
+    await writeFile(join(directory, recent), 'referenced');
+    const peer = new AvatarDiskStorage({ get: () => directory } as never);
+    // Both workers have already discovered the same candidates.
+    vi.spyOn(storage, 'listOldKeys').mockResolvedValue([old, recent]);
+    vi.spyOn(peer, 'listOldKeys').mockResolvedValue([old, recent]);
+    const removeFirst = vi.spyOn(storage, 'remove');
+    const removeSecond = vi.spyOn(peer, 'remove');
+    let arrivals = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const repository = {
+      async isCurrentAvatar(key: string) {
+        if (key === recent) return true;
+        if (++arrivals === 2) release();
+        await barrier;
+        return false;
+      },
+    } as unknown as UsersRepository;
+
+    await Promise.all([
+      new AvatarOrphanCleanupService(repository, storage).cleanup(),
+      new AvatarOrphanCleanupService(repository, peer).cleanup(),
+    ]);
+    expect(arrivals).toBe(2);
+    expect(removeFirst).toHaveBeenCalledExactlyOnceWith(old);
+    expect(removeSecond).toHaveBeenCalledExactlyOnceWith(old);
+    await expect(removeFirst.mock.results[0]?.value).resolves.toBeUndefined();
+    await expect(removeSecond.mock.results[0]?.value).resolves.toBeUndefined();
+    await expect(storage.read(old)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(peer.read(recent)).resolves.toEqual(Buffer.from('referenced'));
   });
 
   it('respects the cleanup batch limit', async () => {
