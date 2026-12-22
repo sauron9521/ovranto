@@ -452,6 +452,44 @@ describe('Notification retention (PostgreSQL)', () => {
     expect(await retention.run('apply')).toMatchObject({ inbox: 1, email: 0 });
   });
 
+  it('skips apply while another connection holds the retention lock and resumes after release', async () => {
+    let release!: () => void;
+    let entered!: () => void;
+    const holding = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const acquired = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const owner = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(1197030721, 579)::text`;
+        entered();
+        await holding;
+      },
+      { timeout: 15000 },
+    );
+    try {
+      await Promise.race([
+        acquired,
+        owner.then(() => {
+          throw new Error('Owner exited before holding the retention lock');
+        }),
+      ]);
+      expect(await second.run('apply')).toEqual({
+        mode: 'apply',
+        acquired: false,
+        inbox: 0,
+        email: 0,
+      });
+      expect(await second.run('preview')).toMatchObject({ mode: 'preview' });
+    } finally {
+      release();
+      await owner;
+    }
+    expect(await second.run('apply')).toMatchObject({ mode: 'apply', acquired: true });
+  });
+
   it('skips locked event and serializes cleanup replicas without duplicates', async () => {
     const a = await relationship();
     await prisma.$transaction(async (tx) => {
