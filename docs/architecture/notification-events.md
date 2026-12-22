@@ -154,6 +154,27 @@ public API exposes `publishOutboxEvent(tx, input)` for trusted server-side
 producers. No new migration is required, and reverting this publisher does
 not remove previously persisted events.
 
+### Migration and rollback acceptance
+
+The initial `20261125120000_notification_outbox` migration creates the unique
+`event_key` index for deduplication, the `(status, available_at)` and
+`(status, lease_until)` indexes for dispatch, and the actor index. The additive
+`20261127110000_notification_retention` migration adds the inbox/email
+retirement markers and the `(status, processed_at)` retention index. Retain
+the unique key and retirement markers when retiring delivery data.
+
+For an application rollback, disable the affected producer/worker through its
+existing controls where applicable, preserve the outbox rows and schema,
+and verify the previous runtime is compatible with the deployed schema and
+event versions before switching. If compatibility cannot be established,
+stop the rollout and use a reviewed forward fix. Do not drop the table,
+delete event keys, or run a down migration to undo publication. A restored
+runtime must not republish a committed business mutation.
+
+The PostgreSQL publisher integration suite covers concurrent deduplication,
+transaction rollback and conflicting immutable data. These checks do not
+replace an isolated restore rehearsal or release approval.
+
 The strict versioned Zod union currently accepts only
 `account.security.changed` v1 with an MFA audit UUID, account UUID, matching
 actor, finite timestamp and an allowlisted lifecycle action. Unknown fields,
