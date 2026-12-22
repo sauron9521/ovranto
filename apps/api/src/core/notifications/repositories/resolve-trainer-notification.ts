@@ -4,7 +4,7 @@ import type { TrainerEventType, ValidatedOutboxEvent } from '../domain/outbox-ev
 import {
   trainerEventStatus,
   trainerNotificationSourceWhere,
-} from '../domain/trainer-notification.policy.js';
+} from './trainer-notification.query.js';
 
 type Event = Extract<ValidatedOutboxEvent, { type: TrainerEventType }>;
 

@@ -1237,25 +1237,38 @@ test.each(['notifications', 'trainer-onboarding', 'new-feature'])(
   },
 );
 
-test('SA03a legacy allowance is exact, single-use and cannot be moved, widened or converted to value imports', () => {
+test('DB02 rejects formerly allowed Prisma imports in protected domain files', () => {
   fixture(({ module, source, check }) => {
+    module('notifications');
     module('trainer-onboarding');
-    const file = 'domain/trainer-application.lifecycle.ts';
-    const allowed = "import type { TrainerApplicationStatus } from '#prisma/client';";
-    source('trainer-onboarding', file, allowed);
-    assert.deepEqual(check(), []);
-    for (const statement of [
-      allowed + '\n' + allowed,
-      "import type { TrainerApplicationStatus, Prisma } from '#prisma/client';",
-      "import { TrainerApplicationStatus } from '#prisma/client';",
-      "type Status = import('#prisma/client').TrainerApplicationStatus;",
+    for (const [feature, file, clause] of [
+      ['notifications', 'admin-notification.policy.ts', 'Prisma'],
+      [
+        'notifications',
+        'program-notification.policy.ts',
+        'Prisma, TrainingProgramAssignmentStatus',
+      ],
+      ['notifications', 'review-notification.policy.ts', 'Prisma'],
+      [
+        'notifications',
+        'trainer-notification.policy.ts',
+        'Prisma, TrainerAthleteRelationshipStatus',
+      ],
+      ['trainer-onboarding', 'trainer-application.lifecycle.ts', 'TrainerApplicationStatus'],
     ]) {
-      source('trainer-onboarding', file, statement);
-      assert.match(check().join(' '), /clean architecture domain import/);
+      const allowed = 'import type { ' + clause + " } from '#prisma/client';";
+      for (const statement of [
+        allowed,
+        allowed.replace('import type', 'import'),
+        "type Model = import('#prisma/client').Prisma;",
+      ]) {
+        source(feature, 'domain/' + file, statement);
+        assert.match(check().join(' '), /clean architecture domain import/);
+      }
+      source(feature, 'domain/' + file, 'export {};');
+      source(feature, 'repositories/' + file, allowed);
+      assert.deepEqual(check(), []);
     }
-    source('trainer-onboarding', file, allowed);
-    source('trainer-onboarding', 'domain/new.ts', allowed);
-    assert.match(check().join(' '), /clean architecture domain import/);
   });
 });
 
@@ -1296,29 +1309,6 @@ test('SA03a preserves existing shared imports but rejects broader imports in the
     source('notifications', file, "import { z } from 'zod';");
     assert.deepEqual(check(), []);
     source('notifications', file, "import { z, ZodError } from 'zod';");
-    assert.match(check().join(' '), /clean architecture domain import/);
-  });
-});
-
-test('NM08.4 preserves the exact trainer notification domain type-only allowance', () => {
-  fixture(({ module, source, check }) => {
-    module('notifications');
-    const file = 'domain/trainer-notification.policy.ts';
-    const allowed =
-      "import type { Prisma, TrainerAthleteRelationshipStatus } from '#prisma/client';";
-    source('notifications', file, allowed);
-    assert.deepEqual(check(), []);
-    for (const statement of [
-      allowed + '\n' + allowed,
-      "import type { Prisma, TrainerAthleteStatus } from '#prisma/client';",
-      "import type { Prisma, TrainerAthleteRelationshipStatus, Role } from '#prisma/client';",
-      "import { Prisma, TrainerAthleteRelationshipStatus } from '#prisma/client';",
-    ]) {
-      source('notifications', file, statement);
-      assert.match(check().join(' '), /clean architecture domain import/);
-    }
-    source('notifications', file, allowed);
-    source('notifications', 'domain/new.ts', allowed);
     assert.match(check().join(' '), /clean architecture domain import/);
   });
 });
@@ -1938,31 +1928,27 @@ test.each([
 
 test('SA03a reports unused legacy allowances when imports or files disappear', () => {
   fixture(({ module, source, check }) => {
-    module('trainer-onboarding');
-    const file = 'domain/trainer-application.lifecycle.ts';
-    const allowance = "import type { TrainerApplicationStatus } from '#prisma/client';";
-    source('trainer-onboarding', file, allowance);
+    module('notifications');
+    const file = 'domain/notification-inbox.policy.ts';
+    const allowance = "import { z } from 'zod';";
+    source('notifications', file, allowance);
     const audit = () => check({ checkLegacyUsage: true });
-    const target = 'src/core/trainer-onboarding/' + file + ': unused legacy inner import allowance';
+    const target = 'src/core/notifications/' + file + ': unused legacy inner import allowance';
     assert.equal(
       audit().some((error) => error.startsWith(target)),
       false,
     );
 
-    source('trainer-onboarding', file, 'export type Status = string;');
+    source('notifications', file, 'export type Status = string;');
     assert.match(
       audit().join('\n'),
-      /trainer-application.lifecycle.ts: unused legacy inner import allowance/,
+      /notification-inbox.policy.ts: unused legacy inner import allowance/,
     );
 
-    source(
-      'trainer-onboarding',
-      file,
-      "export type { TrainerApplicationStatus } from '#prisma/client';",
-    );
+    source('notifications', file, "export { z } from 'zod';");
     const errors = audit().join('\n');
     assert.match(errors, /clean architecture domain import/);
-    assert.match(errors, /trainer-application.lifecycle.ts: unused legacy inner import allowance/);
+    assert.match(errors, /notification-inbox.policy.ts: unused legacy inner import allowance/);
   });
 });
 
@@ -1972,7 +1958,7 @@ test('SA03a reports allowances for missing legacy files and features', () => {
     const errors = check({ checkLegacyUsage: true }).join('\n');
     assert.match(
       errors,
-      /src\/core\/trainer-onboarding\/domain\/trainer-application.lifecycle.ts: unused legacy/,
+      /src\/core\/notifications\/domain\/admin-notification.policy.ts: unused legacy/,
     );
     assert.match(
       errors,

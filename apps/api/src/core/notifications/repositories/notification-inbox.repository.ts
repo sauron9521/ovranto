@@ -7,9 +7,9 @@ import {
   type NotificationInboxQuery,
 } from '../domain/notification-inbox.policy.js';
 
-import { reviewInboxWhere } from '../domain/review-notification.policy.js';
-import { programInboxWhere } from '../domain/program-notification.policy.js';
-import { trainerInboxWhere } from '../domain/trainer-notification.policy.js';
+import { reviewInboxWhere } from './review-notification.query.js';
+import { programInboxWhere } from './program-notification.query.js';
+import { trainerInboxWhere } from './trainer-notification.query.js';
 
 // A single visibility predicate also protects count and mutations.
 const projection = {

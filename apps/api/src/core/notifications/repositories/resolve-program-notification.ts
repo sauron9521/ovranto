@@ -3,7 +3,7 @@ import type { ProgramEventType, ValidatedOutboxEvent } from '../domain/outbox-ev
 import {
   programEventStatus,
   programNotificationSourceWhere,
-} from '../domain/program-notification.policy.js';
+} from './program-notification.query.js';
 
 type Event = Extract<ValidatedOutboxEvent, { type: ProgramEventType }>;
 

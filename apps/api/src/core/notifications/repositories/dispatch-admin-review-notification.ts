@@ -1,5 +1,6 @@
 import { Prisma } from '#prisma/client';
-import { pendingReviewSource, reviewOperatorIds } from '../domain/admin-notification.policy.js';
+import { reviewOperatorIds } from '../domain/admin-notification.policy.js';
+import { pendingReviewSource } from './admin-notification.query.js';
 import { adminReviewEventType, type ValidatedOutboxEvent } from '../domain/outbox-event.policy.js';
 
 type Event = Extract<ValidatedOutboxEvent, { type: typeof adminReviewEventType }>;
