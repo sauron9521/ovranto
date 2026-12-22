@@ -1,5 +1,9 @@
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { Prisma, PrismaClient } from '#prisma/client';
+import type { PrismaService } from '#infra/database/index';
+import type { AccountCapabilityTransaction } from '../types/account-capabilities.contract.js';
+import type { AdminMembershipTransaction } from '../types/admin-membership-reader.contract.js';
 
 import { AdminMembershipRepository } from '../repositories/admin-membership.repository.js';
 import { AdminMembershipReaderService } from '../services/admin-membership-reader.service.js';
@@ -51,6 +55,63 @@ describe('AccountsModule public dependency boundary', () => {
       keyof TrainerCapabilityWriteCheck
     >().toEqualTypeOf<'assertTrainerCapabilityForWrite'>();
     expectTypeOf<UsersService>().toExtend<TrainerCapabilityWriteCheck>();
+  });
+
+  it('limits authorization transaction capabilities and rejects a root client', () => {
+    expectTypeOf<keyof AccountCapabilityTransaction>().toEqualTypeOf<
+      '$queryRaw' | 'trainerProfile' | '$connect' | '$disconnect'
+    >();
+    expectTypeOf<
+      keyof AccountCapabilityTransaction['trainerProfile']
+    >().toEqualTypeOf<'findUnique'>();
+    expectTypeOf<keyof AdminMembershipTransaction>().toEqualTypeOf<
+      '$queryRaw' | '$connect' | '$disconnect'
+    >();
+    expectTypeOf<Prisma.TransactionClient>().toExtend<AccountCapabilityTransaction>();
+    expectTypeOf<Prisma.TransactionClient>().toExtend<AdminMembershipTransaction>();
+    expectTypeOf<PrismaClient>().not.toExtend<AccountCapabilityTransaction>();
+    expectTypeOf<PrismaClient>().not.toExtend<AdminMembershipTransaction>();
+    expectTypeOf<PrismaService>().not.toExtend<AccountCapabilityTransaction>();
+    expectTypeOf<PrismaService>().not.toExtend<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AccountCapabilitiesReader['getAccountCapabilitiesForWrite']>[0]
+    >().toEqualTypeOf<AccountCapabilityTransaction>();
+    expectTypeOf<
+      Parameters<TrainerCapabilityWriteCheck['assertTrainerCapabilityForWrite']>[0]
+    >().toEqualTypeOf<AccountCapabilityTransaction>();
+    expectTypeOf<
+      Parameters<UsersService['getAccountCapabilitiesForWrite']>[0]
+    >().toEqualTypeOf<AccountCapabilityTransaction>();
+    expectTypeOf<
+      Parameters<UsersService['assertTrainerCapabilityForWrite']>[0]
+    >().toEqualTypeOf<AccountCapabilityTransaction>();
+    expectTypeOf<
+      Parameters<UsersRepository['findCapabilitySnapshotForWrite']>[0]
+    >().toEqualTypeOf<AccountCapabilityTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReader['readCurrentStaffRoleForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReader['hasCurrentPermissionsForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReader['readSessionAuthorityForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReaderService['readCurrentStaffRoleForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReaderService['hasCurrentPermissionsForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipReaderService['readSessionAuthorityForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipRepository['findCurrentRoleForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
+    expectTypeOf<
+      Parameters<AdminMembershipRepository['findSessionAuthorityForWrite']>[0]
+    >().toEqualTypeOf<AdminMembershipTransaction>();
   });
 
   it('exposes the narrow membership reader, not its storage or implementation', () => {

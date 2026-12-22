@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '#infra/database/index';
-import type { Prisma } from '#prisma/client';
 import type { AppConfigService } from '#common/config/app-config.types';
 import { ADMIN_PERMISSIONS, type AdminPermission } from '#common/rbac/admin-permissions';
 import { compareAdminPermissionModels } from '../policies/admin-membership-shadow.policy.js';
@@ -64,12 +63,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
       .mockResolvedValueOnce([{ role: 'ATHLETE' }])
       .mockResolvedValueOnce([{ role: 'MODERATOR' }]);
     const repo = new AdminMembershipRepository({} as PrismaService);
-    expect(
-      await repo.findCurrentRoleForWrite(
-        { $queryRaw: query } as unknown as Prisma.TransactionClient,
-        userId,
-      ),
-    ).toBe('MODERATOR');
+    expect(await repo.findCurrentRoleForWrite({ $queryRaw: query }, userId)).toBe('MODERATOR');
     expect(query.mock.calls[0]![0].join('?')).toContain('FROM "users"');
     expect(query.mock.calls[1]![0].join('?')).toContain('FROM "admin_memberships"');
     for (const call of query.mock.calls) {
@@ -85,7 +79,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
       .mockResolvedValueOnce([{ role: 'ADMIN' }])
       .mockResolvedValueOnce([]);
     const repo = new AdminMembershipRepository({} as PrismaService);
-    const tx = { $queryRaw: query } as unknown as Prisma.TransactionClient;
+    const tx = { $queryRaw: query };
     expect(await repo.findCurrentRoleForWrite(tx, userId, 'skip-locked')).toBeNull();
     expect(query).toHaveBeenCalledTimes(1);
     expect(await repo.findCurrentRoleForWrite(tx, userId, 'skip-locked')).toBeNull();
@@ -120,7 +114,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
       .fn()
       .mockResolvedValueOnce([{ role: 'ATHLETE' }])
       .mockResolvedValueOnce([{ role: 'ADMIN' }]);
-    const tx = { $queryRaw: txQuery } as unknown as Prisma.TransactionClient;
+    const tx = { $queryRaw: txQuery };
     for (const invalid of [
       [],
       ['admin.unknown'],
@@ -156,7 +150,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
     );
     expect(
       await service.hasCurrentPermissionsForWrite(
-        { $queryRaw: query } as unknown as Prisma.TransactionClient,
+        { $queryRaw: query },
         userId,
         ['admin.console.read'],
         'skip-locked',
@@ -168,7 +162,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
     );
     await expect(
       service.hasCurrentPermissionsForWrite(
-        { $queryRaw: vi.fn().mockRejectedValue(failure) } as unknown as Prisma.TransactionClient,
+        { $queryRaw: vi.fn().mockRejectedValue(failure) },
         userId,
         ['admin.console.read'],
       ),
@@ -181,10 +175,7 @@ describe('persisted membership reader and diagnostic shadow', () => {
     } as unknown as PrismaService);
     await expect(repo.findCurrentSnapshot(userId)).rejects.toBe(failure);
     await expect(
-      repo.findCurrentRoleForWrite(
-        { $queryRaw: vi.fn().mockRejectedValue(failure) } as unknown as Prisma.TransactionClient,
-        userId,
-      ),
+      repo.findCurrentRoleForWrite({ $queryRaw: vi.fn().mockRejectedValue(failure) }, userId),
     ).rejects.toBe(failure);
   });
 });

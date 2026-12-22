@@ -2,6 +2,17 @@ import type { Prisma } from '#prisma/client';
 import type { AccountCapabilities } from '../policies/account-capabilities.policy.js';
 
 /**
+ * Only the locked capability reads are exposed here. The connection lifecycle exclusions
+ * reject a root client at the type boundary; the caller still owns
+ * the interactive transaction and must pass its actual transaction client.
+ */
+export type AccountCapabilityTransaction = Pick<Prisma.TransactionClient, '$queryRaw'> & {
+  readonly trainerProfile: Pick<Prisma.TransactionClient['trainerProfile'], 'findUnique'>;
+  readonly $connect?: never;
+  readonly $disconnect?: never;
+};
+
+/**
  * Current ordinary/legacy capability projection, not session authentication
  * or persisted staff permission authority. The admin boolean is the legacy
  * exclusive role marker; membership changes must not alter this projection.
@@ -11,7 +22,7 @@ import type { AccountCapabilities } from '../policies/account-capabilities.polic
 export interface AccountCapabilitiesReader {
   getAccountCapabilities(userId: string): Promise<AccountCapabilities>;
   getAccountCapabilitiesForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AccountCapabilityTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ): Promise<AccountCapabilities>;
@@ -24,7 +35,7 @@ export interface AccountCapabilityChecks extends AccountCapabilitiesReader {
 
 /** Checks trainer approval while holding the caller's transaction locks. */
 export interface TrainerCapabilityWriteCheck {
-  assertTrainerCapabilityForWrite(tx: Prisma.TransactionClient, userId: string): Promise<void>;
+  assertTrainerCapabilityForWrite(tx: AccountCapabilityTransaction, userId: string): Promise<void>;
 }
 
 export const ACCOUNT_CAPABILITIES_READER = Symbol('ACCOUNT_CAPABILITIES_READER');

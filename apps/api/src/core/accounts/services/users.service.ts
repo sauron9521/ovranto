@@ -1,5 +1,4 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '#prisma/client';
 
 import { AvatarService } from '../avatar/avatar.service.js';
 import type { UpdateMyProfileDto } from '../dto/update-my-profile.dto.js';
@@ -10,6 +9,7 @@ import { UsersRepository } from '../repositories/users.repository.js';
 import { deriveAccountCapabilities } from '../policies/account-capabilities.policy.js';
 import type {
   AccountCapabilityChecks,
+  AccountCapabilityTransaction,
   TrainerCapabilityWriteCheck,
 } from '../types/account-capabilities.contract.js';
 
@@ -32,7 +32,7 @@ export class UsersService implements AccountCapabilityChecks, TrainerCapabilityW
    * revocation and the guarded write are serialized. Reuse the SAME capability
    * derivation as the normal read facade, never a duplicated SQL role rule.
    */
-  async assertTrainerCapabilityForWrite(tx: Prisma.TransactionClient, userId: string) {
+  async assertTrainerCapabilityForWrite(tx: AccountCapabilityTransaction, userId: string) {
     const account = await this.usersRepository.findCapabilitySnapshotForWrite(tx, userId);
     if (!account || !deriveAccountCapabilities(account).trainer) {
       throw new ForbiddenException('Only active trainers can modify training programs');
@@ -41,7 +41,7 @@ export class UsersService implements AccountCapabilityChecks, TrainerCapabilityW
 
   /** A held User/Profile row-lock snapshot for a caller's write transaction. */
   async getAccountCapabilitiesForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AccountCapabilityTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ) {
