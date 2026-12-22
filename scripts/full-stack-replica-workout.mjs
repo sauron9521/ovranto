@@ -18,10 +18,11 @@ export async function runReplicaWorkoutProbe(request, assert, addresses, fixture
     });
   }
   // Synthetic credentials and cookies remain inside the disposable client.
-  const registration = await send(bases[0], '/auth/register', {
+  const credentials = {
     email: 'replica-' + fixture.key + '@example.test',
     password: 'RehearsalOnly123!',
-  });
+  };
+  const registration = await send(bases[0], '/auth/register', credentials);
   assert.equal(registration.status, 201, 'Registration failed');
   const cookies = registration.headers
     .getSetCookie()
@@ -56,6 +57,18 @@ export async function runReplicaWorkoutProbe(request, assert, addresses, fixture
     assert.equal((await read.json()).id, first.id);
   }
 
+  // Rotate a refresh token on the other API before revoking the family.
+  const issued = await send(bases[0], '/auth/token', credentials);
+  assert.equal(issued.status, 200, 'Token issue failed');
+  const initial = await issued.json();
+  assert.ok(initial.refreshToken, 'Missing refresh token');
+  const rotated = await send(bases[1], '/auth/token/refresh', {
+    refreshToken: initial.refreshToken,
+  });
+  assert.equal(rotated.status, 200, 'Cross-replica refresh failed');
+  const replacement = await rotated.json();
+  assert.ok(replacement.refreshToken && replacement.refreshToken !== initial.refreshToken);
+
   // Revoke on one API and verify the same persisted session on both.
   for (const base of bases) {
     assert.equal(
@@ -74,6 +87,11 @@ export async function runReplicaWorkoutProbe(request, assert, addresses, fixture
       (await send(base, '/users/me', undefined, { cookie: cookies })).status,
       401,
       'Revoked session must be rejected by both replicas',
+    );
+    assert.equal(
+      (await send(base, '/auth/token/refresh', { refreshToken: replacement.refreshToken })).status,
+      401,
+      'Revoked refresh token must be rejected by both replicas',
     );
   }
 }
