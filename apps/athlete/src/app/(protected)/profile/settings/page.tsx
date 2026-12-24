@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -16,6 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AppSettingsPage() {
   const t = await getTranslations('web.profile');
+  const privacy = await getTranslations('web.privacyCenter');
   const session = await verifyServerSession((await headers()).get('cookie') ?? '');
   if (session.kind === 'unauthenticated') redirect('/login');
   if (session.kind !== 'authenticated') {
@@ -27,6 +29,11 @@ export default async function AppSettingsPage() {
   }
   return (
     <WorkoutPreferencesSettings key={session.user.id} accountId={session.user.id}>
+      <section className="rounded-2xl border bg-card p-5 sm:p-6">
+        <Link className="font-medium underline" href="/profile/settings/privacy">
+          {privacy('title')}
+        </Link>
+      </section>
       <NotificationSettingsPanel accountId={session.user.id} />
     </WorkoutPreferencesSettings>
   );
