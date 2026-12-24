@@ -673,7 +673,7 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
       });
       try {
         await expect(intake.submit(actor, input)).rejects.toMatchObject({
-          status: 403,
+          status: change === 'suspension' ? 401 : 403,
         });
         expect(changed).toBe(true);
       } finally {
