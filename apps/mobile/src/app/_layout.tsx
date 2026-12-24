@@ -66,6 +66,13 @@ function Navigation() {
         </Stack.Protected>
         <Stack.Protected guard={hasAthleteAccess(capabilities)}>
           <Stack.Screen
+            name="profile/privacy"
+            options={{
+              headerShown: true,
+              title: intl.formatMessage({ id: 'web.privacyCenter.title' }),
+            }}
+          />
+          <Stack.Screen
             name="profile/measurements"
             options={{
               headerShown: true,

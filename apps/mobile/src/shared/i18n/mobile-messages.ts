@@ -74,6 +74,10 @@ export function getMobileAuthErrorMessageId(code: string): string {
 }
 
 const navigationMessages = {
+  'mobile.privacy.dataDescription': {
+    uk: 'Переглядайте історію тренувань та доступний експорт вимірювань. Керування доступом тренерів доступне в Athlete Web. Повний експорт акаунта й виконання видалення потребують окремого захищеного процесу.',
+    en: 'Review workout history and available measurement exports. Manage trainer access in Athlete Web. Full account export and deletion fulfillment require a separate protected process.',
+  },
   'mobile.draft.submission-pending': {
     uk: 'Результат надсилання не підтверджено. Відновіть чернетку та повторіть той самий запит.',
     en: 'Submission is unconfirmed. Restore the draft and retry the same request.',
