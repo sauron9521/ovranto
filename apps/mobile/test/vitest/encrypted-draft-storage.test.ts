@@ -33,9 +33,23 @@ vi.mock('expo-secure-store', () => ({
   setItemAsync: mocks.writeMarker,
   deleteItemAsync: mocks.deleteMarker,
 }));
-vi.mock('expo-file-system/legacy', () => ({
-  getInfoAsync: mocks.stat,
-  deleteAsync: mocks.deleteFile,
+vi.mock('expo-file-system', () => ({
+  File: class {
+    private readonly uri: string;
+
+    constructor(uri: string) {
+      this.uri = uri;
+      if (mocks.stat(this.uri).isDirectory) throw new Error('path-is-directory');
+    }
+
+    get exists() {
+      return mocks.stat(this.uri).exists;
+    }
+
+    delete() {
+      mocks.deleteFile(this.uri);
+    }
+  },
 }));
 vi.mock('expo-sqlite', () => ({
   defaultDatabaseDirectory: '/private/SQLite',
@@ -71,11 +85,11 @@ beforeEach(() => {
   mocks.deleteMarker.mockImplementation(async () => {
     marker = null;
   });
-  mocks.stat.mockImplementation(async (path: string) => ({
+  mocks.stat.mockImplementation((path: string) => ({
     exists: files.has(path),
     isDirectory: false,
   }));
-  mocks.deleteFile.mockImplementation(async (path: string) => {
+  mocks.deleteFile.mockImplementation((path: string) => {
     files.delete(path);
     if (path === uri) {
       row = null;
@@ -240,7 +254,9 @@ describe('encrypted offline draft native adapter (mocked native modules)', () =>
     await storage.write(ownerA, draft());
     files.add(uri + '-wal');
     files.add(uri + '-shm');
-    mocks.deleteFile.mockRejectedValueOnce(new Error('private path'));
+    mocks.deleteFile.mockImplementationOnce(() => {
+      throw new Error('private path');
+    });
     await expect(storage.prepareVerifiedOwner(ownerB)).rejects.toThrow(
       'encrypted-draft-storage-unavailable',
     );
@@ -255,6 +271,16 @@ describe('encrypted offline draft native adapter (mocked native modules)', () =>
     expect(JSON.parse(marker!).ownerId).toBe(ownerB);
   });
 
+  it('fails closed if a database path is a directory', async () => {
+    mocks.stat.mockReturnValueOnce({ exists: true, isDirectory: true });
+    const storage = await restart();
+    await expect(storage.prepareVerifiedOwner(ownerA)).rejects.toThrow(
+      'encrypted-draft-storage-unavailable',
+    );
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+    expect(mocks.writeMarker).not.toHaveBeenCalled();
+  });
+
   it('supports cold-start logout cleanup without loading or decrypting drafts', async () => {
     const storage = await restart();
     await storage.prepareVerifiedOwner(ownerA);
@@ -263,6 +289,7 @@ describe('encrypted offline draft native adapter (mocked native modules)', () =>
     const reopened = await restart();
     mocks.open.mockClear();
     await reopened.purgePersistedOwner();
+    expect(mocks.deleteFile.mock.calls.map(([path]) => path)).toEqual([uri, uri + '-journal']);
     expect(files.size).toBe(0);
     expect(marker).toBeNull();
     expect(mocks.open).not.toHaveBeenCalled();
