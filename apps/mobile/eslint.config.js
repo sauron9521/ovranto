@@ -22,7 +22,8 @@ module.exports = defineConfig([
           message: legacyFileSystem.message,
         },
         {
-          selector: "CallExpression[callee.name='require'][arguments.0.value='expo-file-system/legacy']",
+          selector:
+            "CallExpression[callee.name='require'][arguments.0.value='expo-file-system/legacy']",
           message: legacyFileSystem.message,
         },
       ],

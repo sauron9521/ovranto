@@ -67,7 +67,10 @@ test('Mobile ESLint rejects legacy FileSystem imports in feature and shared code
       ["require('expo-file-system/legacy');", 'no-restricted-syntax'],
     ]) {
       const [result] = await eslint.lintText(source, { filePath });
-      assert.ok(result.messages.some((message) => message.ruleId === rule), source);
+      assert.ok(
+        result.messages.some((message) => message.ruleId === rule),
+        source,
+      );
     }
     const [allowed] = await eslint.lintText("import { File } from 'expo-file-system';", {
       filePath,
