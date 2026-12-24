@@ -222,6 +222,7 @@ export function useWorkoutSetMutation(workoutId: string) {
     isPending: mutation.isPending,
     isError: mutation.isError,
     error: mutation.error,
+    reset: mutation.reset,
     async mutateAsync(input: Input) {
       const updated = await mutation.mutateAsync({
         ...input,
