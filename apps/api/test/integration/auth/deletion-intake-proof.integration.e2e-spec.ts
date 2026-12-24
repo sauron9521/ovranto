@@ -466,6 +466,35 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     20_000,
   );
 
+  it.each(['before receipt', 'after receipt'] as const)(
+    'rolls back the TOTP claim and permits retry on failure %s',
+    async (failurePoint) => {
+      const { actor, input, proof, intake, receipts, factor } = await fixture();
+      const before = await factor();
+      const failure = new Error('Synthetic receipt storage failure');
+      let reached = false;
+
+      await expect(
+        proof.execute(actor, input, async (tx, id) => {
+          reached = true;
+          if (failurePoint === 'after receipt') await recordDeletionReceipt(tx, id);
+          throw failure;
+        }),
+      ).rejects.toBe(failure);
+
+      expect(reached).toBe(true);
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+
+      await expect(intake.submit(actor, input)).resolves.toMatchObject({
+        request: { status: 'REQUESTED' },
+      });
+      expect(await receipts()).toHaveLength(1);
+      expect(await factor()).not.toEqual(before);
+    },
+    20_000,
+  );
+
   it('holds the exact session through the receipt write without extending activity', async () => {
     const { actor, input, proof, issuedAt } = await fixture();
     const probe = () => db.$queryRaw<Array<{ id: string }>>`
