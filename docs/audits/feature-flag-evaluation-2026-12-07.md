@@ -41,9 +41,90 @@ For FF02 propose exactly one Boolean release flag, `release-preview-panel`, for 
 - For this optional pilot: false on missing/wrong-type/uninitialized/error/expired configuration. Propose testing a maximum 60-second age from last verified definition refresh; if freshness cannot be established using supported provider behavior, fail closed rather than claim freshness from a successful evaluation. Keep 60 seconds as an experiment target, not an SLO. No last-known-good true for permission decisions. Verify disable propagation including idle replica, network outage and stale provider.
 - Distinct Dev/Staging/Prod configuration; no cross-environment fallback. No write credentials in evaluator. Admin mutation belongs to FF04 with scoped RBAC, step-up MFA, concurrency checks, actor/reason/audit, partial-failure reconciliation and owner GO. No remote switches for security, billing, consent or protected infrastructure gates.
 
+## FF01 follow-up — isolated SDK evidence, 2026-12-24
+
+This supplements the historical inventory above. No OVRANTO dependency,
+runtime configuration, flag, or deployment was changed.
+
+| Package                   | Version | License       | Compatibility evidence                                                          |
+| ------------------------- | ------- | ------------- | ------------------------------------------------------------------------------- |
+| `@openfeature/server-sdk` | 1.23.0  | Apache-2.0    | Node >=20; peer `@openfeature/core` ^1.12.0                                     |
+| `@openfeature/core`       | 1.12.0  | Apache-2.0    | Resolved peer for the server SDK                                                |
+| `@cloudflare/flagship`    | 0.7.1   | Apache-2.0    | Optional server SDK peer ^1.20.2; web SDK not needed for this server-only probe |
+| `lru-cache`               | 11.6.6  | BlueOak-1.0.0 | Transitive dependency; Node 20 or >=22                                          |
+
+An isolated npm install with lifecycle scripts disabled and Node 24.24.0
+resolved the versions above. `npm audit --json` reported zero findings in
+that temporary tree at the time of the check. This is a point-in-time
+registry result and does not replace the repository's frozen pnpm audit.
+
+The Node probe imported the Cloudflare server entrypoint and exercised the
+OpenFeature typed in-memory provider. Concurrent synthetic contexts returned
+separate values; missing and wrong-type flags returned the false default.
+It did not instantiate a live Cloudflare provider, exercise Nest DI, verify
+remote refresh or outage behavior, or measure two replicas. No credentials,
+account, pricing agreement or provider activation were used.
+
+Reproduce in a disposable directory with the following pinned install, then
+save the probe as `probe.mjs` in that directory and run `node probe.mjs`.
+
+```sh
+mkdir -p /tmp/ovranto-ff01
+npm install --prefix /tmp/ovranto-ff01 --ignore-scripts --no-fund --no-audit \
+  @openfeature/server-sdk@1.23.0 @openfeature/core@1.12.0 @cloudflare/flagship@0.7.1
+cd /tmp/ovranto-ff01
+npm audit --json
+```
+
+```js
+import assert from 'node:assert/strict';
+import { OpenFeature, TypedInMemoryProvider } from '@openfeature/server-sdk';
+import { FlagshipServerProvider } from '@cloudflare/flagship/server';
+
+assert.equal(typeof FlagshipServerProvider, 'function');
+OpenFeature.setLogger({ debug() {}, info() {}, warn() {}, error() {} });
+await OpenFeature.setProviderAndWait(
+  new TypedInMemoryProvider({
+    'release-preview-panel': {
+      variants: { on: true, off: false },
+      defaultVariant: 'off',
+      disabled: false,
+      contextEvaluator: (ctx) => (ctx?.targetingKey === 'synthetic-a' ? 'on' : 'off'),
+    },
+    'wrong-type': { variants: { value: 'text' }, defaultVariant: 'value', disabled: false },
+  }),
+);
+const client = OpenFeature.getClient();
+const values = await Promise.all([
+  client.getBooleanValue('release-preview-panel', false, { targetingKey: 'synthetic-a' }),
+  client.getBooleanValue('release-preview-panel', false, { targetingKey: 'synthetic-b' }),
+  client.getBooleanValue('release-preview-panel', false),
+  client.getBooleanValue('missing', false),
+  client.getBooleanValue('wrong-type', false),
+]);
+assert.deepEqual(values, [true, false, false, false, false]);
+await OpenFeature.close();
+console.log('FF01 local SDK probe passed');
+```
+
+### Remaining decision
+
+The [OpenFeature Node SDK](https://openfeature.dev/docs/reference/sdks/server/javascript/)
+and [Flagship server SDK](https://developers.cloudflare.com/flagship/sdk/server-provider/)
+document the server interfaces. Cloudflare still labels Flagship Beta in
+its [overview](https://developers.cloudflare.com/flagship/). The documented
+HTTP and local-evaluation modes require a separately authorized staging
+account to verify actual availability, cost, freshness, propagation and
+failure behavior. Keep existing operational gates unchanged. FF02 and any
+provider purchase or live activation remain subject to owner review.
+
 ## Acceptance and handoff
 
-FF01 still needs the exact dependency/peer/advisory/license review and an isolated provider spike including price and availability. FF02 may proceed only as a separate approved implementation with a local provider fixture first, then a separately authorized staging account/app. Prove typed defaults, malformed/unknown flags, invalid configuration, cold start, outage/recovery, stable cohort membership, two independent replicas, concurrent context isolation, expired snapshots and bounded propagation. Measure evaluation p95/p99, API latency/errors, refresh failures, CPU/RSS, requests and costs; no unbounded labels or personal data. Verify no authorization bypass or silent feature enablement. Define rollback to local safe default without a database migration.
+The FF01 follow-up above records isolated dependency and local SDK checks.
+Live provider availability, pricing, privacy and operational behavior still
+need an authorized staging evaluation and owner decision. FF02 may proceed
+only as a separate approved implementation with a local provider fixture
+first, then a separately authorized staging account/app. Prove typed defaults, malformed/unknown flags, invalid configuration, cold start, outage/recovery, stable cohort membership, two independent replicas, concurrent context isolation, expired snapshots and bounded propagation. Measure evaluation p95/p99, API latency/errors, refresh failures, CPU/RSS, requests and costs; no unbounded labels or personal data. Verify no authorization bypass or silent feature enablement. Define rollback to local safe default without a database migration.
 
 Local baseline checks: frozen offline install, generated Prisma Client, 68 API tests (environment validation, account capabilities, Admin membership shadow) and 85 Website contract/component tests passed. Initial API run preceded Prisma generation; rerun after generation passed. These are existing regression suites, not OpenFeature runtime tests. No dependency installation for the provider, no live account/staging evaluation, no browser E2E or production rollout.
 
