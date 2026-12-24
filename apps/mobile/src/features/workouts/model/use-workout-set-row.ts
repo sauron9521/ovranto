@@ -100,13 +100,6 @@ export function useWorkoutSetRow({
   const writingBlocked = reconciling || uncertainWriteUnverified || actionBlocked || reviewRequired;
 
   useEffect(() => {
-    // Preserve entered values and their original revision until the user reviews.
-    if (!staleForm || isDirty || editing || mutation.isError || submitting !== null) return;
-    setFormBase({ id: visibleSet.id, revision: visibleSet.revision });
-    reset(workoutSetDefaults(visibleSet));
-  }, [staleForm, isDirty, editing, mutation.isError, submitting, visibleSet, reset]);
-
-  useEffect(() => {
     if (retryAt === null) return;
     const timeout = setTimeout(() => setRetryAt(null), Math.max(0, retryAt - Date.now()));
     return () => clearTimeout(timeout);
