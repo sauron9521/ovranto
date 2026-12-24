@@ -28,7 +28,7 @@ export const subjectExportModelCoverage = {
   EmailToken: 'excluded-secret-or-internal',
   Equipment: 'reference-catalog',
   EquipmentTranslation: 'reference-catalog',
-  Exercise: 'pending-content-rights',
+  Exercise: 'projected',
   ExerciseAthleteAssignment: 'pending-protected-inventory',
   ExerciseEquipment: 'reference-catalog',
   ExerciseMuscleGroup: 'reference-catalog',
@@ -49,21 +49,21 @@ export const subjectExportModelCoverage = {
   RefreshToken: 'excluded-secret-or-internal',
   RefreshTokenFamily: 'excluded-secret-or-internal',
   Session: 'excluded-secret-or-internal',
-  TemplateFolder: 'pending-content-rights',
-  TrainerApplication: 'pending-protected-inventory',
+  TemplateFolder: 'projected',
+  TrainerApplication: 'projected',
   TrainerAthleteRelationship: 'projected',
-  TrainerProfile: 'pending-protected-inventory',
-  TrainingProgram: 'pending-content-rights',
+  TrainerProfile: 'projected',
+  TrainingProgram: 'projected',
   TrainingProgramAssignment: 'projected',
   TrainingProgramExercise: 'pending-content-rights',
   TrainingProgramSet: 'pending-content-rights',
-  TrainingProgramVersion: 'pending-content-rights',
+  TrainingProgramVersion: 'projected',
   TrainingProgramWorkout: 'pending-content-rights',
   User: 'projected',
   Workout: 'projected',
   WorkoutExercise: 'projected',
   WorkoutSet: 'projected',
-  WorkoutTemplate: 'pending-content-rights',
+  WorkoutTemplate: 'projected',
   WorkoutTemplateApplication: 'pending-protected-inventory',
   WorkoutTemplateExercise: 'pending-content-rights',
   WorkoutTemplateSet: 'pending-content-rights',
@@ -185,6 +185,16 @@ export async function collectSyntheticSubjectExport(identity: unknown): Promise<
                 birthday: true,
                 heightCm: true,
                 weightKg: true,
+                createdAt: true,
+                updatedAt: true,
+              },
+            },
+            trainerProfile: {
+              select: {
+                id: true,
+                isActive: true,
+                approvedAt: true,
+                revokedAt: true,
                 createdAt: true,
                 updatedAt: true,
               },
@@ -336,11 +346,104 @@ export async function collectSyntheticSubjectExport(identity: unknown): Promise<
           }),
         );
 
+        // The trainer facet is additive to the ordinary ATHLETE account. Its
+        // presence or state never expands this subject's access to a roster.
+        const trainerApplications = bounded(
+          await tx.trainerApplication.findMany({
+            where: { userId: id },
+            orderBy: { id: 'asc' },
+            take,
+            select: {
+              id: true,
+              status: true,
+              reviewedAt: true,
+              revokedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+        // Owner-only library metadata, not content or shared/assigned access.
+        // Include historical/archived ownership even if the trainer facet was
+        // revoked. Never traverse an exercise copy's source, template share,
+        // assigned version, athlete roster or nested prescription.
+        const ownedExercises = bounded(
+          await tx.exercise.findMany({
+            where: { createdById: id, source: { in: ['ATHLETE_CUSTOM', 'TRAINER_CUSTOM'] } },
+            orderBy: { id: 'asc' },
+            take,
+            select: {
+              id: true,
+              source: true,
+              visibility: true,
+              exerciseType: true,
+              isArchived: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+        const ownedTemplateFolders = bounded(
+          await tx.templateFolder.findMany({
+            where: { ownerId: id },
+            orderBy: { id: 'asc' },
+            take,
+            select: {
+              id: true,
+              sortOrder: true,
+              archivedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+        const ownedWorkoutTemplates = bounded(
+          await tx.workoutTemplate.findMany({
+            where: { ownerId: id },
+            orderBy: { id: 'asc' },
+            take,
+            select: {
+              id: true,
+              folderId: true,
+              sortOrder: true,
+              archivedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+        const ownedPrograms = bounded(
+          await tx.trainingProgram.findMany({
+            where: { trainerId: id },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, status: true, createdAt: true, updatedAt: true },
+          }),
+        );
+        const ownedProgramVersions = bounded(
+          await tx.trainingProgramVersion.findMany({
+            where: { program: { trainerId: id } },
+            orderBy: [{ programId: 'asc' }, { version: 'asc' }],
+            take,
+            select: {
+              id: true,
+              programId: true,
+              version: true,
+              status: true,
+              publishedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+        );
+
         // Independently fence foreign or inconsistent links even if they exist in the DB.
         const relationshipIds = new Set(relationships.map((row) => row.id));
         const assignmentIds = new Set(assignments.map((row) => row.id));
         const workoutIds = new Set(workouts.map((row) => row.id));
         const exerciseIds = new Set(workoutExercises.map((row) => row.id));
+        const folderIds = new Set(ownedTemplateFolders.map((row) => row.id));
+        const programIds = new Set(ownedPrograms.map((row) => row.id));
         if (
           assignments.some((row) => !relationshipIds.has(row.trainerAthleteId)) ||
           workouts.some(
@@ -348,7 +451,11 @@ export async function collectSyntheticSubjectExport(identity: unknown): Promise<
               row.programAssignmentId !== null && !assignmentIds.has(row.programAssignmentId),
           ) ||
           workoutExercises.some((row) => !workoutIds.has(row.workoutId)) ||
-          workoutSets.some((row) => !exerciseIds.has(row.workoutExerciseId))
+          workoutSets.some((row) => !exerciseIds.has(row.workoutExerciseId)) ||
+          ownedWorkoutTemplates.some(
+            (row) => row.folderId !== null && !folderIds.has(row.folderId),
+          ) ||
+          ownedProgramVersions.some((row) => !programIds.has(row.programId))
         )
           stop('scope-integrity');
 
@@ -361,10 +468,16 @@ export async function collectSyntheticSubjectExport(identity: unknown): Promise<
           workoutSets,
           notificationPreferences,
           notifications,
+          trainerApplications,
+          ownedExercises,
+          ownedTemplateFolders,
+          ownedWorkoutTemplates,
+          ownedPrograms,
+          ownedProgramVersions,
         };
         const json = JSON.stringify({
           format: 'ovranto-synthetic-subject-export-candidate',
-          version: 1,
+          version: 2,
           complete: false,
           snapshotAt: snapshot.capturedAt,
           coverage: subjectExportModelCoverage,

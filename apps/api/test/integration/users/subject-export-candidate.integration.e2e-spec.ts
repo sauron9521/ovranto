@@ -15,6 +15,9 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
   let prisma: PrismaClient;
   const userIds: string[] = [];
   const exerciseIds: string[] = [];
+  const ownedExerciseIds: string[] = [];
+  const templateIds: string[] = [];
+  const folderIds: string[] = [];
   const programIds: string[] = [];
   const versionIds: string[] = [];
   const relationshipIds: string[] = [];
@@ -128,6 +131,86 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
       select: { id: true },
     });
     exerciseIds.push(exercise.id);
+    const revoked = label === 'second';
+    const trainerProfile = await prisma.trainerProfile.create({
+      data: {
+        userId: subject.id,
+        bio: `omitted-bio-${marker}`,
+        isActive: !revoked,
+        approvedAt: stamp,
+        approvedById: trainer.id,
+        ...(revoked ? { revokedAt: stamp, revokedById: trainer.id } : {}),
+      },
+      select: { id: true },
+    });
+    const application = await prisma.trainerApplication.create({
+      data: {
+        userId: subject.id,
+        status: revoked ? 'REVOKED' : 'APPROVED',
+        applicantNote: `omitted-applicant-note-${marker}`,
+        reviewerId: trainer.id,
+        reviewedAt: stamp,
+        reviewReason: `omitted-review-reason-${marker}`,
+        ...(revoked
+          ? { revokedAt: stamp, revokedById: trainer.id, revokeReason: `omitted-revoke-${marker}` }
+          : {}),
+      },
+      select: { id: true },
+    });
+    const ownedExercise = await prisma.exercise.create({
+      data: {
+        createdById: subject.id,
+        name: `omitted-owned-exercise-name-${marker}`,
+        description: `omitted-exercise-description-${marker}`,
+        instructions: `omitted-exercise-instructions-${marker}`,
+        source: revoked ? 'ATHLETE_CUSTOM' : 'TRAINER_CUSTOM',
+        visibility: 'PRIVATE',
+        isArchived: revoked,
+        // The source of this copy is a separate, foreign-owned exercise.
+        ...(revoked ? { copiedFromExerciseId: exercise.id } : {}),
+      },
+      select: { id: true },
+    });
+    ownedExerciseIds.push(ownedExercise.id);
+    const folder = await prisma.templateFolder.create({
+      data: {
+        ownerId: subject.id,
+        name: `omitted-folder-name-${marker}`,
+        sortOrder: 0,
+        archivedAt: revoked ? stamp : null,
+      },
+      select: { id: true },
+    });
+    folderIds.push(folder.id);
+    const template = await prisma.workoutTemplate.create({
+      data: {
+        ownerId: subject.id,
+        folderId: folder.id,
+        title: `omitted-template-title-${marker}`,
+        notes: `omitted-template-notes-${marker}`,
+        sortOrder: 0,
+        archivedAt: revoked ? stamp : null,
+      },
+      select: { id: true },
+    });
+    templateIds.push(template.id);
+    const ownedProgram = await prisma.trainingProgram.create({
+      data: { trainerId: subject.id, status: revoked ? 'ARCHIVED' : 'PUBLISHED' },
+      select: { id: true },
+    });
+    programIds.push(ownedProgram.id);
+    const ownedVersion = await prisma.trainingProgramVersion.create({
+      data: {
+        programId: ownedProgram.id,
+        version: 1,
+        status: 'PUBLISHED',
+        publishedAt: stamp,
+        title: `omitted-owned-version-title-${marker}`,
+        description: `omitted-owned-version-description-${marker}`,
+      },
+      select: { id: true },
+    });
+    versionIds.push(ownedVersion.id);
     const workout = await prisma.workout.create({
       data: {
         // Second athlete's workout was created by the first subject. A
@@ -215,6 +298,17 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
       workout,
       measurement,
       notification,
+      exercise,
+      program,
+      version,
+      trainerProfile,
+      application,
+      ownedExercise,
+      folder,
+      template,
+      ownedProgram,
+      ownedVersion,
+      revoked,
       marker,
     };
   }
@@ -240,7 +334,12 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
       await prisma.trainerAthleteRelationship.deleteMany({
         where: { id: { in: relationshipIds } },
       });
+      await prisma.workoutTemplate.deleteMany({ where: { id: { in: templateIds } } });
+      await prisma.templateFolder.deleteMany({ where: { id: { in: folderIds } } });
+      await prisma.exercise.deleteMany({ where: { id: { in: ownedExerciseIds } } });
       await prisma.exercise.deleteMany({ where: { id: { in: exerciseIds } } });
+      await prisma.trainerApplication.deleteMany({ where: { userId: { in: userIds } } });
+      await prisma.trainerProfile.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.profile.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     } finally {
@@ -294,7 +393,7 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
       const parsed: unknown = JSON.parse(json);
       expect(parsed).toMatchObject({
         format: 'ovranto-synthetic-subject-export-candidate',
-        version: 1,
+        version: 2,
         complete: false,
         snapshotAt: expect.any(String),
         account: {
@@ -305,6 +404,12 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
             displayName: `profile-${own.marker}`,
             weightKg: '73.45',
             birthday: '1994-03-16T00:00:00.000Z',
+          },
+          trainerProfile: {
+            id: own.trainerProfile.id,
+            isActive: !own.revoked,
+            approvedAt: stamp.toISOString(),
+            revokedAt: own.revoked ? stamp.toISOString() : null,
           },
           accountDeletionRequest: { requestedAt: stamp.toISOString() },
           notificationSettings: { quietHoursEnabled: true },
@@ -318,6 +423,12 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
           workoutSets: 1,
           notificationPreferences: 1,
           notifications: 1,
+          trainerApplications: 1,
+          ownedExercises: 1,
+          ownedTemplateFolders: 1,
+          ownedWorkoutTemplates: 1,
+          ownedPrograms: 1,
+          ownedProgramVersions: 1,
         },
         measurements: [
           { id: own.measurement.id, weightKg: weight, measuredAt: stamp.toISOString() },
@@ -343,6 +454,43 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
           { category: 'WORKOUT', channel: 'LOCAL_REMINDER', enabled: true },
         ],
         notifications: [{ id: own.notification.id, type: 'workout.synthetic' }],
+        trainerApplications: [
+          {
+            id: own.application.id,
+            status: own.revoked ? 'REVOKED' : 'APPROVED',
+            reviewedAt: stamp.toISOString(),
+            revokedAt: own.revoked ? stamp.toISOString() : null,
+          },
+        ],
+        ownedExercises: [
+          {
+            id: own.ownedExercise.id,
+            source: own.revoked ? 'ATHLETE_CUSTOM' : 'TRAINER_CUSTOM',
+            isArchived: own.revoked,
+          },
+        ],
+        ownedTemplateFolders: [
+          { id: own.folder.id, archivedAt: own.revoked ? stamp.toISOString() : null },
+        ],
+        ownedWorkoutTemplates: [
+          {
+            id: own.template.id,
+            folderId: own.folder.id,
+            archivedAt: own.revoked ? stamp.toISOString() : null,
+          },
+        ],
+        ownedPrograms: [
+          { id: own.ownedProgram.id, status: own.revoked ? 'ARCHIVED' : 'PUBLISHED' },
+        ],
+        ownedProgramVersions: [
+          {
+            id: own.ownedVersion.id,
+            programId: own.ownedProgram.id,
+            version: 1,
+            status: 'PUBLISHED',
+            publishedAt: stamp.toISOString(),
+          },
+        ],
       });
       for (const secret of [
         foreign.marker,
@@ -352,6 +500,16 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
         foreign.assignment.id,
         foreign.measurement.id,
         foreign.notification.id,
+        foreign.trainerProfile.id,
+        foreign.application.id,
+        foreign.ownedExercise.id,
+        foreign.folder.id,
+        foreign.template.id,
+        foreign.ownedProgram.id,
+        foreign.ownedVersion.id,
+        own.exercise.id,
+        own.program.id,
+        own.version.id,
         own.trainer.id,
         own.trainer.email,
         `credential-${own.marker}`,
@@ -371,10 +529,173 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
         'plannedWeightKg',
         'resourceId',
         'eventId',
+        'approvedById',
+        'revokedById',
+        'reviewerId',
+        'applicantNote',
+        'reviewReason',
+        'revokeReason',
+        'copiedFromExerciseId',
+        'omitted-',
       ])
         expect(json).not.toContain(secret);
     }
     expect(await prisma.workout.count({ where: { id: { in: workoutIds } } })).toBe(2);
+  });
+
+  it('does not export shared or assigned library content or a trainer roster', async () => {
+    const relationship = await prisma.trainerAthleteRelationship.create({
+      data: {
+        trainerId: first.subject.id,
+        athleteId: second.subject.id,
+        initiatedById: first.subject.id,
+        status: 'ACTIVE',
+        respondedAt: stamp,
+      },
+      select: { id: true },
+    });
+    try {
+      const assignment = await prisma.trainingProgramAssignment.create({
+        data: {
+          versionId: first.ownedVersion.id,
+          trainerAthleteId: relationship.id,
+          athleteId: second.subject.id,
+          assignedById: first.subject.id,
+        },
+        select: { id: true },
+      });
+      try {
+        const share = await prisma.workoutTemplateShare.create({
+          data: {
+            templateId: first.template.id,
+            relationshipId: relationship.id,
+            trainerId: first.subject.id,
+            athleteId: second.subject.id,
+            revision: 'a'.repeat(64),
+          },
+          select: { id: true },
+        });
+        try {
+          const exerciseAssignment = await prisma.exerciseAthleteAssignment.create({
+            data: {
+              exerciseId: first.ownedExercise.id,
+              athleteId: second.subject.id,
+              assignedById: first.subject.id,
+            },
+            select: { id: true },
+          });
+          try {
+            const trainerJson = await collectSyntheticSubjectExport(first.subject);
+            const athleteJson = await collectSyntheticSubjectExport(second.subject);
+            for (const foreignRef of [
+              relationship.id,
+              assignment.id,
+              share.id,
+              exerciseAssignment.id,
+              second.subject.id,
+              second.workout.id,
+            ])
+              expect(trainerJson).not.toContain(foreignRef);
+            for (const foreignRef of [
+              first.subject.id,
+              first.ownedExercise.id,
+              first.template.id,
+              first.folder.id,
+              first.ownedProgram.id,
+              first.ownedVersion.id,
+              share.id,
+              exerciseAssignment.id,
+            ])
+              expect(athleteJson).not.toContain(foreignRef);
+            expect(JSON.parse(athleteJson)).toMatchObject({
+              counts: { relationships: 2, assignments: 2, ownedWorkoutTemplates: 1 },
+              relationships: expect.arrayContaining([
+                {
+                  id: relationship.id,
+                  status: 'ACTIVE',
+                  respondedAt: stamp.toISOString(),
+                  endedAt: null,
+                  createdAt: expect.any(String),
+                  updatedAt: expect.any(String),
+                },
+              ]),
+              assignments: expect.arrayContaining([
+                expect.objectContaining({ id: assignment.id, trainerAthleteId: relationship.id }),
+              ]),
+            });
+          } finally {
+            await prisma.exerciseAthleteAssignment.delete({ where: { id: exerciseAssignment.id } });
+          }
+        } finally {
+          await prisma.workoutTemplateShare.delete({ where: { id: share.id } });
+        }
+      } finally {
+        await prisma.trainingProgramAssignment.delete({ where: { id: assignment.id } });
+      }
+    } finally {
+      await prisma.trainerAthleteRelationship.delete({ where: { id: relationship.id } });
+    }
+  });
+
+  it('retains a pending applicant without inventing a trainer facet or library', async () => {
+    const subject = await prisma.user.create({
+      data: {
+        email: subjectEmail('pending-applicant'),
+        passwordHash: 'synthetic-pending-applicant-credential',
+        role: 'ATHLETE',
+      },
+      select: { id: true, email: true },
+    });
+    try {
+      const application = await prisma.trainerApplication.create({
+        data: { userId: subject.id, applicantNote: 'omitted-pending-applicant-note' },
+        select: { id: true },
+      });
+      const json = await collectSyntheticSubjectExport(subject);
+      expect(JSON.parse(json)).toMatchObject({
+        complete: false,
+        account: { id: subject.id, role: 'ATHLETE', trainerProfile: null },
+        counts: {
+          trainerApplications: 1,
+          ownedExercises: 0,
+          ownedTemplateFolders: 0,
+          ownedWorkoutTemplates: 0,
+          ownedPrograms: 0,
+          ownedProgramVersions: 0,
+        },
+        trainerApplications: [
+          { id: application.id, status: 'PENDING', reviewedAt: null, revokedAt: null },
+        ],
+        ownedExercises: [],
+        ownedTemplateFolders: [],
+        ownedWorkoutTemplates: [],
+        ownedPrograms: [],
+        ownedProgramVersions: [],
+      });
+      expect(json).not.toContain('omitted-pending-applicant-note');
+      expect(json).not.toContain('synthetic-pending-applicant-credential');
+    } finally {
+      await prisma.trainerApplication.deleteMany({ where: { userId: subject.id } });
+      await prisma.user.delete({ where: { id: subject.id } });
+    }
+  });
+
+  it('fails closed when owned library metadata exceeds the collection limit', async () => {
+    const rows = Array.from({ length: SUBJECT_EXPORT_ROW_LIMIT }, (_, sortOrder) => ({
+      id: randomUUID(),
+      ownerId: first.subject.id,
+      name: 'synthetic archived folder',
+      sortOrder,
+      archivedAt: stamp,
+    }));
+    await prisma.templateFolder.createMany({ data: rows });
+    try {
+      await expect(collectSyntheticSubjectExport(first.subject)).rejects.toThrow('section-limit');
+    } finally {
+      await prisma.templateFolder.deleteMany({
+        where: { id: { in: rows.map((row) => row.id) }, ownerId: first.subject.id },
+      });
+    }
   });
 
   it('denies mismatched, non-synthetic, and non-athlete identities', async () => {
