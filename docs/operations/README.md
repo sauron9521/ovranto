@@ -55,6 +55,10 @@ Canonical navigation for operator-controlled release evidence, staging, recovery
 | [Production observability](production-observability.md)                | Opt-in host monitoring and offline verification              |
 | [Notification operations](notifications.md)                            | Protected queue telemetry, incident and retention boundaries |
 
+## Beta privacy operations
+
+- [Protected data-rights fallback candidate](beta-data-rights-operations.md) — proposed case, export, deletion and recovery acceptance procedure; no real case processing or Beta GO.
+
 ## Related guides
 
 - [OVRANTO transactional SMTP](cloudflare-smtp.md) — Cloudflare configuration and isolated staging recipient restriction.
