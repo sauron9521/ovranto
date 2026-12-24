@@ -82,6 +82,48 @@ read/access grants do not expand a subject export into the trainer's roster,
 or the athlete's export into foreign library records. An overflowing owned
 folder section also stops collection. The test is local/CI only, with no exported artifact stored.
 
+## Protected artifact rehearsal (synthetic only)
+
+The [delivery rehearsal](../../apps/api/test/support/subject-export-delivery.ts)
+uses the existing test-only collector; arbitrary caller plaintext is not
+accepted. A strictly scoped synthetic case fixture binds the paired subject
+and recipient, distinct reviewer/custodian identifiers and a digest of an
+independently generated fixture proof. These fields stand in for approved
+case/identity decisions; they do **not** authenticate a real person, check a
+staff role or grant access. No genuine credential or MFA factor is used.
+
+The in-memory version 1 ciphertext envelope uses Node's AES-256-GCM with a
+fresh random 256-bit key, 96-bit nonce and 128-bit authentication tag for each
+seal. Case/artifact IDs, issue/expiry times, scope, subject/recipient and
+fixture authorization context are bound as authenticated additional data
+(AAD). The separately held key, submitted proof, subject email, plaintext
+and private fixture context are absent from the serialized envelope. A
+canonical, bounded encoding and authenticated decryption are required before
+any plaintext is returned. The previous incomplete JSON version 2 is
+unchanged and is not a public export format.
+
+The rehearsal permits one successful return of plaintext **per in-memory
+instance**. Wrong recipient, case or proof leaves the instance sealed;
+tampered containers block it after the fixture proof check. An explicit
+revocation/disposal or expiry terminates it; the test clock's five-minute
+window is only a fixture value, not an approved retention or delivery
+policy. Expiry is checked before and after authenticated decryption and by an explicit sweep, with no
+scheduled worker. Terminal transitions discard the key and overwrite
+owned buffers best-effort; JavaScript strings, internal crypto copies and
+the recipient's already returned plaintext cannot be securely erased or
+revoked by this mechanism. No persistent registry, cross-process replay
+protection, durable consumption, key storage/KMS, authorization service,
+audit ledger, attachment, real channel or actual deletion exists.
+
+The [integration rehearsal](../../apps/api/test/integration/users/subject-export-delivery.integration.e2e-spec.ts)
+tests two independently sealed subject records, wrong proof/recipient,
+cross-case envelope substitution, changed ciphertext/nonce/tag/header,
+oversize and malformed containers, replay in the same instance, exact
+expiry, sweep, revoked/disposed instances, invalid case approval and the
+existing test-database fence. No artifact is written or sent. A passed
+test does not establish production key custody, user verification,
+cross-process delivery, legal sufficiency or P1/L1 acceptance.
+
 Before protected use on real cases, approve category and field dispositions
 (including shared-content licensing and free-text review), authenticated
 case/subject binding and operator separation, large-account collection and

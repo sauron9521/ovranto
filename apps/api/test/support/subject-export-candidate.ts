@@ -8,7 +8,7 @@ import { z } from 'zod';
  * This file is excluded from the production build; never collect real cases here.
  */
 export const SUBJECT_EXPORT_ROW_LIMIT = 1_000;
-const MAX_JSON_BYTES = 2_000_000;
+export const SUBJECT_EXPORT_MAX_JSON_BYTES = 2_000_000;
 const take = SUBJECT_EXPORT_ROW_LIMIT + 1;
 
 type Coverage =
@@ -120,7 +120,7 @@ export function subjectExportTestDatabase(env: NodeJS.ProcessEnv) {
   }
 }
 
-const fixtureIdentity = z.strictObject({
+export const syntheticSubjectIdentitySchema = z.strictObject({
   id: z.uuid(),
   email: z.string().regex(/^privacy-export-fixture-[a-z0-9-]+@example\.test$/),
 });
@@ -132,7 +132,7 @@ const fixtureIdentity = z.strictObject({
  */
 export async function collectSyntheticSubjectExport(identity: unknown): Promise<string> {
   const { connectionString, database } = subjectExportTestDatabase(process.env);
-  const parsed = fixtureIdentity.safeParse(identity);
+  const parsed = syntheticSubjectIdentitySchema.safeParse(identity);
   if (!parsed.success) stop('subject-not-eligible');
   const { id, email } = parsed.data;
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
@@ -487,7 +487,7 @@ export async function collectSyntheticSubjectExport(identity: unknown): Promise<
           ),
           ...sections,
         });
-        if (Buffer.byteLength(json, 'utf8') > MAX_JSON_BYTES) stop('size-limit');
+        if (Buffer.byteLength(json, 'utf8') > SUBJECT_EXPORT_MAX_JSON_BYTES) stop('size-limit');
         return json;
       },
       {
