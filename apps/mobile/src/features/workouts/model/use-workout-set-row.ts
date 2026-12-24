@@ -220,7 +220,7 @@ export function useWorkoutSetRow({
     setEditing(false);
     onEditEnd?.(set.id);
   };
-  const reviewLatest = () => {
+  const reviewLatest = (keepEdits: boolean) => {
     if (
       !reviewRequired ||
       reconciling ||
@@ -231,11 +231,12 @@ export function useWorkoutSetRow({
       mutation.isPending
     )
       return;
+    if (keepEdits && isSaved && !editing && onEditStart && !onEditStart(set.id)) return;
     setFormBase({ id: visibleSet.id, revision: visibleSet.revision });
-    reset(workoutSetDefaults(visibleSet));
+    if (!keepEdits) reset(workoutSetDefaults(visibleSet));
     setUnverifiedReadVersion(null);
-    setEditing(false);
-    onEditEnd?.(set.id);
+    setEditing(keepEdits && isSaved);
+    if (!keepEdits) onEditEnd?.(set.id);
     mutation.reset();
   };
 

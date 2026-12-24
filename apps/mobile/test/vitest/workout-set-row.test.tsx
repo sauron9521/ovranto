@@ -311,6 +311,30 @@ describe('WorkoutSetRow (React Native)', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
+  it('keeps edits only after explicit review and uses the reviewed revision on the next write', async () => {
+    const row = (revision: number, weight: string) => (
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={{ ...set, revision, plannedWeightKg: weight }}
+        editable
+      />
+    );
+    const view = await render(row(0, '60'));
+    await fireEvent.changeText(view.getByTestId('set-weight-set-1'), '72.5');
+    await view.rerender(row(1, '65'));
+    expect(view.getByTestId('set-complete-set-1').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(view.getByTestId('set-review-keep-set-1'));
+    expect(view.getByTestId('set-weight-set-1').props.value).toBe('72.5');
+    expect(mutateAsync).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        setId: set.id,
+        body: expect.objectContaining({ expectedRevision: 1, actualWeightKg: 72.5 }),
+      }),
+    );
+  });
+
   it('keeps set writes disabled offline and never replays on reconnect', async () => {
     const row = (online: boolean) => (
       <WorkoutSetRow workoutId="workout-1" set={set} editable online={online} />

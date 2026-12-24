@@ -446,6 +446,14 @@ const navigationMessages = {
     uk: 'Стан підходу потребує перевірки. Введені значення залишаються у формі.',
     en: 'The set needs review. Your entries are still in the form.',
   },
+  'mobile.set.serverVersion': {
+    uk: 'Останній результат із сервера',
+    en: 'Latest server result',
+  },
+  'mobile.set.keepEdits': {
+    uk: 'Залишити мої зміни для нового запису',
+    en: 'Keep my edits for a new write',
+  },
   'mobile.set.loadLatest': {
     uk: 'Відкинути введення й завантажити версію сервера',
     en: 'Discard entries and load the server version',
