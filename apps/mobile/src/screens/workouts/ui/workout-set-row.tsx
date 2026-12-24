@@ -102,11 +102,13 @@ export function WorkoutSetRow(
     visibleSet,
     isSaved,
     isEditing,
-    editing,
     submitting,
     limited,
     uncertainWriteUnverified,
     conflict,
+    reviewRequired,
+    canReview,
+    reviewLatest,
     submitDisabled,
     writingBlocked,
     saving,
@@ -198,7 +200,7 @@ export function WorkoutSetRow(
           {t('difference', { values: differences.join(' · ') })}
         </Text>
       )}
-      {editable && isSaved && !editing ? (
+      {editable && isSaved && !isEditing ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('editLabel', { n: set.setNumber })}
@@ -298,6 +300,23 @@ export function WorkoutSetRow(
             </Pressable>
           ) : null}
         </>
+      ) : null}
+      {reviewRequired ? (
+        <View>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {t('reviewLatest')}
+          </Text>
+          <Pressable
+            testID={`set-review-latest-${set.id}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canReview }}
+            disabled={!canReview}
+            onPress={reviewLatest}
+            style={styles.editButton}
+          >
+            <Text style={styles.editText}>{t('loadLatest')}</Text>
+          </Pressable>
+        </View>
       ) : null}
       {uncertainWriteUnverified && !conflict ? (
         <Text accessibilityRole="alert" testID={`set-uncertain-${set.id}`} style={styles.error}>
