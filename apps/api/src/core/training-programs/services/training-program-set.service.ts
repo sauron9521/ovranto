@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import { TrainingProgramSetRepository } from '../repositories/training-program-set.repository.js';
 import { TrainingProgramAccessService } from './training-program-access.service.js';
@@ -63,11 +63,11 @@ export class TrainingProgramSetService {
         },
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2002')) {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('Set number already exists. Reload and try again.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version or exercise is no longer editable.');
       }
 
@@ -111,7 +111,7 @@ export class TrainingProgramSetService {
         input,
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -149,7 +149,7 @@ export class TrainingProgramSetService {
         setId,
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -197,15 +197,11 @@ export class TrainingProgramSetService {
         throw new BadRequestException('Invalid set order.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
       throw error;
     }
-  }
-
-  private isPrismaError(error: unknown, code: string): boolean {
-    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 }

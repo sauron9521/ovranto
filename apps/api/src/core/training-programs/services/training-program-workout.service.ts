@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import { TrainingProgramWorkoutRepository } from '../repositories/training-program-workout.repository.js';
 import { TrainingProgramAccessService } from './training-program-access.service.js';
@@ -39,11 +39,11 @@ export class TrainingProgramWorkoutService {
     try {
       return await this.repository.createWorkout(programId, versionId, actor.id, input);
     } catch (error) {
-      if (this.isPrismaError(error, 'P2002')) {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('A workout already exists for this week and day.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -79,7 +79,7 @@ export class TrainingProgramWorkoutService {
         );
       return result;
     } catch (error) {
-      if (this.isPrismaError(error, 'P2002') || this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2002') || hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft or destination changed. Reload and try again.');
       }
       throw error;
@@ -116,11 +116,11 @@ export class TrainingProgramWorkoutService {
     try {
       return await this.repository.updateWorkout(programId, versionId, actor.id, workoutId, input);
     } catch (error) {
-      if (this.isPrismaError(error, 'P2002')) {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('A workout already exists for this week and day.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -145,15 +145,11 @@ export class TrainingProgramWorkoutService {
     try {
       return await this.repository.deleteWorkout(programId, versionId, actor.id, workoutId);
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025') || this.isPrismaError(error, 'P2017')) {
+      if (hasPrismaErrorCode(error, 'P2025') || hasPrismaErrorCode(error, 'P2017')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
       throw error;
     }
-  }
-
-  private isPrismaError(error: unknown, code: string): boolean {
-    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 }

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import {
   TRAINING_PROGRAM_EXERCISE_READER,
   type TrainingProgramExerciseReader,
@@ -68,11 +68,11 @@ export class TrainingProgramExerciseService {
         data,
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2002')) {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('Exercise order has changed. Reload and try again.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -113,7 +113,7 @@ export class TrainingProgramExerciseService {
         input,
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -148,7 +148,7 @@ export class TrainingProgramExerciseService {
         exerciseId,
       );
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
@@ -193,15 +193,11 @@ export class TrainingProgramExerciseService {
         throw new BadRequestException('Invalid exercise order.');
       }
 
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('The draft version is no longer editable.');
       }
 
       throw error;
     }
-  }
-
-  private isPrismaError(error: unknown, code: string): boolean {
-    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 }

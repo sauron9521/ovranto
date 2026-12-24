@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import { trainerOwnedProgramWhere } from '../policies/training-program-owner-read.policy.js';
 import { TrainingProgramCrudRepository } from '../repositories/training-program-crud.repository.js';
@@ -35,7 +35,7 @@ export class TrainingProgramCrudService {
         durationWeeks: input.durationWeeks ?? null,
       });
     } catch (error) {
-      if (this.isPrismaError(error, 'P2003')) {
+      if (hasPrismaErrorCode(error, 'P2003')) {
         throw new NotFoundException('Trainer not found');
       }
 
@@ -79,7 +79,7 @@ export class TrainingProgramCrudService {
     try {
       return await this.repository.archiveProgram(id, actor.id);
     } catch (error) {
-      if (this.isPrismaError(error, 'P2025')) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('Program state has changed. Reload and try again.');
       }
 
@@ -97,9 +97,5 @@ export class TrainingProgramCrudService {
     ) {
       throw new BadRequestException('Invalid pagination parameters');
     }
-  }
-
-  private isPrismaError(error: unknown, code: string): boolean {
-    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
   }
 }

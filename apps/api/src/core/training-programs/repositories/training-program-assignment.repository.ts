@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '#infra/database/index';
 import { Prisma } from '#prisma/client';
+import { getPrismaKnownRequestErrorCode, hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import {
   AssignmentCancellationStateChanged,
   type CancelProgramAssignment,
@@ -202,8 +203,9 @@ export class TrainingProgramAssignmentRepository {
     try {
       return await this.createAssignmentAtomically(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        switch (error.code) {
+      const prismaCode = getPrismaKnownRequestErrorCode(error);
+      if (prismaCode !== undefined) {
+        switch (prismaCode) {
           case 'P2002':
             throw new AssignmentCreationError('ALREADY_EXISTS');
           case 'P2025':
@@ -397,7 +399,7 @@ export class TrainingProgramAssignmentRepository {
     try {
       return await this.cancelAssignmentAtomically(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new AssignmentCancellationStateChanged();
       }
       throw error;

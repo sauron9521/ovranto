@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { AdminAuditLogger } from '#common/audit/admin-audit.logger';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
@@ -66,10 +66,7 @@ export class TrainerReviewService {
       return result.record;
     } catch (error: unknown) {
       // Serializable collisions and profile uniqueness conflicts fail closed.
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        ['P2034', 'P2002'].includes(error.code)
-      ) {
+      if (hasPrismaErrorCode(error, 'P2034', 'P2002')) {
         throw new ConflictException('Concurrent trainer application review');
       }
       throw error;

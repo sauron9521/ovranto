@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { canTransitionWorkout, workoutCompletionFailure } from '@ovranto/domain';
 import { WORKOUT_EXERCISE_READER, type WorkoutExerciseReader } from '#core/exercises/public-api';
 import {
@@ -545,7 +546,7 @@ export class WorkoutsService {
         );
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new ConflictException('Workout state has changed. Reload and try again.');
       }
 

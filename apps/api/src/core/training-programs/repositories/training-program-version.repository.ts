@@ -20,6 +20,7 @@ import { trainingProgramVersionSelect } from '../selects/training-program-versio
 import { trainingProgramDraftAccessSelect } from '../selects/training-program-access.select.js';
 import { trainingProgramVersionListSelect } from '../selects/training-program-query.select.js';
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import type { TrainingProgramVersionPayload } from '../types/training-program-payload.types.js';
 import type { PublishedTrainingProgramVersionsQuery } from '../types/training-program.types.js';
 
@@ -143,7 +144,7 @@ export class TrainingProgramVersionRepository {
         });
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new DraftVersionStateChanged();
       }
       throw error;
@@ -226,7 +227,7 @@ export class TrainingProgramVersionRepository {
     try {
       return await this.cloneLatestPublished(programId, trainerId);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new DraftVersionCreationConflict();
       }
       throw error;
