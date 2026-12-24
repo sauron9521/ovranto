@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '#prisma/client';
 import type { AppConfigService } from '#common/config/app-config.types';
 import {
   hasPersistedAdminPermissions,
@@ -10,7 +9,10 @@ import {
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
 import { compareAdminPermissionModels } from '../policies/admin-membership-shadow.policy.js';
 import { AdminMembershipRepository } from '../repositories/admin-membership.repository.js';
-import type { AdminMembershipReader } from '../types/admin-membership-reader.contract.js';
+import type {
+  AdminMembershipReader,
+  AdminMembershipTransaction,
+} from '../types/admin-membership-reader.contract.js';
 
 @Injectable()
 export class AdminMembershipReaderService implements AdminMembershipReader {
@@ -24,7 +26,7 @@ export class AdminMembershipReaderService implements AdminMembershipReader {
   }
 
   readCurrentStaffRoleForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ) {
@@ -38,7 +40,7 @@ export class AdminMembershipReaderService implements AdminMembershipReader {
   }
 
   async hasCurrentPermissionsForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     required: readonly AdminPermission[],
     lockMode?: 'skip-locked',
@@ -52,7 +54,7 @@ export class AdminMembershipReaderService implements AdminMembershipReader {
   }
 
   readSessionAuthorityForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ) {

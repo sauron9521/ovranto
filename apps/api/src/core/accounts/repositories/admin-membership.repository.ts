@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type AdminStaffRole, type Role } from '#prisma/client';
 import { PrismaService } from '#infra/database/index';
-import type { AdminMembershipSessionAuthority } from '../types/admin-membership-reader.contract.js';
+import type {
+  AdminMembershipSessionAuthority,
+  AdminMembershipTransaction,
+} from '../types/admin-membership-reader.contract.js';
 import type { StaffMembershipSnapshot } from '../policies/admin-membership-shadow.policy.js';
 
 @Injectable()
@@ -26,7 +29,7 @@ export class AdminMembershipRepository {
    * A missing/skipped membership is always denial; no fallback on absence.
    */
   async findCurrentRoleForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ): Promise<AdminStaffRole | null> {
@@ -34,7 +37,7 @@ export class AdminMembershipRepository {
   }
 
   async findSessionAuthorityForWrite(
-    tx: Prisma.TransactionClient,
+    tx: AdminMembershipTransaction,
     userId: string,
     lockMode?: 'skip-locked',
   ): Promise<AdminMembershipSessionAuthority | null> {

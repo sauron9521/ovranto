@@ -1,9 +1,9 @@
 import type { Prisma, TrainingProgramAssignmentStatus } from '#prisma/client';
-import { programEventTypes, type ProgramEventType } from './outbox-event.policy.js';
+import { programEventTypes, type ProgramEventType } from '../domain/outbox-event.policy.js';
 import {
   ordinaryNotificationParticipantWhere,
   ordinaryNotificationTrainerWhere,
-} from './ordinary-notification-eligibility.policy.js';
+} from './ordinary-notification-eligibility.query.js';
 
 const statuses: Record<ProgramEventType, TrainingProgramAssignmentStatus> = {
   'program.assigned': 'ACTIVE',

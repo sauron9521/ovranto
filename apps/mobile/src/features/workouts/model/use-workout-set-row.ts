@@ -75,21 +75,29 @@ export function useWorkoutSetRow({
       : set;
   useEffect(() => () => onEditEnd?.(set.id), [onEditEnd, set.id]);
 
+  const [formBase, setFormBase] = useState({ id: visibleSet.id, revision: visibleSet.revision });
   const isSaved = visibleSet.status !== 'PENDING';
-  const isEditing = !isSaved || editing;
   const limited = retryAt !== null;
   const uncertainWriteUnverified =
     unverifiedReadVersion !== null && canonicalReadVersion <= unverifiedReadVersion;
-  const writingBlocked = reconciling || uncertainWriteUnverified || actionBlocked;
+
   const {
     control,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<WorkoutSetFormValues>({
     resolver: zodResolver(workoutSetFormSchema),
-    values: workoutSetDefaults(visibleSet),
+    defaultValues: workoutSetDefaults(visibleSet),
   });
+
+  const conflict =
+    mutation.error instanceof WorkoutSetRequestError && mutation.error.code === 'conflict';
+  const verified = unverifiedReadVersion !== null && !uncertainWriteUnverified;
+  const staleForm = formBase.id !== visibleSet.id || formBase.revision !== visibleSet.revision;
+  const isEditing = !isSaved || editing || (staleForm && isDirty);
+  const reviewRequired = staleForm || (conflict && verified);
+  const writingBlocked = reconciling || uncertainWriteUnverified || actionBlocked || reviewRequired;
 
   useEffect(() => {
     if (retryAt === null) return;
@@ -139,8 +147,10 @@ export function useWorkoutSetRow({
         Keyboard.dismiss();
         const updated = await mutation.mutateAsync({
           setId: set.id,
-          body: workoutSetPayload(values, visibleSet),
+          body: workoutSetPayload(values, { ...visibleSet, revision: formBase.revision }),
         });
+        setFormBase({ id: updated.id, revision: updated.revision });
+        reset(workoutSetDefaults(updated));
         setConfirmedResult({
           previousUpdatedAt: set.updatedAt,
           snapshotAt: canonicalSnapshotAt,
@@ -182,8 +192,10 @@ export function useWorkoutSetRow({
       Keyboard.dismiss();
       const updated = await mutation.mutateAsync({
         setId: set.id,
-        body: { status: 'SKIPPED', expectedRevision: visibleSet.revision },
+        body: { status: 'SKIPPED', expectedRevision: formBase.revision },
       });
+      setFormBase({ id: updated.id, revision: updated.revision });
+      reset(workoutSetDefaults(updated));
       setConfirmedResult({
         previousUpdatedAt: set.updatedAt,
         snapshotAt: canonicalSnapshotAt,
@@ -208,9 +220,26 @@ export function useWorkoutSetRow({
     setEditing(false);
     onEditEnd?.(set.id);
   };
-  const conflict =
-    mutation.error instanceof WorkoutSetRequestError && mutation.error.code === 'conflict';
-  const verified = unverifiedReadVersion !== null && !uncertainWriteUnverified;
+  const reviewLatest = (keepEdits: boolean) => {
+    if (
+      !reviewRequired ||
+      reconciling ||
+      uncertainWriteUnverified ||
+      (conflict && !verified) ||
+      actionBlocked ||
+      submitting !== null ||
+      mutation.isPending
+    )
+      return;
+    if (keepEdits && isSaved && !editing && onEditStart && !onEditStart(set.id)) return;
+    setFormBase({ id: visibleSet.id, revision: visibleSet.revision });
+    if (!keepEdits) reset(workoutSetDefaults(visibleSet));
+    setUnverifiedReadVersion(null);
+    setEditing(keepEdits && isSaved);
+    if (!keepEdits) onEditEnd?.(set.id);
+    mutation.reset();
+  };
+
   function failureMessage() {
     const { error, isError } = mutation;
     if (!isError || error instanceof WorkoutSetRateLimitError) return null;
@@ -230,6 +259,15 @@ export function useWorkoutSetRow({
     limited,
     uncertainWriteUnverified,
     conflict,
+    reviewRequired,
+    canReview:
+      !reconciling &&
+      !uncertainWriteUnverified &&
+      (!conflict || verified) &&
+      !actionBlocked &&
+      !submitting &&
+      !mutation.isPending,
+    reviewLatest,
     submitDisabled: savingDisabled || !online,
     writingBlocked,
     saving,

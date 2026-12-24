@@ -126,3 +126,13 @@ cookie isolation or CSRF enforcement. Existing Admin browser/real API E2E,
 #290 and #351 remain required. No security feature activation, production
 release, DNS or GHCR promotion. See the
 [full-stack plan](../../docs/operations/full-stack-deployment-plan.md).
+
+## Inbox feedback (#331)
+
+The inbox uses shared `AsyncFeedback` for list availability and read-confirmation
+errors. Permission-denied views, the persistent unread-count live region, focus
+recovery and the existing Refresh action remain owned by the inbox. A failed
+read is reconciled through an authorized GET and is never automatically replayed.
+
+The public Website screens reviewed for this slice contain no equivalent
+interactive request-state flow, so no Website component migration was needed.

@@ -82,7 +82,6 @@ const legacyInnerImports = new Map([
   [
     'notifications/domain/admin-notification.policy.ts',
     [
-      ['#prisma/client', 'type { Prisma }'],
       ['#common/rbac/admin-permissions', '{ hasAdminPermission }'],
       ['#common/rbac/operator-superadmin-allowlist', '{ parseOperatorSuperAdminIds }'],
     ],
@@ -99,19 +98,6 @@ const legacyInnerImports = new Map([
     ],
   ],
   ['notifications/domain/outbox-event.policy.ts', [['zod', '{ z }']]],
-  [
-    'notifications/domain/program-notification.policy.ts',
-    [['#prisma/client', 'type { Prisma, TrainingProgramAssignmentStatus }']],
-  ],
-  ['notifications/domain/review-notification.policy.ts', [['#prisma/client', 'type { Prisma }']]],
-  [
-    'notifications/domain/trainer-notification.policy.ts',
-    [['#prisma/client', 'type { Prisma, TrainerAthleteRelationshipStatus }']],
-  ],
-  [
-    'trainer-onboarding/domain/trainer-application.lifecycle.ts',
-    [['#prisma/client', 'type { TrainerApplicationStatus }']],
-  ],
 ]);
 
 function consumeLegacyInnerImport(featurePath, imported, used) {

@@ -243,6 +243,10 @@ The original-specifier comparison exposed missing pairs such as:
 - tooling/config/eslint-next.mjs — eslint-config-next/core-web-vitals
   (installed eslint-config-next/dist).
 
+These are historical examples from the resolver audit. The mobile encrypted
+draft adapter has since moved to the modern File API in #1849. Mobile ESLint
+rejects literal legacy imports, re-exports, dynamic imports and require calls.
+
 A disposable fixture proves actual rule regression, not just count drift.
 Create apps/api/src/probe.js importing date-fns, and a fixture
 node_modules/date-fns/package.json with type module and exports "." pointing

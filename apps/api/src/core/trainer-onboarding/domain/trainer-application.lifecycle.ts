@@ -1,4 +1,4 @@
-import type { TrainerApplicationStatus } from '#prisma/client';
+export type TrainerApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVOKED';
 
 export type TrainerReviewAction = 'APPROVE' | 'REJECT' | 'REVOKE';
 

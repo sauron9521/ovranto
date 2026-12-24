@@ -1,6 +1,6 @@
 import type { Prisma } from '#prisma/client';
 import type { ReviewEventType, ValidatedOutboxEvent } from '../domain/outbox-event.policy.js';
-import { reviewSourceWhere } from '../domain/review-notification.policy.js';
+import { reviewSourceWhere } from './review-notification.query.js';
 
 type Event = Extract<ValidatedOutboxEvent, { type: ReviewEventType }>;
 

@@ -160,17 +160,20 @@ describe('UsersRepository', () => {
 
   describe('findCapabilitySnapshotForWrite', () => {
     it('locks active User then TrainerProfile in the same write transaction', async () => {
-      const tx = { $queryRaw: vi.fn() };
+      const tx = { $queryRaw: vi.fn(), trainerProfile: { findUnique: vi.fn() } };
       tx.$queryRaw
         .mockResolvedValueOnce([{ role: 'ATHLETE' }])
         .mockResolvedValueOnce([{ isActive: true }]);
 
-      const result = await repository.findCapabilitySnapshotForWrite(tx as never, 'actor-1');
+      const result = await repository.findCapabilitySnapshotForWrite(tx, 'actor-1');
       expect(result).toEqual({
         role: 'ATHLETE',
         trainerProfile: { isActive: true },
       });
       expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(tx.trainerProfile.findUnique).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
       const userSql = tx.$queryRaw.mock.calls[0]![0].join('?') as string;
       const profileSql = tx.$queryRaw.mock.calls[1]![0].join('?') as string;
       expect(userSql).toContain('FROM "users"');
@@ -182,9 +185,9 @@ describe('UsersRepository', () => {
     });
 
     it('preserves legacy TRAINER without a profile but never skips the profile query', async () => {
-      const tx = { $queryRaw: vi.fn() };
+      const tx = { $queryRaw: vi.fn(), trainerProfile: { findUnique: vi.fn() } };
       tx.$queryRaw.mockResolvedValueOnce([{ role: 'TRAINER' }]).mockResolvedValueOnce([]);
-      const result = await repository.findCapabilitySnapshotForWrite(tx as never, 'legacy');
+      const result = await repository.findCapabilitySnapshotForWrite(tx, 'legacy');
       expect(result).toEqual({ role: 'TRAINER', trainerProfile: null });
       expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     });
@@ -198,7 +201,7 @@ describe('UsersRepository', () => {
         trainerProfile: { findUnique: vi.fn().mockResolvedValue({ id: 'held-profile' }) },
       };
       await expect(
-        repository.findCapabilitySnapshotForWrite(tx as never, 'legacy', 'skip-locked'),
+        repository.findCapabilitySnapshotForWrite(tx, 'legacy', 'skip-locked'),
       ).resolves.toBeNull();
       expect(tx.$queryRaw.mock.calls[0]?.[2].sql).toBe('SKIP LOCKED');
       expect(tx.$queryRaw.mock.calls[1]?.[2].sql).toBe('SKIP LOCKED');
@@ -217,13 +220,16 @@ describe('UsersRepository', () => {
         trainerProfile: { findUnique: vi.fn().mockResolvedValue(null) },
       };
       await expect(
-        repository.findCapabilitySnapshotForWrite(tx as never, 'legacy', 'skip-locked'),
+        repository.findCapabilitySnapshotForWrite(tx, 'legacy', 'skip-locked'),
       ).resolves.toEqual({ role: 'TRAINER', trainerProfile: null });
     });
 
     it('fails closed for deleted or suspended users without reading a profile', async () => {
-      const tx = { $queryRaw: vi.fn().mockResolvedValue([]) };
-      const result = await repository.findCapabilitySnapshotForWrite(tx as never, 'gone');
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        trainerProfile: { findUnique: vi.fn() },
+      };
+      const result = await repository.findCapabilitySnapshotForWrite(tx, 'gone');
       expect(result).toBeNull();
       expect(tx.$queryRaw).toHaveBeenCalledOnce();
     });

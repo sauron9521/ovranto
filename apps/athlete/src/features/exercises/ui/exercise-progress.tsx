@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AsyncFeedback } from '@ovranto/ui-web';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 
@@ -87,20 +88,18 @@ export function ExerciseProgress({
         ))}
       </div>
       {history.isFetching || history.isPending ? (
-        <p role="status">{t('loading')}</p>
+        <AsyncFeedback state="loading" message={t('loading')} />
       ) : history.isError ? (
-        <div role="alert" className="space-y-3">
-          <p>{errorText(history.error)}</p>
-          <Button size="touch" variant="outline" onClick={() => void history.refetch()}>
-            {t('retry')}
-          </Button>
-        </div>
+        <AsyncFeedback
+          state="error"
+          message={errorText(history.error)}
+          onRetry={() => void history.refetch()}
+          retryLabel={t('retry')}
+        />
       ) : (
         data &&
         (days.length === 0 ? (
-          <p role="status" className="rounded-xl border p-5">
-            {t('empty')}
-          </p>
+          <AsyncFeedback state="empty" message={t('empty')} />
         ) : (
           <>
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -183,14 +182,14 @@ export function ExerciseProgress({
         </h2>
         {showSets &&
           (previous.isFetching || previous.isPending ? (
-            <p role="status">{t('loading')}</p>
+            <AsyncFeedback state="loading" message={t('loading')} />
           ) : previous.isError ? (
-            <div role="alert" className="space-y-3">
-              <p>{errorText(previous.error)}</p>
-              <Button variant="outline" size="touch" onClick={() => void previous.refetch()}>
-                {t('retry')}
-              </Button>
-            </div>
+            <AsyncFeedback
+              state="error"
+              message={errorText(previous.error)}
+              onRetry={() => void previous.refetch()}
+              retryLabel={t('retry')}
+            />
           ) : previous.data.workoutCompletedAt && previous.data.sets.length ? (
             <>
               <p>{date.format(new Date(previous.data.workoutCompletedAt))} UTC</p>
@@ -208,7 +207,7 @@ export function ExerciseProgress({
               </ol>
             </>
           ) : (
-            <p role="status">{t('noSets')}</p>
+            <AsyncFeedback state="empty" message={t('noSets')} />
           ))}
       </section>
     </main>

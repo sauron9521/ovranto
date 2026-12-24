@@ -1301,6 +1301,7 @@
       "previous": "Previous",
       "next": "Next"
     },
+    "metadataDescription": "OVRANTO private administration console.",
     "unavailableTitle": "Admin panel unavailable",
     "unauthenticated": "A separate administrator session is required.",
     "forbidden": "You do not have administrator access.",

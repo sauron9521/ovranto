@@ -34,6 +34,26 @@ test('completion needs processed sets and at least one completed set', () => {
   ]);
 });
 
+test('lifecycle actions follow transition rules for every workout state', () => {
+  const cases = [
+    ['PLANNED', ['start', 'cancel']],
+    ['IN_PROGRESS', ['complete', 'cancel']],
+    ['COMPLETED', []],
+    ['CANCELLED', []],
+  ];
+  for (const [status, expected] of cases) {
+    assert.deepEqual(availableWorkoutActions(makeWorkout(status, ['COMPLETED'])), expected);
+  }
+});
+
+test('completion considers sets across all exercises', () => {
+  const workout = makeWorkout('IN_PROGRESS', ['COMPLETED']);
+  workout.exercises.push({ sets: [{ status: 'PENDING' }] });
+  assert.deepEqual(availableWorkoutActions(workout), ['cancel']);
+  workout.exercises[1].sets[0].status = 'SKIPPED';
+  assert.deepEqual(availableWorkoutActions(workout), ['complete', 'cancel']);
+});
+
 test('actions use safe messages and Ukrainian labels', () => {
   assert.equal(getWorkoutActionErrorMessage(403), getWorkoutActionErrorMessage(404));
   assert.equal(getWorkoutActionErrorMessage(400), getWorkoutActionErrorMessage(409));

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
-import { Card } from '@ovranto/ui-web';
+import { AsyncFeedback, Card } from '@ovranto/ui-web';
 import { useLocale, useTranslations } from 'next-intl';
 import { AdminSignInLink } from '@/shared/ui/admin-sign-in-link';
 import { useAdminInbox } from '../model/use-inbox';
@@ -87,8 +87,10 @@ export function AdminInboxScreen() {
       ) : (
         <Card className="space-y-4 p-5 sm:p-6">
           <p className="text-sm text-muted-foreground">{t('unreadExplanation')}</p>
-          {session.unavailable || query.isError ? <p role="alert">{t('unavailable')}</p> : null}
-          {mutation.isError ? <p role="alert">{t('saveError')}</p> : null}
+          {session.unavailable || query.isError ? (
+            <AsyncFeedback state="error" message={t('unavailable')} />
+          ) : null}
+          {mutation.isError ? <AsyncFeedback state="error" message={t('saveError')} /> : null}
           {session.canOpen ? (
             <Link href="/trainer-applications" prefetch={false} className={button}>
               {t('openReviewQueue')}

@@ -42,6 +42,7 @@ describe('WorkoutSetRow (React Native)', () => {
     mutateAsync.mockResolvedValue({ id: 'set-1', status: 'COMPLETED' });
     vi.mocked(useWorkoutSetMutation).mockReturnValue({
       mutateAsync,
+      reset: vi.fn(),
       isPending: false,
       isError: false,
     } as unknown as ReturnType<typeof useWorkoutSetMutation>);
@@ -247,6 +248,14 @@ describe('WorkoutSetRow (React Native)', () => {
     mutateAsync.mockRejectedValueOnce(error);
     vi.mocked(useWorkoutSetMutation).mockReturnValue({
       mutateAsync,
+      reset: () => {
+        vi.mocked(useWorkoutSetMutation).mockReturnValue({
+          mutateAsync,
+          reset: vi.fn(),
+          isPending: false,
+          isError: false,
+        } as unknown as ReturnType<typeof useWorkoutSetMutation>);
+      },
       isPending: false,
       isError: true,
       error,
@@ -275,10 +284,55 @@ describe('WorkoutSetRow (React Native)', () => {
       await fireEvent.press(action);
     }
     await view.rerender(row(9));
-    expect(view.getByTestId('set-skip-set-1').props.accessibilityState.disabled).toBe(false);
+    expect(view.getByTestId('set-skip-set-1').props.accessibilityState.disabled).toBe(true);
     expect(view.getByText(/Стан отримано із сервера/)).toBeTruthy();
+    await fireEvent.press(view.getByTestId('set-review-latest-set-1'));
+    expect(view.getByTestId('set-skip-set-1').props.accessibilityState.disabled).toBe(false);
     expect(mutateAsync).toHaveBeenCalledOnce();
     expect(rest).not.toHaveBeenCalled();
+  });
+
+  it('preserves dirty entries across a newer server revision until explicitly discarded', async () => {
+    const row = (revision: number, weight: string) => (
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={{ ...set, revision, plannedWeightKg: weight }}
+        editable
+      />
+    );
+    const view = await render(row(0, '60'));
+    await fireEvent.changeText(view.getByTestId('set-weight-set-1'), '72.5');
+    await view.rerender(row(1, '65'));
+    expect(view.getByTestId('set-weight-set-1').props.value).toBe('72.5');
+    expect(view.getByTestId('set-complete-set-1').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(view.getByTestId('set-review-latest-set-1'));
+    expect(view.getByTestId('set-weight-set-1').props.value).toBe('65');
+    expect(view.getByTestId('set-complete-set-1').props.accessibilityState.disabled).toBe(false);
+    expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('keeps edits only after explicit review and uses the reviewed revision on the next write', async () => {
+    const row = (revision: number, weight: string) => (
+      <WorkoutSetRow
+        workoutId="workout-1"
+        set={{ ...set, revision, plannedWeightKg: weight }}
+        editable
+      />
+    );
+    const view = await render(row(0, '60'));
+    await fireEvent.changeText(view.getByTestId('set-weight-set-1'), '72.5');
+    await view.rerender(row(1, '65'));
+    expect(view.getByTestId('set-complete-set-1').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(view.getByTestId('set-review-keep-set-1'));
+    expect(view.getByTestId('set-weight-set-1').props.value).toBe('72.5');
+    expect(mutateAsync).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId('set-complete-set-1'));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        setId: set.id,
+        body: expect.objectContaining({ expectedRevision: 1, actualWeightKg: 72.5 }),
+      }),
+    );
   });
 
   it('keeps set writes disabled offline and never replays on reconnect', async () => {

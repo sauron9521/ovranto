@@ -4,10 +4,10 @@ The shared OVRANTO v2 **Premium Athletic Minimal** semantic palette is used by A
 
 ## Current consumers
 
-| Consumer                                 | Token entrypoint                        | Theme behavior                                                                  |
-| ---------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------- |
-| Athlete Web, Trainer Web, Admin, Landing | `@ovranto/design-tokens/ovranto.css`    | System, Light, Dark; server-rendered root class from the local theme cookie     |
-| Mobile                                   | `@ovranto/design-tokens/ovranto-native` | Current StyleSheet adapter uses the dark palette; UniWind defines both palettes |
+| Consumer                                 | Token entrypoint                        | Theme behavior                                                                   |
+| ---------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| Athlete Web, Trainer Web, Admin, Landing | `@ovranto/design-tokens/ovranto.css`    | System, Light, Dark; server-rendered root class from the local theme cookie      |
+| Mobile                                   | `@ovranto/design-tokens/ovranto-native` | System, Light, Dark via the mobile theme provider; UniWind defines both palettes |
 
 All four Next.js apps import the shared stylesheet in their own `src/app/globals.css`. The legacy `dark.css` and `native` exports remain available and tested for compatibility; they are not the current app theme. Do not import both root stylesheets together.
 
@@ -23,7 +23,7 @@ Keep the app-specific `@theme inline` utility mappings and layout styles local; 
 
 ## Native adapter
 
-`ovrantoNativePalette.light` and `.dark` expose typed semantic values. Mobile's `src/shared/config/theme.ts` maps its existing StyleSheet palette to `.dark`; full native Light/System switching is a separate runtime/UI migration. Mobile `global.css` mirrors both OVRANTO palettes as UniWind RGB channels. Keep that mapping synchronized when changing the shared descriptor. Do not assume CSS support proves full native theme switching.
+`ovrantoNativePalette.light` and `.dark` expose typed semantic values. Mobile's `src/shared/config/theme.ts` maps both palettes for StyleSheet consumers. `MobileThemeProvider` resolves System using React Native's color scheme, falling back to Light when unavailable, and persists explicit preferences in AsyncStorage. Components outside the provider use a stable Dark fallback. Mobile `global.css` mirrors both OVRANTO palettes as UniWind RGB channels. Keep the mapping synchronized when changing the shared descriptor. Device-level visual acceptance remains separate.
 
 ## Source and verification
 

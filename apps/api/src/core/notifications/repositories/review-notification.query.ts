@@ -1,6 +1,6 @@
 import type { Prisma } from '#prisma/client';
-import { reviewEventTypes, type ReviewEventType } from './outbox-event.policy.js';
-import { ordinaryNotificationParticipantWhere } from './ordinary-notification-eligibility.policy.js';
+import { reviewEventTypes, type ReviewEventType } from '../domain/outbox-event.policy.js';
+import { ordinaryNotificationParticipantWhere } from './ordinary-notification-eligibility.query.js';
 
 export function reviewSourceWhere(
   type: ReviewEventType,
