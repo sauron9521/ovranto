@@ -60,7 +60,7 @@
     "@nestjs/testing": "^12.6.3",
     "@playwright/test": "1.65.2",
     "@types/express": "^5.0.0",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/pg": "8.23.1",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^5.1.2",
