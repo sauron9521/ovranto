@@ -25,11 +25,19 @@ than disclose associated records. A deterministic order, 1,000-row per
 collection ceiling, statement and transaction deadlines, and 2 MB serialized
 size ceiling fail closed, with no partial result on errors. Decimal values
 serialize as strings, dates as ISO strings, and optional values as null.
-The versioned JSON labels itself incomplete and includes model dispositions
-and section counts for independent reconciliation. This is an internal test
+The versioned JSON (internal version 2) labels itself incomplete and includes
+model dispositions and section counts for independent reconciliation. This is an internal test
 artifact format, not a frozen public export contract. No CSV is emitted.
 
 ## Candidate projection
+
+The ordinary synthetic ATHLETE account can also have an active, inactive or
+revoked additive TrainerProfile. Its own onboarding and library metadata may
+be rehearsed without using the facet as a grant to someone else's records.
+The existing identity/role fence remains unchanged (legacy TRAINER and ADMIN
+roles are not eligible); trainer-side relationship/roster and assigned athlete
+records are never collected from trainer access. The 48-model inventory now
+has 19 limited projections; it is not a completeness measure.
 
 | Source models                                              | Included limited data                                                                                          | Omitted pending separate review                                                                                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -39,15 +47,24 @@ artifact format, not a frozen public export contract. No CSV is emitted.
 | TrainerAthleteRelationship, TrainingProgramAssignment      | Subject-scoped relationship and assignment lifecycle facts and local link                                      | Counterparty identity, end reasons, program versions/content and trainer library; historical read permission is not a portability license |
 | NotificationSettings, NotificationPreference, Notification | Subject preferences, USER-scope inbox metadata                                                                 | Delivery/destination keys, event IDs, raw payloads, resource references, ADMIN inbox                                                      |
 | AccountDeletionRequest                                     | Subject's intake receipt ID and request time                                                                   | No execution or approval state inferred                                                                                                   |
+| TrainerProfile, TrainerApplication                         | Own facet and application lifecycle status, IDs, dates                                                         | Bio, applicant note, reviewer/revoker/approver identity and reasons; no capability granted                                                |
+| Exercise                                                   | Own custom exercise ID, type, source, visibility, archive state and timestamps                                 | Name, descriptions, instructions, copied-from ID, global catalog, other owners' shared or assigned exercises                              |
+| TemplateFolder, WorkoutTemplate                            | Owner-only ID, folder link, order, archive state and timestamps                                                | Names, titles, notes, exercises, prescriptions, shares and application history                                                            |
+| TrainingProgram, TrainingProgramVersion                    | Owner-only ID, internal version number, lifecycle status, link and timestamps                                  | Version titles, descriptions, durations, prescriptions, athlete roster and foreign assigned content                                       |
 
 The code's exhaustive model disposition map is checked against the generated
 Prisma model registry. A projected model still has omitted fields; a
 nonprojected model remains pending or excluded from **this rehearsal**, not
-necessarily outside the subject's eventual rights. In particular, privately
-owned exercises/templates, historical program versions, media, trainer role
-data, third-party processor data, diagnostics, offline drafts, derived data,
-shared backups and security/audit evidence require further category and
-disclosure decisions. Credential/token material and raw shared backups must
+necessarily outside the subject's eventual rights. Ownership, not available
+read access, selects library metadata. Archived records and versions remain
+in scope even after the subject's trainer facet is revoked. No titles, free
+text, copy ancestry, share/assignment grants or nested author prescriptions
+are included. Template folder and program/version links must resolve within
+the collected owner-only sections; a missing link fails closed. Content
+rights for private exercises/templates and historical program versions,
+media, additional trainer role data, third-party processor data, diagnostics,
+offline drafts, derived data, shared backups and security/audit evidence
+require further category and disclosure decisions. Credential/token material and raw shared backups must
 never be disclosed.
 
 ## Rehearsal and remaining approval
@@ -56,7 +73,14 @@ The integration test creates two synthetic athletes and distinct trainer,
 program, measurement, workout/set, consent, receipt and notification records;
 it validates parsed output, source counts, foreign-data and credential
 exclusion, denial of mismatched subject and inconsistent links, and overflow
-failure. The test is local/CI only, with no exported artifact stored.
+failure. Distinct active and revoked trainer facets, own custom exercises
+(including a copy of a foreign source), archived templates and programs
+exercise the expanded metadata. A pending applicant without any trainer facet
+or library remains an ordinary account. An active cross-subject relationship with
+a shared template, assigned exercise and assigned program demonstrates that
+read/access grants do not expand a subject export into the trainer's roster,
+or the athlete's export into foreign library records. An overflowing owned
+folder section also stops collection. The test is local/CI only, with no exported artifact stored.
 
 Before protected use on real cases, approve category and field dispositions
 (including shared-content licensing and free-text review), authenticated
