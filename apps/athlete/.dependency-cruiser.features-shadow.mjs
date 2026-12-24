@@ -6,7 +6,7 @@ const entrypoints = {
   'trainer-athletes': ['index'],
   notifications: ['index', 'bell', 'session', 'settings'],
   profile: ['index', 'locale', 'client'],
-  'app-settings': ['index'],
+  'app-settings': ['index', 'server'],
   auth: [
     'index',
     'register',
