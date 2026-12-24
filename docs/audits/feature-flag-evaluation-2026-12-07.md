@@ -141,6 +141,22 @@ Live staging availability, cost, privacy, provider freshness and outage
 behavior remain unverified. Before any runtime registration, review the
 expiry and timeout and obtain the owner decision for the provider.
 
+## FF03 internal capability projection — 2026-12-24
+
+`ReleaseCapabilities` returns only the `releasePreviewPanel` presentation hint.
+The caller must supply an authenticated account ID. A server-owned authorizer
+resolves current eligibility and the minimal targeting context for that account
+on every call. Denial, invalid identity, and authorization or evaluation
+failures return false. The flag cannot grant API permissions.
+
+This is an internal contract. No HTTP route, account capability response,
+client metadata, provider registration, or authorization policy is changed.
+A future adapter must bind the authorizer to the existing authenticated
+principal and reviewed domain policy. Do not accept roles, audience or
+targeting keys from a client as authority. Review the privacy of any opaque
+targeting identifier before sending it to a live provider. Active workouts,
+unsynced drafts and all mutations remain governed by their existing policies.
+
 ## Acceptance and handoff
 
 The FF01 follow-up and FF02 pilot above record isolated SDK checks.
