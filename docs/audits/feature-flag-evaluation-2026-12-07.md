@@ -118,9 +118,32 @@ account to verify actual availability, cost, freshness, propagation and
 failure behavior. Keep existing operational gates unchanged. FF02 and any
 provider purchase or live activation remain subject to owner review.
 
+## FF02 local pilot — 2026-12-24
+
+The API now contains an isolated, provider-neutral `ReleaseFlags` evaluator
+for the staging-only `release-preview-panel` presentation flag. It is not
+registered in the live application or exposed by a route. The pilot expires
+at 2027-02-01T00:00:00Z unless reviewed. Authorization, consent and operational
+gates remain independent.
+
+The caller supplies a server-derived opaque targeting key and audience.
+Production, invalid context, expiry, provider errors, stale results and a
+250 ms evaluation timeout all return false. The timeout bounds the caller's
+wait and does not cancel the underlying provider request.
+
+The tests use OpenFeature's in-memory provider to cover audience modes,
+concurrent context isolation, two independent Node processes with stable
+synthetic percentage cohorts, and failure defaults. The fixture's hashing
+is test-only. It does not establish Cloudflare cohort or propagation behavior.
+No remote provider, credentials, UI or live feature is enabled.
+
+Live staging availability, cost, privacy, provider freshness and outage
+behavior remain unverified. Before any runtime registration, review the
+expiry and timeout and obtain the owner decision for the provider.
+
 ## Acceptance and handoff
 
-The FF01 follow-up above records isolated dependency and local SDK checks.
+The FF01 follow-up and FF02 pilot above record isolated SDK checks.
 Live provider availability, pricing, privacy and operational behavior still
 need an authorized staging evaluation and owner decision. FF02 may proceed
 only as a separate approved implementation with a local provider fixture
