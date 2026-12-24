@@ -38,9 +38,9 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
         profile: {
           create: {
             displayName: `profile-${marker}`,
-            heightCm: 193,
-            weightKg: '81.25',
-            birthday: new Date('1998-07-09T00:00:00.000Z'),
+            heightCm: 176,
+            weightKg: '73.45',
+            birthday: new Date('1994-03-16T00:00:00.000Z'),
             avatarUrl: `https://example.test/secret-${marker}`,
           },
         },
@@ -153,7 +153,7 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
                 setNumber: 1,
                 status: 'COMPLETED',
                 plannedWeightKg: '99.99',
-                actualWeightKg: label === 'first' ? '81.25' : '52.75',
+                actualWeightKg: label === 'first' ? '73.45' : '52.75',
                 actualReps: 6,
                 completedAt: stamp,
               },
@@ -167,7 +167,7 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
     const measurement = await prisma.bodyMeasurement.create({
       data: {
         userId: subject.id,
-        weightKg: label === 'first' ? '81.25' : '52.75',
+        weightKg: label === 'first' ? '73.45' : '52.75',
         measuredAt: stamp,
         notes: `private-measurement-${marker}`,
       },
@@ -286,7 +286,7 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
 
   it('collects both subjects independently with exact persisted facts and no foreign or credential data', async () => {
     for (const [own, foreign, weight] of [
-      [first, second, '81.25'],
+      [first, second, '73.45'],
       [second, first, '52.75'],
     ] as const) {
       const json = await collectSyntheticSubjectExport(own.subject);
@@ -303,8 +303,8 @@ describe('Synthetic subject export candidate (PostgreSQL)', () => {
           role: 'ATHLETE',
           profile: {
             displayName: `profile-${own.marker}`,
-            weightKg: '81.25',
-            birthday: '1998-07-09T00:00:00.000Z',
+            weightKg: '73.45',
+            birthday: '1994-03-16T00:00:00.000Z',
           },
           accountDeletionRequest: { requestedAt: stamp.toISOString() },
           notificationSettings: { quietHoursEnabled: true },
