@@ -301,20 +301,38 @@ export function WorkoutSetRow(
           ) : null}
         </>
       ) : null}
-      {reviewRequired ? (
+      {editable && reviewRequired ? (
         <View>
           <Text accessibilityRole="alert" style={styles.error}>
             {t('reviewLatest')}
           </Text>
+          {canReview ? (
+            <>
+              <Text style={styles.caption}>
+                {t('serverVersion')}: {t(visibleSet.status.toLowerCase())}
+              </Text>
+              <SetSummary set={visibleSet} plan={false} />
+            </>
+          ) : null}
           <Pressable
             testID={`set-review-latest-${set.id}`}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canReview }}
             disabled={!canReview}
-            onPress={reviewLatest}
+            onPress={() => reviewLatest(false)}
             style={styles.editButton}
           >
             <Text style={styles.editText}>{t('loadLatest')}</Text>
+          </Pressable>
+          <Pressable
+            testID={`set-review-keep-${set.id}`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canReview }}
+            disabled={!canReview}
+            onPress={() => reviewLatest(true)}
+            style={styles.editButton}
+          >
+            <Text style={styles.editText}>{t('keepEdits')}</Text>
           </Pressable>
         </View>
       ) : null}
