@@ -104,8 +104,11 @@ this list is not a blanket permission to disclose or erase records.
 ### Full export fallback
 
 See the [synthetic subject export candidate](beta-subject-export-candidate.md) for
-limited collection evidence. It is not approved for real participant data,
-complete export fulfillment or protected delivery.
+limited collection evidence, including its in-memory synthetic-only
+authenticated-encryption and one-instance release rehearsal. It is not
+approved for real participant data, complete export fulfillment or protected
+delivery. Case authorization, separate recipient verification and durable
+key custody, expiry/replay/revocation and delivery evidence remain required.
 
 Existing workout and measurement exports are scoped product features, not a
 complete statutory account export. Before using the fallback, obtain an approved
