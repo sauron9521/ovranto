@@ -1,5 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AuthenticationStorage, MfaService, PasswordHasher, Public } from '@nestjs/authentication';
+import {
+  AuthenticationStorage,
+  MfaService,
+  type MfaStore,
+  PasswordHasher,
+  Public,
+} from '@nestjs/authentication';
 import {
   Body,
   Controller,
@@ -18,6 +24,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { Prisma } from '#prisma/client';
 import type { AppEnv } from '#common/config/env.schema';
 import type { AppConfigService } from '#common/config/app-config.types';
 import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
@@ -494,6 +501,60 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     },
     20_000,
   );
+
+  it('rolls back a claimed TOTP when MFA storage fails and permits retry', async () => {
+    const { actor, input, intake, receipts, factor } = await fixture();
+    const before = await factor();
+    const failure = new Error('Synthetic MFA storage failure');
+    const factors = app.get(PrismaMfaStore);
+    let claimed = false;
+    const failingFactors = {
+      withLockedOwner<T>(
+        userId: string,
+        work: (tx: Prisma.TransactionClient, store: MfaStore) => Promise<T>,
+      ): Promise<T> {
+        return factors.withLockedOwner(userId, (tx, store) =>
+          work(
+            tx,
+            new Proxy(store, {
+              get(target, property) {
+                if (property === 'claimTotpStep') {
+                  return async (...args: Parameters<MfaStore['claimTotpStep']>) => {
+                    const result = await target.claimTotpStep(...args);
+                    if (result) {
+                      claimed = true;
+                      throw failure;
+                    }
+                    return result;
+                  };
+                }
+                const value: unknown = Reflect.get(target, property);
+                return typeof value === 'function' ? value.bind(target) : value;
+              },
+            }),
+          ),
+        );
+      },
+    };
+    const failingProof = new DeletionIntakeProofService(
+      new ConfigService<AppEnv, true>({
+        MFA_ENCRYPTION_KEYS: keyring,
+        JWT_SECRET: config.getOrThrow('JWT_SECRET'),
+      }),
+      db,
+      app.get(PasswordHasher),
+      failingFactors,
+      app.get(DistributedThrottlerStorage),
+    );
+    await expect(failingProof.execute(actor, input, recordDeletionReceipt)).rejects.toBe(failure);
+    expect(claimed).toBe(true);
+    expect(await factor()).toEqual(before);
+    expect(await receipts()).toEqual([]);
+    await expect(intake.submit(actor, input)).resolves.toMatchObject({
+      request: { status: 'REQUESTED' },
+    });
+    expect(await receipts()).toHaveLength(1);
+  }, 20_000);
 
   it('holds the exact session through the receipt write without extending activity', async () => {
     const { actor, input, proof, issuedAt } = await fixture();
