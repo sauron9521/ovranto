@@ -110,13 +110,21 @@ async function fixture(verifierKeyring = keyring) {
   const userId = randomUUID();
   const email = userId + '@' + domain;
   await db.user.create({
-    data: { id: userId, email, passwordHash: hash, role: 'ATHLETE', emailVerified: true },
+    data: {
+      id: userId,
+      email,
+      passwordHash: hash,
+      role: 'ATHLETE',
+      emailVerified: true,
+    },
   });
   const factors = app.get(PrismaMfaStore);
   const storage = new AuthenticationStorage();
   storage.registerSource({ mfa: factors });
   const encryption = createMfaEncryptionOptions(keyring, config.getOrThrow('JWT_SECRET'));
-  const mfa = new MfaService(storage, { mfa: { encryption, issuer: 'OVRANTO' } });
+  const mfa = new MfaService(storage, {
+    mfa: { encryption, issuer: 'OVRANTO' },
+  });
   const { secret } = await mfa.enroll(userId, email);
   expect(await confirmPreviousTotpStep(secret, (code) => mfa.confirm(userId, code))).toBeTruthy();
 
@@ -159,8 +167,21 @@ async function fixture(verifierKeyring = keyring) {
       select: { id: true, requestedAt: true },
     });
   const factor = () =>
-    db.mfaAuthenticator.findUniqueOrThrow({ where: { userId }, select: { lastUsedStep: true } });
-  return { actor, cookie, input, issuedAt, proof, intake, receipts, factor, secret };
+    db.mfaAuthenticator.findUniqueOrThrow({
+      where: { userId },
+      select: { lastUsedStep: true },
+    });
+  return {
+    actor,
+    cookie,
+    input,
+    issuedAt,
+    proof,
+    intake,
+    receipts,
+    factor,
+    secret,
+  };
 }
 
 function invalidTotp(secret: string) {
@@ -196,7 +217,9 @@ async function withTransport(
     }
   }
 
-  const module = await Test.createTestingModule({ controllers: [TestTransport] }).compile();
+  const module = await Test.createTestingModule({
+    controllers: [TestTransport],
+  }).compile();
   const transport = module.createNestApplication();
   try {
     await transport.init();
@@ -344,7 +367,9 @@ describe('Deletion cookie binding with HTTP and PostgreSQL', () => {
     expect(bound).toEqual(actor);
     await db.session.delete({ where: { id: actor.credentialId } });
     expect(await bindDeletionCookie(req, browserConfig, db)).toBeNull();
-    await expect(intake.submit(bound!, input)).rejects.toMatchObject({ status: 403 });
+    await expect(intake.submit(bound!, input)).rejects.toMatchObject({
+      status: 403,
+    });
     expect(await factor()).toEqual(before);
     expect(await receipts()).toEqual([]);
   }, 20_000);
@@ -379,7 +404,10 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(Date.now() + 30_000);
-      const retry = await intake.submit(actor, { ...input, totpCode: codeAt(secret) });
+      const retry = await intake.submit(actor, {
+        ...input,
+        totpCode: codeAt(secret),
+      });
       expect(retry.request).toEqual({ ...rows[0], status: 'REQUESTED' });
       expect(await receipts()).toEqual(rows);
     } finally {
@@ -401,13 +429,22 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
         const where = { id: actor.credentialId };
         if (kind === 'idle') {
           const active = new Date(deadline - day);
-          await db.session.update({ where, data: { createdAt: active, lastActiveAt: active } });
+          await db.session.update({
+            where,
+            data: { createdAt: active, lastActiveAt: active },
+          });
         }
         if (kind === 'absolute') {
-          await db.session.update({ where, data: { createdAt: new Date(deadline - 7 * day) } });
+          await db.session.update({
+            where,
+            data: { createdAt: new Date(deadline - 7 * day) },
+          });
         }
         if (kind === 'stored') {
-          await db.session.update({ where, data: { expiresAt: new Date(deadline) } });
+          await db.session.update({
+            where,
+            data: { expiresAt: new Date(deadline) },
+          });
         }
         const outcome = await proof.execute(actor, input, async (tx, id) => {
           const receipt = await recordDeletionReceipt(tx, id);
@@ -479,7 +516,9 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
         metadata: ordinary,
       },
     });
-    await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+    await expect(intake.submit(actor, input)).rejects.toMatchObject({
+      status: 403,
+    });
     expect(await factor()).toEqual(before);
     expect(await receipts()).toEqual([]);
   }, 20_000);
@@ -487,8 +526,13 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
   it('rejects issuance exactly at the existing invalidation fence', async () => {
     const { actor, input, intake, receipts, factor, issuedAt } = await fixture();
     const before = await factor();
-    await db.user.update({ where: { id: actor.userId }, data: { authInvalidatedAt: issuedAt } });
-    await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+    await db.user.update({
+      where: { id: actor.userId },
+      data: { authInvalidatedAt: issuedAt },
+    });
+    await expect(intake.submit(actor, input)).rejects.toMatchObject({
+      status: 403,
+    });
     expect(await factor()).toEqual(before);
     expect(await receipts()).toEqual([]);
   }, 20_000);
@@ -517,7 +561,9 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
           db,
         ),
       ).toBeNull();
-      await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+      await expect(intake.submit(actor, input)).rejects.toMatchObject({
+        status: 403,
+      });
       expect(await factor()).toEqual(before);
       expect(await receipts()).toEqual([]);
     },
@@ -527,8 +573,13 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
   it('rejects another purpose, missing proof and recovery fields', async () => {
     const { actor, input, intake, receipts, factor } = await fixture();
     const before = await factor();
-    const wrongPurpose = { ...actor, purpose: 'sign-in' } as unknown as typeof actor;
-    await expect(intake.submit(wrongPurpose, input)).rejects.toMatchObject({ status: 403 });
+    const wrongPurpose = {
+      ...actor,
+      purpose: 'sign-in',
+    } as unknown as typeof actor;
+    await expect(intake.submit(wrongPurpose, input)).rejects.toMatchObject({
+      status: 403,
+    });
     await expect(intake.submit(actor, { confirm: true, password })).rejects.toMatchObject({
       status: 403,
     });
@@ -581,7 +632,49 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
         return ok;
       });
       try {
-        await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 403 });
+        await expect(intake.submit(actor, input)).rejects.toMatchObject({
+          status: 403,
+        });
+        expect(changed).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await factor()).toEqual(before);
+      expect(await receipts()).toEqual([]);
+    },
+    20_000,
+  );
+
+  it.each(['suspension', 'factor removal'] as const)(
+    'rejects a concurrent %s after password verification',
+    async (change) => {
+      const { actor, input, intake, receipts, factor } = await fixture();
+      const before = await factor();
+      const hasher = app.get(PasswordHasher);
+      const verify = hasher.verify.bind(hasher);
+      let changed = false;
+      const spy = vi.spyOn(hasher, 'verify').mockImplementationOnce(async (...args) => {
+        const ok = await verify(...args);
+        if (ok) {
+          if (change === 'suspension') {
+            await db.user.update({
+              where: { id: actor.userId },
+              data: { status: 'SUSPENDED' },
+            });
+          } else {
+            await db.mfaAuthenticator.update({
+              where: { userId: actor.userId },
+              data: { confirmed: false },
+            });
+          }
+          changed = true;
+        }
+        return ok;
+      });
+      try {
+        await expect(intake.submit(actor, input)).rejects.toMatchObject({
+          status: 403,
+        });
         expect(changed).toBe(true);
       } finally {
         spy.mockRestore();
@@ -606,7 +699,9 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
     await expect(
       app.get(AccountDeletionRequestsService).submit(userId, input),
     ).rejects.toMatchObject({ status: 403 });
-    await expect(intake.submit(actor, input)).rejects.toMatchObject({ status: 429 });
+    await expect(intake.submit(actor, input)).rejects.toMatchObject({
+      status: 429,
+    });
     expect(await receipts()).toEqual([]);
   }, 20_000);
 });
