@@ -442,6 +442,22 @@ const navigationMessages = {
     uk: 'Немає зв’язку. Щоб зберегти підхід або змінити стан тренування, підключіться до інтернету.',
     en: 'You’re offline. Reconnect to save a set or change the workout status.',
   },
+  'mobile.set.reviewLatest': {
+    uk: 'Стан підходу потребує перевірки. Введені значення залишаються у формі.',
+    en: 'The set needs review. Your entries are still in the form.',
+  },
+  'mobile.set.serverVersion': {
+    uk: 'Останній результат із сервера',
+    en: 'Latest server result',
+  },
+  'mobile.set.keepEdits': {
+    uk: 'Залишити мої зміни для нового запису',
+    en: 'Keep my edits for a new write',
+  },
+  'mobile.set.loadLatest': {
+    uk: 'Відкинути введення й завантажити версію сервера',
+    en: 'Discard entries and load the server version',
+  },
   'mobile.set.conflict': {
     uk: 'Підхід або тренування змінилися. Оновіть тренування та перевірте результат.',
     en: 'The set or workout changed. Refresh the workout and review the result.',

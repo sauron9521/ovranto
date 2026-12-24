@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AsyncFeedback } from '@ovranto/ui-web';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -173,19 +174,15 @@ export function WorkoutsList({ owner }: { owner: string }) {
         <WorkoutHistoryExport key={page} owner={owner} onDenied={setDenied} />
       )}
 
-      {state.kind === 'loading' && (
-        <p role="status" className="rounded-xl border bg-card p-6 text-muted-foreground">
-          {t('loading')}
-        </p>
-      )}
+      {state.kind === 'loading' && <AsyncFeedback state="loading" message={t('loading')} />}
 
       {state.kind === 'error' && (
-        <div role="alert" className="space-y-3 rounded-xl border bg-card p-6">
-          <p className="text-sm text-destructive">{t(state.key)}</p>
-          <Button type="button" variant="outline" onClick={retry}>
-            {t('retry')}
-          </Button>
-        </div>
+        <AsyncFeedback
+          state="error"
+          message={t(state.key)}
+          onRetry={retry}
+          retryLabel={t('retry')}
+        />
       )}
 
       {state.kind === 'ready' && state.workouts.length === 0 && (

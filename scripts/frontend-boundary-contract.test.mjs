@@ -54,3 +54,31 @@ test('Athlete ESLint rejects legacy and new aliases from shared code', async () 
   });
   assert.ok(!allowed.messages.some((message) => message.ruleId === 'no-restricted-imports'));
 });
+
+test('Mobile ESLint rejects legacy FileSystem imports in feature and shared code', async () => {
+  const { ESLint } = await import('eslint');
+  const cwd = fileURLToPath(new URL('../apps/mobile/', import.meta.url));
+  const eslint = new ESLint({ cwd });
+  for (const filePath of ['src/features/probe.ts', 'src/shared/probe.ts']) {
+    for (const [source, rule] of [
+      ["import { File } from 'expo-file-system/legacy';", 'no-restricted-imports'],
+      ["export * from 'expo-file-system/legacy';", 'no-restricted-imports'],
+      ["void import('expo-file-system/legacy');", 'no-restricted-syntax'],
+      ["require('expo-file-system/legacy');", 'no-restricted-syntax'],
+    ]) {
+      const [result] = await eslint.lintText(source, { filePath });
+      assert.ok(
+        result.messages.some((message) => message.ruleId === rule),
+        source,
+      );
+    }
+    const [allowed] = await eslint.lintText("import { File } from 'expo-file-system';", {
+      filePath,
+    });
+    assert.ok(
+      !allowed.messages.some((message) =>
+        ['no-restricted-imports', 'no-restricted-syntax'].includes(message.ruleId),
+      ),
+    );
+  }
+});

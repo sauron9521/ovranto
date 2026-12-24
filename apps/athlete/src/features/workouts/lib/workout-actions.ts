@@ -1,26 +1,22 @@
+import { canCompleteWorkout as canCompleteSets, canTransitionWorkout } from '@ovranto/domain';
+
 import type { WorkoutDetailsData } from './workout-details';
 
 export type WorkoutAction = 'start' | 'complete' | 'cancel';
 
 export function canCompleteWorkout(workout: WorkoutDetailsData): boolean {
-  if (workout.status !== 'IN_PROGRESS') return false;
-  const sets = workout.exercises.flatMap((exercise) => exercise.sets);
   return (
-    sets.length > 0 &&
-    sets.every((set) => set.status !== 'PENDING') &&
-    sets.some((set) => set.status === 'COMPLETED')
+    canTransitionWorkout(workout.status, 'COMPLETED') &&
+    canCompleteSets(workout.exercises.flatMap((exercise) => exercise.sets))
   );
 }
 
 export function availableWorkoutActions(workout: WorkoutDetailsData): WorkoutAction[] {
-  switch (workout.status) {
-    case 'PLANNED':
-      return ['start', 'cancel'];
-    case 'IN_PROGRESS':
-      return canCompleteWorkout(workout) ? ['complete', 'cancel'] : ['cancel'];
-    default:
-      return [];
-  }
+  const actions: WorkoutAction[] = [];
+  if (canTransitionWorkout(workout.status, 'IN_PROGRESS')) actions.push('start');
+  if (canCompleteWorkout(workout)) actions.push('complete');
+  if (canTransitionWorkout(workout.status, 'CANCELLED')) actions.push('cancel');
+  return actions;
 }
 
 export function getWorkoutActionErrorMessage(status?: number): string {

@@ -251,12 +251,22 @@ describe('Admin Inbox', () => {
     ).toBeNull();
     expect(markRead).toHaveBeenCalledExactlyOnceWith(owner, notice.id);
   });
+  it('announces an unavailable list without exposing server errors', async () => {
+    vi.mocked(readInbox).mockRejectedValue(new InboxError(503));
+    render(tree());
+    const feedback = await screen.findByText(
+      'Notifications are unavailable. Refresh when connected.',
+    );
+    expect(feedback.closest('[role="alert"]')?.getAttribute('data-slot')).toBe('async-feedback');
+    expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull();
+  });
   it('never replays a failed read mutation; reconciles via GET', async () => {
     render(tree());
     await screen.findByRole('heading', { name: 'Trainer application requires review' });
     vi.mocked(markRead).mockRejectedValueOnce(new InboxError(503));
     fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
-    expect(await screen.findByText(/read status could not be confirmed/)).toBeTruthy();
+    const feedback = await screen.findByText(/read status could not be confirmed/);
+    expect(feedback.closest('[role="alert"]')?.getAttribute('data-slot')).toBe('async-feedback');
     expect(markRead).toHaveBeenCalledOnce();
     expect(await screen.findByRole('button', { name: 'Mark read' })).toBeTruthy();
   });

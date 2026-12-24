@@ -15,11 +15,14 @@ const manrope = Manrope({
   variable: '--font-manrope',
 });
 
-export const metadata: Metadata = {
-  title: 'OVRANTO Admin',
-  description: 'Закрита адміністративна консоль OVRANTO.',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('admin');
+  return {
+    title: 'OVRANTO · ' + t('title'),
+    description: t('metadataDescription'),
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const [locale, messages, cookieStore, t] = await Promise.all([
