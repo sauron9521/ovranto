@@ -36,6 +36,9 @@ describe('privacy center deletion intake', () => {
     const input = screen.getByLabelText('Current password') as HTMLInputElement;
     const form = input.closest('form')!;
     fireEvent.change(input, { target: { value: 'password' } });
+    // Never serialize a password in native form submission before hydration.
+    expect(form.method).toBe('post');
+    expect(Array.from(new FormData(form).values())).not.toContain('password');
     fireEvent.submit(form);
     expect(submitAction).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox'));

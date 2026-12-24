@@ -22,6 +22,7 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
   const t = useTranslations('web.privacyCenter');
   const format = useFormatter();
   const passwordId = useId();
+  const passwordInput = useRef<HTMLInputElement>(null);
   const confirmationId = useId();
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
     if (inFlight.current || status.kind !== 'ready' || status.request) return;
     const form = event.currentTarget;
     const values = new FormData(form);
-    const password = values.get('password');
+    const password = passwordInput.current?.value;
     const confirmed = values.get('confirm') === 'on';
     if (typeof password !== 'string' || !password.trim() || !confirmed) return;
     // Never put a password in React state, query cache, or local storage.
@@ -110,7 +111,7 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
           </div>
         )}
         {status.kind === 'ready' && !receipt && (
-          <form onSubmit={submit} className="space-y-4">
+          <form method="post" onSubmit={submit} className="space-y-4">
             <fieldset disabled={busy} className="space-y-4">
               <p className="text-sm">{t('noRequest')}</p>
               <div className="space-y-1">
@@ -119,7 +120,7 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
                 </label>
                 <input
                   id={passwordId}
-                  name="password"
+                  ref={passwordInput}
                   type="password"
                   autoComplete="current-password"
                   required
