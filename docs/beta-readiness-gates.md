@@ -78,7 +78,7 @@ Use a private, access-controlled record; the following is an **empty template**,
 
 Owner review should validate references rather than simply accepting field presence. The repository's [staging evidence inventory](operations/staging-readiness-inventory.md) checks **syntactic presence only** and always remains NO_GO. The [production evidence review](operations/production-readiness-review.md) also intentionally never authorizes a deployment.
 
-### Current evidence register — source snapshot only
+### Historical evidence register — 2026-11-22 source snapshot
 
 | Evidence class          | What was verified at 2c79ed1                                                                                                                                                                          | Release acceptance                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -89,6 +89,48 @@ Owner review should validate references rather than simply accepting field prese
 | Legal/security          | S03–S06 are approved policies, not executed L1/legal or security acceptance                                                                                                                           | **PENDING**                                               |
 
 This snapshot is not an exhaustive inventory of private work. Any operator who performed tests outside GitHub can supply dated, independently verifiable evidence without publishing secrets. Reassess on every candidate rather than freezing this snapshot as perpetual truth.
+
+### 2026-12-24 source reconciliation — still NO_GO
+
+Current reviewed source: [2b5c21fb](https://github.com/sauron9521/ovranto/commit/2b5c21fb1fd9a480a67547c7c54155d800657645).
+The [main CI](https://github.com/sauron9521/ovranto/actions/runs/51567376312) and
+[Web / Integration E2E](https://github.com/sauron9521/ovranto/actions/runs/51567376207)
+push runs succeeded for that exact SHA. These are source-level results, not acceptance of a signed release or an environment.
+The older register above remains historical.
+
+- **F1:** The [Trainer-to-Athlete browser integration](https://github.com/sauron9521/ovranto/blob/2b5c21fb1fd9a480a67547c7c54155d800657645/apps/athlete/e2e/integration/trainer-web-program-assignment.spec.ts)
+  now covers draft editing, reviewed publication, exact-version assignment, ambiguous workout creation,
+  completion and Trainer progress, including relationship termination. Preserve this regression; collect actual isolated HTTPS and device evidence.
+- **D2:** The [workout revision migration](https://github.com/sauron9521/ovranto/blob/2b5c21fb1fd9a480a67547c7c54155d800657645/apps/api/prisma/migrations/20261207213000_workout_set_revision/migration.sql)
+  and [API E2E suite](https://github.com/sauron9521/ovranto/blob/2b5c21fb1fd9a480a67547c7c54155d800657645/apps/api/test/e2e/workouts/workouts.e2e-spec.ts)
+  cover conditional writes, concurrent API instances and legacy revision advancement. Legacy requests can omit the revision;
+  signed Android/iOS restart, account-switch, ambiguous-write and exact PATCH-count acceptance remain outstanding.
+- **S1/S2/S3/P1:** Authorization, Admin and account-deletion candidate regressions exist.
+  [#288](https://github.com/sauron9521/ovranto/issues/288),
+  [#290](https://github.com/sauron9521/ovranto/issues/290) and
+  [#948](https://github.com/sauron9521/ovranto/issues/948) still need candidate-specific disposition.
+  Intake receipts are not proof of deletion fulfillment. Do not enable privileged write paths or the enrolled-MFA deletion candidate for evidence collection.
+- **O1/O2/O3/O4:** [#351](https://github.com/sauron9521/ovranto/issues/351) is closed;
+  its closure does not transfer live smoke, restore, rollback or alert delivery acceptance to the current release.
+  Keep remaining operational acceptance under [#352](https://github.com/sauron9521/ovranto/issues/352)
+  and the existing runbooks. Record the actual environment, signed digests, recovery point, elapsed recovery time,
+  private-media restoration and two independently delivered alert receipts in the restricted manifest.
+- **L1/L2/Q1/A1:** Source policy, test harnesses and UI implementation do not supply the lawyer-reviewed
+  decisions, human/device UX verification or validated server-authoritative cohort measurement. The W4 target is an exit criterion;
+  reliable measurement capability is a pre-invitation requirement.
+
+#### Candidate acceptance sequence
+
+1. Freeze one candidate SHA and signed identities; associate existing source checks with that exact SHA.
+2. Reconcile #352 and the existing issue owners with the current code; prioritize missing negative tests and confirmed defects over rebuilding implemented journeys.
+3. Obtain independent legal and security decisions; verify the approved data-rights process and excluded privileged paths.
+4. With separate operator approval, collect real HTTPS smoke, off-host DB/media restore, compatible runtime rollback,
+   alert delivery and native Android/iOS evidence on the selected candidate.
+5. Review the complete manifest, including actual product/device evidence and cohort fixture validation.
+   Retain PENDING for any evidence not obtained or not verified; record separate acceptance decisions before requesting G1.
+
+All gate statuses remain PENDING on this source reconciliation. No private artifacts, production or staging execution,
+legal conclusions, deployment, invitation or policy changes are asserted by this update.
 
 ## 5. Beta operation, W4 cohorts and **separate** exit decision
 
