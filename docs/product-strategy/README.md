@@ -47,6 +47,10 @@ This directory is the **canonical home for owner-approved product strategy decis
 
 - [Release & Feature Management v1.0](release-feature-management-v1.md) — owner approved 2026-11-27; supplements S06 with versioning, release lifecycle, feature flags, update communication, rollout/rollback and incident management. Recording requires owner merge and main verification; no implementation or go-live authorization.
 
+## Implementation candidates
+
+- [S07 W4 synthetic cohort fixture contract](s07-w4-fixture-contract.md) — A1 technical candidate only; fixture validation, not live analytics or a change to the approved strategy.
+
 ## Decision vs implementation
 
 Owner approval means the strategy is the authoritative basis for **future** product/billing/UX/analytics decisions. It is not evidence that features have shipped, Beta is safe, payment processing is authorized or a release has passed external go-live gates.
