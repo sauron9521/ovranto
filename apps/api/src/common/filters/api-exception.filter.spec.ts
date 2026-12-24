@@ -192,6 +192,20 @@ describe('ApiExceptionFilter', () => {
     },
   );
 
+  it.each(['P2002', 'P2003', 'P2025'])('does not trust a lookalike %s code', (code) => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { body } = respond(Object.assign(new Error('PRIVATE_PAYLOAD'), { code }));
+    expect(body).toMatchObject({
+      statusCode: 500,
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Internal server error',
+    });
+    expect(log).toHaveBeenCalledWith(
+      'Unhandled API failure (UNHANDLED_EXCEPTION), requestId=' + body.requestId,
+    );
+    expect(JSON.stringify(body)).not.toContain('PRIVATE_PAYLOAD');
+  });
+
   it('maps unexpected Prisma errors to 500 and logs only a safe code plus request ID', () => {
     const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const { body } = respond(prismaError('P2010'));

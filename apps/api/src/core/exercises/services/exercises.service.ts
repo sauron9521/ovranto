@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import { ExercisesRepository } from '../repositories/exercises.repository.js';
 import {
@@ -285,7 +286,7 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
         this.assertManagementCapabilityForWrite(tx, actor),
       );
     } catch (error) {
-      if (this.isRecordNotFound(error)) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException('Exercise not found');
       }
 
@@ -312,7 +313,7 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
         (tx) => this.assertManagementCapabilityForWrite(tx, actor),
       );
     } catch (error) {
-      if (this.isRecordNotFound(error)) {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException('Exercise not found');
       }
 
@@ -402,9 +403,5 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
     ) {
       throw new BadRequestException('Invalid pagination parameters');
     }
-  }
-
-  private isRecordNotFound(error: unknown): boolean {
-    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
   }
 }

@@ -12,7 +12,7 @@ import {
 import type { Request, Response } from 'express';
 import { getRequestId } from '../request-context/request-context.middleware.js';
 
-import { Prisma } from '#prisma/client';
+import { getPrismaKnownRequestErrorCode } from '#infra/database/prisma-errors';
 
 type ErrorBody = {
   statusCode: number;
@@ -116,8 +116,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
       };
     }
 
-    if (exception instanceof Prisma.PrismaClientKnownRequestError) {
-      switch (exception.code) {
+    const prismaCode = getPrismaKnownRequestErrorCode(exception);
+    if (prismaCode !== undefined) {
+      switch (prismaCode) {
         case 'P2002':
           return {
             statusCode: HttpStatus.CONFLICT,
@@ -137,7 +138,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
             message: 'Resource not found',
           };
         default:
-          this.logUnexpected('PRISMA_' + exception.code, requestId, exception);
+          this.logUnexpected('PRISMA_' + prismaCode, requestId, exception);
           return this.internalError();
       }
     }

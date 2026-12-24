@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import { Prisma, type AccountStatus, type Role } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
 import { PrismaService } from '#infra/database/index';
@@ -69,7 +70,7 @@ export class AdminAccountStatusService {
         { maxWait: 5_000, timeout: 10_000 },
       );
     } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')
+      if (hasPrismaErrorCode(error, 'P2034'))
         throw new ConflictException('Concurrent account status transition');
       throw error;
     }

@@ -19,6 +19,7 @@ import {
   trainerRelationshipReadWhere,
 } from '../policies/trainer-athlete-read.policy.js';
 import { Prisma } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import {
   trainerAthleteHistoricalSelect,
   trainerAthleteSelect,
@@ -91,7 +92,7 @@ export class TrainerAthletesRepository {
     try {
       return await this.createInvitationAtomically(input);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new InvitationAlreadyExists();
       }
       throw error;
@@ -209,7 +210,7 @@ export class TrainerAthletesRepository {
         return relationship;
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new PendingInvitationConflict();
       }
       throw error;
@@ -258,7 +259,7 @@ export class TrainerAthletesRepository {
         return relationship;
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new PendingInvitationConflict();
       }
       throw error;

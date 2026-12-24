@@ -8,6 +8,7 @@ import type { UpdateMyWorkoutPreferencesDto } from '../dto/update-my-workout-pre
 import type { AdminUsersQuery } from '../dto/admin-users-query.dto.js';
 import type { AccountCapabilityTransaction } from '../types/account-capabilities.contract.js';
 import { Prisma, type Role } from '#prisma/client';
+import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
 
@@ -140,7 +141,7 @@ export class UsersRepository {
         select: userSelect,
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (hasPrismaErrorCode(error, 'P2002')) {
         throw new ConflictException('User with the same email already exists');
       }
 
@@ -226,7 +227,7 @@ export class UsersRepository {
         select: userWithProfileSelect,
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException('User not found');
       }
       throw error;
@@ -253,7 +254,7 @@ export class UsersRepository {
         select: userWorkoutPreferencesSelect,
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException('User not found');
       }
       throw error;
@@ -305,7 +306,7 @@ export class UsersRepository {
         select: userWithProfileSelect,
       });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (hasPrismaErrorCode(error, 'P2025')) {
         throw new NotFoundException('User not found');
       }
       throw error;
