@@ -103,6 +103,10 @@ this list is not a blanket permission to disclose or erase records.
 
 ### Full export fallback
 
+See the [synthetic subject export candidate](beta-subject-export-candidate.md) for
+limited collection evidence. It is not approved for real participant data,
+complete export fulfillment or protected delivery.
+
 Existing workout and measurement exports are scoped product features, not a
 complete statutory account export. Before using the fallback, obtain an approved
 case-specific collection method and test it on two synthetic subjects with
