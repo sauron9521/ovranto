@@ -503,7 +503,7 @@ describe('Internal enrolled deletion intake with PostgreSQL', () => {
   );
 
   it('rolls back a claimed TOTP when MFA storage fails and permits retry', async () => {
-    const { actor, input, intake, proof, receipts, factor } = await fixture();
+    const { actor, input, intake, receipts, factor } = await fixture();
     const before = await factor();
     const failure = new Error('Synthetic MFA storage failure');
     const factors = app.get(PrismaMfaStore);
