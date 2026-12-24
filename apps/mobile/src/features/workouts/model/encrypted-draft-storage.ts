@@ -1,5 +1,5 @@
 import { getRandomBytesAsync } from 'expo-crypto';
-import { deleteAsync, getInfoAsync } from 'expo-file-system/legacy';
+import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { defaultDatabaseDirectory, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { z } from 'zod';
@@ -40,15 +40,14 @@ function databaseUri(suffix: (typeof FILE_SUFFIXES)[number]) {
   return `${base.replace(/\/+$/, '')}/${DATABASE}${suffix}`;
 }
 
-async function fileExists(suffix: (typeof FILE_SUFFIXES)[number]) {
-  const info = await getInfoAsync(databaseUri(suffix));
-  if (info.exists && info.isDirectory) fail();
-  return info.exists;
+function fileExists(suffix: (typeof FILE_SUFFIXES)[number]) {
+  // File rejects paths that point to directories. Treat those as unsafe.
+  return new File(databaseUri(suffix)).exists;
 }
 
-async function anyDatabaseFiles() {
+function anyDatabaseFiles() {
   for (const suffix of FILE_SUFFIXES) {
-    if (await fileExists(suffix)) return true;
+    if (fileExists(suffix)) return true;
   }
   return false;
 }
@@ -125,15 +124,15 @@ class NativeEncryptedDraftStorage implements EncryptedOfflineDraftStorage {
       await writeMarker({ version: 1, ownerId: marker.ownerId, state: 'purging' });
     }
     for (const suffix of FILE_SUFFIXES) {
-      if (await fileExists(suffix)) await deleteAsync(databaseUri(suffix), { idempotent: true });
+      if (fileExists(suffix)) new File(databaseUri(suffix)).delete();
     }
-    if (await anyDatabaseFiles()) fail();
+    if (anyDatabaseFiles()) fail();
     await SecureStore.deleteItemAsync(MARKER, KEY_OPTIONS);
   }
 
   private async checkedMarker() {
     const marker = await readMarker();
-    if (!marker && (await anyDatabaseFiles())) fail();
+    if (!marker && anyDatabaseFiles()) fail();
     return marker;
   }
 
@@ -182,8 +181,8 @@ class NativeEncryptedDraftStorage implements EncryptedOfflineDraftStorage {
     action: (db: SQLiteDatabase) => Promise<T>,
   ) {
     await this.ensureCipher();
-    const exists = await fileExists('');
-    if (!exists && (marker.state === 'ready' || (await anyDatabaseFiles()))) fail();
+    const exists = fileExists('');
+    if (!exists && (marker.state === 'ready' || anyDatabaseFiles())) fail();
     return this.usingDatabase(DATABASE, async (db) => {
       // Only validated, generated 32-byte hex keys are interpolated. No user text.
       await db.execAsync(`PRAGMA key = "x'${marker.key}'"`);
