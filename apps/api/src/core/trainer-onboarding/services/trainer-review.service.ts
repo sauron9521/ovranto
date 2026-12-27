@@ -51,6 +51,9 @@ export class TrainerReviewService {
       const result = await this.repository.decide(applicationId, reviewer.id, action, input.reason);
 
       if (result.kind === 'forbidden') throw new ForbiddenException('Invalid reviewer');
+      if (result.kind === 'concurrent') {
+        throw new ConflictException('Concurrent trainer application review');
+      }
       if (result.kind === 'missing') throw new NotFoundException('Trainer application not found');
       if (result.kind === 'conflict') {
         throw new ConflictException('Trainer application is no longer eligible for this decision');
