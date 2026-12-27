@@ -63,5 +63,25 @@ export async function writeNotificationSettings(scope: InboxScope, body: Setting
     (uri) => api.PATCH(uri, { headers: headers(scope), body }),
     () => scope.isCurrent() && onlineManager.isOnline(),
   );
-  return confirmed(scope, result.response.status, result.data);
+  const settings = await confirmed(scope, result.response.status, result.data);
+  const scalarFields = [
+    'quietHoursEnabled',
+    'quietStartMinute',
+    'quietEndMinute',
+    'reminderLeadMinutes',
+  ] as const;
+  const matchesFields = scalarFields.every(
+    (field) => body[field] === undefined || settings[field] === body[field],
+  );
+  const matchesPreferences = (body.preferences ?? []).every((requested) =>
+    settings.preferences.some(
+      (saved) =>
+        saved.category === requested.category &&
+        saved.channel === requested.channel &&
+        saved.enabled === requested.enabled,
+    ),
+  );
+  if (!matchesFields || !matchesPreferences)
+    throw new Error('Notification settings write could not be confirmed');
+  return settings;
 }
