@@ -48,7 +48,10 @@ export function readPrivateStagingInventory(path) {
 
   // Check the opened descriptor, not a prior lstat(path): an attacker could
   // replace the path between lstat and readFileSync (TOCTOU/symlink swap).
-  const descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  const descriptor = openSync(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  );
   try {
     const stat = fstatSync(descriptor);
     const ownerMismatch =
