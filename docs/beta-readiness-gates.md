@@ -78,6 +78,55 @@ Use a private, access-controlled record; the following is an **empty template**,
 
 Owner review should validate references rather than simply accepting field presence. The repository's [staging evidence inventory](operations/staging-readiness-inventory.md) checks **syntactic presence only** and always remains NO_GO. The [production evidence review](operations/production-readiness-review.md) also intentionally never authorizes a deployment.
 
+### Optional candidate-bound private inventory check
+
+For #352, the [offline inventory checker](../scripts/beta-readiness-inventory.mjs)
+lists missing, duplicate, expired or differently bound evidence across L1–G1
+using fixed diagnostic codes. It complements, rather than replaces, the existing
+staging inventory and signed-release review. It performs no network requests,
+artifact inspection, signature verification or applicability/risk acceptance.
+
+Create a private JSON file outside Git, owned by the operator with mode `0600`,
+in a restricted directory. This is a **fictitious, intentionally incomplete**
+example (one pending row, no signed artifacts or reviewed evidence):
+
+```json
+{
+  "schemaVersion": 1,
+  "candidateSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "environmentKey": "isolated-staging-example",
+  "signedArtifactsRef": "private-signed-artifacts-reference",
+  "gates": [{ "id": "L1", "result": "PENDING" }]
+}
+```
+
+Use exactly one row per gate in the matrix. For a row declared `PASS` or `N/A`,
+include the exact same `candidateSha` and `environmentKey`, opaque
+`verifierRef` and `evidenceRef`, and `observedAtUtc` (ISO UTC timestamp).
+Provide `validUntilUtc` (a future UTC timestamp after the observation) or
+`retestConditionRef` pointing to the restricted retest criteria. The checker
+cannot evaluate an event-based retest condition. For `N/A`, also include
+`applicabilityRationaleRef` and `ownerAcceptanceRef`; the checker cannot
+determine whether N/A is permitted. G1 cannot be N/A. References are opaque
+labels of 3–128 ASCII letters, digits, dots, underscores, colons or hyphens,
+starting with a letter or digit, not secrets or raw evidence URLs. Keep actual
+artifacts, signatures, identities, thresholds and approval decisions in the
+restricted evidence system. The signed-artifacts reference must resolve to
+all relevant runtime and device identities, not just a Git commit.
+
+```sh
+node scripts/beta-readiness-inventory.mjs /absolute/path/to/private-beta-inventory.json
+```
+
+Exit 0 means only that all gate rows contain syntactically listed references
+requiring review; exit 2 indicates incomplete evidence or usage, and exit 1
+indicates unreadable or invalid JSON input. The report is always `NO_GO`,
+even if all rows claim PASS. It never echoes supplied values, and it does not
+authorize invitations or deployment. The owner and independent reviewers must
+still resolve references, confirm scope, candidate identity, environment,
+freshness and actual gate acceptance. Do not replace the separate L1, S05,
+S06, product/device and G1 decisions with this check.
+
 ### Historical evidence register — 2026-11-22 source snapshot
 
 | Evidence class          | What was verified at 2c79ed1                                                                                                                                                                          | Release acceptance                                        |
