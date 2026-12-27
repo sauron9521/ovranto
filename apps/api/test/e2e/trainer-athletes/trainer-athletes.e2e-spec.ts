@@ -585,10 +585,50 @@ describe.each([
         where: { id: trainerOne.id },
         data: { role: 'TRAINER' },
       });
-      await prisma.trainerAthleteRelationship.update({
-        where: { id: relationId },
-        data: { status: 'TERMINATED' },
+      // Exercise the real athlete-initiated transaction, not a direct status
+      // update: it must revoke access even for credentials issued beforehand.
+      const terminated = await http
+        .post('/v1/trainer-athletes/' + relationId + '/terminate')
+        .set('Cookie', athleteOneCookie)
+        .send({ reason: 'Collaboration ended by athlete' })
+        .expect(200);
+      expect(terminated.body).toMatchObject({
+        id: relationId,
+        status: 'TERMINATED',
+        endedById: athleteOne.id,
       });
+      for (const prefix of ['', '/v1']) {
+        for (const [header, credential] of [
+          ['Cookie', trainerOneCookie],
+          ['Authorization', trainerBearer],
+        ] as const) {
+          await http
+            .get(prefix + '/trainer-dashboard/clients/' + relationId + '/progress')
+            .set(header, credential)
+            .expect(404);
+          await http
+            .get(prefix + '/training-programs/assignments')
+            .set(header, credential)
+            .query({ page: 1, limit: 5, view: 'summary', trainerAthleteId: relationId })
+            .expect(404);
+          const history = await http
+            .get(prefix + '/trainer-athletes/' + relationId)
+            .set(header, credential)
+            .expect(200);
+          expect(history.body.status).toBe('TERMINATED');
+          expect(JSON.stringify(history.body)).not.toContain(athleteOne.email);
+        }
+        await http
+          .get(prefix + '/trainer-dashboard/clients/' + foreignRelationId + '/progress')
+          .set('Cookie', trainerTwoCookie)
+          .expect(200);
+      }
+      const athleteHistory = await http
+        .get('/v1/trainer-athletes/' + relationId)
+        .set('Cookie', athleteOneCookie)
+        .expect(200);
+      expect(athleteHistory.body.athlete.email).toBe(athleteOne.email);
+
       const endedClient = await request(app!.getHttpServer())
         .get(`/trainer-dashboard/clients/${relationId}/progress`)
         .set('Cookie', trainerOneCookie);
