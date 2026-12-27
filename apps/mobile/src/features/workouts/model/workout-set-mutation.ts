@@ -142,8 +142,9 @@ export function useWorkoutSetMutation(workoutId: string) {
         throw new WorkoutSetRateLimitError(
           parseRetryAfterSeconds(headers.get('Retry-After')) ?? 60,
         );
-      if (kind === 'conflict') {
-        // Only a read started after the conflict can release the write lock.
+      if (kind === 'conflict' || kind === 'not-found') {
+        // A missing set or workout also requires a newer canonical read.
+        // Only a read started after this response can release the write lock.
         await queryClient.cancelQueries({ queryKey: key, exact: true });
         if (!current()) throw new WorkoutSetRequestError('session');
         void queryClient.invalidateQueries({ queryKey: key, exact: true, refetchType: 'none' });

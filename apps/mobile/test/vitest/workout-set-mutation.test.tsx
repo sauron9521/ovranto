@@ -190,7 +190,7 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
     },
   );
 
-  it.each([401, 403, 409] as const)(
+  it.each([401, 403, 404, 409] as const)(
     'handles current HTTP %i without an automatic GET',
     async (status) => {
       const h = await harness();
@@ -207,6 +207,10 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
         );
         expect(signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
         expect(h.get).not.toHaveBeenCalled();
+        expect(patch).toHaveBeenCalledOnce();
+        expect(h.client.getQueryState(detailKey)?.isInvalidated).toBe(
+          status === 404 || status === 409,
+        );
         expect(haptic).not.toHaveBeenCalled();
       } finally {
         await h.dispose();
