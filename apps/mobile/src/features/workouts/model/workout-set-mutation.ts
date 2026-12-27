@@ -39,8 +39,23 @@ type Input = { setId: string; body: SetBody };
 const integerMetrics = ['actualReps', 'actualDurationSeconds', 'restSeconds', 'rir'] as const;
 const decimalMetrics = ['actualWeightKg', 'actualDistanceMeters', 'rpe'] as const;
 
-/** Verify only explicitly submitted fields; omitted fields remain server-owned. */
+/** Verify submitted fields and the server's required skipped-set clears. */
 function matchesSubmittedValues(body: SetBody, result: SetResponse): boolean {
+  if (
+    body.status === 'SKIPPED' &&
+    (
+      [
+        'actualReps',
+        'actualWeightKg',
+        'actualDurationSeconds',
+        'actualDistanceMeters',
+        'rpe',
+        'rir',
+      ] as const
+    ).some((field) => result[field] !== null)
+  ) {
+    return false;
+  }
   for (const field of integerMetrics) {
     const submitted = body[field];
     if (submitted !== undefined && result[field] !== submitted) return false;

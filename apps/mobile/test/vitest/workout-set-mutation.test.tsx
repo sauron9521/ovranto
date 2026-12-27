@@ -25,7 +25,17 @@ const workoutId = 'workout-1';
 const setId = 'set-1';
 const payload = { setId, body: { status: 'SKIPPED' as const, expectedRevision: 2 } };
 const original = { id: setId, workoutExerciseId: 'exercise', revision: 2, status: 'PENDING' };
-const saved = { ...original, status: 'SKIPPED', revision: 3 };
+const saved = {
+  ...original,
+  status: 'SKIPPED',
+  revision: 3,
+  actualReps: null,
+  actualWeightKg: null,
+  actualDurationSeconds: null,
+  actualDistanceMeters: null,
+  rpe: null,
+  rir: null,
+};
 const detailKey = accountQueryKeys.workoutDetail(accountId, workoutId);
 const workout = (set: typeof original) => ({
   id: workoutId,
@@ -274,6 +284,47 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
       }
     },
   );
+
+  it.each([
+    { actualReps: 5 },
+    { actualWeightKg: '0.00' },
+    { actualDurationSeconds: 30 },
+    { actualDistanceMeters: '1.00' },
+    { rpe: '7.0' },
+    { rir: 0 },
+    { actualReps: undefined },
+    { actualWeightKg: undefined },
+    { rpe: undefined },
+  ])('reconciles a skipped receipt without cleared performance values %#', async (change) => {
+    const h = await harness({ read: async () => workout(original) });
+    patch.mockResolvedValueOnce({ response: { status: 200 }, data: { ...saved, ...change } });
+    try {
+      expect(await submit(h.result)).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).toHaveBeenCalledOnce();
+      expect(h.client.getQueryData(detailKey)).toEqual(workout(original));
+      expect(haptic).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('does not accept a concurrent skipped GET that retains performance values', async () => {
+    const h = await harness({ read: async () => workout(original) });
+    try {
+      patch.mockImplementationOnce(async () => {
+        const stale = { ...saved, actualReps: 5 };
+        h.client.setQueryData(detailKey, workout(stale));
+        return { response: { status: 200 }, data: saved };
+      });
+      expect(await submit(h.result)).toBeInstanceOf(WorkoutSetOutcomeUnknownError);
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).toHaveBeenCalledOnce();
+      expect(haptic).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
 
   it('honors an HTTP-date instead of the fallback', async () => {
     const h = await harness();
