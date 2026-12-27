@@ -115,9 +115,13 @@ latest-update order. Status filters are applied before pagination, and each
 program links to a protected summary of its latest version.
 
 The new draft form sends one same-origin `POST /v1/training-programs` per
-explicit save, validates the response against the submitted fields, and
-links to the resulting draft only after confirmation. After an ambiguous
-response it directs the trainer back to the draft list for verification.
+explicit save, validates the response against the submitted fields and
+requires valid program, trainer and initial version IDs, a single version
+number 1 in DRAFT state and a null publication timestamp. It links to the
+resulting draft only after confirmation. After an incomplete or ambiguous
+response it directs the trainer back to the draft list for verification,
+without automatically repeating the POST. The trainer ID is shape-checked;
+the server remains responsible for ownership checks.
 The API enforces the live trainer grant and ownership. The existing
 program editor, publication and assignment are separate workflows.
 

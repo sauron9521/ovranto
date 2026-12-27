@@ -510,3 +510,104 @@ test('Trainer Web manages its own drafts and training days', async ({ page }) =>
     });
   }
 });
+
+test('Trainer Web reconciles a committed draft with an incomplete creation receipt', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const email = 'trainer-receipt-' + randomUUID() + '@example.test';
+  const reviewer = randomUUID();
+  const title = 'Committed draft ' + randomUUID();
+  const main = page.getByRole('main');
+  const registered = await page.request.post(origin + '/backend/v1/auth/register', {
+    headers: { origin },
+    data: { email, password },
+  });
+  expect(registered.status()).toBe(201);
+  const { id: trainer } = (await registered.json()) as { id: string };
+  await page.context().clearCookies();
+  await page.context().addCookies([{ name: 'gym-locale', value: 'en', url: origin }]);
+
+  try {
+    await withDisposableDatabase(async (db) => {
+      await db.query(
+        'INSERT INTO "users" ("id", "email", "password_hash", "role", "updated_at") VALUES ($1, $2, $3, $4, NOW())',
+        [reviewer, reviewer + '@example.test', 'no-usable-password', 'ADMIN'],
+      );
+      await db.query(
+        'INSERT INTO "trainer_profiles" ("id", "user_id", "is_active", "approved_at", "approved_by_id", "updated_at") VALUES ($1, $2, TRUE, NOW(), $3, NOW())',
+        [randomUUID(), trainer, reviewer],
+      );
+    });
+    await page.goto(origin + '/login');
+    await main.getByLabel('Email address').fill(email);
+    await main.getByLabel('Password').fill(password);
+    await main.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(origin + '/workspace');
+    await page.goto(programs + '/new');
+    await main.getByLabel('Program name').fill(title);
+
+    const path = '**/backend/v1/training-programs';
+    let posts = 0;
+    let original: { id: string; trainerId: string; versions: { id: string }[] } | undefined;
+    await page.route(path, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      posts++;
+      const real = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+      expect(real.status()).toBe(201);
+      original = await real.json();
+      expect(original).toMatchObject({
+        trainerId: trainer,
+        versions: [{ id: expect.any(String) }],
+      });
+      // The real API has committed. Corrupt only the browser-facing receipt.
+      await route.fulfill({
+        response: real,
+        json: { ...original, versions: [{ ...original!.versions[0], id: undefined }] },
+      });
+    });
+    const submit = main.getByRole('button', { name: 'Save draft' });
+    await submit.evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(main.getByRole('alert')).toContainText('Check your programs');
+    await expect(submit).toBeDisabled();
+    await expect(main.getByRole('link', { name: 'Open draft' })).toHaveCount(0);
+    await expect(main.getByRole('status').filter({ hasText: 'Draft saved.' })).toHaveCount(0);
+    expect(posts).toBe(1);
+    expect(original).toBeDefined();
+
+    const persisted = await withDisposableDatabase((db) =>
+      db.query(
+        'SELECT p."id" AS program_id, v."id" AS version_id, v."title", v."version", v."status" FROM "training_programs" p JOIN "training_program_versions" v ON v."program_id" = p."id" WHERE p."trainer_id" = $1',
+        [trainer],
+      ),
+    );
+    expect(persisted.rows).toEqual([
+      {
+        program_id: original!.id,
+        version_id: original!.versions[0]!.id,
+        title,
+        version: 1,
+        status: 'DRAFT',
+      },
+    ]);
+
+    await main.getByRole('link', { name: 'View all my programs' }).click();
+    await expect(page).toHaveURL(programs + '?status=DRAFT');
+    await expect(main.getByRole('link', { name: title })).toBeVisible();
+    expect(posts).toBe(1);
+    await page.unroute(path);
+  } finally {
+    await withDisposableDatabase(async (db) => {
+      await db.query(
+        'DELETE FROM "training_program_versions" WHERE "program_id" IN (SELECT "id" FROM "training_programs" WHERE "trainer_id" = $1)',
+        [trainer],
+      );
+      await db.query('DELETE FROM "training_programs" WHERE "trainer_id" = $1', [trainer]);
+      await db.query('DELETE FROM "trainer_profiles" WHERE "user_id" = $1', [trainer]);
+      await db.query('DELETE FROM "users" WHERE "id" IN ($1, $2)', [trainer, reviewer]);
+    });
+  }
+});

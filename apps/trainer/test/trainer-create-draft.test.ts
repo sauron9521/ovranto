@@ -6,11 +6,14 @@ import {
 } from '../src/features/training-programs/lib/create-trainer-draft';
 
 const programId = '123e4567-e89b-42d3-a456-426614174000';
+const trainerId = '123e4567-e89b-42d3-a456-426614174001';
+const versionId = '123e4567-e89b-42d3-a456-426614174002';
 const body = { title: 'Starter', description: 'Simple plan', durationWeeks: 4 };
 const saved = {
   id: programId,
+  trainerId,
   status: 'DRAFT',
-  versions: [{ ...body, version: 1, status: 'DRAFT' }],
+  versions: [{ ...body, id: versionId, version: 1, status: 'DRAFT', publishedAt: null }],
 };
 
 describe('Trainer draft creation', () => {
@@ -46,6 +49,19 @@ describe('Trainer draft creation', () => {
         signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it.each([
+    { ...saved, trainerId: undefined },
+    { ...saved, trainerId: 'not-a-uuid' },
+    { ...saved, versions: [{ ...saved.versions[0], id: undefined }] },
+    { ...saved, versions: [{ ...saved.versions[0], id: 'not-a-uuid' }] },
+    { ...saved, versions: [{ ...saved.versions[0], publishedAt: undefined }] },
+    { ...saved, versions: [{ ...saved.versions[0], publishedAt: '2026-12-27T10:00:00Z' }] },
+  ])('does not acknowledge an incomplete or inconsistent draft receipt', async (payload) => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json(payload, { status: 201 }));
+    await expect(createTrainerDraft(body, send)).resolves.toEqual({ kind: 'uncertain' });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it.each([
