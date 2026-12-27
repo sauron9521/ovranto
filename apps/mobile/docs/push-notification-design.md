@@ -85,6 +85,15 @@ a native adapter. Injected permission-reader tests cover granted, denied,
 undetermined and unavailable. Actual native status reading and delivery
 remain #342/#343; device acceptance remains #348/#349.
 
+### Settings write confirmation
+
+Mobile verifies that a successful settings response reflects each explicitly
+submitted quiet-hours, lead-time and consent change. If it does not, the write
+outcome is unconfirmed: the UI requests fresh account-scoped settings and never
+replays the PATCH. If the reread fails, stale settings stay unavailable for
+further edits until a successful reload. Server consent remains separate from
+OS permission; this behavior does not enable delivery or replace device QA.
+
 ## N14a — local reminder plan (preparation only)
 
 The strict account settings response parser is reused by the pure

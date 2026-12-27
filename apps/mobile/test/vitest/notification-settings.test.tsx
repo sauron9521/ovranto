@@ -342,6 +342,102 @@ describe('Mobile notification settings', () => {
     expect(mocks.get.mock.calls.length).toBeGreaterThan(prior);
   });
 
+  it('reconciles a successful HTTP receipt that contradicts the requested consent', async () => {
+    const view = await render(tree());
+    await ready(view);
+    const priorReads = mocks.get.mock.calls.length;
+    // A valid-looking response can still represent an older state.
+    mocks.patch.mockResolvedValueOnce(ok(structuredClone(defaults)));
+    await fireEvent(toggle(view), 'valueChange', true);
+    await waitFor(() =>
+      expect(
+        view.getByText(
+          'Could not confirm the change. Review the current settings before trying again.',
+        ),
+      ).toBeTruthy(),
+    );
+    await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(priorReads));
+    expect(mocks.patch).toHaveBeenCalledOnce();
+    expect(toggle(view).props.value).toBe(false);
+  });
+
+  it('rereads an opt-out when a stale receipt still reports enabled consent', async () => {
+    const enabled = structuredClone(defaults);
+    enabled.preferences[0] = { ...enabled.preferences[0]!, enabled: true, consentedAt: stamp };
+    stored.set(owner, enabled);
+    const view = await render(tree());
+    await ready(view);
+    expect(toggle(view).props.value).toBe(true);
+    const priorReads = mocks.get.mock.calls.length;
+    mocks.patch.mockImplementationOnce(async () => {
+      stored.set(owner, structuredClone(defaults));
+      return ok(enabled);
+    });
+    await fireEvent(toggle(view), 'valueChange', false);
+    await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(priorReads));
+    await waitFor(() => expect(toggle(view).props.value).toBe(false));
+    expect(mocks.patch).toHaveBeenCalledOnce();
+    expect(mocks.nativeRequest).not.toHaveBeenCalled();
+    expect(
+      view.getByText(
+        'Could not confirm the change. Review the current settings before trying again.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['notification-quiet-start', '23:15'],
+    ['notification-quiet-end', '07:30'],
+  ])('rereads a mismatched quiet-hours receipt for %s', async (input, value) => {
+    const view = await render(tree());
+    await ready(view);
+    const priorReads = mocks.get.mock.calls.length;
+    mocks.patch.mockResolvedValueOnce(ok(structuredClone(defaults)));
+    await fireEvent.changeText(view.getByTestId(input), value);
+    await fireEvent.press(view.getByTestId('notification-save-times'));
+    await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(priorReads));
+    expect(mocks.patch).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(
+        view.getByText(
+          'Could not confirm the change. Review the current settings before trying again.',
+        ),
+      ).toBeTruthy(),
+    );
+  });
+
+  it.each(['quiet', 'lead'] as const)('rereads a mismatched %s settings receipt', async (field) => {
+    const view = await render(tree());
+    await ready(view);
+    const priorReads = mocks.get.mock.calls.length;
+    mocks.patch.mockResolvedValueOnce(ok(structuredClone(defaults)));
+    if (field === 'quiet') {
+      await fireEvent(view.getByTestId('notification-quiet-enabled'), 'valueChange', false);
+    } else {
+      await fireEvent.press(view.getByTestId('notification-lead-1440'));
+    }
+    await waitFor(() => expect(mocks.get.mock.calls.length).toBeGreaterThan(priorReads));
+    await waitFor(() =>
+      expect(
+        view.getByText(
+          'Could not confirm the change. Review the current settings before trying again.',
+        ),
+      ).toBeTruthy(),
+    );
+    expect(mocks.patch).toHaveBeenCalledOnce();
+  });
+
+  it('hides stale settings if the reread after a mismatched receipt fails', async () => {
+    const view = await render(tree());
+    await ready(view);
+    mocks.patch.mockResolvedValueOnce(ok(structuredClone(defaults)));
+    mocks.get.mockRejectedValueOnce(new Error('network unavailable'));
+    await fireEvent(toggle(view), 'valueChange', true);
+    await waitFor(() => expect(view.queryByTestId('notification-consent-TRAINER')).toBeNull());
+    expect(mocks.patch).toHaveBeenCalledOnce();
+    expect(mocks.nativeRequest).not.toHaveBeenCalled();
+  });
+
   it('does not queue offline writes and refreshes after reconnect', async () => {
     const view = await render(tree());
     await ready(view);
