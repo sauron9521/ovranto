@@ -12,33 +12,36 @@ import type { TrainerReviewAction } from '../domain/trainer-application.lifecycl
 export class TrainerReviewRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async isCurrentAdmin(reviewerId: string): Promise<boolean> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: reviewerId },
-      select: { role: true, deletedAt: true },
-    });
-    return !!user && user.role === 'ADMIN' && user.deletedAt === null;
+  private async isCurrentAdmin(tx: Prisma.TransactionClient, reviewerId: string): Promise<boolean> {
+    // Keep the persisted authorization check and the protected operation in
+    // the same transaction. A concurrent status/role change must wait.
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM users
+      WHERE id = ${reviewerId}
+        AND status = 'ACTIVE'
+        AND role = 'ADMIN'
+        AND deleted_at IS NULL
+      FOR SHARE
+    `;
+    return rows.length === 1;
   }
 
-  findPending() {
-    return this.prisma.trainerApplication.findMany({
-      where: { status: 'PENDING' },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 50,
-      select: trainerApplicationAdminSelect,
+  findPending(reviewerId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await this.isCurrentAdmin(tx, reviewerId))) return null;
+      return tx.trainerApplication.findMany({
+        where: { status: 'PENDING' },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 50,
+        select: trainerApplicationAdminSelect,
+      });
     });
   }
 
   decide(applicationId: string, reviewerId: string, action: TrainerReviewAction, reason: string) {
     return this.prisma.$transaction(
       async (tx) => {
-        // Validate the administrator from the database, not from a potentially
-        // stale bearer/session role claim.
-        const admin = await tx.user.findUnique({
-          where: { id: reviewerId },
-          select: { role: true, deletedAt: true },
-        });
-        if (!admin || admin.deletedAt || admin.role !== 'ADMIN') {
+        if (!(await this.isCurrentAdmin(tx, reviewerId))) {
           return { kind: 'forbidden' } as const;
         }
 

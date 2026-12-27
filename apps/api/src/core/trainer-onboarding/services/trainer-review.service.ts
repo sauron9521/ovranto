@@ -34,10 +34,9 @@ export class TrainerReviewService {
 
   async findPending(reviewer: Reviewer) {
     this.assertOperator(reviewer);
-    if (!(await this.repository.isCurrentAdmin(reviewer.id))) {
-      throw new ForbiddenException('Invalid reviewer');
-    }
-    return this.repository.findPending();
+    const pending = await this.repository.findPending(reviewer.id);
+    if (pending === null) throw new ForbiddenException('Invalid reviewer');
+    return pending;
   }
 
   async decide(

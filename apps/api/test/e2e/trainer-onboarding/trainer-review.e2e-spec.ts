@@ -8,9 +8,10 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
+import { TrainerReviewService } from '#core/trainer-onboarding/public-api';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
@@ -577,4 +578,88 @@ describe.each([
       await prisma.user.update({ where: { id: operatorId }, data: { role: 'ADMIN' } });
     }
   });
+
+  it.each(['', '/v1'])('denies queue reads suspended after authentication (%s)', async (prefix) => {
+    const service = app.get(TrainerReviewService);
+    const route = prefix + '/admin/trainer-applications';
+    const original = service.findPending.bind(service);
+    await request(app.getHttpServer()).get(route).set('Cookie', asUser('operator')).expect(200);
+    const spy = vi.spyOn(service, 'findPending').mockImplementationOnce(async (...args) => {
+      await prisma.user.update({ where: { id: operatorId }, data: { status: 'SUSPENDED' } });
+      return original(...args);
+    });
+    try {
+      const result = await request(app.getHttpServer())
+        .get(route)
+        .set('Cookie', asUser('operator'))
+        .expect(403);
+      expect(result.body).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+      expect(spy).toHaveBeenCalledOnce();
+      expect(Array.isArray(result.body)).toBe(false);
+    } finally {
+      spy.mockRestore();
+      await prisma.user.update({ where: { id: operatorId }, data: { status: 'ACTIVE' } });
+    }
+  });
+
+  it.each([
+    ['approve', ''],
+    ['reject', ''],
+    ['revoke', ''],
+    ['approve', '/v1'],
+    ['reject', '/v1'],
+    ['revoke', '/v1'],
+  ] as const)(
+    'denies %s suspended after authentication (%s) without effects',
+    async (action, prefix) => {
+      const applicant = await createUser('suspension-target', 'ATHLETE');
+      const application = await request(app.getHttpServer())
+        .post('/trainer-applications')
+        .set('Cookie', asUser('suspension-target'))
+        .send({ applicantNote: 'Synthetic application for operator suspension regression.' })
+        .expect(201);
+      const id = application.body.id as string;
+      if (action === 'revoke') {
+        await request(app.getHttpServer())
+          .post(url(id, 'approve'))
+          .set('Cookie', asUser('operator'))
+          .send({ reason: 'Verified qualifications for suspension fixture' })
+          .expect(200);
+      }
+      const applicationBefore = await prisma.trainerApplication.findUniqueOrThrow({
+        where: { id },
+      });
+      const profileBefore = await prisma.trainerProfile.findUnique({
+        where: { userId: applicant.id },
+      });
+      const eventsBefore = await prisma.outboxEvent.count({ where: { actorUserId: operatorId } });
+      const service = app.get(TrainerReviewService);
+      const original = service.decide.bind(service);
+      const spy = vi.spyOn(service, 'decide').mockImplementationOnce(async (...args) => {
+        await prisma.user.update({ where: { id: operatorId }, data: { status: 'SUSPENDED' } });
+        return original(...args);
+      });
+      try {
+        const denied = await request(app.getHttpServer())
+          .post(prefix + url(id, action))
+          .set('Cookie', asUser('operator'))
+          .send({ reason: 'Verified review reason for suspension fixture' })
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+        expect(spy).toHaveBeenCalledOnce();
+        expect(await prisma.trainerApplication.findUniqueOrThrow({ where: { id } })).toEqual(
+          applicationBefore,
+        );
+        expect(await prisma.trainerProfile.findUnique({ where: { userId: applicant.id } })).toEqual(
+          profileBefore,
+        );
+        expect(await prisma.outboxEvent.count({ where: { actorUserId: operatorId } })).toBe(
+          eventsBefore,
+        );
+      } finally {
+        spy.mockRestore();
+        await prisma.user.update({ where: { id: operatorId }, data: { status: 'ACTIVE' } });
+      }
+    },
+  );
 });
