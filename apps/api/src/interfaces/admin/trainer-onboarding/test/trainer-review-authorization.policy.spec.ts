@@ -25,7 +25,6 @@ describe('trainer review queue and decision authorization', () => {
   let service: AuthorizationService;
   const config = new ConfigService();
   const repository = {
-    isCurrentAdmin: vi.fn().mockResolvedValue(true),
     findPending: vi.fn().mockResolvedValue([]),
     decide: vi.fn().mockResolvedValue({ kind: 'ok', record: { id: 'application' } }),
   };
@@ -48,7 +47,6 @@ describe('trainer review queue and decision authorization', () => {
     async (allowlist) => {
       config.set('SUPERADMIN_USER_IDS', allowlist);
       for (const principal of [admin(operator), admin(other)]) {
-        repository.isCurrentAdmin.mockClear();
         repository.findPending.mockClear();
         let expected: boolean;
         try {
@@ -117,15 +115,17 @@ describe('trainer review queue and decision authorization', () => {
     ).rejects.toThrow('Insufficient administrative permissions');
   });
 
-  it('does not replace the service-level current persisted operator check', async () => {
+  it('retains the transactional persisted operator rejection after an allowed read ability', async () => {
     config.set('SUPERADMIN_USER_IDS', operator);
-    repository.isCurrentAdmin.mockResolvedValueOnce(false);
     repository.findPending.mockClear();
+    repository.findPending.mockResolvedValueOnce(null);
     expect(
       await service.can(TrainerReviewAuthorizationPolicy, 'requireReadPending', admin(operator)),
     ).toBe(true);
     await expect(legacy.findPending(admin(operator))).rejects.toThrow('Invalid reviewer');
-    expect(repository.findPending).not.toHaveBeenCalled();
+    expect(repository.findPending).toHaveBeenCalledExactlyOnceWith(operator);
+    // An authorized but empty queue is a successful result, unlike a denied read.
+    await expect(legacy.findPending(admin(operator))).resolves.toEqual([]);
   });
 
   it('retains the existing transaction-level rejection after an allowed decision ability', async () => {
