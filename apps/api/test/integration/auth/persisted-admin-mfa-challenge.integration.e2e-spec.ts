@@ -473,6 +473,104 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     expect(await successCount(owner.userId)).toBe(1);
   });
 
+  it.each([
+    { deadline: 'normal pending TTL', shortened: false, tracker: '192.0.2.91' },
+    { deadline: 'shorter stored expiry', shortened: true, tracker: '192.0.2.92' },
+  ])(
+    'denies a challenge whose $deadline expires after successful TOTP proof over HTTPS',
+    async ({ shortened, tracker }) => {
+      const owner = await enrolled();
+      const now = Date.now();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(now);
+        const pending = (await service.begin(owner.userId, password))!;
+        if (shortened) {
+          await prisma.session.update({
+            where: { id: pending.session.id },
+            data: { expiresAt: new Date(now + 60_000) },
+          });
+        }
+        const pendingRow = await prisma.session.findUniqueOrThrow({
+          where: { id: pending.session.id },
+        });
+        const claim = () =>
+          prisma.mfaAuthenticator.findUniqueOrThrow({
+            where: { userId: owner.userId },
+            select: { lastUsedStep: true },
+          });
+        const priorClaim = await claim();
+        const deadline = pendingRow.expiresAt.getTime();
+        vi.setSystemTime(deadline - 1);
+        const code = codeAt(owner.secret);
+        const factors = app.get(PrismaMfaStore);
+        const withLockedOwner = factors.withLockedOwner.bind(factors);
+        let claimed = false;
+        const proof = vi.spyOn(factors, 'withLockedOwner').mockImplementationOnce((userId, work) =>
+          withLockedOwner(userId, async (tx, store) => {
+            const claimStep = store.claimTotpStep?.bind(store);
+            if (!claimStep) throw new Error('Transactional TOTP claim unavailable');
+            const step = vi
+              .spyOn(store, 'claimTotpStep')
+              .mockImplementationOnce(async (...args) => {
+                const accepted = await claimStep(...args);
+                expect(accepted).toBe(true);
+                claimed = true;
+                // The actual claim succeeded in the open transaction. Advance
+                // only the application clock before the locked rotation check.
+                vi.setSystemTime(deadline);
+                return accepted;
+              });
+            try {
+              return await work(tx, store);
+            } finally {
+              step.mockRestore();
+            }
+          }),
+        );
+        let response: request.Response;
+        try {
+          response = await httpsRequests()
+            .post('/v1/auth/admin-mfa/totp')
+            .set('Origin', adminOrigin)
+            .set('X-Forwarded-For', tracker)
+            .set('Cookie', `__Host-admin-sid=${pending.token}`)
+            .send({ code })
+            .expect('Cache-Control', 'no-store');
+          expect(proof).toHaveBeenCalledOnce();
+          expect(claimed).toBe(true);
+        } finally {
+          proof.mockRestore();
+        }
+        // Even the successfully claimed proof must roll back.
+        expect(await claim()).toEqual(priorClaim);
+        expect(
+          await prisma.session.findUniqueOrThrow({ where: { id: pending.session.id } }),
+        ).toEqual(pendingRow);
+        expect(
+          await prisma.session.count({ where: { userId: owner.userId, mfa: 'verified' } }),
+        ).toBe(0);
+        expect(await successCount(owner.userId)).toBe(0);
+        expect(response.headers['set-cookie']).toBeUndefined();
+        expect(response.status).toBe(401);
+        expect(response.body).toMatchObject({
+          statusCode: 401,
+          code: 'UNAUTHORIZED',
+          message: 'Invalid administrative verification',
+        });
+        // A new challenge with fresh proof remains available; no lost claim
+        // or session rotation can prevent the operator from retrying safely.
+        const fresh = (await service.begin(owner.userId, password))!;
+        expect((await service.complete(fresh.token, codeAt(owner.secret)))?.session.mfa).toBe(
+          'verified',
+        );
+        expect(await successCount(owner.userId)).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('requires current persisted permissions for a browser POST principal', async () => {
     const resolve = (token: string, required: readonly AdminPermission[]) =>
       prisma.$transaction((tx) =>

@@ -30,6 +30,8 @@ import {
   type AuthAccountThrottleService,
 } from './auth-account-throttle.service.js';
 
+class PersistedAdminChallengeExpired extends Error {}
+
 function readEnrolledOwner(db: Prisma.TransactionClient, userId: string) {
   return db.user.findUnique({
     where: {
@@ -140,7 +142,7 @@ export class PersistedAdminMfaChallengeService {
     const { userId } = initial;
     await this.throttle.assertAllowed(userId, AUTH_ACCOUNT_THROTTLE_POLICIES.adminMfaChallenge);
 
-    return this.factors.withLockedOwner(userId, async (tx, store) => {
+    const completion = this.factors.withLockedOwner(userId, async (tx, store) => {
       const authority = await this.memberships.readSessionAuthorityForWrite(tx, userId);
       if (!authority) return null;
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
@@ -184,11 +186,30 @@ export class PersistedAdminMfaChallengeService {
       };
       const writer = new PersistedAdminChallengeSessionStore(tx, userId, authority);
       const session = await writer.rotateAfterTotp(id, candidate);
-      if (!session) throw new Error('Persisted Admin challenge rotation failed');
+      if (!session) {
+        // The writer rechecks the pending deadline after proof. Throw inside
+        // the transaction to roll back the successful TOTP claim, then map
+        // only the expected lost eligibility to a generic denial outside it.
+        if (
+          !permitsPersistedAdminPendingChallenge(
+            pending,
+            { userId, sessionId: id },
+            authority,
+            Date.now(),
+          )
+        ) {
+          throw new PersistedAdminChallengeExpired();
+        }
+        throw new Error('Persisted Admin challenge rotation failed');
+      }
       await tx.mfaLifecycleAudit.create({
         data: { userId, action: 'ADMIN_TOTP_CHALLENGE_VERIFIED' },
       });
       return { token: next.token, session };
+    });
+    return completion.catch((error: unknown) => {
+      if (error instanceof PersistedAdminChallengeExpired) return null;
+      throw error;
     });
   }
 }

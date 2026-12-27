@@ -173,13 +173,23 @@ describe('PersistedAdminMfaChallengeService', () => {
     });
   });
 
-  it('throws when the challenge expires during successful proof', async () => {
+  it('denies after rollback when the challenge expires during successful proof', async () => {
     vi.useFakeTimers();
     const { service, tx, row } = setup();
     vi.spyOn(MfaService.prototype, 'verifyTotp').mockImplementationOnce(() => {
       vi.setSystemTime(row.expiresAt);
       return Promise.resolve(true);
     });
+    await expect(service.complete(token, '123456')).resolves.toBeNull();
+    expect(tx.session.create).not.toHaveBeenCalled();
+    expect(tx.mfaLifecycleAudit.create).not.toHaveBeenCalled();
+  });
+
+  it('propagates unexpected rotation failure while the challenge is still eligible', async () => {
+    const { service, tx } = setup();
+    vi.spyOn(MfaService.prototype, 'verifyTotp').mockResolvedValueOnce(true);
+    // The initial lock succeeds but the rotation writer unexpectedly loses it.
+    tx.$queryRaw.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
     await expect(service.complete(token, '123456')).rejects.toThrow(
       'Persisted Admin challenge rotation failed',
     );

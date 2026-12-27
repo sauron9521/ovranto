@@ -675,6 +675,11 @@ Origin, uses the dedicated Admin cookie to find the pending challenge, and
 enforces the authentication HTTP quota as well as the existing account-level
 quota. The request body contains only the code. Failed proof returns a
 generic 401 and sends no cookie. Rejected Origin requests receive 403.
+If a pending challenge expires after successful TOTP verification but before
+locked rotation, the successful claim rolls back and the response is the same
+generic 401 with no new cookie. A still-eligible challenge's unexpected
+rotation failure remains an internal error. The loopback HTTPS/PostgreSQL
+regression exercises both the normal pending TTL and a shorter stored expiry.
 
 On success, the pending session is consumed and the browser receives a
 rotated host-only cookie and `{ "mfaRequired": false }` after the verified
