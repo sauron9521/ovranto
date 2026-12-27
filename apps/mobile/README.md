@@ -230,12 +230,13 @@ same account signs in again. Success requires matching set and exercise IDs,
 the requested status and exactly one revision increment. A mismatched receipt
 uses the same GET-only verification as a lost response.
 
-HTTP 409 leaves writes blocked on the current screen until a newer detail GET
-succeeds. The explicit verification button remains available after a failed
+HTTP 404 or 409 leaves writes blocked on the current screen until a newer detail
+GET succeeds. A missing or inaccessible set/workout can mean the cached state
+is stale; the response does not confirm that the resource can still be edited. The explicit verification button remains available after a failed
 read. HTTP 429 pauses the row using Retry-After seconds or an HTTP date
 (default 60 seconds, capped at one day). Expiry only enables a manual action.
 
-A rejected HTTP 409/429 and an offline **preflight** are definitive failures:
+A rejected HTTP 404/409/429 and an offline **preflight** are definitive failures:
 no automatic GET reconciliation is needed for a request that the server rejected
 or that the client never sent. Once a PATCH has been attempted, however, a
 transport exception, HTTP 408/5xx, or HTTP 200 without a usable response body
