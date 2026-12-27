@@ -1340,6 +1340,12 @@ jobs:
           API_PERF_PROFILE_REPORT: '1'
         run: pnpm --filter @ovranto/api exec vitest run --config ./vitest.config.e2e.ts --shard=${{ matrix.shard }}/2
 
+      - name: Rehearse privacy revocation reconciliation after isolated restore (disposable CI only)
+        if: matrix.shard == 1
+        env:
+          OVRANTO_PRIVACY_RESTORE_REHEARSAL: '1'
+        run: pnpm --filter @ovranto/api test:e2e test/integration/users/privacy-restore-reconciliation.integration.e2e-spec.ts
+
       - name: Rehearse isolated PostgreSQL 17 and avatar restore (disposable CI only)
         if: matrix.shard == 1
         run: |
