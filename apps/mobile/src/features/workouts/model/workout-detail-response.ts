@@ -23,7 +23,11 @@ export function isWorkoutDetailFor(
         Array.isArray(exercise.sets) &&
         exercise.sets.every(
           (set) =>
-            typeof set?.id === 'string' && ['PENDING', 'COMPLETED', 'SKIPPED'].includes(set.status),
+            typeof set?.id === 'string' &&
+            set.workoutExerciseId === exercise.id &&
+            Number.isSafeInteger(set.revision) &&
+            set.revision >= 0 &&
+            ['PENDING', 'COMPLETED', 'SKIPPED'].includes(set.status),
         ),
     ),
   );
