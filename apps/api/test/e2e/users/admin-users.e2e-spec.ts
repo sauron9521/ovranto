@@ -1292,14 +1292,49 @@ describe.each([
     },
   );
 
-  it('revokes privileged read on the very next request if the persisted ADMIN role changes', async () => {
+  it('denies existing Admin cookies across privileged read surfaces after persisted role revocation', async () => {
+    const target = await prisma.user.findFirstOrThrow({
+      where: { email: { contains: `admin-list-athlete-${suffix}` } },
+      select: { id: true, email: true },
+    });
+    const paths = [
+      '/admin/users',
+      `/admin/users/${target.id}`,
+      '/admin/dashboard/metrics',
+      '/admin/trainer-applications',
+      '/admin/notifications',
+      '/admin/notifications/unread-count',
+    ].flatMap((path) => [path, `/v1${path}`]);
+
+    for (const path of paths) {
+      await request(app.getHttpServer()).get(path).set('Cookie', cookies.operator!).expect(200);
+    }
+
     await prisma.user.update({ where: { id: operatorId }, data: { role: 'ATHLETE' } });
     try {
-      const response = await list(cookies.operator!);
-      expect(response.status).toBe(403);
-      expect(JSON.stringify(response.body)).not.toContain(`admin-list-athlete-${suffix}`);
+      for (const path of paths) {
+        const denied = await request(app.getHttpServer())
+          .get(path)
+          .set('Cookie', cookies.operator!)
+          .expect(403);
+        expect(denied.body).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+        expect(denied.body).not.toHaveProperty('data');
+        expect(denied.body).not.toHaveProperty('count');
+        expect(denied.body).not.toHaveProperty('registrations');
+        expect(JSON.stringify(denied.body)).not.toContain(target.email);
+      }
+      await request(app.getHttpServer())
+        .get('/users/me')
+        .set('Cookie', cookies.athlete!)
+        .expect(200);
     } finally {
       await prisma.user.update({ where: { id: operatorId }, data: { role: 'ADMIN' } });
+    }
+
+    // The legacy password-only cookie is not itself revoked by this direct
+    // role fixture; restore the role only to keep the shared test setup intact.
+    for (const path of paths) {
+      await request(app.getHttpServer()).get(path).set('Cookie', cookies.operator!).expect(200);
     }
   });
 
