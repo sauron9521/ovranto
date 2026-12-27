@@ -200,7 +200,12 @@ describe('start and completion recovery', () => {
       response: { status: 200 },
       data: {
         ...snapshot,
-        exercises: [{ id: 'bench', sets: [{ id: 'set-1', status: 'PENDING' }] }],
+        exercises: [
+          {
+            id: 'bench',
+            sets: [{ id: 'set-1', workoutExerciseId: 'bench', revision: 0, status: 'PENDING' }],
+          },
+        ],
       },
     });
     await act(async () => view.result.current.mutate('start'));
@@ -209,6 +214,26 @@ describe('start and completion recovery', () => {
     expect(client.getQueryData(readKey)).toBe(5);
     await view.unmount();
   });
+  it('does not accept a start receipt with an incomplete set identity', async () => {
+    const planned = { ...snapshot, status: 'PLANNED' };
+    client.setQueryData(detailKey, planned);
+    const view = await mountTransition();
+    post.mockResolvedValueOnce({
+      response: { status: 200 },
+      data: {
+        ...snapshot,
+        exercises: [{ id: 'bench', sets: [{ id: 'set-1', status: 'PENDING' }] }],
+      },
+    });
+    await act(async () => view.result.current.mutate('start'));
+    await waitFor(() => expect(view.result.current.failure?.code).toBe('unconfirmed'));
+    expect(view.result.current.needsRead).toBe(true);
+    expect(client.getQueryData(detailKey)).toEqual(planned);
+    expect(client.getQueryData(readKey)).toBe(5);
+    expect(post).toHaveBeenCalledOnce();
+    await view.unmount();
+  });
+
   it('rejects start from a non-planned snapshot without sending', async () => {
     const view = await mountTransition();
     await act(async () => view.result.current.mutate('start'));

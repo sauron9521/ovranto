@@ -212,6 +212,9 @@ state is being checked and blocks set edits and workout completion until the
 server response arrives. A failed refresh cannot silently advertise stale
 confirmed data. A newer server snapshot also supersedes a locally acknowledged
 PATCH response, including when the server reports the previous PENDING state.
+A GET only counts as a successful canonical read when every set has a valid
+nonnegative revision and belongs to its containing exercise; malformed data
+does not release a pending write guard.
 Successful PATCH responses cancel overlapping GETs before updating the local
 cache; an account check prevents reinstating private cache after sign-out.
 

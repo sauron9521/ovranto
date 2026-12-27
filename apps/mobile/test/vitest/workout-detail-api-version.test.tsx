@@ -90,6 +90,46 @@ describe('versioned mobile workout details', () => {
     await expect(read(new AbortController().signal)).rejects.toThrow();
     expect(client.getQueryData(readKey)).toBe(5);
   });
+  it.each([
+    { id: 'set-1', status: 'PENDING', workoutExerciseId: 'bench' },
+    { id: 'set-1', status: 'PENDING', workoutExerciseId: 'other', revision: 1 },
+    { id: 'set-1', status: 'PENDING', workoutExerciseId: 'bench', revision: -1 },
+    { id: 'set-1', status: 'PENDING', workoutExerciseId: 'bench', revision: 1.5 },
+    { id: 'set-1', status: 'PENDING', workoutExerciseId: 'bench', revision: '1' },
+    {
+      id: 'set-1',
+      status: 'PENDING',
+      workoutExerciseId: 'bench',
+      revision: Number.MAX_SAFE_INTEGER + 1,
+    },
+  ])('does not count a GET with an invalid set identity or revision %#', async (set) => {
+    get.mockResolvedValueOnce({
+      response: { status: 200 },
+      data: { ...data, exercises: [{ id: 'bench', sets: [set] }] },
+    });
+    await expect(read(new AbortController().signal)).rejects.toThrow();
+    expect(client.getQueryData(readKey)).toBe(5);
+    expect(get).toHaveBeenCalledOnce();
+  });
+
+  it('counts a GET with set revisions and matching parent identities', async () => {
+    const details = {
+      ...data,
+      exercises: [
+        {
+          id: 'bench',
+          sets: [
+            { id: 'one', workoutExerciseId: 'bench', revision: 0, status: 'PENDING' },
+            { id: 'two', workoutExerciseId: 'bench', revision: 2, status: 'SKIPPED' },
+          ],
+        },
+      ],
+    };
+    get.mockResolvedValueOnce({ response: { status: 200 }, data: details });
+    await expect(read(new AbortController().signal)).resolves.toEqual(details);
+    expect(client.getQueryData(readKey)).toBe(6);
+  });
+
   it('does not fall back after cancellation', async () => {
     const controller = new AbortController();
     get.mockImplementationOnce(async () => {
