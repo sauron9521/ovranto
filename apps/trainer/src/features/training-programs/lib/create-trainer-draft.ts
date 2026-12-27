@@ -1,11 +1,11 @@
 import type { operations } from '@ovranto/api-client';
 import { z } from 'zod';
 
+import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
+
 type Creation = operations['TrainingProgramsController_create_v1'];
 type DraftBody = Creation['requestBody']['content']['application/json'];
 type CreatedDraft = Creation['responses'][201]['content']['application/json'];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const trainerDraftFieldsSchema = z.object({
   title: z.string().refine((value) => {
@@ -71,13 +71,15 @@ export async function createTrainerDraft(
     const program = (await response.json()) as Partial<CreatedDraft> | null;
     const version = program?.versions?.[0];
     if (
-      typeof program?.id !== 'string' ||
-      !UUID.test(program.id) ||
+      !isProgramUuid(program?.id) ||
+      !isProgramUuid(program.trainerId) ||
       program.status !== 'DRAFT' ||
       !Array.isArray(program.versions) ||
       program.versions.length !== 1 ||
-      version?.status !== 'DRAFT' ||
+      !isProgramUuid(version?.id) ||
+      version.status !== 'DRAFT' ||
       version.version !== 1 ||
+      version.publishedAt !== null ||
       version.title !== body.title ||
       version.description !== (body.description ?? null) ||
       version.durationWeeks !== (body.durationWeeks ?? null)
