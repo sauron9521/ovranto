@@ -143,6 +143,48 @@ a surviving revoked credential are stop conditions. No traffic switch or actual
 production restore is authorized. Record separate elapsed recovery time against
 the existing S06 objectives, not invented performance targets.
 
+### Isolated application-schema reconciliation rehearsal
+
+The opt-in API integration test uses a new, labeled PostgreSQL 17 container,
+loopback-only port, temporary database and archive storage, the actual Prisma
+migrations and a synthetic trainer with two distinct athletes. It never uses
+the caller's database URL as a connection target. Docker must use a local
+Unix-socket context and the existing `postgres:17-alpine` image.
+
+The test verifies a pre-revocation custom-format dump and its SHA-256,
+restores into a newly created empty database, observes that old credentials
+and scoped access return, and applies a strictly fixture-bound revocation
+receipt retained outside that dump in test memory. Missing, differently
+bound or mismatched pre-state evidence fails closed. Reapplication is
+idempotent for the exact reconciled state. Real Prisma stores and repository
+policies verify session/refresh/email-token denial, restricted trainer
+history, denied stale workout-set writes, an unchanged unrelated account
+and a successful unrelated workout-set write. Program assignments, template
+shares and avatar references are checked against the same scoped fixture.
+The original source remains unchanged by target reconciliation.
+
+The API E2E CI shard 1 runs this rehearsal separately; normal test runs skip
+it unless explicitly opted in. For an isolated local run, generate the
+Prisma client first, make the PostgreSQL image available, select a local
+Docker context (for example, a rootless context) and use a syntactically
+guarded but unused test URL:
+
+```sh
+export NODE_ENV=test OVRANTO_PRIVACY_RESTORE_REHEARSAL=1
+export DATABASE_URL='postgresql://fixture:fixture@127.0.0.1:1/privacy_guard_test?schema=public'
+export TEST_DATABASE_URL="$DATABASE_URL"
+pnpm --filter @ovranto/api db:generate
+pnpm --filter @ovranto/api test:e2e test/integration/users/privacy-restore-reconciliation.integration.e2e-spec.ts
+```
+
+This is synthetic source evidence only, not a durable or independently
+authenticated revocation ledger, a production deletion executor, complete
+media-object reconciliation, HTTP credential/device replay acceptance,
+a real off-host restore, or measured RPO/RTO. No real participant, external
+processor, storage or live environment is contacted. Keep P1 and O2 pending
+until approved durable reconciliation and actual isolated acceptance are
+verified; the existing private-media rehearsal remains complementary.
+
 ## Tabletop acceptance — synthetic cases
 
 | Scenario                                                                      | Required result                                                                             |
