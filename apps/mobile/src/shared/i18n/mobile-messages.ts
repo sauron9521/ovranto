@@ -78,6 +78,10 @@ const navigationMessages = {
     uk: 'Переглядайте історію тренувань та доступний експорт вимірювань. Керування доступом тренерів доступне в Athlete Web. Повний експорт акаунта й виконання видалення потребують окремого захищеного процесу.',
     en: 'Review workout history and available measurement exports. Manage trainer access in Athlete Web. Full account export and deletion fulfillment require a separate protected process.',
   },
+  'mobile.privacy.sessionChanged': {
+    uk: 'Приватну сесію перервано або змінено. Знову відкрийте центр приватності з налаштувань.',
+    en: 'The private session changed or was interrupted. Open Privacy center again from settings.',
+  },
   'mobile.draft.submission-pending': {
     uk: 'Результат надсилання не підтверджено. Відновіть чернетку та повторіть той самий запит.',
     en: 'Submission is unconfirmed. Restore the draft and retry the same request.',

@@ -60,6 +60,14 @@ No additional Metro monorepo overrides are needed with modern Expo SDKs.
 | Progress  | Summary and per-exercise statistics                                                                                       |
 | Trainer   | Trainer-athlete relationship screen, gated by live capability                                                             |
 
+The protected Privacy Center deletion-intake screen also invalidates its own
+focused confirmation scope when AppState stops being active, independently of
+Auth cache cleanup. It clears the password and confirmation, aborts pending
+GET/POST work and ignores late responses. Returning to foreground never reopens
+the old confirmation or replays a POST; reopening the verified screen starts a
+fresh GET to reconcile a possibly committed receipt. This is client-side
+defense in depth, not deletion fulfillment or device acceptance.
+
 These are implemented UI slices, not native release acceptance. Device-level interruption/recovery, staging smoke and release approval remain separate gates. See [offline-first design](docs/offline-first-design.md) and [push notification design](docs/push-notification-design.md) for planned capabilities; design documents do not imply delivery.
 
 ## Live account capabilities (Mobile + Trainer)

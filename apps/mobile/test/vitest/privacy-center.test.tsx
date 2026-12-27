@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { AppState, type AppStateStatus } from 'react-native';
 import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,6 +24,16 @@ const owner = 'owner-a';
 const getScopedApi = (current: () => boolean) =>
   current() ? ({ GET: mocks.get, POST: mocks.post } as never) : null;
 let client: ReturnType<typeof createMobileQueryClient>;
+let originalState: typeof AppState.currentState;
+let changeAppState: ((state: AppStateStatus) => void) | undefined;
+const removeAppState = vi.fn();
+
+async function appState(state: AppStateStatus) {
+  await act(async () => {
+    AppState.currentState = state;
+    changeAppState?.(state);
+  });
+}
 
 function tree(locale: 'en' | 'uk' = 'en') {
   return (
@@ -35,6 +46,14 @@ function tree(locale: 'en' | 'uk' = 'en') {
   );
 }
 beforeEach(() => {
+  originalState = AppState.currentState;
+  AppState.currentState = 'active';
+  changeAppState = undefined;
+  removeAppState.mockClear();
+  vi.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    changeAppState = listener as (state: AppStateStatus) => void;
+    return { remove: removeAppState } as ReturnType<typeof AppState.addEventListener>;
+  });
   client = createMobileQueryClient();
   client.setQueryData(accountQueryKeys.me(owner), { id: owner });
   onlineManager.setOnline(true);
@@ -43,6 +62,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  AppState.currentState = originalState;
+  vi.restoreAllMocks();
   client.clear();
   onlineManager.setOnline(true);
 });
@@ -77,6 +98,107 @@ describe('Privacy center native UI', () => {
     await waitFor(() => expect(view.queryByTestId('privacy-submit')).toBeNull());
     expect(view.queryByTestId('privacy-password')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it('does not read or open a confirmation while the app is already inactive', async () => {
+    AppState.currentState = 'background';
+    const view = await render(tree());
+    expect(mocks.get).not.toHaveBeenCalled();
+    expect(view.queryByTestId('privacy-password')).toBeNull();
+    expect(view.queryByTestId('privacy-submit')).toBeNull();
+  });
+
+  it.each(['inactive', 'background'] as const)(
+    'clears a prepared confirmation on %s even before the auth cache is invalidated',
+    async (state) => {
+      const view = await render(tree());
+      await view.findByText('No deletion request has been registered.');
+      await fireEvent.changeText(view.getByTestId('privacy-password'), 'secret');
+      await fireEvent(view.getByTestId('privacy-confirm'), 'valueChange', true);
+      expect(view.getByTestId('privacy-submit').props.accessibilityState.disabled).toBe(false);
+
+      await appState(state);
+      expect(client.getQueryData(accountQueryKeys.me(owner))).toEqual({ id: owner });
+      expect(view.queryByTestId('privacy-password')).toBeNull();
+      expect(view.queryByTestId('privacy-submit')).toBeNull();
+      expect(
+        view.getByText(
+          'The private session changed or was interrupted. Open Privacy center again from settings.',
+        ),
+      ).toBeTruthy();
+      await appState('active');
+      expect(view.queryByTestId('privacy-submit')).toBeNull();
+      expect(mocks.get).toHaveBeenCalledTimes(1);
+      expect(mocks.post).not.toHaveBeenCalled();
+
+      await view.unmount();
+      expect(removeAppState).toHaveBeenCalled();
+      const reopened = await render(tree());
+      await reopened.findByText('No deletion request has been registered.');
+      expect(reopened.getByTestId('privacy-confirm').props.value).toBe(false);
+      expect(reopened.getByTestId('privacy-submit').props.accessibilityState.disabled).toBe(true);
+      expect(mocks.get).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('blocks a stale submit before the background listener runs', async () => {
+    const view = await render(tree());
+    await view.findByText('No deletion request has been registered.');
+    await fireEvent.changeText(view.getByTestId('privacy-password'), 'secret');
+    await fireEvent(view.getByTestId('privacy-confirm'), 'valueChange', true);
+    AppState.currentState = 'inactive';
+    await fireEvent.press(view.getByTestId('privacy-submit'));
+    expect(mocks.post).not.toHaveBeenCalled();
+    await appState('inactive');
+    expect(view.queryByTestId('privacy-password')).toBeNull();
+  });
+
+  it('aborts an initial GET and ignores a late receipt after the app stops being active', async () => {
+    let finish!: (value: unknown) => void;
+    mocks.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = await render(tree());
+    const signal = mocks.get.mock.calls[0]![1].signal as AbortSignal;
+    await appState('inactive');
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(ok({ request: receipt })));
+    expect(view.queryByText('Deletion request received — awaiting review')).toBeNull();
+    expect(view.queryByTestId('privacy-submit')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it('aborts a pending POST on background, ignores a late receipt and reconciles by GET on reopening', async () => {
+    let finish!: (value: unknown) => void;
+    mocks.post.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = await render(tree());
+    await view.findByText('No deletion request has been registered.');
+    await fireEvent.changeText(view.getByTestId('privacy-password'), 'secret');
+    await fireEvent(view.getByTestId('privacy-confirm'), 'valueChange', true);
+    await fireEvent.press(view.getByTestId('privacy-submit'));
+    const signal = mocks.post.mock.calls[0]![1].signal as AbortSignal;
+    await appState('background');
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(ok({ request: receipt })));
+    expect(view.queryByText('Deletion request received — awaiting review')).toBeNull();
+    await appState('active');
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    await view.unmount();
+
+    mocks.get.mockResolvedValueOnce(ok({ request: receipt }));
+    const reopened = await render(tree());
+    await reopened.findByText('Deletion request received — awaiting review');
+    expect(reopened.queryByTestId('privacy-submit')).toBeNull();
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(mocks.post).toHaveBeenCalledTimes(1);
   });
 
   it('requires refresh after an uncertain POST, then clears the form', async () => {

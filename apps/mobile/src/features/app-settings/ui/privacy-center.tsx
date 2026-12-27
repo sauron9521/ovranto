@@ -2,7 +2,16 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from 'react-intl';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  AppState,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { createThemedStyles, useMobileTheme } from '@/shared/config/theme-provider';
@@ -63,7 +72,11 @@ export function PrivacyCenter({
       const cache = client.getQueryCache();
       const lookup = () => cache.find({ queryKey: key, exact: true });
       const marker = lookup();
-      const isCurrent = () => Boolean(marker && marker === lookup() && client.getQueryData(key));
+      // A focused screen is not necessarily foregrounded. Do not depend
+      // on the Auth provider's cache cleanup order for sensitive input.
+      const isCurrent = () =>
+        AppState.currentState === 'active' &&
+        Boolean(marker && marker === lookup() && client.getQueryData(key));
       clearForm();
       setStatus({ kind: 'loading' });
       if (!isCurrent()) {
@@ -77,15 +90,22 @@ export function PrivacyCenter({
         publish: setStatus,
       });
       intake.current = session;
-      const unsubscribe = cache.subscribe(() => {
-        if (isCurrent() || intake.current !== session) return;
+      const invalidate = () => {
+        if (intake.current !== session) return;
         session.close();
         intake.current = null;
         clearForm();
         setStatus({ kind: 'scopeChanged' });
+      };
+      const unsubscribe = cache.subscribe(() => {
+        if (!isCurrent()) invalidate();
+      });
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state !== 'active') invalidate();
       });
       void session.read();
       return () => {
+        subscription.remove();
         unsubscribe();
         session.close();
         if (intake.current === session) intake.current = null;
@@ -179,6 +199,7 @@ export function PrivacyCenter({
               autoComplete="current-password"
               style={styles.input}
               onChangeText={(value) => {
+                if (!intake.current?.current()) return;
                 password.current = value;
                 setHasPassword(Boolean(value.trim()));
               }}
@@ -189,7 +210,9 @@ export function PrivacyCenter({
                 testID="privacy-confirm"
                 accessibilityLabel={t('confirm')}
                 value={confirmed}
-                onValueChange={setConfirmed}
+                onValueChange={(value) => {
+                  if (intake.current?.current()) setConfirmed(value);
+                }}
                 trackColor={{ false: palette.border, true: palette.primary }}
               />
             </View>
@@ -211,7 +234,9 @@ export function PrivacyCenter({
           </Text>
         ) : visible.kind !== 'ready' ? (
           <Text accessibilityRole="alert" style={styles.danger}>
-            {t(visible.kind)}
+            {visible.kind === 'scopeChanged'
+              ? intl.formatMessage({ id: 'mobile.privacy.sessionChanged' })
+              : t(visible.kind)}
           </Text>
         ) : null}
         {sessionCurrent && visible.kind !== 'unauthenticated' ? (
