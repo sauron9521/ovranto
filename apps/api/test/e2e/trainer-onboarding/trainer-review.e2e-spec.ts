@@ -662,4 +662,138 @@ describe.each([
       }
     },
   );
+  // Enter from the real HTTP service after authentication. Hold an uncommitted
+  // operator suspension on another connection and prove the repository waits
+  // for it, rather than treating the pre-update MVCC snapshot as permission.
+  async function afterConcurrentSuspension<T>(operation: () => Promise<T>): Promise<T> {
+    let pending: Promise<{ ok: true; value: T } | { ok: false; error: unknown }> | undefined;
+    try {
+      const { outcome } = await prisma.$transaction(
+        async (tx) => {
+          const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid
+          `;
+          await tx.user.update({ where: { id: operatorId }, data: { status: 'SUSPENDED' } });
+          const outcome = operation().then(
+            (value) => ({ ok: true, value }) as const,
+            (error: unknown) => ({ ok: false, error }) as const,
+          );
+          pending = outcome;
+          let blocked = false;
+          for (let attempt = 0; attempt < 100; attempt++) {
+            // A separate connection avoids the transaction's cached activity snapshot.
+            const rows = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+              SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity AS activity
+                WHERE activity.datname = current_database()
+                  AND activity.query LIKE '%FOR SHARE%'
+                  AND ${holder!.pid} = ANY(pg_blocking_pids(activity.pid))
+              ) AS blocked
+            `;
+            if (rows[0]?.blocked) {
+              blocked = true;
+              break;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 25));
+          }
+          expect(blocked).toBe(true);
+          // Commit the suspension before the waiting operation can continue.
+          return { outcome };
+        },
+        { timeout: 15_000 },
+      );
+      const result = await outcome;
+      if (!result.ok) throw result.error;
+      return result.value;
+    } finally {
+      // Drain the competing request even when the lock observation fails.
+      await pending;
+    }
+  }
+
+  it('serializes queue reads against an uncommitted operator suspension', async () => {
+    const service = app.get(TrainerReviewService);
+    const original = service.findPending.bind(service);
+    const route = '/v1/admin/trainer-applications';
+    await request(app.getHttpServer()).get(route).set('Cookie', asUser('operator')).expect(200);
+    const spy = vi
+      .spyOn(service, 'findPending')
+      .mockImplementationOnce((...args) => afterConcurrentSuspension(() => original(...args)));
+    try {
+      const denied = await request(app.getHttpServer())
+        .get(route)
+        .set('Cookie', asUser('operator'))
+        .expect(403);
+      expect(denied.body).toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+      expect(Array.isArray(denied.body)).toBe(false);
+      expect(spy).toHaveBeenCalledOnce();
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: operatorId } })).toMatchObject({
+        status: 'SUSPENDED',
+      });
+    } finally {
+      spy.mockRestore();
+      await prisma.user.update({ where: { id: operatorId }, data: { status: 'ACTIVE' } });
+    }
+  }, 20_000);
+
+  it.each(['approve', 'reject', 'revoke'] as const)(
+    'serializes %s against an uncommitted operator suspension without effects',
+    async (action) => {
+      const applicant = await createUser('suspension-race-target', 'ATHLETE');
+      const application = await request(app.getHttpServer())
+        .post('/trainer-applications')
+        .set('Cookie', asUser('suspension-race-target'))
+        .send({ applicantNote: 'Synthetic application for concurrent suspension regression.' })
+        .expect(201);
+      const id = application.body.id as string;
+      if (action === 'revoke') {
+        await request(app.getHttpServer())
+          .post(url(id, 'approve'))
+          .set('Cookie', asUser('operator'))
+          .send({ reason: 'Verified qualifications for the concurrency fixture' })
+          .expect(200);
+      }
+      const stateBefore = await prisma.trainerApplication.findUniqueOrThrow({ where: { id } });
+      const profileBefore = await prisma.trainerProfile.findUnique({
+        where: { userId: applicant.id },
+      });
+      const outboxBefore = await prisma.outboxEvent.count({ where: { actorUserId: operatorId } });
+      const service = app.get(TrainerReviewService);
+      const original = service.decide.bind(service);
+      const spy = vi
+        .spyOn(service, 'decide')
+        .mockImplementationOnce((...args) => afterConcurrentSuspension(() => original(...args)));
+      try {
+        const denied = await request(app.getHttpServer())
+          .post('/v1' + url(id, action))
+          .set('Cookie', asUser('operator'))
+          .send({ reason: 'Verified review reason for concurrency fixture' });
+        // The waiting serializable snapshot is now stale: map its 40001 to
+        // the established conflict response instead of an internal error.
+        expect(denied.status).toBe(409);
+        expect(denied.body).toMatchObject({
+          code: 'CONFLICT',
+          statusCode: 409,
+          message: 'Concurrent trainer application review',
+        });
+        expect(spy).toHaveBeenCalledOnce();
+        expect(await prisma.user.findUniqueOrThrow({ where: { id: operatorId } })).toMatchObject({
+          status: 'SUSPENDED',
+        });
+        expect(await prisma.trainerApplication.findUniqueOrThrow({ where: { id } })).toEqual(
+          stateBefore,
+        );
+        expect(await prisma.trainerProfile.findUnique({ where: { userId: applicant.id } })).toEqual(
+          profileBefore,
+        );
+        expect(await prisma.outboxEvent.count({ where: { actorUserId: operatorId } })).toBe(
+          outboxBefore,
+        );
+      } finally {
+        spy.mockRestore();
+        await prisma.user.update({ where: { id: operatorId }, data: { status: 'ACTIVE' } });
+      }
+    },
+    20_000,
+  );
 });

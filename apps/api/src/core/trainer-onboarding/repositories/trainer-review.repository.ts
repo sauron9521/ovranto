@@ -8,6 +8,23 @@ import { trainerApplicationAdminSelect } from '../selects/trainer-application.ad
 
 import type { TrainerReviewAction } from '../domain/trainer-application.lifecycle.js';
 
+/** Prisma's PostgreSQL adapter reports a raw-query serialization failure as
+ * P2010 with structured driver metadata rather than P2034. Recognize only the
+ * genuine generated-client error and exact serialization SQLSTATE; do not
+ * match error messages or general P2010 failures.
+ */
+function isRawReviewSerializationFailure(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2010') {
+    return false;
+  }
+  const meta = error.meta as
+    { driverAdapterError?: { cause?: { kind?: unknown; originalCode?: unknown } } } | undefined;
+  const driverMetadata = meta?.driverAdapterError?.cause;
+  return (
+    driverMetadata?.kind === 'TransactionWriteConflict' && driverMetadata.originalCode === '40001'
+  );
+}
+
 @Injectable()
 export class TrainerReviewRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -39,7 +56,7 @@ export class TrainerReviewRepository {
   }
 
   decide(applicationId: string, reviewerId: string, action: TrainerReviewAction, reason: string) {
-    return this.prisma.$transaction(
+    const transaction = this.prisma.$transaction(
       async (tx) => {
         if (!(await this.isCurrentAdmin(tx, reviewerId))) {
           return { kind: 'forbidden' } as const;
@@ -152,5 +169,11 @@ export class TrainerReviewRepository {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+    return transaction.catch((error: unknown) => {
+      // The transaction has already rolled back. Never convert unrelated raw
+      // query errors into a conflict or retry a privileged decision.
+      if (isRawReviewSerializationFailure(error)) return { kind: 'concurrent' } as const;
+      throw error;
+    });
   }
 }
