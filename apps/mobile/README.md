@@ -227,8 +227,10 @@ requested set at its expected revision. The scoped client checks the session
 during token retrieval. A response from a previous session cannot sign out a
 replacement session, update its cache or initiate reconciliation, even if the
 same account signs in again. Success requires matching set and exercise IDs,
-the requested status and exactly one revision increment. A mismatched receipt
-uses the same GET-only verification as a lost response.
+the requested status, exactly one revision increment and the submitted metric
+values (including explicit nulls). Decimal strings are compared numerically;
+omitted fields remain server-owned. A mismatched receipt uses the same GET-only
+verification as a lost response.
 
 HTTP 404 or 409 leaves writes blocked on the current screen until a newer detail
 GET succeeds. A missing or inaccessible set/workout can mean the cached state

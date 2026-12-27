@@ -36,6 +36,35 @@ type Patch = paths['/v1/workouts/{id}/sets/{setId}']['patch'];
 type SetBody = Patch['requestBody']['content']['application/json'];
 type SetResponse = Patch['responses'][200]['content']['application/json'];
 type Input = { setId: string; body: SetBody };
+const integerMetrics = ['actualReps', 'actualDurationSeconds', 'restSeconds', 'rir'] as const;
+const decimalMetrics = ['actualWeightKg', 'actualDistanceMeters', 'rpe'] as const;
+
+/** Verify only explicitly submitted fields; omitted fields remain server-owned. */
+function matchesSubmittedValues(body: SetBody, result: SetResponse): boolean {
+  for (const field of integerMetrics) {
+    const submitted = body[field];
+    if (submitted !== undefined && result[field] !== submitted) return false;
+  }
+  for (const field of decimalMetrics) {
+    const submitted = body[field];
+    if (submitted === undefined) continue;
+    const received: unknown = result[field];
+    if (submitted === null) {
+      if (received !== null) return false;
+    } else if (
+      typeof received !== 'string' ||
+      !/^[0-9]+(?:\.[0-9]+)?$/.test(received) ||
+      !Number.isFinite(submitted) ||
+      Number(received) !== submitted
+    ) {
+      return false;
+    }
+  }
+  return (
+    body.notes === undefined || result.notes === (body.notes === null ? null : body.notes.trim())
+  );
+}
+
 type Request = Input & {
   ownerId: string;
   workoutId: string;
@@ -157,7 +186,8 @@ export function useWorkoutSetMutation(workoutId: string) {
         updated?.id === setId &&
         updated.workoutExerciseId === original.workoutExerciseId &&
         updated.status === body.status &&
-        updated.revision === expected + 1;
+        updated.revision === expected + 1 &&
+        matchesSubmittedValues(body, updated);
       if (isUncertainWorkoutSetResponse(status, matches)) throw new WorkoutSetOutcomeUnknownError();
       if (status !== 200 || !updated) throw new WorkoutSetRequestError('failed');
 
@@ -173,7 +203,8 @@ export function useWorkoutSetMutation(workoutId: string) {
         if (
           latest?.revision === updated.revision &&
           latest.status === updated.status &&
-          latest.workoutExerciseId === updated.workoutExerciseId
+          latest.workoutExerciseId === updated.workoutExerciseId &&
+          matchesSubmittedValues(body, latest)
         ) {
           void queryClient.invalidateQueries({ queryKey: accountQueryKeys.workouts(ownerId) });
           return latest;

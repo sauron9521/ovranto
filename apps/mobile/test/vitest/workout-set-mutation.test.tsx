@@ -154,6 +154,127 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
     }
   });
 
+  it.each([
+    { actualReps: 7 },
+    { actualWeightKg: '62.49' },
+    { actualWeightKg: '' },
+    { actualDurationSeconds: null },
+    { actualDistanceMeters: undefined },
+    { restSeconds: 1 },
+    { rpe: '8' },
+    { rir: null },
+    { notes: 'different' },
+  ])('reconciles a receipt with incorrect submitted metrics %#', async (change) => {
+    const h = await harness({ read: async () => workout(original) });
+    const body = {
+      status: 'COMPLETED' as const,
+      expectedRevision: 2,
+      actualReps: 8,
+      actualWeightKg: 62.5,
+      actualDurationSeconds: 40,
+      actualDistanceMeters: 300.5,
+      restSeconds: 0,
+      rpe: 7.5,
+      rir: 0,
+      notes: 'strong',
+    };
+    const receipt = {
+      ...saved,
+      status: 'COMPLETED',
+      actualReps: 8,
+      actualWeightKg: '62.50',
+      actualDurationSeconds: 40,
+      actualDistanceMeters: '300.50',
+      restSeconds: 0,
+      rpe: '7.5',
+      rir: 0,
+      notes: 'strong',
+      ...change,
+    };
+    patch.mockResolvedValueOnce({ response: { status: 200 }, data: receipt });
+    try {
+      await act(async () => {
+        await expect(h.result.current.mutateAsync({ setId, body })).rejects.toBeInstanceOf(
+          WorkoutSetOutcomeUnknownError,
+        );
+      });
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).toHaveBeenCalledOnce();
+      expect(h.client.getQueryData(detailKey)).toEqual(workout(original));
+      expect(haptic).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('accepts equivalent decimal receipt values and explicit null clears', async () => {
+    const h = await harness();
+    const body = {
+      status: 'COMPLETED' as const,
+      expectedRevision: 2,
+      actualReps: null,
+      actualWeightKg: 62.5,
+      actualDistanceMeters: 0,
+      notes: null,
+    };
+    const receipt = {
+      ...saved,
+      status: 'COMPLETED',
+      actualReps: null,
+      actualWeightKg: '62.50',
+      actualDistanceMeters: '0.00',
+      notes: null,
+    };
+    patch.mockResolvedValueOnce({ response: { status: 200 }, data: receipt });
+    try {
+      await act(async () => {
+        await expect(h.result.current.mutateAsync({ setId, body })).resolves.toEqual(receipt);
+      });
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).not.toHaveBeenCalled();
+      expect(haptic).toHaveBeenCalledOnce();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it.each([{ actualReps: 1 }, { actualWeightKg: '0' }, { notes: '' }])(
+    'does not confirm a failed explicit null clear %#',
+    async (change) => {
+      const h = await harness({ read: async () => workout(original) });
+      const body = {
+        status: 'COMPLETED' as const,
+        expectedRevision: 2,
+        actualReps: null,
+        actualWeightKg: null,
+        notes: null,
+      };
+      patch.mockResolvedValueOnce({
+        response: { status: 200 },
+        data: {
+          ...saved,
+          status: 'COMPLETED',
+          actualReps: null,
+          actualWeightKg: null,
+          notes: null,
+          ...change,
+        },
+      });
+      try {
+        await act(async () => {
+          await expect(h.result.current.mutateAsync({ setId, body })).rejects.toBeInstanceOf(
+            WorkoutSetOutcomeUnknownError,
+          );
+        });
+        expect(patch).toHaveBeenCalledOnce();
+        expect(h.get).toHaveBeenCalledOnce();
+        expect(haptic).not.toHaveBeenCalled();
+      } finally {
+        await h.dispose();
+      }
+    },
+  );
+
   it('honors an HTTP-date instead of the fallback', async () => {
     const h = await harness();
     try {
@@ -314,6 +435,29 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
       expect(haptic).toHaveBeenCalledOnce();
       expect(h.get).not.toHaveBeenCalled();
       expect(h.client.getQueryData(detailKey)).toEqual(workout(saved));
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('does not confirm a concurrent same-revision GET with different submitted values', async () => {
+    const h = await harness({ read: async () => workout(original) });
+    const body = { status: 'COMPLETED' as const, expectedRevision: 2, actualReps: 8 };
+    const receipt = { ...saved, status: 'COMPLETED', actualReps: 8 };
+    try {
+      patch.mockImplementationOnce(async () => {
+        const latest = { ...receipt, actualReps: 7 };
+        h.client.setQueryData(detailKey, workout(latest));
+        return { response: { status: 200 }, data: receipt };
+      });
+      await act(async () => {
+        await expect(h.result.current.mutateAsync({ setId, body })).rejects.toBeInstanceOf(
+          WorkoutSetOutcomeUnknownError,
+        );
+      });
+      expect(patch).toHaveBeenCalledOnce();
+      expect(h.get).toHaveBeenCalledOnce();
+      expect(haptic).not.toHaveBeenCalled();
     } finally {
       await h.dispose();
     }
