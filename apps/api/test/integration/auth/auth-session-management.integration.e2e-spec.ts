@@ -298,6 +298,87 @@ describe.each([
     }
   }, 30_000);
 
+  it.each(['cookie', 'bearer'] as const)(
+    'signs out browser and mobile logins across API instances using %s authentication',
+    async (credential) => {
+      const peer = await createApplication();
+      try {
+        const firstHttp = request(app.getHttpServer());
+        const peerHttp = request(peer.getHttpServer());
+        const firstCookie = await login(firstEmail);
+        const secondCookie = await login(firstEmail, peer);
+        const otherCookie = await login(secondEmail, peer);
+
+        async function issue(email: string, instance: INestApplication) {
+          const response = await request(instance.getHttpServer())
+            .post('/v1/auth/token')
+            .send({ email, password })
+            .expect(200);
+          expect(response.body).toEqual(
+            expect.objectContaining({
+              accessToken: expect.any(String),
+              refreshToken: expect.any(String),
+            }),
+          );
+          return response.body as { accessToken: string; refreshToken: string };
+        }
+
+        const firstMobile = await issue(firstEmail, app);
+        const secondMobile = await issue(firstEmail, peer);
+        const otherMobile = await issue(secondEmail, peer);
+        await peerHttp.get('/users/me').set('Cookie', firstCookie).expect(200);
+        await firstHttp.get('/users/me').set('Cookie', secondCookie).expect(200);
+        await firstHttp
+          .get('/users/me')
+          .set('Authorization', `Bearer ${secondMobile.accessToken}`)
+          .expect(200);
+
+        const signOut = peerHttp.post('/v1/auth/sign-out-everywhere');
+        if (credential === 'cookie') signOut.set('Cookie', firstCookie);
+        else signOut.set('Authorization', `Bearer ${firstMobile.accessToken}`);
+        const response = await signOut.expect(204);
+        expect(response.headers['cache-control']).toBe('no-store');
+
+        for (const cookie of [firstCookie, secondCookie]) {
+          await firstHttp.get('/users/me').set('Cookie', cookie).expect(401);
+          await peerHttp.get('/users/me').set('Cookie', cookie).expect(401);
+        }
+        for (const token of [firstMobile.refreshToken, secondMobile.refreshToken]) {
+          await firstHttp.post('/auth/token/refresh').send({ refreshToken: token }).expect(401);
+          await peerHttp.post('/v1/auth/token/refresh').send({ refreshToken: token }).expect(401);
+        }
+
+        // Access JWTs are stateless; sign-out revokes refresh capability, not
+        // an already issued JWT before its normal expiration.
+        await peerHttp
+          .get('/users/me')
+          .set('Authorization', `Bearer ${firstMobile.accessToken}`)
+          .expect(200);
+        await firstHttp.get('/users/me').set('Cookie', otherCookie).expect(200);
+        const otherRefresh = await firstHttp
+          .post('/auth/token/refresh')
+          .send({ refreshToken: otherMobile.refreshToken })
+          .expect(200);
+        await peerHttp
+          .get('/users/me')
+          .set('Authorization', `Bearer ${otherRefresh.body.accessToken}`)
+          .expect(200);
+
+        expect(await prisma.session.count({ where: { userId: firstUserId } })).toBe(0);
+        expect(await prisma.session.count({ where: { userId: secondUserId } })).toBe(1);
+        const families = await prisma.refreshTokenFamily.findMany({
+          where: { userId: firstUserId },
+          select: { revokedAt: true },
+        });
+        expect(families).toHaveLength(2);
+        expect(families.every((family) => family.revokedAt instanceof Date)).toBe(true);
+      } finally {
+        await peer.close();
+      }
+    },
+    30_000,
+  );
+
   it('rejects an expired cookie before cleanup and preserves a second active login', async () => {
     const expiredCookie = await login(firstEmail);
     const activeCookie = await login(firstEmail);
