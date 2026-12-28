@@ -213,10 +213,19 @@ describe('TrainingProgramAssignmentService', () => {
     expect(repository.findManyAssignments).toHaveBeenCalledWith({
       where: {
         AND: [
-          { trainerAthleteId: relationship.id },
+          {
+            trainerAthleteId: relationship.id,
+            athleteId: athlete.id,
+            assignedById: trainer.id,
+          },
           {
             trainerAthlete: {
-              is: { id: relationship.id, trainerId: trainer.id, status: 'ACTIVE' },
+              is: {
+                id: relationship.id,
+                trainerId: trainer.id,
+                athleteId: athlete.id,
+                status: 'ACTIVE',
+              },
             },
           },
           { version: { program: { trainerId: trainer.id } } },

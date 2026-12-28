@@ -29,9 +29,13 @@ GET /training-programs/assignments?trainerAthleteId=<relationship-uuid>&view=sum
   give a generic 404 rather than allowing inference of counts or titles.
 - The SQL count, offset and selected assignment page are all filtered by
   relationship ID, trainer ownership, currently active relationship, program
-  owner and the **live trainer approval policy**. The last check is repeated
-  inside the actual SQL predicates so a grant revoked after a preflight
-  relationship check cannot restore private program rows.
+  owner and the **live trainer approval policy**. Assignment `athleteId` and
+  `assignedById` must also match the authorized collaboration's athlete and
+  trainer, and the live relationship predicate repeats its athlete ID.
+  Inconsistent historical or corrupt rows are excluded before projection,
+  COUNT and LIMIT/OFFSET; unrelated participant details cannot enter the
+  summary. A grant revoked after a preflight relationship check cannot restore
+  private program rows. The unfiltered participant-history contract is unchanged.
 - Uses the existing `TrainingProgramAssignmentRepository.findManyAssignments`
   with `trainingProgramAssignmentSummarySelect`, rather than materializing
   cross-client rows then filtering in JavaScript; the historical participant
@@ -65,6 +69,8 @@ of version summaries.
   `test/e2e/trainer-athletes/trainer-athletes.e2e-spec.ts` verifies owner
   program version and status, foreign and nonexistent relation 404s, athlete
   denial, invalid UUID, unbounded request failure, current grant revocation,
-  and active relationship termination.
+  active relationship termination, and exclusion of mismatched assignment
+  participant foreign keys before pagination/count on both URI forms with
+  cookie and bearer credentials.
 - The committed OpenAPI and `@ovranto/api-client` generated contract are updated
   together, and validated in the standard GitHub CI contract gate.

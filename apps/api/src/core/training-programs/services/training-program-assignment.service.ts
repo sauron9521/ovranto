@@ -128,12 +128,20 @@ export class TrainingProgramAssignmentService {
       const params = {
         where: {
           AND: [
-            { trainerAthleteId: query.trainerAthleteId },
+            // Separate foreign keys do not prove that a stored assignment
+            // belongs to this collaboration. Bind both participants before
+            // the summary projection, count or pagination can expose them.
+            {
+              trainerAthleteId: query.trainerAthleteId,
+              athleteId: relationship.athleteId,
+              assignedById: actor.id,
+            },
             {
               trainerAthlete: {
                 is: {
                   id: query.trainerAthleteId,
                   trainerId: actor.id,
+                  athleteId: relationship.athleteId,
                   status: 'ACTIVE' as const,
                 },
               },
