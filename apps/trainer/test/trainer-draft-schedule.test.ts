@@ -38,6 +38,25 @@ const exercise = {
 const row = { ...body, id: workoutId, versionId, exercises: [exercise] };
 const version = { id: versionId, programId, status: 'DRAFT', durationWeeks: 2, workouts: [row] };
 const scope = { programId, id: versionId };
+const secondDayId = '123e4567-e89b-42d3-a456-426614174003';
+const secondExerciseId = '123e4567-e89b-42d3-a456-426614174007';
+const secondSetId = '123e4567-e89b-42d3-a456-426614174008';
+
+function secondDay(id = secondExerciseId, setId = secondSetId) {
+  return {
+    ...row,
+    id: secondDayId,
+    weekNumber: 1,
+    exercises: [
+      {
+        ...exercise,
+        id,
+        workoutId: secondDayId,
+        sets: [{ ...exercise.sets[0]!, id: setId, programExerciseId: id }],
+      },
+    ],
+  };
+}
 
 describe('Trainer draft days', () => {
   it('checks duration, names and notes, and sends null to clear notes', () => {
@@ -117,6 +136,75 @@ describe('Trainer draft days', () => {
         versionId,
       ),
     ).toBeNull();
+  });
+
+  it('allows repeated catalog exercises with distinct schedule row identities', () => {
+    const schedule = parseDraftSchedule(
+      { ...version, workouts: [row, secondDay()] },
+      programId,
+      versionId,
+    );
+    expect(schedule?.days.map((day) => day.exercises[0]?.exerciseId)).toEqual([
+      exercise.exerciseId,
+      exercise.exerciseId,
+    ]);
+    expect(schedule?.days.map((day) => day.exercises[0]?.id)).toEqual([
+      secondExerciseId,
+      exercise.id,
+    ]);
+  });
+
+  it.each([
+    ['duplicate exercise row', exercise.id, secondSetId],
+    ['case-variant exercise row', exercise.id.toUpperCase(), secondSetId],
+    ['duplicate set row', secondExerciseId, exercise.sets[0]!.id],
+    ['case-variant set row', secondExerciseId, exercise.sets[0]!.id.toUpperCase()],
+    ['exercise colliding with workout', workoutId, secondSetId],
+    ['set colliding with exercise', secondExerciseId, secondExerciseId],
+    ['exercise colliding with version', versionId, secondSetId],
+    ['set colliding with program', secondExerciseId, programId.toUpperCase()],
+  ])('rejects %s across the complete version', (_label, id, setId) => {
+    for (const workouts of [
+      [row, secondDay(id, setId)],
+      [secondDay(id, setId), row],
+    ]) {
+      expect(parseDraftSchedule({ ...version, workouts }, programId, versionId)).toBeNull();
+    }
+  });
+
+  it('rejects a set identity shared by two exercises in one workout', () => {
+    const duplicate = {
+      ...exercise,
+      id: secondExerciseId,
+      sortOrder: 1,
+      sets: [{ ...exercise.sets[0]!, programExerciseId: secondExerciseId }],
+    };
+    expect(
+      parseDraftSchedule(
+        { ...version, workouts: [{ ...row, exercises: [exercise, duplicate] }] },
+        programId,
+        versionId,
+      ),
+    ).toBeNull();
+  });
+
+  it('does not expose a noncanonical draft or accept its write receipt', async () => {
+    const malformed = { ...version, workouts: [row, secondDay(exercise.id)] };
+    const send = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(malformed));
+    await expect(
+      loadTrainerDraftSchedule(
+        '__Host-session=opaque',
+        programId,
+        versionId,
+        'https://trainer-api.internal.test',
+        send,
+      ),
+    ).resolves.toEqual({ kind: 'unavailable' });
+    expect(send).toHaveBeenCalledTimes(1);
+    await expect(
+      writeTrainerDraftDay(scope, { kind: 'edit', workoutId, body }, send),
+    ).resolves.toEqual({ kind: 'uncertain' });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('loads the draft through cookie-scoped v1 and treats publication as read-only', async () => {

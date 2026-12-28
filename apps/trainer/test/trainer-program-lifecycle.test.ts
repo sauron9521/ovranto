@@ -135,6 +135,44 @@ describe('version lifecycle', () => {
     expect(await writeProgramLifecycle(intent, send)).toEqual({ kind: 'uncertain' });
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it('rejects noncanonical publish and clone receipts and published reads without replay', async () => {
+    function withDuplicateSet(value: typeof published | typeof next) {
+      const day = value.workouts[0]!;
+      const exercise = day.exercises[0]!;
+      return {
+        ...value,
+        workouts: [
+          day,
+          {
+            ...day,
+            id: uuid(10),
+            dayNumber: 2,
+            exercises: [
+              {
+                ...exercise,
+                id: uuid(11),
+                workoutId: uuid(10),
+                sets: [{ ...exercise.sets[0]!, programExerciseId: uuid(11) }],
+              },
+            ],
+          },
+        ],
+      };
+    }
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(withDuplicateSet(published)))
+      .mockResolvedValueOnce(Response.json(withDuplicateSet(next), { status: 201 }))
+      .mockResolvedValueOnce(Response.json(withDuplicateSet(published)));
+    expect(await writeProgramLifecycle(intent, send)).toEqual({ kind: 'uncertain' });
+    expect(await writeProgramLifecycle({ ...intent, kind: 'next_draft' }, send)).toEqual({
+      kind: 'uncertain',
+    });
+    expect(await loadTrainerPublishedVersion(cookie, programId, versionId, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(3);
+  });
   it('does not retry a transport error or a concurrently advanced clone', async () => {
     const send = vi
       .fn<typeof fetch>()
