@@ -13,7 +13,7 @@ const origin = 'http://localhost:3202';
 const programs = origin + '/workspace/programs';
 const password = 'BrowserTest123!';
 
-test('Trainer Web builds, reviews, publishes and assigns the exact saved version', async ({
+test('Trainer Web builds, publishes and reconciles an uncertain assignment of the exact saved version', async ({
   page,
   browser,
 }) => {
@@ -194,18 +194,49 @@ test('Trainer Web builds, reviews, publishes and assigns the exact saved version
       if (request.method() === 'POST' && request.url().endsWith('/assignments'))
         writes.push(request.url());
     });
+    // Commit the real assignment, then corrupt only its returned collaboration
+    // status. The response must not turn an ambiguous write into a success.
+    const assignmentPath = versionPath + '/assignments';
+    await page.route(assignmentPath, async (route) => {
+      expect(route.request().method()).toBe('POST');
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+      expect(response.status()).toBe(201);
+      const receipt = await response.json();
+      expect(receipt).toMatchObject({
+        status: 'ACTIVE',
+        trainerAthleteId: relation,
+        versionId,
+        athleteId: athlete,
+        assignedById: trainer,
+        trainerAthlete: { id: relation, status: 'ACTIVE', trainerId: trainer, athleteId: athlete },
+        version: {
+          id: versionId,
+          status: 'PUBLISHED',
+          program: { id: program.id, trainerId: trainer, status: 'PUBLISHED' },
+        },
+      });
+      await route.fulfill({
+        response,
+        json: { ...receipt, trainerAthlete: { ...receipt.trainerAthlete, status: 'TERMINATED' } },
+      });
+    });
     const submit = confirmation.getByRole('button', { name: 'Assign version to client' });
     await submit.evaluate((button) => {
       (button as HTMLButtonElement).click();
       (button as HTMLButtonElement).click();
     });
-    await expect(confirmation.getByRole('status')).toContainText('Program assigned.');
-    expect(writes).toEqual([versionPath + '/assignments']);
+    await expect(confirmation.getByRole('status')).toContainText('may have succeeded');
+    await expect(confirmation.getByRole('status')).not.toContainText('Program assigned.');
+    await expect(submit).toBeDisabled();
+    await expect(confirmation.getByText(/No automatic retry/)).toBeVisible();
+    expect(writes).toEqual([assignmentPath]);
+    await page.unroute(assignmentPath);
     await confirmation.getByRole('link', { name: 'Review client assignments' }).click();
     await expect(page).toHaveURL(origin + '/workspace/clients/' + relation);
     await expect(
       main.getByRole('list', { name: 'Assigned programs' }).getByText(title),
     ).toBeVisible();
+    expect(writes).toEqual([assignmentPath]);
     await withDisposableDatabase(async (db) => {
       const result = await db.query(
         'SELECT "version_id","status" FROM "training_program_assignments" WHERE "trainer_athlete_id"=$1',

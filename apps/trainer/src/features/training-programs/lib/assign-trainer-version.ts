@@ -5,6 +5,16 @@ type AssignmentBody =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
+
 /**
  * One browser-originated POST, never a refresh/retry/refresh-token loop.
  * HTTP 5xx, network loss, timeouts and malformed 201 are ambiguous: the
@@ -54,25 +64,34 @@ export async function assignTrainerVersion(
     if (response.status === 429) return { kind: 'rate_limited' };
     if (response.status !== 201) return { kind: 'uncertain' };
 
-    // Even a successful HTTP status is not confirmation if the body is lost
-    // or references a different relation, program or version.
-    const payload: unknown = await response.json();
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      return { kind: 'uncertain' };
-    }
-    const record = payload as Record<string, unknown>;
-    const version = record.version;
+    // Confirm the selected scope and the persisted participant links, not just
+    // HTTP 201. Nested projections must agree with the assignment's foreign keys.
+    const record = asRecord(await response.json());
+    const version = asRecord(record?.version);
+    const program = asRecord(version?.program);
+    const relation = asRecord(record?.trainerAthlete);
+    const athlete = asRecord(record?.athlete);
+    const assignedBy = asRecord(record?.assignedBy);
     if (
-      typeof record.id !== 'string' ||
-      !UUID.test(record.id) ||
+      !record ||
+      !isUuid(record.id) ||
+      !isUuid(record.athleteId) ||
+      !isUuid(record.assignedById) ||
       record.status !== 'ACTIVE' ||
       record.trainerAthleteId !== relationId ||
       record.versionId !== versionId ||
-      !version ||
-      typeof version !== 'object' ||
-      Array.isArray(version) ||
-      (version as Record<string, unknown>).id !== versionId ||
-      (version as Record<string, unknown>).programId !== programId
+      version?.id !== versionId ||
+      version.programId !== programId ||
+      version.status !== 'PUBLISHED' ||
+      program?.id !== programId ||
+      program.status !== 'PUBLISHED' ||
+      program.trainerId !== record.assignedById ||
+      relation?.id !== relationId ||
+      relation.status !== 'ACTIVE' ||
+      relation.trainerId !== record.assignedById ||
+      relation.athleteId !== record.athleteId ||
+      athlete?.id !== record.athleteId ||
+      assignedBy?.id !== record.assignedById
     ) {
       return { kind: 'uncertain' };
     }
