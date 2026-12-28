@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   loadTrainerProgram,
-  loadTrainerPrograms,
+  loadTrainerPrograms as loadTrainerProgramsWithIdentity,
   parseTrainerProgramsQuery,
   trainerProgramsHref,
 } from '../src/shared/api/trainer-programs';
@@ -19,6 +19,24 @@ const latest = {
   durationWeeks: 6,
 };
 const trainerId = '123e4567-e89b-42d3-a456-426614174002';
+
+// These tests exercise resource responses; the independent account transport is
+// covered by trainer-program-ownership.test.ts. Supply the successful identity fixture.
+function withIdentity(send: typeof fetch): typeof fetch {
+  return async (input, init) =>
+    new URL(new Request(input).url).pathname === '/v1/users/me'
+      ? Response.json({ id: trainerId })
+      : send(input, init);
+}
+function loadTrainerPrograms(
+  cookieHeader: string,
+  query: Parameters<typeof loadTrainerProgramsWithIdentity>[1],
+  configuredOrigin: string,
+  send: typeof fetch,
+) {
+  return loadTrainerProgramsWithIdentity(cookieHeader, query, configuredOrigin, withIdentity(send));
+}
+
 const createdAt = '2026-12-01T10:00:00.000Z',
   updatedAt = '2026-12-06T12:00:00.000Z';
 const record = { id, trainerId, status: 'DRAFT', versions: [latest], createdAt, updatedAt };

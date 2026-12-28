@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+
+import { loadTrainerPrograms, loadTrainerRecentPrograms } from '../src/shared/api/trainer-programs';
+import { loadTrainerProgramSelector } from '../src/shared/api/trainer-program-selector';
+
+const origin = 'https://trainer-api.internal.test';
+const cookie = '__Host-sid=opaque';
+const trainerId = 'abcdef12-0000-4000-8000-000000000001';
+const foreignId = 'abcdef12-0000-4000-8000-000000000002';
+const programId = 'abcdef12-0000-4000-8000-000000000003';
+const versionId = 'abcdef12-0000-4000-8000-000000000004';
+const record = {
+  id: programId,
+  trainerId,
+  status: 'PUBLISHED',
+  versions: [
+    {
+      id: versionId,
+      version: 1,
+      title: 'Private program',
+      description: null,
+      durationWeeks: 3,
+      status: 'PUBLISHED',
+      publishedAt: '2026-12-01T10:00:00.000Z',
+    },
+  ],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+};
+const loaders = [
+  ['library', (send: typeof fetch) => loadTrainerPrograms(cookie, { page: 1 }, origin, send)],
+  ['dashboard', (send: typeof fetch) => loadTrainerRecentPrograms(cookie, origin, send)],
+  [
+    'chooser',
+    (send: typeof fetch) =>
+      loadTrainerProgramSelector(cookie, { page: 1, programId }, origin, send),
+  ],
+] as const;
+
+function backend(
+  row: Record<string, unknown> = record,
+  identity = () => Response.json({ id: trainerId }),
+) {
+  const calls: Request[] = [];
+  const send: typeof fetch = async (input) => {
+    const request = new Request(input);
+    calls.push(request);
+    const url = new URL(request.url);
+    if (url.pathname === '/v1/users/me' || url.pathname === '/users/me') return identity();
+    if (url.pathname.endsWith('/published-versions'))
+      return Response.json({
+        data: [{ ...record.versions[0], programId }],
+        nextBeforeVersion: null,
+      });
+    const take = Number(url.searchParams.get('limit'));
+    return Response.json({ data: [row], meta: { total: 1, skip: 0, take, totalPages: 1 } });
+  };
+  return { calls, send };
+}
+
+describe.each(loaders)('%s owner fence', (_name, load) => {
+  it.each([foreignId, 'invalid', undefined])(
+    'rejects owner %s even for an otherwise valid response',
+    async (owner) => {
+      const { send, calls } = backend({ ...record, trainerId: owner });
+      expect(await load(send)).toEqual({ kind: 'unavailable' });
+      expect(calls.some((r) => r.url.includes('/published-versions'))).toBe(false);
+    },
+  );
+
+  it('accepts case-insensitive matching account UUIDs and uses uncached same-cookie identity', async () => {
+    const { send, calls } = backend({ ...record, trainerId: trainerId.toUpperCase() });
+    expect(await load(send)).toMatchObject({ kind: 'ready' });
+    expect(calls[0]!.url).toBe(origin + '/v1/users/me');
+    for (const request of calls) {
+      expect(request.headers.get('cookie')).toBe(cookie);
+      expect(request.cache).toBe('no-store');
+      expect(request.redirect).toBe('error');
+      expect(request.method).toBe('GET');
+    }
+  });
+
+  it.each([
+    [401, 'unauthenticated'],
+    [403, 'forbidden'],
+    [404, 'unavailable'],
+    [503, 'unavailable'],
+  ] as const)('does not fetch programs when identity returns %i', async (status, kind) => {
+    const { send, calls } = backend(record, () =>
+      Response.json({ message: 'Unavailable' }, { status }),
+    );
+    expect(await load(send)).toEqual({ kind });
+    expect(calls.map((r) => new URL(r.url).pathname)).toEqual(['/v1/users/me']);
+  });
+
+  it('does not fetch programs for malformed identity', async () => {
+    const { send, calls } = backend(record, () => Response.json({ id: 'invalid' }));
+    expect(await load(send)).toEqual({ kind: 'unavailable' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('uses the legacy identity URI only for explicit missing v1 route', async () => {
+    let reads = 0;
+    const { send, calls } = backend(record, () =>
+      ++reads === 1
+        ? Response.json({ message: 'Cannot GET /v1/users/me' }, { status: 404 })
+        : Response.json({ id: trainerId }),
+    );
+    expect(await load(send)).toMatchObject({ kind: 'ready' });
+    expect(calls.slice(0, 2).map((r) => new URL(r.url).pathname)).toEqual([
+      '/v1/users/me',
+      '/users/me',
+    ]);
+  });
+});
+
+describe.each(loaders)('%s list integrity', (_name, load) => {
+  it.each([
+    ['mixed owner', { ...record, id: foreignId, trainerId: foreignId }],
+    ['case variant duplicate', { ...record, id: programId.toUpperCase() }],
+    [
+      'invalid latest version ID',
+      { ...record, id: foreignId, versions: [{ ...record.versions[0], id: 'invalid' }] },
+    ],
+  ] as const)('rejects the whole page: %s', async (_label, second) => {
+    const calls: string[] = [];
+    const send: typeof fetch = async (input) => {
+      const url = new URL(new Request(input).url);
+      calls.push(url.pathname);
+      if (url.pathname === '/v1/users/me') return Response.json({ id: trainerId });
+      const take = Number(url.searchParams.get('limit'));
+      return Response.json({
+        data: [record, second],
+        meta: { total: 2, skip: 0, take, totalPages: 1 },
+      });
+    };
+    expect(await load(send)).toEqual({ kind: 'unavailable' });
+    expect(calls).toEqual(['/v1/users/me', '/v1/training-programs']);
+  });
+});

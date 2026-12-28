@@ -2,7 +2,11 @@ import { readProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 
 import type { TrainerAccess } from './server-capability';
-import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
+import {
+  createTrainerServerApiClient,
+  isMissingTrainerReadRoute,
+  readTrainerAccount,
+} from './trainer-server-api';
 
 const PREVIEW_LIMIT = 5;
 const PAGE_SIZE = 12;
@@ -72,6 +76,8 @@ async function loadProgramPage(
 
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
+    const account = await readTrainerAccount(api);
+    if (account.kind !== 'ready') return account;
     const options = { params: { query: { page, limit, status } } };
     let result = await api.GET('/v1/training-programs', options);
     if (isMissingTrainerReadRoute(result, '/v1/training-programs')) {
@@ -104,12 +110,15 @@ async function loadProgramPage(
       const version = item?.versions?.[0];
       if (
         !isProgramUuid(item?.id) ||
+        !isProgramUuid(item.trainerId) ||
+        item.trainerId.toLowerCase() !== account.id.toLowerCase() ||
         ids.has(item.id.toLowerCase()) ||
         !isProgramStatus(item.status) ||
         (status !== undefined && item.status !== status) ||
         !Array.isArray(item.versions) ||
         item.versions.length !== 1 ||
         !version ||
+        !isProgramUuid(version.id) ||
         typeof version.title !== 'string' ||
         !version.title.trim()
       ) {

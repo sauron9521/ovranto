@@ -43,3 +43,25 @@ export function isMissingTrainerReadRoute(
   const missingRoute = 'Cannot GET ' + path;
   return error.message === missingRoute || error.message.startsWith(missingRoute + '?');
 }
+
+/** Establish the current account independently of any owner-scoped resource payload. */
+export async function readTrainerAccount(
+  api: ReturnType<typeof createTrainerServerApiClient>,
+): Promise<
+  { kind: 'ready'; id: string } | { kind: 'unauthenticated' | 'forbidden' | 'unavailable' }
+> {
+  let result = await api.GET('/v1/users/me');
+  if (isMissingTrainerReadRoute(result, '/v1/users/me')) {
+    result = await api.GET('/users/me');
+  }
+  if (result.response.status === 401) return { kind: 'unauthenticated' };
+  if (result.response.status === 403) return { kind: 'forbidden' };
+  const id = result.data?.id;
+  if (
+    result.response.status !== 200 ||
+    typeof id !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  )
+    return { kind: 'unavailable' };
+  return { kind: 'ready', id };
+}

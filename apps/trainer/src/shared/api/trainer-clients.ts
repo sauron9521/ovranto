@@ -1,4 +1,8 @@
-import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
+import {
+  createTrainerServerApiClient,
+  isMissingTrainerReadRoute,
+  readTrainerAccount,
+} from './trainer-server-api';
 
 const CLIENTS_PER_PAGE = 8;
 const MAX_CLIENT_PAGE = 10_000;
@@ -50,14 +54,9 @@ export async function loadTrainerClients(
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
     // The authenticated account is an independent fence, not an identity
     // inferred from the relationship rows themselves. API permissions remain authoritative.
-    let me = await api.GET('/v1/users/me');
-    if (isMissingTrainerReadRoute(me, '/v1/users/me')) {
-      me = await api.GET('/users/me');
-    }
-    if (me.response.status === 401) return { kind: 'unauthenticated' };
-    if (me.response.status === 403) return { kind: 'forbidden' };
-    const trainerId = me.data?.id;
-    if (me.response.status !== 200 || !isUuid(trainerId)) return { kind: 'unavailable' };
+    const account = await readTrainerAccount(api);
+    if (account.kind !== 'ready') return account;
+    const trainerId = account.id;
 
     const options = {
       params: { query: { page, limit: CLIENTS_PER_PAGE, status: 'ACTIVE', scope: 'trainer' } },

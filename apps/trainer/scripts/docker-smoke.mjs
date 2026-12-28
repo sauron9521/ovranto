@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program'];
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
     res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...headers});
@@ -52,7 +52,7 @@ http.createServer((req,res)=>{
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
-  if(path==='/v1/training-programs')return send(200,{data:[{id:'00000000-0000-4000-8000-000000000002',status:'DRAFT',versions:[{title:'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
+  if(path==='/v1/training-programs')return send(200,{data:[{id:'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:trainerId,status:'DRAFT',versions:[{id:'00000000-0000-4000-8000-000000000003',title:'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
   send(404,{denied:true});
 }).listen(3000,'0.0.0.0');
 `;
@@ -173,12 +173,28 @@ try {
     const page = await workspace('pilot_session=' + session);
     assert.match(page, /id="workspace-title"/);
     assert.match(page, /Unable to load client data/);
-    assert.match(page, /Private Fixture Program/);
+    if (session.startsWith('identity-')) {
+      assert.match(page, /Unable to load programs/);
+      assert.doesNotMatch(
+        page,
+        /Private Fixture Program|\/workspace\/programs\/00000000-0000-4000-8000-000000000002/,
+      );
+    } else {
+      assert.match(page, /Private Fixture Program/);
+    }
     assert.doesNotMatch(
       page,
       /private-athlete@example.test|\/workspace\/clients\/00000000-0000-4000-8000-000000000001/,
     );
   }
+  const foreignProgram = await workspace('pilot_session=foreign-program');
+  assert.match(foreignProgram, /id="workspace-title"/);
+  assert.match(foreignProgram, /private-athlete@example.test/);
+  assert.match(foreignProgram, /Unable to load programs/);
+  assert.doesNotMatch(
+    foreignProgram,
+    /Private Fixture Program|\/workspace\/programs\/00000000-0000-4000-8000-000000000002/,
+  );
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
@@ -194,7 +210,7 @@ try {
     assert.match(logs.stdout + logs.stderr, /Invalid fixed API origin/);
   }
   console.log(
-    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation and client identity gates, noindex, assets, fixed upstream.',
+    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation and client/program identity gates, noindex, assets, fixed upstream.',
   );
 } catch (error) {
   for (const id of ids) console.error(docker('logs', id));

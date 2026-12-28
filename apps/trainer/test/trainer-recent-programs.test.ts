@@ -1,17 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadTrainerRecentPrograms } from '../src/shared/api/trainer-programs';
+import { loadTrainerRecentPrograms as loadTrainerRecentProgramsWithIdentity } from '../src/shared/api/trainer-programs';
 
 const origin = 'https://trainer-api.internal.test';
 const cookie = '__Host-session=opaque';
 const programId = '123e4567-e89b-42d3-a456-426614174000';
+const trainerId = '123e4567-e89b-42d3-a456-426614174002';
+
+// These tests exercise resource responses; the independent account transport is
+// covered by trainer-program-ownership.test.ts. Supply the successful identity fixture.
+function withIdentity(send: typeof fetch): typeof fetch {
+  return async (input, init) =>
+    new URL(new Request(input).url).pathname === '/v1/users/me'
+      ? Response.json({ id: trainerId })
+      : send(input, init);
+}
+function loadTrainerRecentPrograms(
+  cookieHeader: string,
+  configuredOrigin: string,
+  send: typeof fetch,
+) {
+  return loadTrainerRecentProgramsWithIdentity(cookieHeader, configuredOrigin, withIdentity(send));
+}
+
 const record = {
   id: programId,
-  trainerId: 'trainer-1',
+  trainerId,
   status: 'DRAFT',
   versions: [
     {
-      id: 'version-1',
+      id: '123e4567-e89b-42d3-a456-426614174001',
       version: 1,
       title: 'Full Body',
       description: null,

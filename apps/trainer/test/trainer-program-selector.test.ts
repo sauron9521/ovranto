@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  loadTrainerProgramSelector,
+  loadTrainerProgramSelector as loadTrainerProgramSelectorWithIdentity,
   parseProgramChoicePage,
   parseVersionCursor,
 } from '../src/shared/api/trainer-program-selector';
@@ -13,6 +13,28 @@ const versionId = '123e4567-e89b-42d3-a456-426614174001';
 const draftId = '123e4567-e89b-42d3-a456-426614174002';
 const foreignId = '87654321-e89b-42d3-a456-426614174000';
 const trainerId = '123e4567-e89b-42d3-a456-426614174003';
+
+// These tests exercise resource responses; the independent account transport is
+// covered by trainer-program-ownership.test.ts. Supply the successful identity fixture.
+function withIdentity(send: typeof fetch): typeof fetch {
+  return async (input, init) =>
+    new URL(new Request(input).url).pathname === '/v1/users/me'
+      ? Response.json({ id: trainerId })
+      : send(input, init);
+}
+function loadTrainerProgramSelector(
+  cookieHeader: string,
+  query: Parameters<typeof loadTrainerProgramSelectorWithIdentity>[1],
+  configuredOrigin: string,
+  send: typeof fetch,
+) {
+  return loadTrainerProgramSelectorWithIdentity(
+    cookieHeader,
+    query,
+    configuredOrigin,
+    withIdentity(send),
+  );
+}
 
 const record = (id = programId, title = 'My program', status = 'PUBLISHED') => ({
   id,
