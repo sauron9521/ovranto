@@ -2,12 +2,21 @@ import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './train
 
 const CLIENTS_PER_PAGE = 8;
 const MAX_CLIENT_PAGE = 10_000;
-const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value);
+}
+
+function matchesUuid(value: unknown, expected: string): boolean {
+  return isUuid(value) && value.toLowerCase() === expected.toLowerCase();
+}
 
 export type TrainerClientsResult =
   | {
       kind: 'ready';
-      clients: { id: string; email: string }[];
+      trainerId: string;
+      clients: { id: string; athleteId: string; email: string }[];
       page: number;
       total: number;
       totalPages: number;
@@ -39,6 +48,17 @@ export async function loadTrainerClients(
 
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
+    // The authenticated account is an independent fence, not an identity
+    // inferred from the relationship rows themselves. API permissions remain authoritative.
+    let me = await api.GET('/v1/users/me');
+    if (isMissingTrainerReadRoute(me, '/v1/users/me')) {
+      me = await api.GET('/users/me');
+    }
+    if (me.response.status === 401) return { kind: 'unauthenticated' };
+    if (me.response.status === 403) return { kind: 'forbidden' };
+    const trainerId = me.data?.id;
+    if (me.response.status !== 200 || !isUuid(trainerId)) return { kind: 'unavailable' };
+
     const options = {
       params: { query: { page, limit: CLIENTS_PER_PAGE, status: 'ACTIVE', scope: 'trainer' } },
     } as const;
@@ -67,16 +87,21 @@ export async function loadTrainerClients(
       return { kind: 'unavailable' };
     }
 
-    const clients: { id: string; email: string }[] = [];
+    const clients: { id: string; athleteId: string; email: string }[] = [];
     const ids = new Set<string>();
+    const athleteIds = new Set<string>();
     for (const item of data) {
       if (
         item?.status !== 'ACTIVE' ||
-        typeof item.id !== 'string' ||
-        !RELATION_ID_RE.test(item.id) ||
+        !isUuid(item.id) ||
         ids.has(item.id.toLowerCase()) ||
-        typeof item.trainerId !== 'string' ||
+        !matchesUuid(item.trainerId, trainerId) ||
+        !matchesUuid(item.trainer?.id, trainerId) ||
+        !isUuid(item.athleteId) ||
+        matchesUuid(item.athleteId, trainerId) ||
+        athleteIds.has(item.athleteId.toLowerCase()) ||
         !item.athlete ||
+        !matchesUuid(item.athlete.id, item.athleteId) ||
         !('email' in item.athlete) ||
         typeof item.athlete.email !== 'string' ||
         item.athlete.email.length > 320 ||
@@ -85,10 +110,18 @@ export async function loadTrainerClients(
         return { kind: 'unavailable' };
       }
       ids.add(item.id.toLowerCase());
-      clients.push({ id: item.id, email: item.athlete.email });
+      athleteIds.add(item.athleteId.toLowerCase());
+      clients.push({ id: item.id, athleteId: item.athleteId, email: item.athlete.email });
     }
 
-    return { kind: 'ready', clients, page, total: meta.total, totalPages: meta.totalPages };
+    return {
+      kind: 'ready',
+      trainerId,
+      clients,
+      page,
+      total: meta.total,
+      totalPages: meta.totalPages,
+    };
   } catch {
     // API outage, malformed JSON, unexpected redirects and unsafe config never
     // render stale athlete details or expose the upstream/cookie in the UI.

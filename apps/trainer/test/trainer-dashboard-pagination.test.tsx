@@ -36,8 +36,10 @@ const t = getTrainerCopy('en');
 async function renderPage(page: number, total: number, totalPages: number) {
   vi.mocked(loadTrainerClients).mockResolvedValue({
     kind: 'ready',
+    trainerId: '123e4567-e89b-42d3-a456-426614174001',
     clients: Array.from({ length: Math.max(0, Math.min(8, total - (page - 1) * 8)) }, (_, i) => ({
       id: `relation-${i}`,
+      athleteId: `athlete-${i}`,
       email: `client-${i}@example.test`,
     })),
     page,

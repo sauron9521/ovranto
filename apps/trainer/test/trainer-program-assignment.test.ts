@@ -58,8 +58,15 @@ const published = {
     exerciseTypes: {},
   },
 };
-const client = { id: relationId, email: 'athlete@example.test' };
-const clients = { kind: 'ready' as const, clients: [client], page: 1, total: 1, totalPages: 1 };
+const client = { id: relationId, athleteId: uuid(6), email: 'athlete@example.test' };
+const clients = {
+  kind: 'ready' as const,
+  trainerId: program.trainerId,
+  clients: [client],
+  page: 1,
+  total: 1,
+  totalPages: 1,
+};
 const progress = {
   kind: 'ready' as const,
   clientEmail: client.email,
@@ -86,7 +93,7 @@ describe('program-first assignment choice', () => {
     expect(result).toMatchObject({
       kind: 'ready',
       version,
-      selection: client,
+      selection: { id: client.id, email: client.email },
       selectionUnavailable: false,
     });
     expect(loadTrainerPublishedVersion).toHaveBeenCalledExactlyOnceWith(
@@ -103,6 +110,12 @@ describe('program-first assignment choice', () => {
       fetch,
     );
   });
+  it('rejects a program owned by a different trainer than the verified client-list owner', async () => {
+    vi.mocked(loadTrainerClients).mockResolvedValue({ ...clients, trainerId: uuid(99) });
+    expect(await load(relationId)).toEqual({ kind: 'unavailable' });
+    expect(loadTrainerClientProgress).not.toHaveBeenCalled();
+  });
+
   it('requires a selection before rendering a commit action', async () => {
     expect(await load()).toMatchObject({
       kind: 'ready',
@@ -164,6 +177,14 @@ describe('program-first assignment choice', () => {
     });
     expect(await load()).toEqual({ kind: 'unavailable' });
   });
+  it.each(['trainerId', 'athleteId'] as const)(
+    'rejects changed %s despite matching email',
+    async (field) => {
+      vi.mocked(loadTrainerClientProgress).mockResolvedValue({ ...progress, [field]: uuid(99) });
+      expect(await load(relationId)).toEqual({ kind: 'unavailable' });
+    },
+  );
+
   it('does not fetch for invalid IDs or missing session', async () => {
     expect(await loadProgramAssignmentChoice('', programId, versionId, 1, undefined)).toEqual({
       kind: 'unauthenticated',
