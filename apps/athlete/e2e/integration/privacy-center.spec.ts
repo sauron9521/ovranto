@@ -34,6 +34,17 @@ test('real API: privacy center shows receipt, denies stale-account submission an
   await expect(page.getByRole('heading', { name: 'Центр приватності' })).toBeVisible();
   await expect(page.getByText('Запит на видалення не зареєстровано.')).toBeVisible();
 
+  // A read-only refresh must discard typed credentials even when no receipt exists.
+  const ownerPassword = page.getByLabel('Поточний пароль');
+  const ownerConfirmation = page.getByRole('checkbox');
+  await ownerPassword.fill(password);
+  await ownerConfirmation.check();
+  const refresh = page.getByRole('button', { name: 'Оновити статус запиту' });
+  await refresh.click();
+  await expect(ownerPassword).toHaveValue('');
+  await expect(ownerConfirmation).not.toBeChecked();
+  await expect(refresh).toBeEnabled();
+
   // Replace the shared session through real login without an artificial
   // unauthenticated gap: an unrelated background 401 would correctly redirect
   // the old tab before we can exercise the stale server action.
@@ -46,7 +57,9 @@ test('real API: privacy center shows receipt, denies stale-account submission an
   const current = await page.request.get('/backend/users/me');
   expect(current.status()).toBe(200);
   expect(await current.json()).toMatchObject({ id: other.id });
+  await page.bringToFront();
   await expect(page).toHaveURL(path);
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
   await page.getByLabel('Поточний пароль').fill(password);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Надіслати запит на видалення' }).click();
@@ -58,7 +71,9 @@ test('real API: privacy center shows receipt, denies stale-account submission an
   expect(await empty.json()).toEqual({ request: null });
 
   // An explicit submission from the current owner's page registers intake only.
+  await second.bringToFront();
   await second.goto(path);
+  await expect.poll(() => second.evaluate(() => document.visibilityState)).toBe('visible');
   await second.getByLabel('Поточний пароль').fill(password);
   await second.getByRole('checkbox').check();
   await second.getByRole('button', { name: 'Надіслати запит на видалення' }).click();
