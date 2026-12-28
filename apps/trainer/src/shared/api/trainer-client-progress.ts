@@ -7,6 +7,8 @@ export type TrainerClientProgressResult =
   | {
       kind: 'ready';
       clientEmail: string;
+      trainerId: string;
+      athleteId: string;
       asOf: string;
       windowStart: string;
       activeProgramAssignments: number;
@@ -83,7 +85,12 @@ export async function loadTrainerClientProgress(
       typeof data.id !== 'string' ||
       data.id.toLowerCase() !== relationId.toLowerCase() ||
       data.status !== 'ACTIVE' ||
+      !RELATION_ID_RE.test(data.trainerId) ||
+      !RELATION_ID_RE.test(data.athleteId) ||
+      data.trainerId === data.athleteId ||
+      data.trainer?.id !== data.trainerId ||
       !data.athlete ||
+      data.athlete.id !== data.athleteId ||
       !('email' in data.athlete) ||
       typeof data.athlete.email !== 'string' ||
       data.athlete.email.length > 320 ||
@@ -96,6 +103,8 @@ export async function loadTrainerClientProgress(
     return {
       kind: 'ready',
       clientEmail: data.athlete.email,
+      trainerId: data.trainerId,
+      athleteId: data.athleteId,
       asOf,
       windowStart,
       activeProgramAssignments,

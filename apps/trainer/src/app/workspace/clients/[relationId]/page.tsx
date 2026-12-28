@@ -90,7 +90,12 @@ export default async function TrainerClientProgressPage({
 
   const { assignmentsPage } = await searchParams;
   const pageNumber = parseClientAssignmentsPage(assignmentsPage);
-  const assignments = await loadTrainerClientAssignments(cookieHeader, relationId, pageNumber);
+  const assignments = await loadTrainerClientAssignments(
+    cookieHeader,
+    relationId,
+    pageNumber,
+    result,
+  );
 
   // Live revocation/relationship termination between progress and the list
   // invalidates all previously loaded private data, including client email.
