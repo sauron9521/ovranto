@@ -17,7 +17,20 @@ test('real API: privacy center shows receipt, denies stale-account submission an
   const owner = await register(page, 'privacy-owner');
   await login(page, owner.email, 'ATHLETE');
   await page.goto('/profile/settings');
-  await page.getByRole('link', { name: 'Центр приватності' }).click();
+  // Enter this sensitive route through a fresh document request, not a
+  // prefetched/cached client-router transition.
+  const [privacyDocument] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === path &&
+        response.request().isNavigationRequest() &&
+        response.request().resourceType() === 'document',
+      { timeout: 15_000 },
+    ),
+    page.getByRole('link', { name: 'Центр приватності' }).click(),
+  ]);
+  expect(privacyDocument.status()).toBe(200);
+  await expect(page).toHaveURL(path);
   await expect(page.getByRole('heading', { name: 'Центр приватності' })).toBeVisible();
   await expect(page.getByText('Запит на видалення не зареєстровано.')).toBeVisible();
 
