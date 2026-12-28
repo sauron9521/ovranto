@@ -10,6 +10,10 @@ const ids = [];
 // Synthetic HTTP fixture: transport and UI gates, not real NestJS authorization.
 const fixture = String.raw`
 const http = require('node:http');
+const trainerId='00000000-0000-4000-8000-000000000010';
+const athleteId='00000000-0000-4000-8000-000000000011';
+const foreignId='00000000-0000-4000-8000-000000000012';
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch'];
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
     res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...headers});
@@ -31,11 +35,22 @@ http.createServer((req,res)=>{
   if(path==='/users/me/capabilities'||path==='/v1/users/me/capabilities'){
     if(session==='malformed')return send(200,{trainer:'true'});
     if(session==='outage')return send(503,{denied:true});
-    return send(200,{athlete:true,trainer:['trainer','revoked','admin'].includes(session),admin:session==='admin'});
+    return send(200,{athlete:true,trainer:[...trainerSessions,'revoked','admin'].includes(session),admin:session==='admin'});
   }
   if(session==='revoked')return send(403,{denied:true});
-  if(session!=='trainer')return send(403,{denied:true});
-  if(path==='/v1/trainer-athletes')return send(200,{data:[{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:'fixture-trainer',athlete:{email:'private-athlete@example.test'}}],meta:{total:1,totalPages:1,take:8,skip:0}});
+  if(!trainerSessions.includes(session))return send(403,{denied:true});
+  if(path==='/v1/users/me'){
+    if(session==='identity-outage')return send(503,{denied:true});
+    if(session==='identity-malformed')return send(200,{id:'invalid'});
+    return send(200,{id:trainerId});
+  }
+  if(path==='/v1/trainer-athletes'){
+    const owner=session==='foreign-owner'?foreignId:trainerId;
+    return send(200,{data:[{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
+      trainerId:owner,trainer:{id:owner},athleteId,
+      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:'private-athlete@example.test'}}],
+      meta:{total:1,totalPages:1,take:8,skip:0}});
+  }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
   if(path==='/v1/training-programs')return send(200,{data:[{id:'00000000-0000-4000-8000-000000000002',status:'DRAFT',versions:[{title:'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
   send(404,{denied:true});
@@ -129,6 +144,7 @@ try {
   const approved = await workspace(cookie);
   assert.match(approved, /id="workspace-title"/);
   assert.match(approved, /private-athlete@example.test/);
+  assert.match(approved, /\/workspace\/clients\/00000000-0000-4000-8000-000000000001/);
   assert.match(approved, /Private Fixture Program/);
   for (const [session, title] of [
     ['', 'Sign-in required'],
@@ -146,6 +162,23 @@ try {
       /private-athlete@example.test|Private Fixture Program|id="workspace-title"/,
     );
   }
+  // A valid capability alone is insufficient: private client rows must also
+  // match the independently authenticated account and participant projection.
+  for (const session of [
+    'identity-outage',
+    'identity-malformed',
+    'foreign-owner',
+    'athlete-mismatch',
+  ]) {
+    const page = await workspace('pilot_session=' + session);
+    assert.match(page, /id="workspace-title"/);
+    assert.match(page, /Unable to load client data/);
+    assert.match(page, /Private Fixture Program/);
+    assert.doesNotMatch(
+      page,
+      /private-athlete@example.test|\/workspace\/clients\/00000000-0000-4000-8000-000000000001/,
+    );
+  }
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
@@ -161,7 +194,7 @@ try {
     assert.match(logs.stdout + logs.stderr, /Invalid fixed API origin/);
   }
   console.log(
-    'Trainer Web container smoke passed: rewrite, cookies, capability and revocation gates, noindex, assets, fixed upstream.',
+    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation and client identity gates, noindex, assets, fixed upstream.',
   );
 } catch (error) {
   for (const id of ids) console.error(docker('logs', id));
