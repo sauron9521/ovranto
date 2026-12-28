@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { Button } from '@shared/ui/button';
@@ -22,11 +22,29 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
   const t = useTranslations('web.privacyCenter');
   const format = useFormatter();
   const passwordId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const confirmationId = useId();
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+
+  useEffect(() => {
+    // Explicit confirmation is valid only for the current visible page.
+    // Clear both uncontrolled inputs on hiding and return, including bfcache.
+    const clearForm = () => formRef.current?.reset();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) clearForm();
+    };
+    document.addEventListener('visibilitychange', clearForm);
+    window.addEventListener('pagehide', clearForm);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', clearForm);
+      window.removeEventListener('pagehide', clearForm);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
 
   async function run(action: () => Promise<DeletionStatus>) {
     if (inFlight.current) return;
@@ -44,6 +62,10 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (document.visibilityState !== 'visible') {
+      event.currentTarget.reset();
+      return;
+    }
     if (inFlight.current || status.kind !== 'ready' || status.request) return;
     const form = event.currentTarget;
     const values = new FormData(form);
@@ -111,7 +133,7 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
           </div>
         )}
         {status.kind === 'ready' && !receipt && (
-          <form method="post" onSubmit={submit} className="space-y-4">
+          <form ref={formRef} method="post" onSubmit={submit} className="space-y-4">
             <fieldset disabled={busy} className="space-y-4">
               <p className="text-sm">{t('noRequest')}</p>
               <div className="space-y-1">
@@ -158,7 +180,10 @@ export function PrivacyCenter({ accountId, initialStatus, refreshAction, submitA
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => void run(() => refreshAction(accountId))}
+            onClick={() => {
+              formRef.current?.reset();
+              void run(() => refreshAction(accountId));
+            }}
           >
             {t('refresh')}
           </Button>

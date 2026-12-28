@@ -12,7 +12,10 @@ const receipt = {
 };
 const noRequest = { kind: 'ready' as const, request: null };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function mount() {
   const refreshAction = vi.fn().mockResolvedValue({ kind: 'ready', request: receipt });
@@ -52,6 +55,85 @@ describe('privacy center deletion intake', () => {
     await screen.findByText('Deletion request received — awaiting review');
     expect(refreshAction).toHaveBeenCalledExactlyOnceWith('a');
     expect(submitAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears confirmation on a hidden tab and refuses a hidden submission', async () => {
+    const { submitAction } = mount();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const input = screen.getByLabelText('Current password') as HTMLInputElement;
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    const form = input.closest('form')!;
+    const fill = () => {
+      fireEvent.change(input, { target: { value: 'password' } });
+      fireEvent.click(checkbox);
+    };
+
+    fill();
+    visibility.mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+
+    fill();
+    fireEvent.submit(form);
+    expect(submitAction).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+
+    // Discard values that might have been restored while hidden, too.
+    fill();
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+    fireEvent.submit(form);
+    expect(submitAction).not.toHaveBeenCalled();
+    fill();
+    fireEvent.submit(form);
+    expect(submitAction).toHaveBeenCalledExactlyOnceWith('a', 'password', true);
+    await screen.findByRole('alert');
+  });
+
+  it('clears form data on pagehide and on persisted pageshow restoration', () => {
+    const { submitAction } = mount();
+    const input = screen.getByLabelText('Current password') as HTMLInputElement;
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    const fill = () => {
+      fireEvent.change(input, { target: { value: 'password' } });
+      fireEvent.click(checkbox);
+    };
+    fill();
+    fireEvent(window, new Event('pagehide'));
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+
+    // Model a browser restoring form controls from history.
+    fill();
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+    expect(submitAction).not.toHaveBeenCalled();
+  });
+
+  it('clears credentials before a status refresh even when the receipt stays empty', async () => {
+    const { submitAction, refreshAction } = mount();
+    refreshAction.mockResolvedValue(noRequest);
+    const input = screen.getByLabelText('Current password') as HTMLInputElement;
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'password' } });
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh request status' }));
+    expect(input.value).toBe('');
+    expect(checkbox.checked).toBe(false);
+    expect(refreshAction).toHaveBeenCalledExactlyOnceWith('a');
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Refresh request status' }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.submit(input.closest('form')!);
+    expect(submitAction).not.toHaveBeenCalled();
   });
 
   it('suppresses duplicate submissions and hides the form after owner mismatch', async () => {

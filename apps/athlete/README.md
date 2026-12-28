@@ -74,6 +74,10 @@ CORS_ORIGINS=http://localhost:3000 in the API environment.
 - Enter the Privacy Center from app settings through a native document link.
   This works before client hydration and requests a fresh protected page with
   current cookies; it does not replace the server-session or action checks.
+- Privacy confirmation remains in uncontrolled form inputs only. Tab visibility
+  changes, page hide/history restoration and status refresh clear both the
+  password and confirmation; hidden pages cannot submit a new intake. An
+  already-started request may finish and still requires receipt reconciliation.
 - 401 redirects to login; 403 and backend failures render no private content.
   API authentication/authorization still secures every data operation.
 - Production: serve the web via HTTPS, confirm cookie HttpOnly/Secure/SameSite
