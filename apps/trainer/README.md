@@ -49,13 +49,15 @@ read models via the shared typed `@ovranto/api-client` transport:
 
 - `GET /v1/trainer-athletes?scope=trainer&status=ACTIVE&limit=8&page=N`:
   bounded client list and pagination, where API SQL scopes active relationships
-  to the trainer **before** COUNT/LIMIT/OFFSET. Existing callers are unchanged.
+  to the trainer **before** COUNT/LIMIT/OFFSET. An uncached, same-cookie
+  `GET /v1/users/me` establishes the independent current trainer ID before
+  contact rows are fetched. Existing API callers are unchanged.
 - `GET /v1/trainer-dashboard/overview` (backend #312, merged #473): three
   bounded PostgreSQL counts: active clients; active program assignments;
   **completed assigned-program** workouts in the last 30 days. Progress is
   _not_ all personal workouts, and program count is _not_ a number of templates.
 
-Trainer Web retries a relationship or dashboard read on the legacy URI once if the API explicitly reports the requested versioned route is missing.
+Trainer Web retries an identity, relationship or dashboard read on the legacy URI once if the API explicitly reports the requested versioned route is missing.
 
 The shared SSR transport accepts only a configured trusted origin, forwards
 host-only session cookies to that origin only, rejects redirects, uses
@@ -66,13 +68,14 @@ failed or unavailable overview displays an explicit unavailable state in each
 KPI card; it never fabricates zeros. A true empty result shows numeric `0`.
 A client list outage is isolated from an otherwise valid KPI overview.
 The client list rejects inconsistent pagination metadata, excess rows, invalid
-relationship IDs, duplicate IDs (case-insensitive) and malformed contact emails.
+relationship IDs, foreign or mismatched participant IDs, self relationships,
+duplicate relationship/athlete IDs (case-insensitive) and malformed contact emails.
 An inconsistent response is unavailable rather than a partial client list; an
 empty, consistent out-of-range page remains a valid navigation state.
 If the requested client page becomes empty after relationships change, the
 previous-page link returns directly to the last available page (or page one
 when no clients remain). The dashboard distinguishes an empty list from an
-empty page and does not issue an automatic retry or another private read.
+empty page and does not issue an automatic retry or another list read.
 Messages and exact 30-day/assignment semantics are available in uk/en.
 
 Unit contracts cover missing cookie, status and malformed response, zero versus
@@ -191,7 +194,9 @@ The program detail, published history and immutable version snapshot link to
 `/workspace/programs/[programId]/versions/[versionId]/assign`. The route
 verifies the current trainer grant and owned published version before reading
 active trainer-scoped clients (eight per page). Selection must belong to the
-current client page and pass a fresh collaboration check. The confirmation
+current client page and pass a fresh collaboration check against the same
+trainer, athlete, and contact identity; the program owner must also match the
+verified current trainer. The confirmation
 identifies the client and exact published version even if a newer draft exists.
 The existing single-attempt assignment action handles conflicts and ambiguous
 responses without automatic retries. The API remains authoritative for current

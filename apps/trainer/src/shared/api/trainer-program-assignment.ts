@@ -35,10 +35,16 @@ export async function loadProgramAssignmentChoice(
   if (version.kind !== 'ready') return { kind: version.kind };
   const clients = await loadTrainerClients(cookie, page, origin, send);
   if (clients.kind !== 'ready') return { kind: clients.kind };
+  if (
+    !isProgramUuid(clients.trainerId) ||
+    clients.trainerId.toLowerCase() !== program.trainerId.toLowerCase()
+  )
+    return { kind: 'unavailable' };
   const ids = new Set<string>();
   for (const client of clients.clients) {
     if (
       !isProgramUuid(client.id) ||
+      !isProgramUuid(client.athleteId) ||
       ids.has(client.id.toLowerCase()) ||
       client.email.length > 320 ||
       !/^\S+@[^\s@]+\.[^\s@]+$/.test(client.email)
@@ -59,7 +65,12 @@ export async function loadProgramAssignmentChoice(
     // Recheck the active, trainer-owned collaboration before showing a commit action.
     const fresh = await loadTrainerClientProgress(cookie, selected.id, origin, send);
     if (fresh.kind !== 'ready') return { kind: fresh.kind };
-    if (fresh.clientEmail !== selected.email) return { kind: 'unavailable' };
+    if (
+      fresh.trainerId.toLowerCase() !== clients.trainerId.toLowerCase() ||
+      fresh.athleteId.toLowerCase() !== selected.athleteId.toLowerCase() ||
+      fresh.clientEmail !== selected.email
+    )
+      return { kind: 'unavailable' };
     selection = { id: selected.id, email: fresh.clientEmail };
   }
   return {

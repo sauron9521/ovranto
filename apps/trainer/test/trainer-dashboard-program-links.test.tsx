@@ -73,6 +73,7 @@ describe('Trainer dashboard recent program navigation', () => {
     >);
     vi.mocked(loadTrainerClients).mockResolvedValue({
       kind: 'ready',
+      trainerId: '123e4567-e89b-42d3-a456-426614174001',
       clients: [],
       page: 1,
       total: 0,
