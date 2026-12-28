@@ -63,6 +63,8 @@ const clients = { kind: 'ready' as const, clients: [client], page: 1, total: 1, 
 const progress = {
   kind: 'ready' as const,
   clientEmail: client.email,
+  trainerId: program.trainerId,
+  athleteId: uuid(6),
   asOf: '2026-12-01T10:00:00Z',
   windowStart: '2026-11-01T10:00:00Z',
   activeProgramAssignments: 0,

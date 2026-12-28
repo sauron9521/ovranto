@@ -9,17 +9,28 @@ const origin = 'https://trainer-api.internal.test';
 const cookie = '__Host-sid=opaque';
 const id = '123e4567-e89b-42d3-a456-426614174000';
 const foreign = '87654321-e89b-42d3-a456-426614174000';
-const trainerId = 'trainer-owned';
+const uuid = (n: number) => '123e4567-e89b-42d3-a456-' + String(n).padStart(12, '0');
+const trainerId = uuid(10);
+const athleteId = uuid(11);
+const scope = { trainerId, athleteId };
 const record = (n: number, status = 'ACTIVE') => ({
-  id: `assignment-${n}`,
+  id: uuid(100 + n),
   trainerAthleteId: id,
+  athleteId,
+  assignedById: trainerId,
+  versionId: uuid(200 + n),
   status,
   version: {
+    id: uuid(200 + n),
+    programId: uuid(300 + n),
     title: `Plan ${n}`,
     version: n,
-    program: { trainerId },
+    status: 'PUBLISHED',
+    program: { id: uuid(300 + n), trainerId, status: 'PUBLISHED' },
   },
-  trainerAthlete: { id, trainerId, status: 'ACTIVE' },
+  trainerAthlete: { id, trainerId, athleteId, status: 'ACTIVE' },
+  athlete: { id: athleteId, email: 'athlete@example.test' },
+  assignedBy: { id: trainerId, email: 'trainer@example.test' },
 });
 const result = (data: unknown[] = [record(1)], total = data.length, page = 1) => ({
   data,
@@ -54,14 +65,27 @@ describe('Trainer assigned programs page bounds', () => {
 
   it('does not send any request for missing cookie, bad relation or invalid page', async () => {
     const { calls, send } = server(result());
-    expect(await loadTrainerClientAssignments('', id, 1, origin, send)).toEqual({
+    expect(await loadTrainerClientAssignments('', id, 1, scope, origin, send)).toEqual({
       kind: 'unauthenticated',
     });
-    expect(await loadTrainerClientAssignments(cookie, 'bad/id', 1, origin, send)).toEqual({
+    expect(await loadTrainerClientAssignments(cookie, 'bad/id', 1, scope, origin, send)).toEqual({
       kind: 'not_found',
     });
     for (const page of [0, -1, Number.NaN, 1.5, 10001]) {
-      expect(await loadTrainerClientAssignments(cookie, id, page, origin, send)).toEqual({
+      expect(await loadTrainerClientAssignments(cookie, id, page, scope, origin, send)).toEqual({
+        kind: 'unavailable',
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('never fetches for an invalid or self-referential participant scope', async () => {
+    const { calls, send } = server(result());
+    for (const bad of [
+      { ...scope, athleteId: 'bad' },
+      { ...scope, trainerId: athleteId },
+    ]) {
+      expect(await loadTrainerClientAssignments(cookie, id, 1, bad, origin, send)).toEqual({
         kind: 'unavailable',
       });
     }
@@ -70,11 +94,11 @@ describe('Trainer assigned programs page bounds', () => {
 
   it('uses exactly one typed, bounded, SQL-scoped summary request with trusted cookie', async () => {
     const { calls, send } = server(result([record(1), record(2, 'COMPLETED')], 2));
-    expect(await loadTrainerClientAssignments(cookie, id, 1, origin, send)).toEqual({
+    expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toEqual({
       kind: 'ready',
       assignments: [
-        { id: 'assignment-1', title: 'Plan 1', version: 1, status: 'ACTIVE' },
-        { id: 'assignment-2', title: 'Plan 2', version: 2, status: 'COMPLETED' },
+        { id: uuid(101), title: 'Plan 1', version: 1, status: 'ACTIVE' },
+        { id: uuid(102), title: 'Plan 2', version: 2, status: 'COMPLETED' },
       ],
       total: 2,
       page: 1,
@@ -99,7 +123,7 @@ describe('Trainer assigned programs page bounds', () => {
 
   it('accepts real empty and legitimate out-of-range pages without fabricating records', async () => {
     expect(
-      await loadTrainerClientAssignments(cookie, id, 1, origin, server(result([])).send),
+      await loadTrainerClientAssignments(cookie, id, 1, scope, origin, server(result([])).send),
     ).toEqual({
       kind: 'ready',
       assignments: [],
@@ -108,7 +132,14 @@ describe('Trainer assigned programs page bounds', () => {
       totalPages: 0,
     });
     expect(
-      await loadTrainerClientAssignments(cookie, id, 3, origin, server(result([], 9, 3)).send),
+      await loadTrainerClientAssignments(
+        cookie,
+        id,
+        3,
+        scope,
+        origin,
+        server(result([], 9, 3)).send,
+      ),
     ).toEqual({
       kind: 'ready',
       assignments: [],
@@ -120,9 +151,9 @@ describe('Trainer assigned programs page bounds', () => {
 
   it('supports page two of a nine-item list using bounded data only', async () => {
     const { calls, send } = server(result([record(9, 'TERMINATED')], 9, 2));
-    expect(await loadTrainerClientAssignments(cookie, id, 2, origin, send)).toEqual({
+    expect(await loadTrainerClientAssignments(cookie, id, 2, scope, origin, send)).toEqual({
       kind: 'ready',
-      assignments: [{ id: 'assignment-9', title: 'Plan 9', version: 9, status: 'TERMINATED' }],
+      assignments: [{ id: uuid(109), title: 'Plan 9', version: 9, status: 'TERMINATED' }],
       total: 9,
       page: 2,
       totalPages: 2,
@@ -138,7 +169,9 @@ describe('Trainer assigned programs page bounds', () => {
     [500, 'unavailable'],
   ] as const)('fails closed on HTTP %i', async (status, kind) => {
     const { send } = server({ message: 'private' }, status);
-    expect(await loadTrainerClientAssignments(cookie, id, 1, origin, send)).toEqual({ kind });
+    expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toEqual({
+      kind,
+    });
   });
 
   it('rejects duplicated, cross-client, ended or redacted assignment rows', async () => {
@@ -155,11 +188,79 @@ describe('Trainer assigned programs page bounds', () => {
     ];
     for (const data of invalid) {
       expect(
-        await loadTrainerClientAssignments(cookie, id, 1, origin, server(result(data)).send),
+        await loadTrainerClientAssignments(cookie, id, 1, scope, origin, server(result(data)).send),
       ).toEqual({
         kind: 'unavailable',
       });
     }
+  });
+
+  it.each([
+    ['invalid assignment UUID', { id: 'bad' }],
+    ['wrong athlete FK', { athleteId: foreign }],
+    ['wrong author FK', { assignedById: foreign }],
+    ['wrong nested athlete', { athlete: { id: foreign } }],
+    ['wrong nested author', { assignedBy: { id: foreign } }],
+    [
+      'wrong relationship athlete',
+      { trainerAthlete: { ...record(2).trainerAthlete, athleteId: foreign } },
+    ],
+    ['wrong version FK', { versionId: foreign }],
+    ['draft version', { version: { ...record(2).version, status: 'DRAFT' } }],
+    ['wrong program FK', { version: { ...record(2).version, programId: foreign } }],
+    [
+      'draft program',
+      {
+        version: {
+          ...record(2).version,
+          program: { ...record(2).version.program, status: 'DRAFT' },
+        },
+      },
+    ],
+    [
+      'internally consistent foreign athlete',
+      {
+        athleteId: foreign,
+        athlete: { id: foreign },
+        trainerAthlete: { ...record(2).trainerAthlete, athleteId: foreign },
+      },
+    ],
+    [
+      'internally consistent foreign trainer',
+      {
+        assignedById: foreign,
+        assignedBy: { id: foreign },
+        trainerAthlete: { ...record(2).trainerAthlete, trainerId: foreign },
+        version: {
+          ...record(2).version,
+          program: { ...record(2).version.program, trainerId: foreign },
+        },
+      },
+    ],
+    ['case-variant duplicate assignment', { id: record(1).id.toUpperCase() }],
+  ])('rejects the entire page when a later row contains %s', async (_label, changes) => {
+    const { calls, send } = server(result([record(1), { ...record(2), ...changes }]));
+    expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('retains archived program history and permits multiple distinct assignments to a published version', async () => {
+    const row = record(1, 'COMPLETED');
+    const first = {
+      ...row,
+      version: { ...row.version, program: { ...row.version.program, status: 'ARCHIVED' } },
+    };
+    const archived = { ...first, id: uuid(102), status: 'TERMINATED' };
+    const { send } = server(result([first, archived]));
+    expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toMatchObject({
+      kind: 'ready',
+      assignments: [
+        { id: first.id, status: 'COMPLETED' },
+        { id: archived.id, status: 'TERMINATED' },
+      ],
+    });
   });
 
   it('rejects nonmatching, oversized, unsafe or incoherent pagination metadata', async () => {
@@ -175,7 +276,9 @@ describe('Trainer assigned programs page bounds', () => {
       result([record(1), record(2)], 1),
     ];
     for (const data of invalid) {
-      expect(await loadTrainerClientAssignments(cookie, id, 1, origin, server(data).send)).toEqual({
+      expect(
+        await loadTrainerClientAssignments(cookie, id, 1, scope, origin, server(data).send),
+      ).toEqual({
         kind: 'unavailable',
       });
     }
@@ -188,7 +291,14 @@ describe('Trainer assigned programs page bounds', () => {
       return Response.json(result());
     };
     expect(
-      await loadTrainerClientAssignments(cookie, id, 1, 'https://user:secret@other.test', send),
+      await loadTrainerClientAssignments(
+        cookie,
+        id,
+        1,
+        scope,
+        'https://user:secret@other.test',
+        send,
+      ),
     ).toEqual({
       kind: 'unavailable',
     });
@@ -203,7 +313,7 @@ describe('Trainer assigned programs page bounds', () => {
         throw new Error('private upstream outage');
       },
     ]) {
-      expect(await loadTrainerClientAssignments(cookie, id, 1, origin, send)).toEqual({
+      expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toEqual({
         kind: 'unavailable',
       });
     }

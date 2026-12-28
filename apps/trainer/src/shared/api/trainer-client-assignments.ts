@@ -4,6 +4,16 @@ const ASSIGNMENTS_PER_PAGE = 8;
 const MAX_PAGE = 10_000;
 const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type ClientScope = { trainerId: string; athleteId: string };
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && RELATION_ID_RE.test(value);
+}
+
+function matchesUuid(value: unknown, expected: unknown): boolean {
+  return isUuid(value) && isUuid(expected) && value.toLowerCase() === expected.toLowerCase();
+}
+
 type AssignmentStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED' | 'TERMINATED';
 
 export type TrainerClientAssignmentsResult =
@@ -36,12 +46,20 @@ export async function loadTrainerClientAssignments(
   cookieHeader: string,
   relationId: string,
   page: number,
+  scope: ClientScope,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
 ): Promise<TrainerClientAssignmentsResult> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!RELATION_ID_RE.test(relationId)) return { kind: 'not_found' };
-  if (!Number.isSafeInteger(page) || page < 1 || page > MAX_PAGE) {
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > MAX_PAGE ||
+    !isUuid(scope.trainerId) ||
+    !isUuid(scope.athleteId) ||
+    matchesUuid(scope.trainerId, scope.athleteId)
+  ) {
     return { kind: 'unavailable' };
   }
 
@@ -91,16 +109,26 @@ export async function loadTrainerClientAssignments(
       const version = item.version;
       const program = version && 'program' in version ? version.program : null;
       if (
-        typeof item.id !== 'string' ||
-        item.id.length === 0 ||
-        ids.has(item.id) ||
-        item.trainerAthleteId.toLowerCase() !== relationId.toLowerCase() ||
+        !isUuid(item.id) ||
+        ids.has(item.id.toLowerCase()) ||
+        !matchesUuid(item.trainerAthleteId, relationId) ||
+        !matchesUuid(item.athleteId, scope.athleteId) ||
+        !matchesUuid(item.assignedById, scope.trainerId) ||
+        !matchesUuid(item.athlete?.id, scope.athleteId) ||
+        !('assignedBy' in item) ||
+        !matchesUuid(item.assignedBy?.id, scope.trainerId) ||
         !relation ||
-        relation.id.toLowerCase() !== relationId.toLowerCase() ||
+        !matchesUuid(relation.id, relationId) ||
         relation.status !== 'ACTIVE' ||
+        !matchesUuid(relation.trainerId, scope.trainerId) ||
+        !matchesUuid(relation.athleteId, scope.athleteId) ||
+        !version ||
+        !matchesUuid(version.id, item.versionId) ||
+        version.status !== 'PUBLISHED' ||
         !program ||
-        typeof program.trainerId !== 'string' ||
-        program.trainerId !== relation.trainerId ||
+        !matchesUuid(program.id, version.programId) ||
+        !matchesUuid(program.trainerId, scope.trainerId) ||
+        (program.status !== 'PUBLISHED' && program.status !== 'ARCHIVED') ||
         typeof version.title !== 'string' ||
         !version.title.trim() ||
         !Number.isSafeInteger(version.version) ||
@@ -110,7 +138,7 @@ export async function loadTrainerClientAssignments(
         return { kind: 'unavailable' };
       }
 
-      ids.add(item.id);
+      ids.add(item.id.toLowerCase());
       assignments.push({
         id: item.id,
         title: version.title,

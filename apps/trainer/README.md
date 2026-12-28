@@ -380,10 +380,13 @@ _before_ pagination; no client-side filter of participant-wide history.
   page**, not just this section, to handle revocation/termination races.
   5xx, malformed payload and timeout isolate the assignment section with
   a retry link; valid zero metrics and contact stay available.
-- Strict server-side checks reject mismatched relationship IDs, redacted
-  response rows, wrong program trainer IDs, duplicates, unexpected status
-  or pagination metadata; no historical assignment email/workout arrays
-  are passed to the browser.
+- Strict server-side checks validate the ACTIVE relationship participant IDs
+  and bind every assignment to that freshly read trainer/athlete scope.
+  Reject mismatched row, participant, relationship, version and program IDs,
+  unpublished versions, case-insensitive duplicate assignment UUIDs,
+  unexpected status or pagination metadata. A malformed row invalidates the
+  entire page of assignments. Archived program history remains visible;
+  no assignment participant email/workout arrays are passed to the browser.
 - Links are no-prefetch, dynamic SSR, noindex. Uses the existing trusted
   host-only cookie transport, `@ovranto/api-client`, Next/i18n/layout and
   database. No write endpoints, dependency or schema changes.

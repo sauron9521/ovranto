@@ -12,12 +12,15 @@ const progress = {
   activeProgramAssignments: 2,
   completedProgramWorkouts30d: 3,
 };
+const trainerId = 'a1b2c3d4-e5f6-4738-9abc-1234567890ac';
+const athleteId = 'a1b2c3d4-e5f6-4738-9abc-1234567890ad';
 const relation = {
   id,
   status: 'ACTIVE',
-  trainerId: 'trainer-1',
-  athleteId: 'athlete-1',
-  athlete: { id: 'athlete-1', email: 'owned@example.test', role: 'ATHLETE' },
+  trainerId,
+  athleteId,
+  trainer: { id: trainerId },
+  athlete: { id: athleteId, email: 'owned@example.test', role: 'ATHLETE' },
 };
 
 function sendBoth(data: unknown = progress, info: unknown = relation) {
@@ -53,6 +56,8 @@ describe('Trainer individual client progress boundary', () => {
     expect(await loadTrainerClientProgress(cookie, id, origin, send)).toEqual({
       kind: 'ready',
       clientEmail: 'owned@example.test',
+      trainerId,
+      athleteId,
       ...progress,
     });
     expect(calls).toHaveLength(2);
@@ -95,6 +100,8 @@ describe('Trainer individual client progress boundary', () => {
     expect(await loadTrainerClientProgress(cookie, id, origin, sendBoth(zeros).send)).toEqual({
       kind: 'ready',
       clientEmail: 'owned@example.test',
+      trainerId,
+      athleteId,
       ...zeros,
     });
   });
@@ -137,8 +144,12 @@ describe('Trainer individual client progress boundary', () => {
       { ...relation, status: 'TERMINATED' },
       { ...relation, status: 'PENDING' },
       { ...relation, id: foreignId },
-      { ...relation, athlete: { id: 'athlete-1' } },
-      { ...relation, athlete: { id: 'athlete-1', email: 'invalid-email' } },
+      { ...relation, athlete: { id: athleteId } },
+      { ...relation, athleteId: foreignId },
+      { ...relation, trainerId: foreignId },
+      { ...relation, trainer: { id: foreignId } },
+      { ...relation, athlete: { ...relation.athlete, id: foreignId } },
+      { ...relation, athlete: { id: athleteId, email: 'invalid-email' } },
     ];
     for (const item of bad) {
       expect(
