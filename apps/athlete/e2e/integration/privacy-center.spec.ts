@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { login, register } from '../support/real-api-accounts';
+import { login, origin, register } from '../support/real-api-accounts';
 
 const path = '/profile/settings/privacy';
 const resource = '/backend/v1/users/me/account-deletion-request';
@@ -34,10 +34,19 @@ test('real API: privacy center shows receipt, denies stale-account submission an
   await expect(page.getByRole('heading', { name: 'Центр приватності' })).toBeVisible();
   await expect(page.getByText('Запит на видалення не зареєстровано.')).toBeVisible();
 
-  // Keep the old form open while another tab replaces the browser cookies.
+  // Replace the shared session through real login without an artificial
+  // unauthenticated gap: an unrelated background 401 would correctly redirect
+  // the old tab before we can exercise the stale server action.
   const second = await page.context().newPage();
-  await page.context().clearCookies();
-  await login(second, other.email, 'ATHLETE');
+  const switched = await second.request.post('/backend/v1/auth/login', {
+    headers: { origin },
+    data: { email: other.email, password },
+  });
+  expect(switched.status()).toBe(200);
+  const current = await page.request.get('/backend/users/me');
+  expect(current.status()).toBe(200);
+  expect(await current.json()).toMatchObject({ id: other.id });
+  await expect(page).toHaveURL(path);
   await page.getByLabel('Поточний пароль').fill(password);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Надіслати запит на видалення' }).click();
