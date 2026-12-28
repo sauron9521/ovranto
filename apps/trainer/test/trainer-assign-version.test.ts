@@ -7,12 +7,26 @@ const programId = '123e4567-e89b-42d3-a456-426614174001';
 const versionId = '123e4567-e89b-42d3-a456-426614174002';
 const assignmentId = '123e4567-e89b-42d3-a456-426614174003';
 
+const trainerId = '123e4567-e89b-42d3-a456-426614174004';
+const athleteId = '123e4567-e89b-42d3-a456-426614174005';
+const foreignId = '123e4567-e89b-42d3-a456-426614174006';
+
 const created = {
   id: assignmentId,
   versionId,
   trainerAthleteId: relationId,
   status: 'ACTIVE',
-  version: { id: versionId, programId },
+  athleteId,
+  assignedById: trainerId,
+  version: {
+    id: versionId,
+    programId,
+    status: 'PUBLISHED',
+    program: { id: programId, trainerId, status: 'PUBLISHED' },
+  },
+  trainerAthlete: { id: relationId, trainerId, athleteId, status: 'ACTIVE' },
+  athlete: { id: athleteId },
+  assignedBy: { id: trainerId },
 };
 
 function backend(body: unknown = created, status = 201) {
@@ -101,6 +115,57 @@ describe('Trainer program assignment POST boundaries', () => {
       });
       expect(calls).toHaveLength(1);
     }
+  });
+
+  it.each([
+    ['draft version', { version: { ...created.version, status: 'DRAFT' } }],
+    ['missing program', { version: { ...created.version, program: null } }],
+    [
+      'different program',
+      { version: { ...created.version, program: { ...created.version.program, id: foreignId } } },
+    ],
+    [
+      'archived program',
+      {
+        version: {
+          ...created.version,
+          program: { ...created.version.program, status: 'ARCHIVED' },
+        },
+      },
+    ],
+    [
+      'different program owner',
+      {
+        version: {
+          ...created.version,
+          program: { ...created.version.program, trainerId: foreignId },
+        },
+      },
+    ],
+    ['missing collaboration', { trainerAthlete: undefined }],
+    ['different collaboration', { trainerAthlete: { ...created.trainerAthlete, id: foreignId } }],
+    [
+      'ended collaboration',
+      { trainerAthlete: { ...created.trainerAthlete, status: 'TERMINATED' } },
+    ],
+    [
+      'different collaboration trainer',
+      { trainerAthlete: { ...created.trainerAthlete, trainerId: foreignId } },
+    ],
+    [
+      'different collaboration athlete',
+      { trainerAthlete: { ...created.trainerAthlete, athleteId: foreignId } },
+    ],
+    ['invalid assignee', { athleteId: 'bad' }],
+    ['different athlete projection', { athlete: { id: foreignId } }],
+    ['different assigning trainer', { assignedById: foreignId }],
+    ['different assigning trainer projection', { assignedBy: { id: foreignId } }],
+  ])('does not acknowledge a 201 with %s or replay the write', async (_label, changes) => {
+    const { calls, send } = backend({ ...created, ...changes });
+    expect(await assignTrainerVersion(relationId, programId, versionId, send)).toEqual({
+      kind: 'uncertain',
+    });
+    expect(calls).toHaveLength(1);
   });
 
   it('treats a lost response, redirect, timeout and corrupt JSON as ambiguous; no second POST', async () => {

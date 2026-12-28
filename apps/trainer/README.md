@@ -444,8 +444,10 @@ eligibility again within the locked transaction.
   renders the disabled button_. Every attempted POST remains disabled for that
   page instance, including conflicts and uncertain outcomes.
 - HTTP **201** is confirmed only if its response has a valid assignment UUID,
-  matching program/version/relationship IDs and ACTIVE status. HTTP **409**
-  is a conflict; 401/403/404/400/429 show distinct safe messages.
+  matching program/version/relationship IDs, PUBLISHED program and version,
+  ACTIVE assignment and relationship, and consistent trainer/athlete identity
+  references across the assignment, collaboration and program projections.
+  HTTP **409** is a conflict; 401/403/404/400/429 show distinct safe messages.
 - **HTTP 5xx, network loss, timeout, redirect or malformed 201 are ambiguous**:
   the database transaction may already have committed. Never retry the POST
   automatically. The UI shows a clear ambiguous state, permanently blocks
