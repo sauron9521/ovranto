@@ -60,7 +60,8 @@ export function parseVersionSchedule(
     return null;
   }
 
-  const ids = new Set<string>();
+  // The editor addresses persisted rows globally; catalog exercise IDs may repeat.
+  const ids = new Set([version.id.toLowerCase(), version.programId.toLowerCase()]);
   const slots = new Set<number>();
   const days: DraftDay[] = [];
   for (const row of version.workouts) {
@@ -83,13 +84,12 @@ export function parseVersionSchedule(
     slots.add(slot);
     const { id, weekNumber, dayNumber, title, notes } = row;
     const exercises: DraftExercise[] = [];
-    const exerciseIds = new Set<string>();
     let previousOrder = -1;
     for (const exercise of row.exercises as ApiWorkout['exercises']) {
       if (
         !exercise ||
         !isProgramUuid(exercise.id) ||
-        exerciseIds.has(exercise.id.toLowerCase()) ||
+        ids.has(exercise.id.toLowerCase()) ||
         exercise.workoutId !== id ||
         !isProgramUuid(exercise.exerciseId) ||
         typeof exercise.exerciseNameSnapshot !== 'string' ||
@@ -100,7 +100,7 @@ export function parseVersionSchedule(
         !Array.isArray(exercise.sets)
       )
         return null;
-      exerciseIds.add(exercise.id.toLowerCase());
+      ids.add(exercise.id.toLowerCase());
       previousOrder = exercise.sortOrder;
       const {
         id: exerciseRowId,
@@ -109,13 +109,12 @@ export function parseVersionSchedule(
         notes: exerciseNotes,
       } = exercise;
       const sets: DraftSet[] = [];
-      const setIds = new Set<string>();
       let previousSetNumber = 0;
       for (const raw of exercise.sets) {
         const set = parseDraftSet(raw, exerciseRowId);
-        if (!set || setIds.has(set.id.toLowerCase()) || set.setNumber <= previousSetNumber)
+        if (!set || ids.has(set.id.toLowerCase()) || set.setNumber <= previousSetNumber)
           return null;
-        setIds.add(set.id.toLowerCase());
+        ids.add(set.id.toLowerCase());
         previousSetNumber = set.setNumber;
         sets.push(set);
       }

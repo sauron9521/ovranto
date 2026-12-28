@@ -248,7 +248,13 @@ current availability. No database migration is required.
 The API exposes GET and PATCH on
 `/v1/training-programs/{programId}/versions/{versionId}/draft-content`.
 GET returns the complete canonical owned editable draft and its opaque SHA-256
-revision. PATCH accepts `expectedRevision` and 1–50 ordered commands:
+revision. Draft and published schedule projections require case-insensitive
+unique persisted workout, exercise-row and set IDs across the entire version,
+distinct from its program/version IDs. Catalog exercise IDs may repeat across
+workouts. A noncanonical schedule is unavailable on read and cannot confirm a
+write receipt; an uncertain write must not be replayed automatically.
+
+PATCH accepts `expectedRevision` and 1–50 ordered commands:
 program metadata, existing workout title/notes, exercise notes and set
 prescriptions; create/delete workouts, exercises and sets, move workouts
 to free slots, and reorder complete exercise/set lists. New rows carry
