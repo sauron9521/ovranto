@@ -442,6 +442,75 @@ describe.each([
       expect(ownAssignments.body.data[0]).not.toHaveProperty('workouts');
       expect(JSON.stringify(ownAssignments.body)).not.toContain(athleteTwo.email);
 
+      // Valid individual foreign keys are not proof of a coherent assignment.
+      // Simulate historical/corrupt records without calling the guarded creator.
+      // Both rows sort before the legitimate assignment; exclude before COUNT and LIMIT.
+      const inconsistentAthleteId = randomUUID();
+      const inconsistentTrainerId = randomUUID();
+      const inconsistentIds = [inconsistentAthleteId, inconsistentTrainerId];
+      await prisma.trainingProgramAssignment.createMany({
+        data: [
+          {
+            id: inconsistentAthleteId,
+            versionId,
+            trainerAthleteId: relationId,
+            athleteId: athleteTwo.id,
+            assignedById: trainerOne.id,
+            status: 'COMPLETED',
+            assignedAt: new Date(now.getTime() + 60_000),
+          },
+          {
+            id: inconsistentTrainerId,
+            versionId,
+            trainerAthleteId: relationId,
+            athleteId: athleteOne.id,
+            assignedById: trainerTwo.id,
+            status: 'COMPLETED',
+            assignedAt: new Date(now.getTime() + 120_000),
+          },
+        ],
+      });
+      try {
+        for (const prefix of ['', '/v1']) {
+          for (const credentials of [
+            { name: 'Cookie', value: trainerOneCookie },
+            { name: 'Authorization', value: trainerBearer },
+          ]) {
+            const path = prefix + '/training-programs/assignments';
+            const query = { limit: 1, view: 'summary', trainerAthleteId: relationId };
+            const first = await http
+              .get(path)
+              .set(credentials.name, credentials.value)
+              .query({ ...query, page: 1 })
+              .expect(200);
+            expect(first.body.meta).toMatchObject({ total: 1, skip: 0, take: 1, totalPages: 1 });
+            expect(first.body.data.map((row: { id: string }) => row.id)).toEqual([assignmentId]);
+            expect(JSON.stringify(first.body)).not.toContain(athleteTwo.email);
+            expect(JSON.stringify(first.body)).not.toContain(trainerTwo.email);
+
+            const second = await http
+              .get(path)
+              .set(credentials.name, credentials.value)
+              .query({ ...query, page: 2 })
+              .expect(200);
+            expect(second.body.meta).toMatchObject({ total: 1, skip: 1, take: 1, totalPages: 1 });
+            expect(second.body.data).toEqual([]);
+
+            const completed = await http
+              .get(path)
+              .set(credentials.name, credentials.value)
+              .query({ ...query, page: 1, status: 'COMPLETED' })
+              .expect(200);
+            expect(completed.body.meta).toMatchObject({ total: 0, totalPages: 0 });
+            expect(completed.body.data).toEqual([]);
+          }
+        }
+      } finally {
+        await prisma.trainingProgramAssignment.deleteMany({
+          where: { id: { in: inconsistentIds } },
+        });
+      }
+
       for (const disallowedId of [foreignRelationId, randomUUID()]) {
         const foreignAssignments = await request(app!.getHttpServer())
           .get('/training-programs/assignments')
