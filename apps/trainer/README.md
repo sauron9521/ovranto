@@ -115,7 +115,21 @@ live Trainer revocation.
 Trainer Web lists programs through the existing owner-scoped
 `GET /v1/training-programs` API. Twelve programs per page use the API's
 latest-update order. Status filters are applied before pagination, and each
-program links to a protected summary of its latest version.
+program links to a protected summary of its latest version. Before listing
+programs (including recent dashboard programs and the client-first published
+chooser), an independent uncached same-cookie
+`GET /v1/users/me` verifies the current account. Only an explicit missing
+versioned route permits the legacy identity fallback. Every program owner
+must match that account (UUID comparison is case-insensitive). Missing or
+mismatched identities, or invalid list program/version IDs, fail closed for
+the whole affected read, including mixed-owner pages. The chooser cannot
+request published versions for an unverified program. No new API or write
+authority is introduced. Each loader performs its own identity read, not
+a shared cross-request cache; authorization remains enforced by Nest.
+Direct program detail/editor reads retain API ownership checks; adding an
+identity request on every detail/editor navigation exhausted the existing
+read rate limit in the real browser reconciliation journey. Do not weaken
+the rate limit or add cross-request identity caching.
 
 The new draft form sends one same-origin `POST /v1/training-programs` per
 explicit save, validates the response against the submitted fields and

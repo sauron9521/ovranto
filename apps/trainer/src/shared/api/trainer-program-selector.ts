@@ -1,4 +1,8 @@
-import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
+import {
+  createTrainerServerApiClient,
+  isMissingTrainerReadRoute,
+  readTrainerAccount,
+} from './trainer-server-api';
 
 const PROGRAM_PAGE_SIZE = 8;
 const MAX_PAGE = 10_000;
@@ -158,6 +162,8 @@ export async function loadTrainerProgramSelector(
 
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
+    const account = await readTrainerAccount(api);
+    if (account.kind !== 'ready') return account;
     const options = {
       params: { query: { page, limit: PROGRAM_PAGE_SIZE, status: 'PUBLISHED' as const } },
     };
@@ -188,11 +194,12 @@ export async function loadTrainerProgramSelector(
     const programs: ProgramChoice[] = [];
     const ids = new Set<string>();
     for (const item of data) {
-      const latest = item.versions?.[0];
+      const latest = item?.versions?.[0];
       if (
-        !isUuid(item.id) ||
-        ids.has(item.id) ||
+        !isUuid(item?.id) ||
+        ids.has(item.id.toLowerCase()) ||
         !isUuid(item.trainerId) ||
+        item.trainerId.toLowerCase() !== account.id.toLowerCase() ||
         item.status !== 'PUBLISHED' ||
         !Array.isArray(item.versions) ||
         item.versions.length !== 1 ||
@@ -204,7 +211,7 @@ export async function loadTrainerProgramSelector(
       ) {
         return { kind: 'unavailable' };
       }
-      ids.add(item.id);
+      ids.add(item.id.toLowerCase());
       // The title previews the latest version; this may itself be a DRAFT.
       // Draft versions are never offered in the actual version selector.
       programs.push({ id: item.id, title: latest.title });
