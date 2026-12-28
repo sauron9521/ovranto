@@ -71,6 +71,9 @@ CORS_ORIGINS=http://localhost:3000 in the API environment.
   with cache: no-store, no redirects, and a bounded timeout.
 - Every protected page must perform its OWN session check. Layouts are cached
   by the Next.js client router and MUST NOT be treated as an auth guard.
+- Enter the Privacy Center from app settings through a native document link.
+  This works before client hydration and requests a fresh protected page with
+  current cookies; it does not replace the server-session or action checks.
 - 401 redirects to login; 403 and backend failures render no private content.
   API authentication/authorization still secures every data operation.
 - Production: serve the web via HTTPS, confirm cookie HttpOnly/Secure/SameSite

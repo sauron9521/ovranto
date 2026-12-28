@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -30,9 +29,11 @@ export default async function AppSettingsPage() {
   return (
     <WorkoutPreferencesSettings key={session.user.id} accountId={session.user.id}>
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
-        <Link className="font-medium underline" href="/profile/settings/privacy">
+        {/* Use a document navigation so entry works before hydration and
+            rechecks the current session rather than reusing a router payload. */}
+        <a className="font-medium underline" href="/profile/settings/privacy">
           {privacy('title')}
-        </Link>
+        </a>
       </section>
       <NotificationSettingsPanel accountId={session.user.id} />
     </WorkoutPreferencesSettings>
