@@ -449,7 +449,14 @@ _before_ pagination; no client-side filter of participant-wide history.
   Reject mismatched row, participant, relationship, version and program IDs,
   unpublished versions, case-insensitive duplicate assignment UUIDs,
   unexpected status or pagination metadata. A malformed row invalidates the
-  entire page of assignments. Archived program history remains visible;
+  entire page of assignments. Within one page, published version UUIDs must
+  map consistently to immutable program, version number and title; a program's
+  version number cannot identify two version UUIDs. Reject duplicate ACTIVE
+  assignments to the same version for the scoped athlete (case-insensitive
+  UUIDs), while permitting historical reassignments and multiple versions.
+  These checks mirror existing database constraints and are not cross-page
+  reconciliation or a replacement for API authorization.
+  Archived program history remains visible;
   no assignment participant email/workout arrays are passed to the browser.
 - Links are no-prefetch, dynamic SSR, noindex. Uses the existing trusted
   host-only cookie transport, `@ovranto/api-client`, Next/i18n/layout and
