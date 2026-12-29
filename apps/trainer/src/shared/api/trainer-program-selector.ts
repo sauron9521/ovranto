@@ -14,6 +14,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 type QueryValue = string | readonly string[] | undefined;
 type ProgramSelectorQuery = {
   page: number;
+  expectedTrainerId: string;
   programId?: QueryValue;
   versionId?: QueryValue;
   beforeVersion?: number;
@@ -43,6 +44,7 @@ export type TrainerProgramSelectorResult =
     }
   | { kind: 'unauthenticated' }
   | { kind: 'forbidden' }
+  | { kind: 'scope_unavailable' }
   | { kind: 'unavailable' };
 
 export function parseProgramChoicePage(value: QueryValue): number {
@@ -144,11 +146,12 @@ async function loadPublishedVersionSelection(
  */
 export async function loadTrainerProgramSelector(
   cookieHeader: string,
-  { page, programId, versionId, beforeVersion }: ProgramSelectorQuery,
+  { page, expectedTrainerId, programId, versionId, beforeVersion }: ProgramSelectorQuery,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
 ): Promise<TrainerProgramSelectorResult> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
+  if (!isUuid(expectedTrainerId)) return { kind: 'scope_unavailable' };
   if (
     !Number.isSafeInteger(page) ||
     page < 1 ||
@@ -161,10 +164,17 @@ export async function loadTrainerProgramSelector(
     return { kind: 'unavailable' };
   }
 
+  let scopeVerified = false;
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
     const account = await readTrainerAccount(api);
+    if (account.kind === 'unavailable') return { kind: 'scope_unavailable' };
     if (account.kind !== 'ready') return account;
+    // Bind the earlier collaboration to the independently authenticated account.
+    // Do not fetch or render private data if the two projections disagree.
+    if (account.id.toLowerCase() !== expectedTrainerId.toLowerCase())
+      return { kind: 'scope_unavailable' };
+    scopeVerified = true;
     const options = {
       params: { query: { page, limit: PROGRAM_PAGE_SIZE, status: 'PUBLISHED' as const } },
     };
@@ -236,6 +246,6 @@ export async function loadTrainerProgramSelector(
     };
   } catch {
     // No partial response, session cookie or upstream error crosses the SSR boundary.
-    return { kind: 'unavailable' };
+    return { kind: scopeVerified ? 'unavailable' : 'scope_unavailable' };
   }
 }

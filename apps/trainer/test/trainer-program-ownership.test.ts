@@ -33,7 +33,12 @@ const loaders = [
   [
     'chooser',
     (send: typeof fetch) =>
-      loadTrainerProgramSelector(cookie, { page: 1, programId }, origin, send),
+      loadTrainerProgramSelector(
+        cookie,
+        { page: 1, programId, expectedTrainerId: trainerId },
+        origin,
+        send,
+      ),
   ],
 ] as const;
 
@@ -58,7 +63,7 @@ function backend(
   return { calls, send };
 }
 
-describe.each(loaders)('%s owner fence', (_name, load) => {
+describe.each(loaders)('%s owner fence', (name, load) => {
   it.each([foreignId, 'invalid', undefined])(
     'rejects owner %s even for an otherwise valid response',
     async (owner) => {
@@ -89,13 +94,17 @@ describe.each(loaders)('%s owner fence', (_name, load) => {
     const { send, calls } = backend(record, () =>
       Response.json({ message: 'Unavailable' }, { status }),
     );
-    expect(await load(send)).toEqual({ kind });
+    expect(await load(send)).toEqual({
+      kind: name === 'chooser' && kind === 'unavailable' ? 'scope_unavailable' : kind,
+    });
     expect(calls.map((r) => new URL(r.url).pathname)).toEqual(['/v1/users/me']);
   });
 
   it('does not fetch programs for malformed identity', async () => {
     const { send, calls } = backend(record, () => Response.json({ id: 'invalid' }));
-    expect(await load(send)).toEqual({ kind: 'unavailable' });
+    expect(await load(send)).toEqual({
+      kind: name === 'chooser' ? 'scope_unavailable' : 'unavailable',
+    });
     expect(calls).toHaveLength(1);
   });
 
@@ -226,5 +235,74 @@ describe.each(loaders)('%s list integrity', (_name, load) => {
     };
     expect(await load(send)).toEqual({ kind: 'unavailable' });
     expect(calls).toEqual(['/v1/users/me', '/v1/training-programs']);
+  });
+});
+
+describe('client-first chooser joins the verified account to the collaboration', () => {
+  const query = { page: 1, programId, versionId, expectedTrainerId: trainerId };
+
+  it('rejects a different current account before loading programs or versions', async () => {
+    const { send, calls } = backend({ ...record, trainerId: foreignId }, () =>
+      Response.json({ id: foreignId }),
+    );
+    expect(await loadTrainerProgramSelector(cookie, query, origin, send)).toEqual({
+      kind: 'scope_unavailable',
+    });
+    expect(calls.map((r) => new URL(r.url).pathname)).toEqual(['/v1/users/me']);
+  });
+
+  it.each([
+    ['ordinary 404', () => Response.json({ message: 'Account not found' }, { status: 404 })],
+    ['429', () => new Response(null, { status: 429 })],
+    ['503', () => new Response(null, { status: 503 })],
+    ['malformed UUID', () => Response.json({ id: 'bad' })],
+    ['invalid JSON', () => new Response('{invalid', { status: 200 })],
+    [
+      'transport failure',
+      () => {
+        throw new Error('unavailable');
+      },
+    ],
+  ])('marks identity failure %s as a whole-page scope failure', async (_label, identity) => {
+    const { send, calls } = backend(record, identity);
+    expect(await loadTrainerProgramSelector(cookie, query, origin, send)).toEqual({
+      kind: 'scope_unavailable',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('rejects malformed expected trainer identity without a request', async () => {
+    const { send, calls } = backend();
+    expect(
+      await loadTrainerProgramSelector(
+        cookie,
+        { ...query, expectedTrainerId: 'bad' },
+        origin,
+        send,
+      ),
+    ).toEqual({
+      kind: 'scope_unavailable',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('accepts the same account case-insensitively with exactly the existing request budget', async () => {
+    const { send, calls } = backend();
+    expect(
+      await loadTrainerProgramSelector(
+        cookie,
+        { ...query, expectedTrainerId: trainerId.toUpperCase() },
+        origin,
+        send,
+      ),
+    ).toMatchObject({
+      kind: 'ready',
+      selection: { kind: 'ready', selectedVersion: { id: versionId } },
+    });
+    expect(calls.map((r) => new URL(r.url).pathname)).toEqual([
+      '/v1/users/me',
+      '/v1/training-programs',
+      '/v1/training-programs/' + programId + '/published-versions',
+    ]);
   });
 });

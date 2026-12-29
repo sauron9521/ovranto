@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage'];
 let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
@@ -61,12 +61,27 @@ http.createServer((req,res)=>{
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
+  if(path==='/v1/trainer-dashboard/clients/00000000-0000-4000-8000-000000000001/progress')
+    return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeProgramAssignments:0,completedProgramWorkouts30d:0});
+  if(path==='/v1/trainer-athletes/00000000-0000-4000-8000-000000000001'){
+    const owner=session==='chooser-mismatch'?foreignId:trainerId;
+    return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,email:'chooser-private@example.test'}});
+  }
+  if(path==='/v1/training-programs/00000000-0000-4000-8000-000000000002/published-versions'){
+    console.log('private-read:'+session+':'+path);
+    return send(200,{data:[{id:'00000000-0000-4000-8000-000000000003',programId:'00000000-0000-4000-8000-000000000002',version:1,status:'PUBLISHED',title:'Chooser Fixture Version',publishedAt:'2026-11-20T12:00:00.000Z'}],nextBeforeVersion:null});
+  }
   if(path==='/v1/training-programs'){
     console.log('private-read:'+session+':'+path);
     const program={id:session==='other-trainer'?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:accountId,status:'DRAFT',versions:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000023':'00000000-0000-4000-8000-000000000003',title:session==='other-trainer'?'Other Fixture Program':'Private Fixture Program',version:1,status:'DRAFT',publishedAt:null}]};
+    if(session==='chooser-program-outage')return send(503,{denied:true});
+    const chooser=new URL(req.url,'http://fixture').searchParams.get('status')==='PUBLISHED';
+    if(chooser){
+      program.status='PUBLISHED';program.versions[0].status='PUBLISHED';program.versions[0].publishedAt='2026-11-20T12:00:00.000Z';
+    }
     const data=[program];
     if(session==='colliding-program-version')data.push({...program,id:'00000000-0000-4000-8000-000000000004',versions:[{...program.versions[0],title:'Colliding Fixture Program'}]});
-    return send(200,{data,meta:{total:data.length,totalPages:1,take:5,skip:0}});
+    return send(200,{data,meta:{total:data.length,totalPages:1,take:chooser?8:5,skip:0}});
   }
   send(404,{denied:true});
 }).listen(3000,'0.0.0.0');
@@ -315,6 +330,55 @@ try {
   );
   assert.equal(identityReads('colliding-program-version'), 1);
   assertPrivateReads('colliding-program-version', 1);
+  // The client-first chooser must never join an earlier contact projection to
+  // an unrelated or unavailable account, even when each response is plausible.
+  const chooserProgramPath = '/v1/training-programs';
+  const chooserVersionPath =
+    '/v1/training-programs/00000000-0000-4000-8000-000000000002/published-versions';
+  const chooser = async (session) => {
+    const res = await request(
+      '/workspace/clients/00000000-0000-4000-8000-000000000001/select-program?programId=00000000-0000-4000-8000-000000000002&versionId=00000000-0000-4000-8000-000000000003',
+      { headers: { cookie: 'pilot_session=' + session, 'accept-language': 'en' } },
+    );
+    assert.equal(res.status, 200);
+    return res.text();
+  };
+  const validChooser = await chooser('chooser-ok');
+  assert.match(validChooser, /id="program-choice-title"/);
+  assert.match(validChooser, /chooser-private@example.test/);
+  assert.match(validChooser, /Chooser Fixture Version/);
+  assert.equal(identityReads('chooser-ok'), 1);
+  assert.equal(fixtureReads('private-read', 'chooser-ok', chooserProgramPath), 1);
+  assert.equal(fixtureReads('private-read', 'chooser-ok', chooserVersionPath), 1);
+  for (const session of [
+    'chooser-mismatch',
+    'identity-malformed',
+    'identity-outage',
+    'identity-404',
+    'identity-429',
+    'identity-401',
+    'identity-403',
+  ]) {
+    const identityBefore = identityReads(session);
+    const programBefore = fixtureReads('private-read', session, chooserProgramPath);
+    const page = await chooser(session);
+    assert.match(page, /id="program-choice-blocked"/, session);
+    assert.doesNotMatch(
+      page,
+      /chooser-private@example.test|Chooser Fixture Version|Private Fixture Program|id="program-choice-title"/,
+      session,
+    );
+    assert.equal(identityReads(session), identityBefore + 1);
+    assert.equal(fixtureReads('private-read', session, chooserProgramPath), programBefore);
+    assert.equal(fixtureReads('private-read', session, chooserVersionPath), 0);
+  }
+  const unavailableChooser = await chooser('chooser-program-outage');
+  assert.match(unavailableChooser, /id="program-choice-title"/);
+  assert.match(unavailableChooser, /chooser-private@example.test/);
+  assert.doesNotMatch(unavailableChooser, /Chooser Fixture Version|Private Fixture Program/);
+  assert.equal(identityReads('chooser-program-outage'), 1);
+  assert.equal(fixtureReads('private-read', 'chooser-program-outage', chooserProgramPath), 1);
+  assert.equal(fixtureReads('private-read', 'chooser-program-outage', chooserVersionPath), 0);
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
