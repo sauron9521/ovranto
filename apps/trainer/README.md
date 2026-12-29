@@ -124,12 +124,44 @@ must match that account (UUID comparison is case-insensitive). Missing or
 mismatched identities, or invalid list program/version IDs, fail closed for
 the whole affected read, including mixed-owner pages. The chooser cannot
 request published versions for an unverified program. No new API or write
-authority is introduced. Each loader performs its own identity read, not
-a shared cross-request cache; authorization remains enforced by Nest.
+authority is introduced. Authorization remains enforced by Nest.
+
+### Identity request budget and acceptance (#364, #313)
+
+Independent dashboard loaders each request identity, but the production Next
+SSR runtime at main `b5294946` coalesces the identical reads within a single
+document render. The Docker smoke fixture counts **actual upstream HTTP
+requests**, not JavaScript loader calls:
+
+- One versioned identity GET and one GET per private list per render.
+- Explicit missing versioned route: one versioned and one legacy identity GET.
+- Separate documents (including simultaneous ones and the same cookie) each
+  perform a new identity read. Parallel distinct accounts receive only their
+  own contact/program links, never a shared identity snapshot.
+- Identity 401/403 denies the private workspace; ordinary 404, 429, 503 or
+  malformed IDs hide both lists without fetching them or trying a legacy
+  route. A successful render followed by 429 for the same cookie must hide
+  previous private lists, never reuse a cached success.
+
+The fixture is synthetic; this is a request-count and privacy regression
+contract, not a capacity benchmark, real authorization proof or staging GO.
+Keep the test in the actual container smoke job so framework/runtime upgrades
+cannot silently double the read budget or introduce cross-document caching.
+
 Direct program detail/editor reads retain API ownership checks; adding an
 identity request on every detail/editor navigation exhausted the existing
-read rate limit in the real browser reconciliation journey. Do not weaken
-the rate limit or add cross-request identity caching.
+read rate limit in the real browser reconciliation journey (#1890). The
+per-render coalescing above does not solve that multi-navigation budget.
+Do not weaken the rate limit or add cross-request identity caching.
+
+A separate owner-reviewed compatibility plan could extend the existing live
+capability projection with the authenticated account UUID, then use that
+one fresh response to establish both capability and identity on each
+protected render. Before implementation, review older API/new client and
+new API/older client compatibility, generated contract changes, privacy
+projection, 401/403/429 fail-closed behavior, session revocation, and exact
+full browser journeys under unchanged quota. No contract change is approved
+by this evidence.
 
 The new draft form sends one same-origin `POST /v1/training-programs` per
 explicit save, validates the response against the submitted fields and
