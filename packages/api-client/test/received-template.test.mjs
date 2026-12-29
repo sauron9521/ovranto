@@ -66,6 +66,54 @@ describe('Received template projection', () => {
   ])('rejects invalid or mismatched content %#', (candidate) =>
     expect(parseReceivedTemplate(candidate, share)).toBeNull(),
   );
+  it.each([
+    ['case-variant self share', [{ ...receipt, trainerId: actor.toUpperCase() }]],
+    [
+      'conflicting owner of same template',
+      [receipt, { ...receipt, id: uuid(90), trainerId: uuid(91), relationshipId: uuid(92) }],
+    ],
+    [
+      'conflicting participants of same relationship',
+      [receipt, { ...receipt, id: uuid(90), trainerId: uuid(91), templateId: uuid(92) }],
+    ],
+    [
+      'duplicate open template and relationship',
+      [receipt, { ...receipt, id: uuid(90), revision: 'b'.repeat(64) }],
+    ],
+    [
+      'case-variant duplicate open pair',
+      [
+        receipt,
+        {
+          ...receipt,
+          id: uuid(90),
+          templateId: receipt.templateId.toUpperCase(),
+          relationshipId: receipt.relationshipId.toUpperCase(),
+        },
+      ],
+    ],
+  ])('rejects inconsistent whole receipt page: %s', (_name, rows) => {
+    expect(parseReceivedShares(page(rows), actor, 1)).toBeNull();
+  });
+  it('preserves regrants and different templates or historical relationships', () => {
+    const rows = [
+      receipt,
+      {
+        ...receipt,
+        id: uuid(90),
+        revision: 'b'.repeat(64),
+        revokedAt: timestamp,
+        revokedById: trainer,
+      },
+      { ...receipt, id: uuid(91), templateId: uuid(92) },
+      { ...receipt, id: uuid(93), relationshipId: uuid(94) },
+    ];
+    expect(parseReceivedShares(page(rows), actor, 1)).toEqual({
+      data: rows,
+      total: 4,
+      totalPages: 1,
+    });
+  });
   it('validates recipient scope, revocation metadata and pagination', () => {
     expect(parseReceivedShares(page([receipt]), actor, 1)).toEqual({
       data: [receipt],

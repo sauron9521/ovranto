@@ -283,6 +283,50 @@ describe('Share review and scoped reads', () => {
       kind: 'unavailable',
     });
   });
+  it.each([
+    ['duplicate open pair', [{ ...receipt, id: uuid(99), revision: 'b'.repeat(64) }, receipt]],
+    [
+      'case-variant open pair',
+      [
+        receipt,
+        {
+          ...receipt,
+          id: uuid(99),
+          templateId: templateId.toUpperCase(),
+          relationshipId: relationshipId.toUpperCase(),
+        },
+      ],
+    ],
+    [
+      'relationship points to different athlete',
+      [receipt, { ...receipt, id: uuid(99), athleteId: uuid(98), templateId: uuid(97) }],
+    ],
+  ])('rejects issued history with %s', async (_label, rows) => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json({ id: trainerId }))
+      .mockImplementationOnce(async () => Response.json(page(rows as unknown[], 20)));
+    expect(await loadIssuedTemplateShares(cookie, 1, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+  it('preserves revoked receipts and regrant history', async () => {
+    const rows = [
+      receipt,
+      { ...revoked, id: uuid(99) },
+      { ...receipt, id: uuid(98), athleteId: uuid(97), relationshipId: uuid(96) },
+    ];
+    const send = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json({ id: trainerId }))
+      .mockImplementationOnce(async () => Response.json(page(rows, 20)));
+    expect(await loadIssuedTemplateShares(cookie, 1, origin, send)).toEqual({
+      kind: 'ready',
+      trainerId,
+      receipts: { data: rows, total: 3, totalPages: 1 },
+    });
+  });
   it('validates receipt audit timestamps and immutable identity', () => {
     expect(parseShare(receipt)).toEqual(receipt);
     expect(parseShare({ ...receipt, athleteId: trainerId.toUpperCase() })).toBeNull();

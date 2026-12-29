@@ -75,6 +75,41 @@ const receipt = z.object({
   revokedById: uuid.nullable(),
 });
 export type ReceivedShare = z.infer<typeof receipt>;
+/**
+ * Validate consistency among already parsed receipts on one page.
+ * Mirrors the existing composite resource references and open-share uniqueness,
+ * not authorization or evidence that an unrevoked receipt is usable.
+ */
+export function hasConsistentTemplateSharePage(
+  rows: readonly Pick<
+    ReceivedShare,
+    'templateId' | 'relationshipId' | 'trainerId' | 'athleteId' | 'revokedAt'
+  >[],
+): boolean {
+  const templateOwners = new Map<string, string>();
+  const relationshipParticipants = new Map<string, string>();
+  const openPairs = new Set<string>();
+  for (const row of rows) {
+    const template = row.templateId.toLowerCase();
+    const relationship = row.relationshipId.toLowerCase();
+    const trainer = row.trainerId.toLowerCase();
+    const athlete = row.athleteId.toLowerCase();
+    const participants = trainer + ':' + athlete;
+    const pair = template + ':' + relationship;
+    if (
+      trainer === athlete ||
+      (templateOwners.has(template) && templateOwners.get(template) !== trainer) ||
+      (relationshipParticipants.has(relationship) &&
+        relationshipParticipants.get(relationship) !== participants) ||
+      (row.revokedAt === null && openPairs.has(pair))
+    )
+      return false;
+    templateOwners.set(template, trainer);
+    relationshipParticipants.set(relationship, participants);
+    if (row.revokedAt === null) openPairs.add(pair);
+  }
+  return true;
+}
 const receiptPage = z.object({
   data: z.array(receipt).max(20),
   meta: z.object({
@@ -111,6 +146,7 @@ export function parseReceivedShares(value: unknown, actorId: string, page: numbe
       return null;
     ids.add(row.id.toLowerCase());
   }
+  if (!hasConsistentTemplateSharePage(data)) return null;
   return { data, total: meta.total, totalPages: Math.min(10000, meta.totalPages) };
 }
 export function receivedPage(value: unknown) {
