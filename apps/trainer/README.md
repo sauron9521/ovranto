@@ -126,6 +126,19 @@ the whole affected read, including mixed-owner pages. The chooser cannot
 request published versions for an unverified program. No new API or write
 authority is introduced. Authorization remains enforced by Nest.
 
+The dashboard, library and client-first chooser also validate each nested
+latest-version UUID, positive PostgreSQL integer version number and
+DRAFT/PUBLISHED state. A repeated version UUID across distinct program
+rows (including case variants) invalidates the complete program page,
+even if both rows claim the verified owner. A PUBLISHED program may still
+have a newer DRAFT preview; only separately verified published versions are
+assignable. The chooser never reads published versions after a malformed
+program page. The existing container smoke checks that the dashboard hides
+both colliding program titles/links while retaining valid client data and
+the same per-render upstream request budget. This is a defensive projection
+check, not an independent ownership proof for the nested version; the
+current API projection does not include its programId.
+
 ### Identity request budget and acceptance (#364, #313)
 
 Independent dashboard loaders each request identity, but the production Next

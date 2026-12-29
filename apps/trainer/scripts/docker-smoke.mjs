@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429'];
 let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
@@ -63,7 +63,10 @@ http.createServer((req,res)=>{
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
   if(path==='/v1/training-programs'){
     console.log('private-read:'+session+':'+path);
-    return send(200,{data:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:accountId,status:'DRAFT',versions:[{id:'00000000-0000-4000-8000-000000000003',title:session==='other-trainer'?'Other Fixture Program':'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
+    const program={id:session==='other-trainer'?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:accountId,status:'DRAFT',versions:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000023':'00000000-0000-4000-8000-000000000003',title:session==='other-trainer'?'Other Fixture Program':'Private Fixture Program',version:1,status:'DRAFT',publishedAt:null}]};
+    const data=[program];
+    if(session==='colliding-program-version')data.push({...program,id:'00000000-0000-4000-8000-000000000004',versions:[{...program.versions[0],title:'Colliding Fixture Program'}]});
+    return send(200,{data,meta:{total:data.length,totalPages:1,take:5,skip:0}});
   }
   send(404,{denied:true});
 }).listen(3000,'0.0.0.0');
@@ -300,6 +303,18 @@ try {
     foreignProgram,
     /Private Fixture Program|\/workspace\/programs\/00000000-0000-4000-8000-000000000002/,
   );
+  // Identical version IDs on two different owned programs invalidate the complete
+  // program preview, without discarding the independent valid client read.
+  const collision = await workspace('pilot_session=colliding-program-version');
+  assert.match(collision, /id="workspace-title"/);
+  assert.match(collision, /private-athlete@example.test/);
+  assert.match(collision, /Unable to load programs/);
+  assert.doesNotMatch(
+    collision,
+    /Private Fixture Program|Colliding Fixture Program|\/workspace\/programs\/00000000-0000-4000-8000-00000000000[24]/,
+  );
+  assert.equal(identityReads('colliding-program-version'), 1);
+  assertPrivateReads('colliding-program-version', 1);
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],

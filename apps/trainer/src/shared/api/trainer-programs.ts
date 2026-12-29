@@ -1,3 +1,4 @@
+import { isLatestProgramVersion } from '@/shared/lib/program-version';
 import { readProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 
@@ -106,6 +107,7 @@ async function loadProgramPage(
 
     const programs: ProgramSummary[] = [];
     const ids = new Set<string>();
+    const latestVersionIds = new Set<string>();
     for (const item of data) {
       const version = item?.versions?.[0];
       if (
@@ -117,14 +119,13 @@ async function loadProgramPage(
         (status !== undefined && item.status !== status) ||
         !Array.isArray(item.versions) ||
         item.versions.length !== 1 ||
-        !version ||
-        !isProgramUuid(version.id) ||
-        typeof version.title !== 'string' ||
-        !version.title.trim()
+        !isLatestProgramVersion(version) ||
+        latestVersionIds.has(version.id.toLowerCase())
       ) {
         return { kind: 'unavailable' };
       }
       ids.add(item.id.toLowerCase());
+      latestVersionIds.add(version.id.toLowerCase());
       programs.push({
         id: item.id,
         title: version.title,
