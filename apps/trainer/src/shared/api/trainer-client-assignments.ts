@@ -2,6 +2,7 @@ import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './train
 
 const ASSIGNMENTS_PER_PAGE = 8;
 const MAX_PAGE = 10_000;
+const MAX_VERSION_NUMBER = 2_147_483_647;
 const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ClientScope = { trainerId: string; athleteId: string };
@@ -104,6 +105,12 @@ export async function loadTrainerClientAssignments(
     const assignments: Extract<TrainerClientAssignmentsResult, { kind: 'ready' }>['assignments'] =
       [];
     const ids = new Set<string>();
+    const versionProjections = new Map<
+      string,
+      { programId: string; version: number; title: string }
+    >();
+    const versionIdsByProgramNumber = new Map<string, string>();
+    const activeVersionIds = new Set<string>();
     for (const item of data) {
       const relation = item.trainerAthlete;
       const version = item.version;
@@ -133,10 +140,37 @@ export async function loadTrainerClientAssignments(
         !version.title.trim() ||
         !Number.isSafeInteger(version.version) ||
         version.version < 1 ||
+        version.version > MAX_VERSION_NUMBER ||
         !(['ACTIVE', 'COMPLETED', 'CANCELLED', 'TERMINATED'] as string[]).includes(item.status)
       ) {
         return { kind: 'unavailable' };
       }
+
+      // A published version is immutable, and (programId, version) is unique.
+      // The DB permits historical reassignments but only one ACTIVE assignment
+      // per (versionId, athleteId); this page already has one verified athlete.
+      const versionId = version.id.toLowerCase();
+      const programId = version.programId.toLowerCase();
+      const numberedVersion = programId + ':' + version.version;
+      const previous = versionProjections.get(versionId);
+      const numberedId = versionIdsByProgramNumber.get(numberedVersion);
+      if (
+        (previous &&
+          (previous.programId !== programId ||
+            previous.version !== version.version ||
+            previous.title !== version.title)) ||
+        (numberedId !== undefined && numberedId !== versionId) ||
+        (item.status === 'ACTIVE' && activeVersionIds.has(versionId))
+      ) {
+        return { kind: 'unavailable' };
+      }
+      versionProjections.set(versionId, {
+        programId,
+        version: version.version,
+        title: version.title,
+      });
+      versionIdsByProgramNumber.set(numberedVersion, versionId);
+      if (item.status === 'ACTIVE') activeVersionIds.add(versionId);
 
       ids.add(item.id.toLowerCase());
       assignments.push({

@@ -319,3 +319,91 @@ describe('Trainer assigned programs page bounds', () => {
     }
   });
 });
+
+describe('Trainer assignment history page consistency', () => {
+  const earlier = record(1, 'COMPLETED');
+  const active = { ...earlier, id: uuid(102), status: 'ACTIVE' };
+  const upper = (row: typeof earlier) => ({
+    ...row,
+    versionId: row.versionId.toUpperCase(),
+    version: {
+      ...row.version,
+      id: row.version.id.toUpperCase(),
+      programId: row.version.programId.toUpperCase(),
+      program: { ...row.version.program, id: row.version.program.id.toUpperCase() },
+    },
+  });
+  const differentProgram = record(2, 'TERMINATED');
+  const differentVersion = {
+    ...record(3, 'TERMINATED'),
+    version: {
+      ...record(3).version,
+      programId: earlier.version.programId,
+      program: earlier.version.program,
+    },
+  };
+
+  it.each([
+    ['two active assignments of one version', [active, { ...active, id: uuid(103) }]],
+    ['case-variant duplicate active version', [active, upper({ ...active, id: uuid(103) })]],
+    [
+      'one version assigned to two programs',
+      [
+        earlier,
+        {
+          ...differentProgram,
+          versionId: earlier.versionId,
+          version: { ...differentProgram.version, id: earlier.versionId },
+        },
+      ],
+    ],
+    [
+      'one version with inconsistent number',
+      [earlier, { ...active, version: { ...active.version, version: 2 } }],
+    ],
+    [
+      'one version with inconsistent immutable title',
+      [earlier, { ...active, version: { ...active.version, title: 'Conflicting title' } }],
+    ],
+    [
+      'distinct version UUIDs with the same program and version number',
+      [earlier, { ...differentVersion, version: { ...differentVersion.version, version: 1 } }],
+    ],
+    [
+      'case-variant program/number collision',
+      [
+        earlier,
+        upper({ ...differentVersion, version: { ...differentVersion.version, version: 1 } }),
+      ],
+    ],
+    [
+      'version outside database integer bound',
+      [{ ...earlier, version: { ...earlier.version, version: 2_147_483_648 } }],
+    ],
+  ])('rejects the entire page for %s', async (_name, rows) => {
+    const { calls, send } = server(result(rows));
+    expect(await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('preserves reassignments, distinct versions of the same program, and same number across programs', async () => {
+    const secondActive = { ...differentVersion, status: 'ACTIVE' };
+    const otherProgram = { ...record(4), version: { ...record(4).version, version: 1 } };
+    const rows = [earlier, upper(active), secondActive, otherProgram];
+    const { calls, send } = server(result(rows));
+    const response = await loadTrainerClientAssignments(cookie, id, 1, scope, origin, send);
+    expect(response).toMatchObject({
+      kind: 'ready',
+      total: 4,
+      assignments: rows.map((row) => ({
+        id: row.id,
+        title: row.version.title,
+        version: row.version.version,
+        status: row.status,
+      })),
+    });
+    expect(calls).toHaveLength(1);
+  });
+});

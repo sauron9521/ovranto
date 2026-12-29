@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict'];
 let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
@@ -66,6 +66,25 @@ http.createServer((req,res)=>{
   if(path==='/v1/trainer-athletes/00000000-0000-4000-8000-000000000001'){
     const owner=session==='chooser-mismatch'?foreignId:trainerId;
     return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,email:'chooser-private@example.test'}});
+  }
+  if(path==='/v1/training-programs/assignments'){
+    console.log('private-read:'+session+':'+path);
+    const relationId='00000000-0000-4000-8000-000000000001';
+    const programId='00000000-0000-4000-8000-000000000002';
+    const versionId='00000000-0000-4000-8000-000000000003';
+    const query=new URL(req.url,'http://fixture').searchParams;
+    if(query.get('trainerAthleteId')!==relationId||query.get('view')!=='summary'||query.get('page')!=='1'||query.get('limit')!=='8')return send(400,{denied:true});
+    const row={id:'00000000-0000-4000-8000-000000000031',trainerAthleteId:relationId,athleteId,assignedById:trainerId,versionId,status:'ACTIVE',
+      trainerAthlete:{id:relationId,trainerId,athleteId,status:'ACTIVE'},athlete:{id:athleteId},assignedBy:{id:trainerId},
+      version:{id:versionId,programId,version:1,title:'Assignment Fixture Version',status:'PUBLISHED',program:{id:programId,trainerId,status:'ARCHIVED'}}};
+    const historical={...row,id:'00000000-0000-4000-8000-000000000032',status:'COMPLETED'};
+    if(session==='assignment-active-collision')historical.status='ACTIVE';
+    if(session==='assignment-version-collision'){
+      historical.versionId='00000000-0000-4000-8000-000000000004';
+      historical.version={...historical.version,id:historical.versionId,title:'Conflicting Assignment Version'};
+    }
+    if(session==='assignment-title-conflict')historical.version={...historical.version,title:'Conflicting Assignment Version'};
+    return send(200,{data:[row,historical],meta:{total:2,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/training-programs/00000000-0000-4000-8000-000000000002/published-versions'){
     console.log('private-read:'+session+':'+path);
@@ -379,6 +398,39 @@ try {
   assert.equal(identityReads('chooser-program-outage'), 1);
   assert.equal(fixtureReads('private-read', 'chooser-program-outage', chooserProgramPath), 1);
   assert.equal(fixtureReads('private-read', 'chooser-program-outage', chooserVersionPath), 0);
+  // Page-local consistency must fail closed at the real SSR list boundary,
+  // without hiding independent valid contact/progress or making another read.
+  for (const session of [
+    'assignment-history-ok',
+    'assignment-active-collision',
+    'assignment-version-collision',
+    'assignment-title-conflict',
+  ]) {
+    const res = await request('/workspace/clients/00000000-0000-4000-8000-000000000001', {
+      headers: { cookie: 'pilot_session=' + session, 'accept-language': 'en' },
+    });
+    assert.equal(res.status, 200);
+    const page = await res.text();
+    assert.match(page, /id="client-progress-title"/);
+    assert.match(page, /chooser-private@example.test/);
+    if (session === 'assignment-history-ok') {
+      assert.match(page, /Assignment Fixture Version/);
+      assert.doesNotMatch(page, /<p class="font-medium">Unable to load assigned programs[.]<\/p>/);
+    } else {
+      assert.match(
+        page,
+        /<p class="font-medium">Unable to load assigned programs[.]<\/p>/,
+        session,
+      );
+      assert.doesNotMatch(
+        page,
+        /Assignment Fixture Version|Conflicting Assignment Version/,
+        session,
+      );
+    }
+    assert.equal(fixtureReads('private-read', session, '/v1/training-programs/assignments'), 1);
+    assert.equal(identityReads(session), 0);
+  }
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
