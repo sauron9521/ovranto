@@ -66,7 +66,13 @@ export async function loadTemplateShareChoice(
     const clients = parseSharePage(response.data, page, shareClientPageSize, (row) =>
       parseShareClient(row, trainerId),
     );
-    if (!clients) return { kind: 'unavailable' };
+    // The API enforces one open relationship per trainer/athlete pair.
+    // Inconsistent recipient pages must not lead to a detail read or grant.
+    if (
+      !clients ||
+      new Set(clients.data.map((row) => row.athleteId.toLowerCase())).size !== clients.data.length
+    )
+      return { kind: 'unavailable' };
     let selection: ShareClient | null = null;
     const chosen = isProgramUuid(relationId)
       ? clients.data.find((row) => row.id === relationId)

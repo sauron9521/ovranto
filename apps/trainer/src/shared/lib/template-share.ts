@@ -33,7 +33,7 @@ export function parseShare(value: unknown): TemplateShare | null {
     !isProgramUuid(relationshipId) ||
     !isProgramUuid(trainerId) ||
     !isProgramUuid(athleteId) ||
-    trainerId === athleteId ||
+    trainerId.toLowerCase() === athleteId.toLowerCase() ||
     !isDraftRevision(revision) ||
     !grantedAt ||
     (value.revokedAt !== null && !revokedAt) ||
@@ -58,13 +58,16 @@ export function parseShareClient(value: unknown, trainerId: string): ShareClient
   if (
     !record(value) ||
     !isProgramUuid(value.id) ||
+    !isProgramUuid(trainerId) ||
     value.trainerId !== trainerId ||
+    !record(value.trainer) ||
+    value.trainer.id !== trainerId ||
     !isProgramUuid(value.athleteId) ||
-    value.athleteId === trainerId ||
+    value.athleteId.toLowerCase() === trainerId.toLowerCase() ||
     value.status !== 'ACTIVE' ||
     !record(value.athlete) ||
     value.athlete.id !== value.athleteId ||
-    !['ATHLETE', 'TRAINER'].includes(String(value.athlete.role)) ||
+    (value.athlete.role !== 'ATHLETE' && value.athlete.role !== 'TRAINER') ||
     typeof value.athlete.email !== 'string' ||
     value.athlete.email.length > 320 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.athlete.email)

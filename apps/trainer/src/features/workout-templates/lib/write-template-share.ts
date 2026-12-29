@@ -55,7 +55,7 @@ export async function grantTemplateShare(
 ): Promise<ShareWriteResult> {
   if (
     ![trainerId, templateId, client.id, client.athleteId].every(isProgramUuid) ||
-    trainerId === client.athleteId ||
+    trainerId.toLowerCase() === client.athleteId.toLowerCase() ||
     !isDraftRevision(revision)
   )
     return { kind: 'invalid' };
