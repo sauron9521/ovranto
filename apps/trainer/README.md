@@ -465,7 +465,12 @@ The client progress page links to the protected dynamic
 `/workspace/clients/[relationId]/select-program` **GET-only** route.
 It first verifies a current persisted Trainer grant and loads the client's
 ACTIVE owner-scoped progress + matching relation/contact using existing
-read models. Only then does it list up to **8 owned PUBLISHED programs per page**
+read models. The existing uncached account identity read must match the
+relationship trainer UUID (case-insensitive) before listing programs. A
+mismatch or unavailable identity hides the entire private chooser, including
+the contact and assignment action, without fetching programs or versions.
+This joins the two projections without adding API requests; Nest remains
+authoritative for authorization. Only then does it list up to **8 owned PUBLISHED programs per page**
 from the existing typed `GET /training-programs?status=PUBLISHED` API.
 A selected program must exist on **that exact paginated owner-scoped page**
 before the server may call `GET /training-programs/:id/published-versions`.

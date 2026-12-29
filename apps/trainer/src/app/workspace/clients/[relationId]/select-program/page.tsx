@@ -93,6 +93,7 @@ export default async function TrainerChooseClientProgramPage({
   const beforeVersion = parseVersionCursor(query.beforeVersion);
   const choices = await loadTrainerProgramSelector(cookieHeader, {
     page,
+    expectedTrainerId: client.trainerId,
     programId: query.programId,
     versionId: query.versionId,
     beforeVersion,
@@ -100,6 +101,9 @@ export default async function TrainerChooseClientProgramPage({
 
   // Rejected/revoked authorization in any *later* upstream read suppresses
   // earlier client contact and program data, not just the affected widget.
+  if (choices.kind === 'scope_unavailable') {
+    return <AccessNotice kind="unavailable" t={t} />;
+  }
   if (choices.kind === 'unauthenticated' || choices.kind === 'forbidden') {
     return <AccessNotice kind={choices.kind} t={t} />;
   }

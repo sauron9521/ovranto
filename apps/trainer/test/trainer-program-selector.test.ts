@@ -24,13 +24,13 @@ function withIdentity(send: typeof fetch): typeof fetch {
 }
 function loadTrainerProgramSelector(
   cookieHeader: string,
-  query: Parameters<typeof loadTrainerProgramSelectorWithIdentity>[1],
+  query: Omit<Parameters<typeof loadTrainerProgramSelectorWithIdentity>[1], 'expectedTrainerId'>,
   configuredOrigin: string,
   send: typeof fetch,
 ) {
   return loadTrainerProgramSelectorWithIdentity(
     cookieHeader,
-    query,
+    { ...query, expectedTrainerId: trainerId },
     configuredOrigin,
     withIdentity(send),
   );
@@ -441,7 +441,7 @@ describe('Trainer published program/version read-only chooser', () => {
         'https://user:password@hostile.test',
         send,
       ),
-    ).toEqual({ kind: 'unavailable' });
+    ).toEqual({ kind: 'scope_unavailable' });
     expect(sent).toBe(0);
     for (const failure of [
       async () =>
