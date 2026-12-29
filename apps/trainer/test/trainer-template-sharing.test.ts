@@ -59,6 +59,7 @@ const relation = {
   trainerId,
   athleteId,
   status: 'ACTIVE',
+  trainer: { id: trainerId, email: 'trainer@example.test', role: 'ATHLETE' },
   athlete: { id: athleteId, email: 'athlete@example.test', role: 'ATHLETE' },
 };
 const client = { id: relationshipId, athleteId, email: relation.athlete.email };
@@ -161,6 +162,85 @@ describe('Share review and scoped reads', () => {
       await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send),
     ).toEqual({ kind: 'unavailable' });
   });
+  it.each([
+    ['missing nested trainer', { ...relation, trainer: undefined }],
+    ['foreign nested trainer', { ...relation, trainer: { ...relation.trainer, id: uuid(99) } }],
+    [
+      'non-string athlete role',
+      { ...relation, athlete: { ...relation.athlete, role: ['ATHLETE'] } },
+    ],
+    [
+      'case-variant self relationship',
+      {
+        ...relation,
+        athleteId: trainerId.toUpperCase(),
+        athlete: { ...relation.athlete, id: trainerId.toUpperCase() },
+      },
+    ],
+  ])('rejects the whole recipient page before detail read: %s', async (_label, row) => {
+    const send = choiceReads().mockImplementationOnce(async () => Response.json(page([row], 8)));
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send),
+    ).toEqual({ kind: 'unavailable' });
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+  it.each([athleteId, athleteId.toUpperCase()])(
+    'rejects two active relationships for the same athlete %s',
+    async (duplicate) => {
+      const send = choiceReads().mockImplementationOnce(async () =>
+        Response.json(
+          page(
+            [
+              relation,
+              {
+                ...relation,
+                id: uuid(99),
+                athleteId: duplicate,
+                athlete: { ...relation.athlete, id: duplicate },
+              },
+            ],
+            8,
+          ),
+        ),
+      );
+      expect(
+        await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send),
+      ).toEqual({ kind: 'unavailable' });
+      expect(send).toHaveBeenCalledTimes(3);
+    },
+  );
+  it('allows distinct active athletes, including a dual-capability account', async () => {
+    const secondAthlete = uuid(98);
+    const secondRelation = {
+      ...relation,
+      id: uuid(99),
+      athleteId: secondAthlete,
+      athlete: { id: secondAthlete, email: 'other@example.test', role: 'TRAINER' },
+    };
+    const send = choiceReads()
+      .mockImplementationOnce(async () => Response.json(page([relation, secondRelation], 8)))
+      .mockImplementationOnce(async () => Response.json(secondRelation));
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, secondRelation.id, origin, send),
+    ).toMatchObject({
+      kind: 'ready',
+      selection: { id: secondRelation.id, athleteId: secondAthlete },
+      clients: { total: 2 },
+      selectionUnavailable: false,
+    });
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+  it('rejects inconsistent nested trainer from the fresh selected relationship', async () => {
+    const send = choiceReads()
+      .mockImplementationOnce(async () => Response.json(page([relation], 8)))
+      .mockImplementationOnce(async () =>
+        Response.json({ ...relation, trainer: { ...relation.trainer, id: uuid(99) } }),
+      );
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send),
+    ).toEqual({ kind: 'unavailable' });
+    expect(send).toHaveBeenCalledTimes(4);
+  });
   it('discards partial results when chosen relationship changes or becomes inaccessible', async () => {
     const send = choiceReads()
       .mockImplementationOnce(async () => Response.json(page([relation], 8)))
@@ -205,6 +285,7 @@ describe('Share review and scoped reads', () => {
   });
   it('validates receipt audit timestamps and immutable identity', () => {
     expect(parseShare(receipt)).toEqual(receipt);
+    expect(parseShare({ ...receipt, athleteId: trainerId.toUpperCase() })).toBeNull();
     expect(parseShare(revoked)).toEqual(revoked);
     expect(parseShare({ ...receipt, revokedById: trainerId })).toBeNull();
     expect(parseShare({ ...revoked, revokedAt: '2025-01-01T00:00:00.000Z' })).toBeNull();
@@ -212,6 +293,19 @@ describe('Share review and scoped reads', () => {
   });
 });
 describe('Share writes', () => {
+  it('does not send a grant to a case-variant self recipient', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json(receipt, { status: 201 }));
+    expect(
+      await grantTemplateShare(
+        trainerId,
+        templateId,
+        revision,
+        { ...client, athleteId: trainerId.toUpperCase() },
+        send,
+      ),
+    ).toEqual({ kind: 'invalid' });
+    expect(send).not.toHaveBeenCalled();
+  });
   it('grants once with exact revision and relationship, not caller identities', async () => {
     const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json(receipt, { status: 201 }));
     expect(await grantTemplateShare(trainerId, templateId, revision, client, send)).toEqual({

@@ -529,6 +529,26 @@ eligibility again within the locked transaction.
   another tab can initiate a separate request; the API's partial unique index
   prevents two ACTIVE assignments of the same version to the same athlete.
 
+## Template sharing recipient integrity (#304, #366)
+
+The protected template-share chooser checks the current account independently
+of its recipient list, and the ACTIVE relationship must name that verified
+trainer both at the relationship level and in the nested trainer projection.
+The nested athlete must match its relationship participant, with a valid
+contact email and an explicit ATHLETE or TRAINER role value (not a coerced
+value). Case-variant self relationships and repeated athlete UUIDs across
+distinct active relationships invalidate the whole recipient page before a
+selected-detail read or any grant. The selected relationship's fresh read
+repeats the same checks. An inconsistent response never produces a grant
+action or renders a partial contact list.
+
+The existing write guard and receipt parser also reject self-recipient UUIDs
+regardless of casing. This preserves the existing same-origin single-attempt
+grant/revoke flow, exact reviewed template revision and independent API
+authorization/transaction. No new request or contract; no inference of
+capability from legacy role strings. Nest and the database remain
+authoritative for current account eligibility and open-pair uniqueness.
+
 ## Real-browser security regression
 
 The existing `Web / Integration E2E` workflow runs
