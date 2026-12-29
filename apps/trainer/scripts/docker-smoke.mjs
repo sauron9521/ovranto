@@ -13,7 +13,8 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429'];
+let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
     res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...headers});
@@ -39,20 +40,31 @@ http.createServer((req,res)=>{
   }
   if(session==='revoked')return send(403,{denied:true});
   if(!trainerSessions.includes(session))return send(403,{denied:true});
-  if(path==='/v1/users/me'){
+  const accountId=session==='other-trainer'?foreignId:trainerId;
+  if(path==='/v1/users/me'||path==='/users/me'){
+    console.log('identity-read:'+session+':'+path);
+    if(session==='legacy-identity'&&path==='/v1/users/me')return send(404,{message:'Cannot GET /v1/users/me'});
+    if(session==='identity-401')return send(401,{denied:true});
+    if(session==='identity-403')return send(403,{denied:true});
+    if(session==='identity-404')return send(404,{message:'Account not found'});
+    if(session==='identity-429'||(session==='identity-next-429'&&++next429Reads>1))return send(429,{denied:true},{'retry-after':'60'});
     if(session==='identity-outage')return send(503,{denied:true});
     if(session==='identity-malformed')return send(200,{id:'invalid'});
-    return send(200,{id:trainerId});
+    return send(200,{id:accountId});
   }
   if(path==='/v1/trainer-athletes'){
-    const owner=session==='foreign-owner'?foreignId:trainerId;
-    return send(200,{data:[{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
+    console.log('private-read:'+session+':'+path);
+    const owner=session==='foreign-owner'?foreignId:accountId;
+    return send(200,{data:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000021':'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
       trainerId:owner,trainer:{id:owner},athleteId,
-      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:'private-athlete@example.test'}}],
+      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:session==='other-trainer'?'other-athlete@example.test':'private-athlete@example.test'}}],
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
-  if(path==='/v1/training-programs')return send(200,{data:[{id:'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:trainerId,status:'DRAFT',versions:[{id:'00000000-0000-4000-8000-000000000003',title:'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
+  if(path==='/v1/training-programs'){
+    console.log('private-read:'+session+':'+path);
+    return send(200,{data:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:accountId,status:'DRAFT',versions:[{id:'00000000-0000-4000-8000-000000000003',title:session==='other-trainer'?'Other Fixture Program':'Private Fixture Program'}]}],meta:{total:1,totalPages:1,take:5,skip:0}});
+  }
   send(404,{denied:true});
 }).listen(3000,'0.0.0.0');
 `;
@@ -141,7 +153,95 @@ try {
     assert.equal(res.status, 200);
     return res.text();
   };
+  const fixtureReads = (kind, session, path) =>
+    docker('logs', ids[0])
+      .split('\n')
+      .filter((line) => line === kind + ':' + session + ':' + path).length;
+  const identityReads = (session, path = '/v1/users/me') =>
+    fixtureReads('identity-read', session, path);
+  const assertPrivateReads = (session, count) => {
+    for (const path of ['/v1/trainer-athletes', '/v1/training-programs']) {
+      assert.equal(fixtureReads('private-read', session, path), count, session + ': ' + path);
+    }
+  };
   const approved = await workspace(cookie);
+  assert.equal(identityReads('trainer'), 1, 'dashboard must read identity once');
+  assertPrivateReads('trainer', 1);
+  const repeat = await workspace(cookie);
+  assert.match(repeat, /Private Fixture Program/);
+  assert.equal(identityReads('trainer'), 2, 'new render must read identity again');
+  assertPrivateReads('trainer', 2);
+  const other = await workspace('pilot_session=other-trainer');
+  assert.match(other, /Other Fixture Program/);
+  assert.match(other, /other-athlete@example.test/);
+  assert.doesNotMatch(other, /Private Fixture Program|private-athlete@example.test/);
+  assert.equal(identityReads('other-trainer'), 1);
+  assertPrivateReads('other-trainer', 1);
+  const [parallelPrimary, parallelOther] = await Promise.all([
+    workspace(cookie),
+    workspace('pilot_session=other-trainer'),
+  ]);
+  assert.match(parallelPrimary, /Private Fixture Program/);
+  assert.match(parallelPrimary, /private-athlete@example.test/);
+  assert.doesNotMatch(parallelPrimary, /Other Fixture Program|other-athlete@example.test/);
+  assert.match(parallelOther, /Other Fixture Program/);
+  assert.match(parallelOther, /other-athlete@example.test/);
+  assert.doesNotMatch(parallelOther, /Private Fixture Program|private-athlete@example.test/);
+  assert.equal(identityReads('trainer'), 3);
+  assert.equal(identityReads('other-trainer'), 2);
+  assertPrivateReads('trainer', 3);
+  assertPrivateReads('other-trainer', 2);
+  assert.match(parallelOther, /\/workspace\/clients\/00000000-0000-4000-8000-000000000021/);
+  assert.match(parallelOther, /\/workspace\/programs\/00000000-0000-4000-8000-000000000022/);
+  assert.doesNotMatch(
+    parallelPrimary,
+    /\/workspace\/(?:clients|programs)\/00000000-0000-4000-8000-00000000002[12]/,
+  );
+  assert.doesNotMatch(
+    parallelOther,
+    /\/workspace\/(?:clients|programs)\/00000000-0000-4000-8000-00000000000[12]/,
+  );
+  const simultaneous = await Promise.all([workspace(cookie), workspace(cookie)]);
+  for (const page of simultaneous) assert.match(page, /Private Fixture Program/);
+  assert.equal(identityReads('trainer'), 5, 'concurrent documents must not share identity');
+  assertPrivateReads('trainer', 5);
+  const legacy = await workspace('pilot_session=legacy-identity');
+  assert.match(legacy, /Private Fixture Program/);
+  assert.equal(identityReads('legacy-identity'), 1);
+  assert.equal(identityReads('legacy-identity', '/users/me'), 1);
+  assertPrivateReads('legacy-identity', 1);
+
+  // A fresh render with exactly the same cookie must not reuse a successful
+  // identity snapshot after the upstream begins rate-limiting that session.
+  const first = await workspace('pilot_session=identity-next-429');
+  assert.match(first, /Private Fixture Program/);
+  assert.match(first, /private-athlete@example.test/);
+  assert.equal(identityReads('identity-next-429'), 1);
+  assertPrivateReads('identity-next-429', 1);
+  const limited = await workspace('pilot_session=identity-next-429');
+  assert.match(limited, /Unable to load programs/);
+  assert.match(limited, /Unable to load client data/);
+  assert.doesNotMatch(limited, /Private Fixture Program|private-athlete@example.test/);
+  assert.equal(identityReads('identity-next-429'), 2);
+  assert.equal(identityReads('identity-next-429', '/users/me'), 0);
+  assertPrivateReads('identity-next-429', 1);
+
+  for (const [session, title] of [
+    ['identity-401', 'Sign-in required'],
+    ['identity-403', 'Trainer access not approved'],
+  ]) {
+    const page = await workspace('pilot_session=' + session);
+    assert.match(page, /id="workspace-access"/);
+    assert.ok(page.includes(title), session + ': expected ' + title);
+    assert.doesNotMatch(
+      page,
+      /Private Fixture Program|private-athlete@example.test|id="workspace-title"/,
+    );
+    assert.equal(identityReads(session), 1);
+    assert.equal(identityReads(session, '/users/me'), 0);
+    assertPrivateReads(session, 0);
+  }
+
   assert.match(approved, /id="workspace-title"/);
   assert.match(approved, /private-athlete@example.test/);
   assert.match(approved, /\/workspace\/clients\/00000000-0000-4000-8000-000000000001/);
@@ -167,6 +267,8 @@ try {
   for (const session of [
     'identity-outage',
     'identity-malformed',
+    'identity-404',
+    'identity-429',
     'foreign-owner',
     'athlete-mismatch',
   ]) {
@@ -174,6 +276,9 @@ try {
     assert.match(page, /id="workspace-title"/);
     assert.match(page, /Unable to load client data/);
     if (session.startsWith('identity-')) {
+      assert.equal(identityReads(session), 1);
+      assert.equal(identityReads(session, '/users/me'), 0);
+      assertPrivateReads(session, 0);
       assert.match(page, /Unable to load programs/);
       assert.doesNotMatch(
         page,
@@ -210,7 +315,7 @@ try {
     assert.match(logs.stdout + logs.stderr, /Invalid fixed API origin/);
   }
   console.log(
-    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation and client/program identity gates, noindex, assets, fixed upstream.',
+    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation, client/program identity gates, per-render request budget and account isolation, noindex, assets, fixed upstream.',
   );
 } catch (error) {
   for (const id of ids) console.error(docker('logs', id));
