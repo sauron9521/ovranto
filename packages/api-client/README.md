@@ -80,7 +80,15 @@ type. This is client-side response validation, not authorization: the API
 still decides current receipt access and ownership. The package never
 fetches, stores or retries an application intent through this subpath.
 Both apps retain their local named re-exports and their own session,
-transport and UI logic. See
+transport and UI logic. Trainer's issued receipt loader also reuses the
+parsed-page identity consistency check: one owner per template UUID,
+one participant pair per relationship UUID, distinct trainer and athlete,
+and at most one unrevoked receipt per template/relationship pair. Identity
+collisions are compared case-insensitively within the current page.
+Multiple revoked receipts and subsequent regrants remain valid. This
+mirrors existing database references and partial uniqueness; it does not
+verify cross-page history or imply that an unrevoked receipt grants access.
+See
 [ADR-006](../../docs/architecture/adr-006-shared-package-boundaries.md).
 
 ## Prescription form fields

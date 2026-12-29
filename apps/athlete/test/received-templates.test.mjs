@@ -92,6 +92,15 @@ describe('Received template projection', () => {
         redirect: 'error',
       });
   });
+  it('withholds inconsistent received history without additional reads', async () => {
+    const send = vi
+      .fn()
+      .mockResolvedValue(Response.json(page([receipt, { ...receipt, id: uuid(99) }])));
+    expect(await loadReceivedShares(cookie, actor, 1, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
   it('never shows content after denial, or reads without cookies', async () => {
     const send = vi.fn().mockImplementation(async () => new Response(null, { status: 404 }));
     expect(await loadReceivedTemplate('', share, origin, send)).toEqual({

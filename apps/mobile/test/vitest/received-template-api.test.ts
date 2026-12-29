@@ -138,6 +138,13 @@ describe('Mobile received template scope', () => {
       ),
     ).toBeNull();
   });
+  it('withholds inconsistent received history without a second request or sign-out', async () => {
+    const h = harness();
+    h.get.mockResolvedValueOnce(response(200, page([receipt, { ...receipt, id: uuid(99) }])));
+    await expect(readReceivedShares(h.scope, 1, h.signal)).rejects.toThrow('Invalid share page');
+    expect(h.get).toHaveBeenCalledTimes(1);
+    expect(h.signOut).not.toHaveBeenCalled();
+  });
   it('never falls back after 404 and signs out only on current 401', async () => {
     const h = harness();
     h.get

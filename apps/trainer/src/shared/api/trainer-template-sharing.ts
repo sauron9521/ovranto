@@ -1,3 +1,4 @@
+import { hasConsistentTemplateSharePage } from '@ovranto/api-client/received-template';
 import { createTrainerServerApiClient } from './trainer-server-api';
 import { loadTrainerTemplateEditor } from './trainer-template-editor';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
@@ -127,6 +128,7 @@ export async function loadIssuedTemplateShares(
     });
     if (
       !receipts ||
+      !hasConsistentTemplateSharePage(receipts.data) ||
       receipts.data.some((row, i) => i > 0 && row.grantedAt > receipts.data[i - 1]!.grantedAt)
     )
       return { kind: 'unavailable' };
