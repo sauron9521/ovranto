@@ -115,9 +115,99 @@ describe.each(loaders)('%s owner fence', (_name, load) => {
 });
 
 describe.each(loaders)('%s list integrity', (_name, load) => {
+  it('allows distinct latest versions, including a newer draft on a published program', async () => {
+    const calls: string[] = [];
+    const send: typeof fetch = async (input) => {
+      const url = new URL(new Request(input).url);
+      calls.push(url.pathname);
+      if (url.pathname === '/v1/users/me') return Response.json({ id: trainerId });
+      if (url.pathname.endsWith('/published-versions'))
+        return Response.json({
+          data: [{ ...record.versions[0], programId }],
+          nextBeforeVersion: null,
+        });
+      const take = Number(url.searchParams.get('limit'));
+      return Response.json({
+        data: [
+          record,
+          {
+            ...record,
+            id: foreignId,
+            versions: [
+              {
+                ...record.versions[0],
+                id: 'abcdef12-0000-4000-8000-000000000005',
+                version: 2,
+                status: 'DRAFT',
+                publishedAt: null,
+              },
+            ],
+          },
+        ],
+        meta: { total: 2, skip: 0, take, totalPages: 1 },
+      });
+    };
+    expect(await load(send)).toMatchObject({ kind: 'ready', total: 2 });
+    expect(calls.slice(0, 2)).toEqual(['/v1/users/me', '/v1/training-programs']);
+    expect(calls.filter((path) => path === '/v1/users/me')).toHaveLength(1);
+    expect(calls.filter((path) => path === '/v1/training-programs')).toHaveLength(1);
+  });
   it.each([
     ['mixed owner', { ...record, id: foreignId, trainerId: foreignId }],
     ['case variant duplicate', { ...record, id: programId.toUpperCase() }],
+    ['colliding latest version UUID', { ...record, id: foreignId }],
+    [
+      'case variant colliding latest version UUID',
+      {
+        ...record,
+        id: foreignId,
+        versions: [{ ...record.versions[0], id: versionId.toUpperCase() }],
+      },
+    ],
+    [
+      'invalid latest version number',
+      {
+        ...record,
+        id: foreignId,
+        versions: [
+          { ...record.versions[0], id: 'abcdef12-0000-4000-8000-000000000005', version: 0 },
+        ],
+      },
+    ],
+    [
+      'out-of-range latest version number',
+      {
+        ...record,
+        id: foreignId,
+        versions: [
+          {
+            ...record.versions[0],
+            id: 'abcdef12-0000-4000-8000-000000000005',
+            version: 2147483648,
+          },
+        ],
+      },
+    ],
+    [
+      'missing latest version number',
+      {
+        ...record,
+        id: foreignId,
+        versions: [
+          { ...record.versions[0], id: 'abcdef12-0000-4000-8000-000000000005', version: undefined },
+        ],
+      },
+    ],
+    [
+      'invalid latest version status',
+      {
+        ...record,
+        id: foreignId,
+        versions: [
+          { ...record.versions[0], id: 'abcdef12-0000-4000-8000-000000000005', status: 'ARCHIVED' },
+        ],
+      },
+    ],
     [
       'invalid latest version ID',
       { ...record, id: foreignId, versions: [{ ...record.versions[0], id: 'invalid' }] },

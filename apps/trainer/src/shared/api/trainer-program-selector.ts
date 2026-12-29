@@ -1,3 +1,4 @@
+import { isLatestProgramVersion } from '@/shared/lib/program-version';
 import {
   createTrainerServerApiClient,
   isMissingTrainerReadRoute,
@@ -193,6 +194,7 @@ export async function loadTrainerProgramSelector(
 
     const programs: ProgramChoice[] = [];
     const ids = new Set<string>();
+    const latestVersionIds = new Set<string>();
     for (const item of data) {
       const latest = item?.versions?.[0];
       if (
@@ -203,15 +205,13 @@ export async function loadTrainerProgramSelector(
         item.status !== 'PUBLISHED' ||
         !Array.isArray(item.versions) ||
         item.versions.length !== 1 ||
-        !latest ||
-        !isUuid(latest.id) ||
-        (latest.status !== 'PUBLISHED' && latest.status !== 'DRAFT') ||
-        typeof latest.title !== 'string' ||
-        !latest.title.trim()
+        !isLatestProgramVersion(latest) ||
+        latestVersionIds.has(latest.id.toLowerCase())
       ) {
         return { kind: 'unavailable' };
       }
       ids.add(item.id.toLowerCase());
+      latestVersionIds.add(latest.id.toLowerCase());
       // The title previews the latest version; this may itself be a DRAFT.
       // Draft versions are never offered in the actual version selector.
       programs.push({ id: item.id, title: latest.title });
