@@ -87,7 +87,7 @@ describe('Trainer program library', () => {
     const send = vi.fn(async () =>
       Response.json({ message: 'Training program not found' }, { status: 404 }),
     );
-    await expect(loadTrainerProgram(cookie, id, origin, send)).resolves.toEqual({
+    await expect(loadTrainerProgram(cookie, id, origin, send, trainerId)).resolves.toEqual({
       kind: 'not_found',
     });
     expect(send).toHaveBeenCalledTimes(1);
@@ -96,25 +96,95 @@ describe('Trainer program library', () => {
     });
     expect(send).toHaveBeenCalledTimes(1);
     await expect(
-      loadTrainerProgram(cookie, id, origin, async () =>
-        Response.json({ ...record, id: 'wrong-id' }),
+      loadTrainerProgram(
+        cookie,
+        id,
+        origin,
+        async () => Response.json({ ...record, id: 'wrong-id' }),
+        trainerId,
       ),
     ).resolves.toEqual({ kind: 'unavailable' });
   });
 
   it('returns just the verified latest version metadata', async () => {
     await expect(
-      loadTrainerProgram(cookie, id, origin, async (input) => {
-        expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
-        return Response.json(record);
-      }),
+      loadTrainerProgram(
+        cookie,
+        id,
+        origin,
+        async (input) => {
+          expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
+          return Response.json(record);
+        },
+        trainerId,
+      ),
     ).resolves.toEqual({ kind: 'ready', trainerId, status: 'DRAFT', latest, createdAt, updatedAt });
   });
   it('keeps valid program data usable when display timestamps are missing or invalid', async () => {
     await expect(
-      loadTrainerProgram(cookie, id, origin, async () =>
-        Response.json({ ...record, createdAt: '2026-02-30T10:00:00Z', updatedAt: null }),
+      loadTrainerProgram(
+        cookie,
+        id,
+        origin,
+        async () =>
+          Response.json({ ...record, createdAt: '2026-02-30T10:00:00Z', updatedAt: null }),
+        trainerId,
       ),
     ).resolves.toMatchObject({ kind: 'ready', createdAt: null, updatedAt: null });
+  });
+  it('rejects a well-formed foreign owner, even with a matching program and version', async () => {
+    const send = vi.fn(async () => Response.json({ ...record, trainerId: latest.id }));
+    expect(await loadTrainerProgram(cookie, id, origin, send, trainerId)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the fresh capability UUID case-insensitively without a second identity GET', async () => {
+    const send = vi.fn(async (input: RequestInfo | URL) => {
+      expect(new Request(input).url).toBe(origin + '/v1/training-programs/' + id);
+      return Response.json(record);
+    });
+    expect(
+      await loadTrainerProgram(cookie, id, origin, send, trainerId.toUpperCase()),
+    ).toMatchObject({ kind: 'ready', trainerId });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await loadTrainerProgram(cookie, id, origin, send, 'malformed')).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the uncached same-cookie identity on legacy capability responses', async () => {
+    const urls: string[] = [];
+    const send: typeof fetch = async (input) => {
+      const request = new Request(input);
+      const path = new URL(request.url).pathname;
+      urls.push(path);
+      expect(request.headers.get('cookie')).toBe(cookie);
+      expect(request.cache).toBe('no-store');
+      expect(request.redirect).toBe('error');
+      if (path === '/v1/users/me')
+        return Response.json({ message: 'Cannot GET /v1/users/me' }, { status: 404 });
+      if (path === '/users/me') return Response.json({ id: trainerId });
+      return Response.json(record);
+    };
+    expect(await loadTrainerProgram(cookie, id, origin, send)).toMatchObject({ kind: 'ready' });
+    expect(urls).toEqual(['/v1/users/me', '/users/me', '/v1/training-programs/' + id]);
+  });
+
+  it.each([
+    [401, 'unauthenticated'],
+    [403, 'forbidden'],
+    [404, 'unavailable'],
+    [429, 'unavailable'],
+    [503, 'unavailable'],
+  ] as const)('stops before loading program on legacy identity status %i', async (status, kind) => {
+    const send = vi.fn(async (input: RequestInfo | URL) => {
+      expect(new URL(new Request(input).url).pathname).toBe('/v1/users/me');
+      return Response.json({ message: 'Account unavailable' }, { status });
+    });
+    expect(await loadTrainerProgram(cookie, id, origin, send)).toEqual({ kind });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

@@ -25,10 +25,11 @@ export async function loadProgramAssignmentChoice(
   relationId: string | string[] | undefined,
   origin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<ProgramAssignmentChoice> {
   if (!cookie) return { kind: 'unauthenticated' };
   if (!isProgramUuid(programId) || !isProgramUuid(versionId)) return { kind: 'not_found' };
-  const program = await loadTrainerProgram(cookie, programId, origin, send);
+  const program = await loadTrainerProgram(cookie, programId, origin, send, verifiedAccountId);
   if (program.kind !== 'ready') return { kind: program.kind };
   if (program.status !== 'PUBLISHED') return { kind: 'ineligible' };
   const version = await loadTrainerPublishedVersion(cookie, programId, versionId, origin, send);

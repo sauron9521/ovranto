@@ -28,6 +28,17 @@ export default async function PublishedVersionPage({
   const access = await verifyTrainerAccess(cookie);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
   const { programId, versionId } = await params;
+  const program = await loadTrainerProgram(cookie, programId, undefined, fetch, access.accountId);
+  if (program.kind === 'unauthenticated' || program.kind === 'forbidden')
+    return <WorkspaceAccessNotice kind={program.kind} t={t} />;
+  if (program.kind !== 'ready')
+    return (
+      <section>
+        <h1>
+          {program.kind === 'not_found' ? t.programDetailNotFound : t.programDetailUnavailable}
+        </h1>
+      </section>
+    );
   const result = await loadTrainerPublishedVersion(cookie, programId, versionId);
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
@@ -42,17 +53,6 @@ export default async function PublishedVersionPage({
             {t.programLibraryBack}
           </Link>
         </Button>
-      </section>
-    );
-  const program = await loadTrainerProgram(cookie, programId);
-  if (program.kind === 'unauthenticated' || program.kind === 'forbidden')
-    return <WorkspaceAccessNotice kind={program.kind} t={t} />;
-  if (program.kind !== 'ready')
-    return (
-      <section>
-        <h1>
-          {program.kind === 'not_found' ? t.programDetailNotFound : t.programDetailUnavailable}
-        </h1>
       </section>
     );
   return (

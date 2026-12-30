@@ -30,7 +30,7 @@ export default async function VersionHistoryPage({
   const access = await verifyTrainerAccess(cookie);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
   const { programId } = await params;
-  const program = await loadTrainerProgram(cookie, programId);
+  const program = await loadTrainerProgram(cookie, programId, undefined, fetch, access.accountId);
   if (program.kind === 'unauthenticated' || program.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={program.kind} t={t} />;
   if (program.kind !== 'ready')

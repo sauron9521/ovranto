@@ -38,6 +38,9 @@ export default async function AssignProgramPage({
     versionId,
     page,
     query.relationId,
+    undefined,
+    fetch,
+    access.accountId,
   );
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
