@@ -213,18 +213,19 @@ export default async function TrainerChooseClientProgramPage({
               </ul>
             )}
 
-            {choices.totalPages > 1 ? (
+            {choices.page > 1 || choices.page < choices.totalPages ? (
               <nav
                 aria-label={t.programChoicePages}
                 className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"
               >
                 <span className="text-sm text-muted-foreground">
-                  {t.pageLabel} {choices.page} / {choices.totalPages}
+                  {t.pageLabel} {choices.page}
+                  {choices.page <= choices.totalPages ? ` / ${choices.totalPages}` : null}
                 </span>
                 <div className="flex gap-3">
                   {choices.page > 1 ? (
                     <Link
-                      href={`${choicePath}?page=${choices.page - 1}`}
+                      href={`${choicePath}?page=${Math.max(1, Math.min(choices.page - 1, choices.totalPages))}`}
                       prefetch={false}
                       className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-medium hover:bg-muted"
                     >
