@@ -571,6 +571,9 @@ Recipient page changes discard stale selection IDs, keeping the reviewed
 template fixed. Nonempty collections with an empty page show a localized
 page-empty message instead of implying that the whole collection is empty.
 No empty pagination landmark is rendered on a single-page result.
+The draft template importer uses the same explicit Previous recovery within
+the selected folder. Page changes clear the preview; an empty later page is
+not presented as an empty library. No import or save is triggered by navigation.
 
 ## Template sharing recipient integrity (#304, #366)
 
@@ -684,6 +687,10 @@ the search, ending the session and unmounting discard obsolete reads through
 the consumed cancellation signal. The existing API response checks and
 owner filtering remain authoritative client-side guards; the server still
 enforces access. Draft mutations and recovery are unchanged.
+If the catalog shrinks while navigating, Previous jumps directly to the last
+reachable page (page one if the result is empty), preserving the search term.
+A filtered page with no eligible exercises is not treated as a write or an
+automatic search; the API page count still governs navigation.
 
 ## Internal compatibility cleanup (CLA10)
 

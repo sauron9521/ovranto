@@ -327,24 +327,28 @@ export function TemplateEditor({
                     ))}
                   </ul>
                 )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={blocked || search.page <= 1}
-                    onClick={() => find(search.page - 1, search.term)}
-                  >
-                    {t.previousPage}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={blocked || search.page >= search.pages}
-                    onClick={() => find(search.page + 1, search.term)}
-                  >
-                    {t.nextPage}
-                  </Button>
-                </div>
+                {(search.page > 1 || search.page < search.pages) && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={blocked || search.page <= 1}
+                      onClick={() =>
+                        find(Math.max(1, Math.min(search.page - 1, search.pages)), search.term)
+                      }
+                    >
+                      {t.previousPage}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={blocked || search.page >= search.pages}
+                      onClick={() => find(search.page + 1, search.term)}
+                    >
+                      {t.nextPage}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </section>
