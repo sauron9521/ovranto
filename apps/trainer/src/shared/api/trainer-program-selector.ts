@@ -242,7 +242,7 @@ export async function loadTrainerProgramSelector(
       programs,
       total: meta.total,
       page,
-      totalPages: meta.totalPages,
+      totalPages: Math.min(meta.totalPages, MAX_PAGE),
       selection,
     };
   } catch {

@@ -77,6 +77,13 @@ If the requested client page becomes empty after relationships change, the
 previous-page link returns directly to the last available page (or page one
 when no clients remain). The dashboard distinguishes an empty list from an
 empty page and does not issue an automatic retry or another list read.
+All Trainer dashboard, library and assignment chooser pagination links stay
+within the existing 10,000-page input bound, even if the upstream total is
+larger. Both assignment directions recover an out-of-range URL in one
+explicit Previous navigation to the last available page, or page one when
+the list is empty. Page changes discard stale selection/cursor parameters,
+preserve the fixed relationship or published version, and never
+automatically refetch or submit an assignment.
 Messages and exact 30-day/assignment semantics are available in uk/en.
 
 Unit contracts cover missing cookie, status and malformed response, zero versus

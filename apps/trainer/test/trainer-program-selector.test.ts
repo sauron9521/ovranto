@@ -287,6 +287,18 @@ describe('Trainer published program/version read-only chooser', () => {
     }
   });
 
+  it('caps navigation without modifying the raw total or fetching another page', async () => {
+    const { calls, send } = backend(list([record()], 80_001, 10_000));
+    expect(await loadTrainerProgramSelector(cookie, { page: 10_000 }, origin, send)).toMatchObject({
+      kind: 'ready',
+      total: 80_001,
+      page: 10_000,
+      totalPages: 10_000,
+    });
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]!.url).searchParams.get('page')).toBe('10000');
+  });
+
   it('accepts legitimately empty programs and page-two/out-of-range responses', async () => {
     const empty = await loadTrainerProgramSelector(
       cookie,

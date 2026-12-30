@@ -5,7 +5,7 @@ import {
 } from './trainer-server-api';
 
 const CLIENTS_PER_PAGE = 8;
-const MAX_CLIENT_PAGE = 10_000;
+export const MAX_CLIENT_PAGE = 10_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isUuid(value: unknown): value is string {

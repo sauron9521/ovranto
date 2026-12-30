@@ -92,6 +92,16 @@ describe('Trainer dashboard client pagination', () => {
     expect(nav.getByText(`${t.pageLabel} 2 / 3`)).toBeTruthy();
   });
 
+  it('does not navigate beyond the supported 10,000th page even when the API reports more', async () => {
+    await renderPage(10_000, 80_001, 10_001);
+    const nav = within(screen.getByRole('navigation', { name: t.clientsPagination }));
+    expect(nav.getByRole('link', { name: t.previousPage }).getAttribute('href')).toBe(
+      '/workspace?clientsPage=9999',
+    );
+    expect(nav.queryByRole('link', { name: t.nextPage })).toBeNull();
+    expect(nav.getByText(`${t.pageLabel} 10000 / 10000`)).toBeTruthy();
+  });
+
   it('does not show pagination for a genuinely empty first page', async () => {
     await renderPage(1, 0, 0);
     expect(screen.getByText(t.clientsEmpty)).toBeTruthy();

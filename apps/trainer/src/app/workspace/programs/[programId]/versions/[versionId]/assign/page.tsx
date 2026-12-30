@@ -118,11 +118,20 @@ export default async function AssignProgramPage({
             className="flex flex-wrap items-center gap-3"
           >
             <span className="text-sm">
-              {t.pageLabel} {page} / {clients.totalPages}
+              {t.pageLabel} {page}
+              {page <= clients.totalPages ? ` / ${clients.totalPages}` : null}
             </span>
             {page > 1 && (
               <Button asChild size="touch" variant="outline">
-                <a href={programAssignmentHref(programId, versionId, page - 1)}>{t.previousPage}</a>
+                <a
+                  href={programAssignmentHref(
+                    programId,
+                    versionId,
+                    Math.max(1, Math.min(page - 1, clients.totalPages)),
+                  )}
+                >
+                  {t.previousPage}
+                </a>
               </Button>
             )}
             {page < clients.totalPages && (

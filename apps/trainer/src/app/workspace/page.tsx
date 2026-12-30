@@ -7,7 +7,11 @@ import type { Locale } from '@ovranto/i18n';
 
 import { TrainerSignOutButton } from '@/features/auth/sign-out';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
-import { loadTrainerClients, parseTrainerClientsPage } from '@/shared/api/trainer-clients';
+import {
+  loadTrainerClients,
+  MAX_CLIENT_PAGE,
+  parseTrainerClientsPage,
+} from '@/shared/api/trainer-clients';
 import { loadTrainerOverview } from '@/shared/api/trainer-overview';
 import { loadTrainerRecentPrograms } from '@/shared/api/trainer-programs';
 import { getTrainerCopy } from '@/shared/i18n/copy';
@@ -76,6 +80,9 @@ export default async function TrainerWorkspacePage({
   if ([result.kind, overview.kind, programs.kind].includes('forbidden')) {
     return <WorkspaceAccessNotice kind="forbidden" t={t} />;
   }
+
+  const totalClientPages =
+    result.kind === 'ready' ? Math.min(result.totalPages, MAX_CLIENT_PAGE) : 0;
 
   return (
     <section aria-labelledby="workspace-title" className="space-y-8">
@@ -238,26 +245,26 @@ export default async function TrainerWorkspacePage({
           </ul>
         )}
 
-        {result.kind === 'ready' && (result.page > 1 || result.page < result.totalPages) ? (
+        {result.kind === 'ready' && (result.page > 1 || result.page < totalClientPages) ? (
           <nav
             className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5"
             aria-label={t.clientsPagination}
           >
             <span className="text-sm text-muted-foreground">
               {t.pageLabel} {result.page}
-              {result.page <= result.totalPages ? ` / ${result.totalPages}` : null}
+              {result.page <= totalClientPages ? ` / ${totalClientPages}` : null}
             </span>
             <div className="flex gap-3">
               {result.page > 1 ? (
                 <Link
                   className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-medium hover:bg-muted"
-                  href={`/workspace?clientsPage=${Math.max(1, Math.min(result.page - 1, result.totalPages))}`}
+                  href={`/workspace?clientsPage=${Math.max(1, Math.min(result.page - 1, totalClientPages))}`}
                   prefetch={false}
                 >
                   {t.previousPage}
                 </Link>
               ) : null}
-              {result.page < result.totalPages ? (
+              {result.page < totalClientPages ? (
                 <Link
                   className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-medium hover:bg-muted"
                   href={`/workspace?clientsPage=${result.page + 1}`}

@@ -173,6 +173,37 @@ test('Trainer Web builds, publishes and reconciles an uncertain assignment of th
     await expect(assign).toBeFocused();
     await assign.press('Enter');
     await expect(page).toHaveURL(assignPath);
+    // Actual API returns empty out-of-range pages with total/skip metadata.
+    // Recovery keeps the fixed resource, discards stale selected IDs and never commits.
+    await page.goto(assignPath + '?page=5&relationId=' + relation);
+    await expect(main.getByText('No clients on this page.')).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    const previousClientPage = main
+      .getByRole('navigation', { name: 'Client pages' })
+      .getByRole('link', { name: 'Previous' });
+    await expect(previousClientPage).toHaveAttribute('href', new URL(assignPath).pathname);
+    await previousClientPage.click();
+    await expect(page).toHaveURL(assignPath);
+
+    const chooserPath = new URL('/workspace/clients/' + relation + '/select-program', assignPath)
+      .href;
+    await page.goto(chooserPath + '?page=5&programId=' + program.id + '&versionId=' + versionId);
+    await expect(
+      main.getByText('No programs on this page. Return to an earlier page.'),
+    ).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Assign version to client' })).toHaveCount(0);
+    const previousProgramPage = main
+      .getByRole('navigation', { name: 'Published program pages' })
+      .getByRole('link', { name: 'Previous' });
+    await expect(previousProgramPage).toHaveAttribute(
+      'href',
+      new URL(chooserPath).pathname + '?page=1',
+    );
+    await previousProgramPage.click();
+    await expect(page).toHaveURL(chooserPath + '?page=1');
+    await expect(main.getByRole('list', { name: 'Published programs' })).toBeVisible();
+    await page.goto(assignPath);
+
     const list = main.getByRole('list', { name: 'Active clients' });
     await expect(list.getByRole('listitem')).toHaveCount(1);
     await expect(list.getByText(athleteEmail)).toBeVisible();
