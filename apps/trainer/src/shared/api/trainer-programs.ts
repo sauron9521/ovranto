@@ -176,11 +176,21 @@ export async function loadTrainerProgram(
   programId: string,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<ProgramDetail | Failure | { kind: 'not_found' }> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!isProgramUuid(programId)) return { kind: 'not_found' };
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
+    // The optional ID is only from this render's trusted same-cookie capability
+    // check. Older API versions require a fresh independent account read.
+    if (verifiedAccountId !== undefined && !isProgramUuid(verifiedAccountId))
+      return { kind: 'unavailable' };
+    const account =
+      verifiedAccountId === undefined
+        ? await readTrainerAccount(api)
+        : { kind: 'ready' as const, id: verifiedAccountId };
+    if (account.kind !== 'ready') return account;
     const options = { params: { path: { programId } } };
     let result = await api.GET('/v1/training-programs/{programId}', options);
     if (isMissingTrainerReadRoute(result, '/v1/training-programs/' + programId)) {
@@ -196,6 +206,7 @@ export async function loadTrainerProgram(
       typeof data?.id !== 'string' ||
       data.id.toLowerCase() !== programId.toLowerCase() ||
       !isProgramUuid(data.trainerId) ||
+      data.trainerId.toLowerCase() !== account.id.toLowerCase() ||
       !isProgramStatus(data.status) ||
       !Array.isArray(data.versions) ||
       data.versions.length !== 1 ||

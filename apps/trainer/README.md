@@ -169,20 +169,18 @@ contract, not a capacity benchmark, real authorization proof or staging GO.
 Keep the test in the actual container smoke job so framework/runtime upgrades
 cannot silently double the read budget or introduce cross-document caching.
 
-Direct program detail/editor reads retain API ownership checks; adding an
-identity request on every detail/editor navigation exhausted the existing
-read rate limit in the real browser reconciliation journey (#1890). The
-per-render coalescing above does not solve that multi-navigation budget.
-Do not weaken the rate limit or add cross-request identity caching.
-
-A separate owner-reviewed compatibility plan could extend the existing live
-capability projection with the authenticated account UUID, then use that
-one fresh response to establish both capability and identity on each
-protected render. Before implementation, review older API/new client and
-new API/older client compatibility, generated contract changes, privacy
-projection, 401/403/429 fail-closed behavior, session revocation, and exact
-full browser journeys under unchanged quota. No contract change is approved
-by this evidence.
+Direct program detail, editor, settings, preview, history, published-version
+and program-first assignment routes independently bind the program owner to
+the authenticated account before rendering private data or requesting child
+projections. The same-render capability response introduced in #1910 supplies
+the authenticated account UUID through the documented header; older APIs
+without it fall back to a fresh same-cookie identity read. Malformed headers,
+identity failures and foreign ownership fail closed. New API responses add
+no extra identity GET to the program detail read, and there is no cross-render
+identity cache or relaxed quota. The API remains authoritative for all
+resource access and mutations. The production container fixture tests the
+direct routes, denied parent without descendant reads, and both header and
+legacy request budgets; real browser journeys are tested independently.
 
 The new draft form sends one same-origin `POST /v1/training-programs` per
 explicit save, validates the response against the submitted fields and

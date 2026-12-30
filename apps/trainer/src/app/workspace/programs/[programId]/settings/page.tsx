@@ -29,7 +29,13 @@ export default async function TrainerDraftSettingsPage({
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
 
   const { programId } = await params;
-  const program = await loadTrainerProgram(cookieHeader, programId);
+  const program = await loadTrainerProgram(
+    cookieHeader,
+    programId,
+    undefined,
+    fetch,
+    access.accountId,
+  );
   if (program.kind === 'unauthenticated' || program.kind === 'forbidden') {
     return <WorkspaceAccessNotice kind={program.kind} t={t} />;
   }

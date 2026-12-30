@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict','program-detail-header','program-detail-foreign','program-detail-bad-header'];
 let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
@@ -36,7 +36,8 @@ http.createServer((req,res)=>{
   if(path==='/users/me/capabilities'||path==='/v1/users/me/capabilities'){
     if(session==='malformed')return send(200,{trainer:'true'});
     if(session==='outage')return send(503,{denied:true});
-    return send(200,{athlete:true,trainer:[...trainerSessions,'revoked','admin'].includes(session),admin:session==='admin'});
+    const header=session.startsWith('program-detail-')?{'x-ovranto-account-id':session==='program-detail-bad-header'?'invalid':trainerId}:{};
+    return send(200,{athlete:true,trainer:[...trainerSessions,'revoked','admin'].includes(session),admin:session==='admin'},header);
   }
   if(session==='revoked')return send(403,{denied:true});
   if(!trainerSessions.includes(session))return send(403,{denied:true});
@@ -89,6 +90,11 @@ http.createServer((req,res)=>{
     if(session==='assignment-title-conflict')historical.version={...historical.version,title:'Conflicting Assignment Version'};
     return send(200,{data:[row,historical],meta:{total:2,totalPages:1,take:8,skip:0}});
   }
+  if(path==='/v1/training-programs/00000000-0000-4000-8000-000000000002'){
+    console.log('private-read:'+session+':'+path);
+    const owner=session==='program-detail-foreign'?foreignId:accountId;
+    return send(200,{id:'00000000-0000-4000-8000-000000000002',trainerId:owner,status:'PUBLISHED',versions:[{id:'00000000-0000-4000-8000-000000000003',title:'Private Detail Fixture Program',version:1,status:'PUBLISHED',description:'Private Detail Fixture Description',durationWeeks:2}],createdAt:null,updatedAt:null});
+  }
   if(path==='/v1/training-programs/00000000-0000-4000-8000-000000000002/published-versions'){
     console.log('private-read:'+session+':'+path);
     return send(200,{data:[{id:'00000000-0000-4000-8000-000000000003',programId:'00000000-0000-4000-8000-000000000002',version:1,status:'PUBLISHED',title:'Chooser Fixture Version',publishedAt:'2026-11-20T12:00:00.000Z'}],nextBeforeVersion:null});
@@ -105,6 +111,7 @@ http.createServer((req,res)=>{
     if(session==='colliding-program-version')data.push({...program,id:'00000000-0000-4000-8000-000000000004',versions:[{...program.versions[0],title:'Colliding Fixture Program'}]});
     return send(200,{data,meta:{total:data.length,totalPages:1,take:chooser?8:5,skip:0}});
   }
+  if(path.startsWith('/v1/training-programs/'))console.log('private-read:'+session+':'+path);
   send(404,{denied:true});
 }).listen(3000,'0.0.0.0');
 `;
@@ -480,6 +487,61 @@ try {
       relationBefore + projectionReads,
     );
   }
+  // Every direct program route must bind the parent to the live identity
+  // before fetching a child projection or rendering any private program data.
+  const programDetailPath = '/workspace/programs/00000000-0000-4000-8000-000000000002';
+  const detailApiPath = '/v1/training-programs/00000000-0000-4000-8000-000000000002';
+  const programPage = async (session, suffix = '') => {
+    const res = await request(programDetailPath + suffix, {
+      headers: { cookie: 'pilot_session=' + session, 'accept-language': 'en' },
+    });
+    assert.equal(res.status, 200);
+    return res.text();
+  };
+  const programTitle = 'Private Detail Fixture Program';
+  assert.match(await programPage('program-detail-header'), new RegExp(programTitle));
+  assert.equal(identityReads('program-detail-header'), 0);
+  assert.equal(fixtureReads('private-read', 'program-detail-header', detailApiPath), 1);
+  assert.match(await programPage('program-detail-header'), new RegExp(programTitle));
+  assert.equal(identityReads('program-detail-header'), 0);
+  assert.equal(fixtureReads('private-read', 'program-detail-header', detailApiPath), 2);
+
+  const suffixes = [
+    '',
+    '/edit',
+    '/settings',
+    '/preview',
+    '/versions',
+    '/versions/00000000-0000-4000-8000-000000000003',
+    '/versions/00000000-0000-4000-8000-000000000003/assign',
+  ];
+  for (const suffix of suffixes) {
+    assert.doesNotMatch(
+      await programPage('program-detail-foreign', suffix),
+      new RegExp(programTitle),
+    );
+    assert.doesNotMatch(
+      await programPage('program-detail-bad-header', suffix),
+      new RegExp(programTitle),
+    );
+  }
+  assert.equal(identityReads('program-detail-foreign'), 0);
+  assert.equal(identityReads('program-detail-bad-header'), 0);
+  assert.equal(
+    fixtureReads('private-read', 'program-detail-foreign', detailApiPath),
+    suffixes.length,
+  );
+  assert.equal(fixtureReads('private-read', 'program-detail-bad-header', detailApiPath), 0);
+  const foreignReads = docker('logs', ids[0])
+    .split('\n')
+    .filter((line) => line.startsWith('private-read:program-detail-foreign:'));
+  assert.equal(foreignReads.length, suffixes.length, 'denied parent must not request child data');
+  const legacyBefore = identityReads('legacy-identity');
+  const legacyFallbackBefore = identityReads('legacy-identity', '/users/me');
+  assert.match(await programPage('legacy-identity'), new RegExp(programTitle));
+  assert.equal(identityReads('legacy-identity'), legacyBefore + 1);
+  assert.equal(identityReads('legacy-identity', '/users/me'), legacyFallbackBefore + 1);
+
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
