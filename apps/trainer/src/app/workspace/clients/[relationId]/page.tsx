@@ -7,7 +7,7 @@ import type { Locale } from '@ovranto/i18n';
 
 import { TrainerSignOutButton } from '@/features/auth/sign-out';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
-import { loadTrainerClientProgress } from '@/shared/api/trainer-client-progress';
+import { loadVerifiedTrainerClientProgress } from '@/shared/api/trainer-client-progress';
 import {
   loadTrainerClientAssignments,
   parseClientAssignmentsPage,
@@ -82,7 +82,13 @@ export default async function TrainerClientProgressPage({
   }
 
   const { relationId } = await params;
-  const result = await loadTrainerClientProgress(cookieHeader, relationId);
+  const result = await loadVerifiedTrainerClientProgress(
+    cookieHeader,
+    relationId,
+    undefined,
+    fetch,
+    access.accountId,
+  );
 
   if (result.kind !== 'ready') {
     return <AccessNotice kind={result.kind} t={t} />;

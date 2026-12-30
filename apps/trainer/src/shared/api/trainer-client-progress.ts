@@ -1,5 +1,9 @@
 import { parseInstant, rollingDaysStart } from '@ovranto/datetime';
-import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
+import {
+  createTrainerServerApiClient,
+  isMissingTrainerReadRoute,
+  readTrainerAccount,
+} from './trainer-server-api';
 
 const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,6 +27,9 @@ function isValidCount(value: unknown): value is number {
 /**
  * Server-only, read-only client details. The scoped progress endpoint authorizes
  * the current trainer + ACTIVE relationship before we request identity metadata.
+ * This projection alone is not an independent account identity check. Callers
+ * must bind it to a verified account before rendering (the program chooser
+ * and assignment choice already do this in their own loaders).
  * Never use GET /workouts: that endpoint is intentionally athlete-owned.
  */
 export async function loadTrainerClientProgress(
@@ -112,6 +119,49 @@ export async function loadTrainerClientProgress(
     };
   } catch {
     // Never emit upstream details, session cookies or partially loaded private data.
+    return { kind: 'unavailable' };
+  }
+}
+
+/**
+ * Require one fresh same-cookie identity before loading the scoped projection.
+ * The optional identity must come only from the current server-side capability
+ * check for this cookie; legacy APIs require a separate /me read.
+ * Never use a resource owner, browser input or previous render as that identity.
+ */
+export async function loadVerifiedTrainerClientProgress(
+  cookieHeader: string,
+  relationId: string,
+  configuredOrigin?: string,
+  send: typeof fetch = fetch,
+  verifiedAccountId?: string,
+): Promise<TrainerClientProgressResult> {
+  if (!cookieHeader) return { kind: 'unauthenticated' };
+  if (!RELATION_ID_RE.test(relationId)) return { kind: 'not_found' };
+
+  try {
+    if (verifiedAccountId !== undefined && !RELATION_ID_RE.test(verifiedAccountId))
+      return { kind: 'unavailable' };
+    const account =
+      verifiedAccountId === undefined
+        ? await readTrainerAccount(
+            createTrainerServerApiClient(cookieHeader, configuredOrigin, send),
+          )
+        : { kind: 'ready' as const, id: verifiedAccountId };
+    if (account.kind !== 'ready') return account;
+
+    const progress = await loadTrainerClientProgress(
+      cookieHeader,
+      relationId,
+      configuredOrigin,
+      send,
+    );
+    if (progress.kind !== 'ready') return progress;
+    if (progress.trainerId.toLowerCase() !== account.id.toLowerCase()) {
+      return { kind: 'unavailable' };
+    }
+    return progress;
+  } catch {
     return { kind: 'unavailable' };
   }
 }

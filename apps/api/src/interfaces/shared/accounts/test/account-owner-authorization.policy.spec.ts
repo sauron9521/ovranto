@@ -28,7 +28,7 @@ function fixture(authorization: AuthorizationService) {
   const controller = new UsersController(accounts as never, avatars as never, authorization);
   const mocks = [...Object.values(accounts), ...Object.values(avatars)];
   const calls = (owner: string) => [
-    () => controller.myCapabilities(owner),
+    () => controller.myCapabilities(owner, { setHeader: vi.fn() } as never),
     () => controller.me(owner),
     () => controller.updateMe(owner, { displayName: 'Example' }),
     () => controller.updatePreferences(owner, { preferredLocale: 'uk' }),

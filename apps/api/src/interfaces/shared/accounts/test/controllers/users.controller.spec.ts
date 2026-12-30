@@ -32,7 +32,9 @@ describe('UsersController', () => {
   it('reads only the session owner capabilities, without a user-provided ID', async () => {
     const grants = { athlete: true, trainer: false, admin: false };
     usersService.getAccountCapabilities.mockResolvedValue(grants);
-    await expect(controller.myCapabilities(actor)).resolves.toBe(grants);
+    const response = { setHeader: vi.fn() };
+    await expect(controller.myCapabilities(actor, response as never)).resolves.toBe(grants);
+    expect(response.setHeader).toHaveBeenCalledExactlyOnceWith('X-OVRANTO-Account-Id', actor);
     expect(usersService.getAccountCapabilities).toHaveBeenCalledExactlyOnceWith(actor);
   });
 

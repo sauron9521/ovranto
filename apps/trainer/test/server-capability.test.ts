@@ -37,6 +37,27 @@ describe('Trainer server capability boundary', () => {
     expect(Object.keys((calls[0]?.options?.headers ?? {}) as object)).toEqual(['cookie', 'accept']);
   });
 
+  it('binds fresh grants to the authenticated account header when available', async () => {
+    const accountId = '123e4567-e89b-42d3-a456-426614174000';
+    const access = await verifyTrainerAccess(cookie, apiOrigin, async () =>
+      Response.json(
+        { athlete: true, trainer: true, admin: false },
+        { headers: { 'X-OVRANTO-Account-Id': accountId } },
+      ),
+    );
+    expect(access).toEqual({ kind: 'allowed', accountId });
+  });
+
+  it('rejects a malformed account header instead of falling back or granting access', async () => {
+    const access = await verifyTrainerAccess(cookie, apiOrigin, async () =>
+      Response.json(
+        { athlete: true, trainer: true, admin: false },
+        { headers: { 'X-OVRANTO-Account-Id': 'invalid' } },
+      ),
+    );
+    expect(access).toEqual({ kind: 'unavailable' });
+  });
+
   it('permits an approved ATHLETE-role trainer without checking a stale session role', async () => {
     const access = await verifyTrainerAccess(cookie, apiOrigin, async () =>
       Response.json({ athlete: true, trainer: true, admin: false }),

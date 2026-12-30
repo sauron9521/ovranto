@@ -156,6 +156,14 @@ requests**, not JavaScript loader calls:
   route. A successful render followed by 429 for the same cookie must hide
   previous private lists, never reuse a cached success.
 
+The individual client detail also requires one independent, uncached account
+read before requesting progress and contact metadata. It rejects a relationship
+whose trainer differs from the verified account, even if its own participant
+fields agree, and makes no assignment-list request on an identity denial,
+malformed identity or owner mismatch. The separate program chooser and
+published-version assignment flow keep their existing independent account
+checks; this does not add a second identity read to those paths.
+
 The fixture is synthetic; this is a request-count and privacy regression
 contract, not a capacity benchmark, real authorization proof or staging GO.
 Keep the test in the actual container smoke job so framework/runtime upgrades
