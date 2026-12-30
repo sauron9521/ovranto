@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict'];
 let next429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
@@ -61,10 +61,13 @@ http.createServer((req,res)=>{
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
-  if(path==='/v1/trainer-dashboard/clients/00000000-0000-4000-8000-000000000001/progress')
+  if(path==='/v1/trainer-dashboard/clients/00000000-0000-4000-8000-000000000001/progress'){
+    console.log('private-read:'+session+':'+path);
     return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeProgramAssignments:0,completedProgramWorkouts30d:0});
+  }
   if(path==='/v1/trainer-athletes/00000000-0000-4000-8000-000000000001'){
-    const owner=session==='chooser-mismatch'?foreignId:trainerId;
+    console.log('private-read:'+session+':'+path);
+    const owner=['chooser-mismatch','detail-foreign-owner'].includes(session)?foreignId:trainerId;
     return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,email:'chooser-private@example.test'}});
   }
   if(path==='/v1/training-programs/assignments'){
@@ -429,7 +432,53 @@ try {
       );
     }
     assert.equal(fixtureReads('private-read', session, '/v1/training-programs/assignments'), 1);
-    assert.equal(identityReads(session), 0);
+    assert.equal(identityReads(session), 1);
+  }
+  const detailProgressPath =
+    '/v1/trainer-dashboard/clients/00000000-0000-4000-8000-000000000001/progress';
+  const detailRelationPath = '/v1/trainer-athletes/00000000-0000-4000-8000-000000000001';
+  for (const session of [
+    'detail-foreign-owner',
+    'identity-malformed',
+    'identity-outage',
+    'identity-404',
+    'identity-429',
+    'identity-401',
+    'identity-403',
+  ]) {
+    const identityBefore = identityReads(session);
+    const progressBefore = fixtureReads('private-read', session, detailProgressPath);
+    const relationBefore = fixtureReads('private-read', session, detailRelationPath);
+    const assignmentBefore = fixtureReads(
+      'private-read',
+      session,
+      '/v1/training-programs/assignments',
+    );
+    const res = await request('/workspace/clients/00000000-0000-4000-8000-000000000001', {
+      headers: { cookie: 'pilot_session=' + session, 'accept-language': 'en' },
+    });
+    assert.equal(res.status, 200);
+    const page = await res.text();
+    assert.match(page, /id="client-progress-blocked"/, session);
+    assert.doesNotMatch(
+      page,
+      /chooser-private@example.test|Assignment Fixture Version|id="client-progress-title"/,
+      session,
+    );
+    assert.equal(identityReads(session), identityBefore + 1);
+    assert.equal(
+      fixtureReads('private-read', session, '/v1/training-programs/assignments'),
+      assignmentBefore,
+    );
+    const projectionReads = session === 'detail-foreign-owner' ? 1 : 0;
+    assert.equal(
+      fixtureReads('private-read', session, detailProgressPath),
+      progressBefore + projectionReads,
+    );
+    assert.equal(
+      fixtureReads('private-read', session, detailRelationPath),
+      relationBefore + projectionReads,
+    );
   }
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],

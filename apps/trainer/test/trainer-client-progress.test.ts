@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadTrainerClientProgress } from '../src/shared/api/trainer-client-progress';
+import {
+  loadTrainerClientProgress,
+  loadVerifiedTrainerClientProgress,
+} from '../src/shared/api/trainer-client-progress';
 
 const origin = 'https://trainer-api.internal.test';
 const cookie = '__Host-sid=opaque';
@@ -205,5 +208,117 @@ describe('Trainer individual client progress boundary', () => {
         kind: 'unavailable',
       });
     }
+  });
+});
+
+describe('Trainer client detail independent identity fence', () => {
+  function detailFixture(account: unknown = { id: trainerId }, info: unknown = relation) {
+    const calls: string[] = [];
+    const send: typeof fetch = async (input) => {
+      const req = new Request(input);
+      const path = new URL(req.url).pathname;
+      calls.push(path);
+      expect(req.headers.get('cookie')).toBe(cookie);
+      expect(req.cache).toBe('no-store');
+      expect(req.redirect).toBe('error');
+      if (path === '/v1/users/me') {
+        return account instanceof Response ? account : Response.json(account);
+      }
+      return Response.json(path.endsWith('/progress') ? progress : info);
+    };
+    return { calls, send };
+  }
+
+  it('reads the independent account once before the progress and contact reads', async () => {
+    const { calls, send } = detailFixture({ id: trainerId.toUpperCase() });
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send)).toEqual({
+      kind: 'ready',
+      clientEmail: relation.athlete.email,
+      trainerId,
+      athleteId,
+      ...progress,
+    });
+    expect(calls).toEqual([
+      '/v1/users/me',
+      '/v1/trainer-dashboard/clients/' + id + '/progress',
+      '/v1/trainer-athletes/' + id,
+    ]);
+  });
+
+  it('hides a self-consistent collaboration returned for a different trainer', async () => {
+    const { calls, send } = detailFixture({ id: foreignId });
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toHaveLength(3);
+  });
+
+  it.each([
+    [401, 'unauthenticated'],
+    [403, 'forbidden'],
+    [404, 'unavailable'],
+    [429, 'unavailable'],
+    [503, 'unavailable'],
+  ] as const)(
+    'does not load private projections when identity returns HTTP %i',
+    async (status, kind) => {
+      const { calls, send } = detailFixture(
+        Response.json({ message: 'Account not found' }, { status }),
+      );
+      expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send)).toEqual({ kind });
+      expect(calls).toEqual(['/v1/users/me']);
+    },
+  );
+
+  it('rejects malformed identity without reading progress or contact', async () => {
+    const { calls, send } = detailFixture({ id: 'invalid' });
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toEqual(['/v1/users/me']);
+  });
+
+  it('only falls back on an explicit missing versioned identity route', async () => {
+    const { calls, send } = detailFixture();
+    const compat: typeof fetch = async (input) => {
+      const path = new URL(new Request(input).url).pathname;
+      if (path === '/v1/users/me') {
+        calls.push(path);
+        return Response.json({ message: 'Cannot GET /v1/users/me' }, { status: 404 });
+      }
+      if (path === '/users/me') {
+        calls.push(path);
+        return Response.json({ id: trainerId });
+      }
+      return send(input);
+    };
+    expect((await loadVerifiedTrainerClientProgress(cookie, id, origin, compat)).kind).toBe(
+      'ready',
+    );
+    expect(calls).toEqual([
+      '/v1/users/me',
+      '/users/me',
+      '/v1/trainer-dashboard/clients/' + id + '/progress',
+      '/v1/trainer-athletes/' + id,
+    ]);
+  });
+
+  it('does not use a prior verified identity after a subsequent 429', async () => {
+    const { calls, send } = detailFixture();
+    let accountReads = 0;
+    const limited: typeof fetch = async (input) => {
+      if (new URL(new Request(input).url).pathname === '/v1/users/me' && ++accountReads > 1) {
+        return Response.json({}, { status: 429 });
+      }
+      return send(input);
+    };
+    expect((await loadVerifiedTrainerClientProgress(cookie, id, origin, limited)).kind).toBe(
+      'ready',
+    );
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, limited)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(accountReads).toBe(2);
+    expect(calls).toHaveLength(3);
   });
 });
