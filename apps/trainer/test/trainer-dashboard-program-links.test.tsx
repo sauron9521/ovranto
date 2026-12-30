@@ -87,6 +87,25 @@ describe('Trainer dashboard recent program navigation', () => {
   });
   afterEach(cleanup);
 
+  it('forwards the same fresh capability identity to both independent dashboard lists', async () => {
+    const accountId = '123e4567-e89b-42d3-a456-426614174001';
+    vi.mocked(verifyTrainerAccess).mockResolvedValue({ kind: 'allowed', accountId });
+    await renderPage();
+    expect(loadTrainerClients).toHaveBeenCalledExactlyOnceWith(
+      '__Host-sid=opaque',
+      1,
+      undefined,
+      fetch,
+      accountId,
+    );
+    expect(loadTrainerRecentPrograms).toHaveBeenCalledExactlyOnceWith(
+      '__Host-sid=opaque',
+      undefined,
+      fetch,
+      accountId,
+    );
+  });
+
   it('links each status to the existing protected detail without prefetch', async () => {
     await renderPage();
     const list = within(screen.getByRole('list', { name: t.recentProgramsHeading }));

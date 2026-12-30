@@ -63,9 +63,9 @@ export default async function TrainerWorkspacePage({
   const { clientsPage } = await searchParams;
   const page = parseTrainerClientsPage(clientsPage);
   const [result, overview, programs] = await Promise.all([
-    loadTrainerClients(cookieHeader, page),
+    loadTrainerClients(cookieHeader, page, undefined, fetch, access.accountId),
     loadTrainerOverview(cookieHeader),
-    loadTrainerRecentPrograms(cookieHeader),
+    loadTrainerRecentPrograms(cookieHeader, undefined, fetch, access.accountId),
   ]);
 
   // A grant can be revoked between the initial capability check and either read.

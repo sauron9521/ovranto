@@ -34,7 +34,7 @@ export async function loadProgramAssignmentChoice(
   if (program.status !== 'PUBLISHED') return { kind: 'ineligible' };
   const version = await loadTrainerPublishedVersion(cookie, programId, versionId, origin, send);
   if (version.kind !== 'ready') return { kind: version.kind };
-  const clients = await loadTrainerClients(cookie, page, origin, send);
+  const clients = await loadTrainerClients(cookie, page, origin, send, verifiedAccountId);
   if (clients.kind !== 'ready') return { kind: clients.kind };
   if (
     !isProgramUuid(clients.trainerId) ||

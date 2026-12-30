@@ -36,7 +36,13 @@ export default async function TrainerProgramsPage({
 
   const query = await searchParams;
   const { page, status } = parseTrainerProgramsQuery(query.page, query.status);
-  const result = await loadTrainerPrograms(cookieHeader, { page, status });
+  const result = await loadTrainerPrograms(
+    cookieHeader,
+    { page, status },
+    undefined,
+    fetch,
+    access.accountId,
+  );
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden') {
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   }

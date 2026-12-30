@@ -44,6 +44,7 @@ export async function loadTrainerClients(
   page: number,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<TrainerClientsResult> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!Number.isSafeInteger(page) || page < 1 || page > MAX_CLIENT_PAGE) {
@@ -54,7 +55,7 @@ export async function loadTrainerClients(
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
     // The authenticated account is an independent fence, not an identity
     // inferred from the relationship rows themselves. API permissions remain authoritative.
-    const account = await readTrainerAccount(api);
+    const account = await readTrainerAccount(api, verifiedAccountId);
     if (account.kind !== 'ready') return account;
     const trainerId = account.id;
 

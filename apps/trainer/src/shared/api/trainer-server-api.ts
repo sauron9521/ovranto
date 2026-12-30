@@ -44,12 +44,24 @@ export function isMissingTrainerReadRoute(
   return error.message === missingRoute || error.message.startsWith(missingRoute + '?');
 }
 
-/** Establish the current account independently of any owner-scoped resource payload. */
+const ACCOUNT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Resolve an independent account identity. The optional UUID must originate
+ * only from the current render's trusted same-cookie capability response.
+ * Never accept a resource owner, browser input or cached prior render as it.
+ * Only an absent capability UUID invokes the uncached legacy identity read.
+ */
 export async function readTrainerAccount(
   api: ReturnType<typeof createTrainerServerApiClient>,
+  verifiedAccountId?: string,
 ): Promise<
   { kind: 'ready'; id: string } | { kind: 'unauthenticated' | 'forbidden' | 'unavailable' }
 > {
+  if (verifiedAccountId !== undefined)
+    return typeof verifiedAccountId === 'string' && ACCOUNT_UUID.test(verifiedAccountId)
+      ? { kind: 'ready', id: verifiedAccountId }
+      : { kind: 'unavailable' };
+
   let result = await api.GET('/v1/users/me');
   if (isMissingTrainerReadRoute(result, '/v1/users/me')) {
     result = await api.GET('/users/me');
@@ -57,11 +69,7 @@ export async function readTrainerAccount(
   if (result.response.status === 401) return { kind: 'unauthenticated' };
   if (result.response.status === 403) return { kind: 'forbidden' };
   const id = result.data?.id;
-  if (
-    result.response.status !== 200 ||
-    typeof id !== 'string' ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (result.response.status !== 200 || typeof id !== 'string' || !ACCOUNT_UUID.test(id))
     return { kind: 'unavailable' };
   return { kind: 'ready', id };
 }

@@ -28,16 +28,25 @@ const record = {
   updatedAt: '2026-12-01T10:00:00.000Z',
 };
 const loaders = [
-  ['library', (send: typeof fetch) => loadTrainerPrograms(cookie, { page: 1 }, origin, send)],
-  ['dashboard', (send: typeof fetch) => loadTrainerRecentPrograms(cookie, origin, send)],
+  [
+    'library',
+    (send: typeof fetch, accountId?: string) =>
+      loadTrainerPrograms(cookie, { page: 1 }, origin, send, accountId),
+  ],
+  [
+    'dashboard',
+    (send: typeof fetch, accountId?: string) =>
+      loadTrainerRecentPrograms(cookie, origin, send, accountId),
+  ],
   [
     'chooser',
-    (send: typeof fetch) =>
+    (send: typeof fetch, accountId?: string) =>
       loadTrainerProgramSelector(
         cookie,
         { page: 1, programId, expectedTrainerId: trainerId },
         origin,
         send,
+        accountId,
       ),
   ],
 ] as const;
@@ -64,6 +73,29 @@ function backend(
 }
 
 describe.each(loaders)('%s owner fence', (name, load) => {
+  it('uses current capability identity without a separate /me GET', async () => {
+    const { send, calls } = backend(record, () => {
+      throw new Error('unexpected identity GET');
+    });
+    expect(await load(send, trainerId.toUpperCase())).toMatchObject({ kind: 'ready' });
+    expect(calls[0]!.url).toContain('/v1/training-programs');
+    expect(calls.every((r) => !new URL(r.url).pathname.endsWith('/users/me'))).toBe(true);
+  });
+
+  it('fails closed without any requests for malformed supplied identity', async () => {
+    const { send, calls } = backend();
+    expect(await load(send, 'invalid')).toEqual({
+      kind: name === 'chooser' ? 'scope_unavailable' : 'unavailable',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects foreign projections when the current capability identity is supplied', async () => {
+    const { send, calls } = backend({ ...record, trainerId: foreignId });
+    expect(await load(send, trainerId)).toEqual({ kind: 'unavailable' });
+    expect(calls.map((r) => new URL(r.url).pathname)).toEqual(['/v1/training-programs']);
+  });
+
   it.each([foreignId, 'invalid', undefined])(
     'rejects owner %s even for an otherwise valid response',
     async (owner) => {
