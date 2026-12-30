@@ -176,6 +176,7 @@
       "templateMoveDown": "Move down",
       "templateFoldersEmpty": "No folders.",
       "templateListEmpty": "No templates.",
+      "templatePageEmpty": "No items on this page. Return to a previous page.",
       "templateFolderNotFound": "Folder unavailable or not found.",
       "templateLibraryUnavailable": "Unable to load the library.",
       "templateFolderLimit": "Up to 100 active folders.",

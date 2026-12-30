@@ -9,6 +9,7 @@ import { loadIssuedTemplateShares } from '@/shared/api/trainer-template-sharing'
 import { parseTrainerClientsPage } from '@/shared/api/trainer-clients';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
+import { previousTemplatePage } from '@/shared/lib/template-library';
 import { TemplateIssuedShares } from '@/features/workout-templates';
 
 export const dynamic = 'force-dynamic';
@@ -44,27 +45,39 @@ export default async function IssuedSharesPage({
           <p className="text-sm text-muted-foreground">
             {t.templateCount}: {result.receipts.total}
           </p>
-          <TemplateIssuedShares
-            key={JSON.stringify([page, result.receipts.data])}
-            trainerId={result.trainerId}
-            initial={result.receipts.data}
-          />
-          <nav className="flex flex-wrap gap-2" aria-label={t.templateIssuedShares}>
-            {page > 1 && (
-              <Button asChild size="touch" variant="outline">
-                <Link prefetch={false} href={'/workspace/templates/shares?page=' + (page - 1)}>
-                  {t.previousPage}
-                </Link>
-              </Button>
-            )}
-            {page < result.receipts.totalPages && (
-              <Button asChild size="touch" variant="outline">
-                <Link prefetch={false} href={'/workspace/templates/shares?page=' + (page + 1)}>
-                  {t.nextPage}
-                </Link>
-              </Button>
-            )}
-          </nav>
+          {result.receipts.total > 0 && result.receipts.data.length === 0 ? (
+            <p>{t.templatePageEmpty}</p>
+          ) : (
+            <TemplateIssuedShares
+              key={JSON.stringify([page, result.receipts.data])}
+              trainerId={result.trainerId}
+              initial={result.receipts.data}
+            />
+          )}
+          {(page > 1 || page < result.receipts.totalPages) && (
+            <nav className="flex flex-wrap gap-2" aria-label={t.templateIssuedShares}>
+              {page > 1 && (
+                <Button asChild size="touch" variant="outline">
+                  <Link
+                    prefetch={false}
+                    href={
+                      '/workspace/templates/shares?page=' +
+                      previousTemplatePage(page, result.receipts.totalPages)
+                    }
+                  >
+                    {t.previousPage}
+                  </Link>
+                </Button>
+              )}
+              {page < result.receipts.totalPages && (
+                <Button asChild size="touch" variant="outline">
+                  <Link prefetch={false} href={'/workspace/templates/shares?page=' + (page + 1)}>
+                    {t.nextPage}
+                  </Link>
+                </Button>
+              )}
+            </nav>
+          )}
         </>
       )}
     </section>

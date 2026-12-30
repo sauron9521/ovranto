@@ -156,6 +156,32 @@ test('Trainer Web manages own template folders and reads scoped templates', asyn
     await folders.getByRole('link', { name: 'Strength updated', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Own template' })).toBeVisible();
     await expect(folders.getByRole('button', { name: 'Archive folder' })).toHaveCount(0);
+
+    // Both independent pagination axes can outlive a shrinking collection.
+    const base = library + '?folderId=' + target + '&folderStatus=archived';
+    await page.goto(base + '&folderPage=10000&status=archived&page=10000');
+    await expect(main.getByText('No items on this page. Return to a previous page.')).toHaveCount(
+      2,
+    );
+    const previousFolder = folders
+      .getByRole('navigation', { name: 'Folders' })
+      .getByRole('link', { name: 'Previous' });
+    await expect(previousFolder).toHaveAttribute(
+      'href',
+      new URL(base + '&status=archived&page=10000').pathname +
+        new URL(base + '&status=archived&page=10000').search,
+    );
+    await previousFolder.click();
+    await expect(page).toHaveURL(base + '&status=archived&page=10000');
+    await expect(
+      folders.getByRole('link', { name: 'Strength updated', exact: true }),
+    ).toBeVisible();
+    const previousTemplate = main
+      .getByRole('navigation', { name: 'Program pages' })
+      .getByRole('link', { name: 'Previous' });
+    await previousTemplate.click();
+    await expect(page).toHaveURL(base + '&status=archived');
+    await expect(main.getByRole('heading', { name: 'Own template' })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

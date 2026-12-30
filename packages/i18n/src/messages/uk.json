@@ -176,6 +176,7 @@
       "templateMoveDown": "Нижче",
       "templateFoldersEmpty": "Папок немає.",
       "templateListEmpty": "Шаблонів немає.",
+      "templatePageEmpty": "На цій сторінці немає записів. Поверніться до попередньої сторінки.",
       "templateFolderNotFound": "Папка недоступна або не існує.",
       "templateLibraryUnavailable": "Не вдалося завантажити бібліотеку.",
       "templateFolderLimit": "До 100 активних папок.",

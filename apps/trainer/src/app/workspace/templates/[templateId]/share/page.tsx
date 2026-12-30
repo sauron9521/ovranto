@@ -10,6 +10,7 @@ import { parseTrainerClientsPage } from '@/shared/api/trainer-clients';
 import { getTrainerCopy } from '@/shared/i18n/copy';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 import { TemplateShareGrant } from '@/features/workout-templates';
+import { previousTemplatePage } from '@/shared/lib/template-library';
 import { setNumberFields } from '@/shared/lib/program-draft-set';
 
 export const dynamic = 'force-dynamic';
@@ -125,7 +126,7 @@ export default async function ShareTemplatePage({
         <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
           <h2 className="text-xl font-semibold">{t.templateShareClients}</h2>
           {clients.data.length === 0 ? (
-            <p>{t.templateShareNoClients}</p>
+            <p>{clients.total > 0 ? t.clientsPageEmpty : t.templateShareNoClients}</p>
           ) : (
             <ul className="space-y-2">
               {clients.data.map((client) => (
@@ -151,22 +152,27 @@ export default async function ShareTemplatePage({
               ))}
             </ul>
           )}
-          <nav className="flex flex-wrap gap-2" aria-label={t.templateShareClients}>
-            {page > 1 && (
-              <Button asChild size="touch" variant="outline">
-                <Link prefetch={false} href={path + '?page=' + (page - 1)}>
-                  {t.previousPage}
-                </Link>
-              </Button>
-            )}
-            {page < clients.totalPages && (
-              <Button asChild size="touch" variant="outline">
-                <Link prefetch={false} href={path + '?page=' + (page + 1)}>
-                  {t.nextPage}
-                </Link>
-              </Button>
-            )}
-          </nav>
+          {(page > 1 || page < clients.totalPages) && (
+            <nav className="flex flex-wrap gap-2" aria-label={t.templateShareClients}>
+              {page > 1 && (
+                <Button asChild size="touch" variant="outline">
+                  <Link
+                    prefetch={false}
+                    href={path + '?page=' + previousTemplatePage(page, clients.totalPages)}
+                  >
+                    {t.previousPage}
+                  </Link>
+                </Button>
+              )}
+              {page < clients.totalPages && (
+                <Button asChild size="touch" variant="outline">
+                  <Link prefetch={false} href={path + '?page=' + (page + 1)}>
+                    {t.nextPage}
+                  </Link>
+                </Button>
+              )}
+            </nav>
+          )}
           {result.selectionUnavailable && <p role="alert">{t.templateShareSelectionUnavailable}</p>}
           {selection && (
             <TemplateShareGrant

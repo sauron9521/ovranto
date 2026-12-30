@@ -9,6 +9,7 @@ import { getTrainerCopy } from '@/shared/i18n/copy';
 import {
   folderLimit,
   libraryHref,
+  previousTemplatePage,
   type LibraryQuery,
   type TemplateFolder,
 } from '@/shared/lib/template-library';
@@ -138,7 +139,9 @@ export function TemplateFolderManager({
         {t.templateCount}: {total}
       </p>
       {folders.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t.templateFoldersEmpty}</p>
+        <p className="text-sm text-muted-foreground">
+          {total > 0 ? t.templatePageEmpty : t.templateFoldersEmpty}
+        </p>
       ) : (
         <ul className="space-y-2">
           {folders.map((folder, index) => (
@@ -256,7 +259,10 @@ export function TemplateFolderManager({
             <Button asChild size="touch" variant="outline">
               <Link
                 prefetch={false}
-                href={libraryHref({ ...query, folderPage: query.folderPage - 1 })}
+                href={libraryHref({
+                  ...query,
+                  folderPage: previousTemplatePage(query.folderPage, totalPages),
+                })}
               >
                 {t.previousPage}
               </Link>

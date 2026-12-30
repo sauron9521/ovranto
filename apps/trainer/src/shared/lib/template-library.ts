@@ -34,6 +34,12 @@ export function parseLibraryQuery(raw: Record<string, unknown>): LibraryQuery {
     page: page(raw.page),
   };
 }
+/** Previous navigation from a validated bounded page and API page count.
+ * Jump back to the last reachable page after a shrinking result set.
+ */
+export function previousTemplatePage(page: number, totalPages: number) {
+  return Math.max(1, Math.min(page - 1, totalPages));
+}
 export function libraryHref(query: LibraryQuery) {
   const params = new URLSearchParams();
   if (query.folderId) params.set('folderId', query.folderId);
