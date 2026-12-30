@@ -1,0 +1,34 @@
+{
+  "sourceSha": "8922ca7c2ea81fcf6f688713ec4b9f078cf58a0f",
+  "imageId": "sha256:17da17174348e8b7cd673a14b7d4223fe64f6db9a09946e36b4016776ea81f7d",
+  "runtimeManifest": "sha256:92cc75f9658bce4440b9adc41fb02ee60392ec7da437e041bb64573c6699fe6a",
+  "runtimeConfig": "sha256:236612747f0ac96c8b48b5b241d7e1702eb6bd8d6244c3cfd827c63a8f2c1d76",
+  "attestationManifest": "sha256:e10af017f45411a3c8e002ab58ad3022d1368e0692bfafe0edfc7e6552421ed5",
+  "busyboxSha256": "fae2ed222c71c1ce39f5bf9d0055e96362803c3e8357ad19d633142b8cee580c",
+  "libssh2Sha256": "fab0ef8d8eebefecb294a07cba1bc817adb4d3d73879785289d08f25d6ecaeed",
+  "sshFiles": {
+    "usr/lib/libssh2.so.1": {
+      "type": "link",
+      "size": 0,
+      "link": "libssh2.so.1.0.1"
+    },
+    "usr/lib/libssh2.so.1.0.1": {
+      "type": "file",
+      "size": 244152,
+      "sha256": "fab0ef8d8eebefecb294a07cba1bc817adb4d3d73879785289d08f25d6ecaeed"
+    }
+  },
+  "binaryMatchToLocallyTestedImage": true,
+  "apkVersions": {
+    "busybox": "1.37.0-r35",
+    "busybox-binsh": "1.37.0-r35",
+    "ssl_client": "1.37.0-r35",
+    "krb5-libs": "1.22.5-r0",
+    "libssl3": "3.5.10-r0",
+    "libcrypto3": "3.5.10-r0",
+    "libssh2": "1.11.1-r4",
+    "pgbackrest": "2.58.0-r0",
+    "su-exec": "0.3-r0"
+  },
+  "scope": "static archive inspection; not a new runtime execution or publication approval"
+}

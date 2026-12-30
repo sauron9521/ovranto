@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 1,
+  "profile": "inactive-postgres-recovery-security-hold",
+  "status": "HOLD",
+  "repository": "sauron9521/ovranto",
+  "sourceSha": "8922ca7c2ea81fcf6f688713ec4b9f078cf58a0f",
+  "runId": "52827263291",
+  "runAttempt": "1",
+  "artifactId": "18272232471",
+  "imageId": "sha256:17da17174348e8b7cd673a14b7d4223fe64f6db9a09946e36b4016776ea81f7d",
+  "zipSha256": "667fa879b5bfb2857455cd1bf97c514ec182af1066683332de2815de0d36e145",
+  "manifestSha256": "91cd8d13d2a6662ed248b0ab5995d21e040cd077a3c4295d94185063b5e3553b",
+  "originalScanSha256": "a8b4c1c0e919306e4f761eb8955d73312c5827efc5bb45814568a6b9e5ff12aa",
+  "originalSbomSha256": "4a7ad5a3b6bcd85bc619c21bbaf32adcc40a208bdfd9813bd92cb24b5a191eb6",
+  "staticInspectionSha256": "da5fb0da3ca453da704811ffc1440fb7738da2e74ef2cd22afed646733197f3f",
+  "attestationVerificationSha256": "3defbb5f67b2de56fb4ab4469cbf79f8be1aee3d4dcef8848e34c2065d25b4dd",
+  "artifactExpiresAt": "2027-01-29T19:53:05Z",
+  "observedAt": "2026-12-30",
+  "diagnosticsArtifactId": "18272761232",
+  "diagnosticsZipSha256": "26943fb2c720f5e5bd7f83521779db5410a9771b3357407133fcab8e02968299",
+  "scannerVersion": "0.110.0",
+  "scanCounts": {
+    "critical": 0,
+    "high": 6,
+    "medium": 7,
+    "low": 1,
+    "unknown": 0
+  },
+  "ignoredMatches": 0,
+  "proposedNotAffectedHigh": 4,
+  "unresolvedHigh": 2,
+  "approvedHigh": 0,
+  "blockingHigh": 6,
+  "publicationAuthorized": false,
+  "deploymentAuthorized": false,
+  "findings": [
+    {
+      "vulnerability": "CVE-2026-157324",
+      "package": "busybox",
+      "version": "1.37.0-r35",
+      "purl": "pkg:apk/alpine/busybox@1.37.0-r35?arch=x86_64&distro=alpine-3.24.4",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+      "fix": {
+        "versions": [],
+        "state": ""
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:busybox:busybox:1.37.0:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "busybox",
+              "version": "1.37.0-r35"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-157324",
+            "versionConstraint": ">= 1.31.0, <= 1.38.0 (unknown)",
+            "cpes": ["cpe:2.3:a:busybox:busybox:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "PROPOSED_NOT_AFFECTED",
+      "rationale": "The advisory concerns the BusyBox httpd applet. A read-only run of the local no-cache test image proved httpd is absent from its compiled applet list; the signed candidate archive contains the byte-identical BusyBox executable. This is evidence for owner review, not an approved VEX.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+        "https://www.vulncheck.com/advisories/busybox-httpd-1.31.0-through-1.38.0-http-proxy-injection-via-proxy-header"
+      ]
+    },
+    {
+      "vulnerability": "CVE-2026-157324",
+      "package": "busybox-binsh",
+      "version": "1.37.0-r35",
+      "purl": "pkg:apk/alpine/busybox-binsh@1.37.0-r35?arch=x86_64&distro=alpine-3.24.4&upstream=busybox",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+      "fix": {
+        "versions": [],
+        "state": ""
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:busybox:busybox:1.37.0:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "busybox",
+              "version": "1.37.0-r35"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-157324",
+            "versionConstraint": ">= 1.31.0, <= 1.38.0 (unknown)",
+            "cpes": ["cpe:2.3:a:busybox:busybox:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "PROPOSED_NOT_AFFECTED",
+      "rationale": "The advisory concerns the BusyBox httpd applet. A read-only run of the local no-cache test image proved httpd is absent from its compiled applet list; the signed candidate archive contains the byte-identical BusyBox executable. This is evidence for owner review, not an approved VEX.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+        "https://www.vulncheck.com/advisories/busybox-httpd-1.31.0-through-1.38.0-http-proxy-injection-via-proxy-header"
+      ]
+    },
+    {
+      "vulnerability": "CVE-2026-157324",
+      "package": "ssl_client",
+      "version": "1.37.0-r35",
+      "purl": "pkg:apk/alpine/ssl_client@1.37.0-r35?arch=x86_64&distro=alpine-3.24.4&upstream=busybox",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+      "fix": {
+        "versions": [],
+        "state": ""
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:busybox:busybox:1.37.0:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "busybox",
+              "version": "1.37.0-r35"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-157324",
+            "versionConstraint": ">= 1.31.0, <= 1.38.0 (unknown)",
+            "cpes": ["cpe:2.3:a:busybox:busybox:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "PROPOSED_NOT_AFFECTED",
+      "rationale": "The advisory concerns the BusyBox httpd applet. A read-only run of the local no-cache test image proved httpd is absent from its compiled applet list; the signed candidate archive contains the byte-identical BusyBox executable. This is evidence for owner review, not an approved VEX.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-157324",
+        "https://www.vulncheck.com/advisories/busybox-httpd-1.31.0-through-1.38.0-http-proxy-injection-via-proxy-header"
+      ]
+    },
+    {
+      "vulnerability": "CVE-2026-120664",
+      "package": "libcrypto3",
+      "version": "3.5.10-r0",
+      "purl": "pkg:apk/alpine/libcrypto3@3.5.10-r0?arch=x86_64&distro=alpine-3.24.4&upstream=openssl",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-120664",
+      "fix": {
+        "versions": [],
+        "state": "unknown"
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:openssl:openssl:3.5.10:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "openssl",
+              "version": "3.5.10-r0"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-120664",
+            "versionConstraint": ">= 1.0.2, < 1.0.2zu,>= 1.1.1, < 1.1.1zl,>= 3.0.0, < 3.0.25,>= 3.5.0, < 3.5.11,>= 4.0.0, < 4.0.5,>= 4.1.0, < 4.1.2 (unknown)",
+            "cpes": ["cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "UNRESOLVED",
+      "rationale": "The affected OpenSSL libraries are present at 3.5.10-r0. The upstream advisory identifies 3.5.11 as the fixed release, scheduled for 2027-01-26; the Alpine 3.24 index checked on 2026-12-30 did not yet offer that version or a known backport. No scanner severity override, reachability exception or risk acceptance is granted.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-120664",
+        "https://openssl-library.org/news/secadv/20261222.txt",
+        "https://secdb.alpinelinux.org/v3.24/main.json"
+      ]
+    },
+    {
+      "vulnerability": "CVE-2026-120664",
+      "package": "libssl3",
+      "version": "3.5.10-r0",
+      "purl": "pkg:apk/alpine/libssl3@3.5.10-r0?arch=x86_64&distro=alpine-3.24.4&upstream=openssl",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-120664",
+      "fix": {
+        "versions": [],
+        "state": "unknown"
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:openssl:openssl:3.5.10:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "openssl",
+              "version": "3.5.10-r0"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-120664",
+            "versionConstraint": ">= 1.0.2, < 1.0.2zu,>= 1.1.1, < 1.1.1zl,>= 3.0.0, < 3.0.25,>= 3.5.0, < 3.5.11,>= 4.0.0, < 4.0.5,>= 4.1.0, < 4.1.2 (unknown)",
+            "cpes": ["cpe:2.3:a:openssl:openssl:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "UNRESOLVED",
+      "rationale": "The affected OpenSSL libraries are present at 3.5.10-r0. The upstream advisory identifies 3.5.11 as the fixed release, scheduled for 2027-01-26; the Alpine 3.24 index checked on 2026-12-30 did not yet offer that version or a known backport. No scanner severity override, reachability exception or risk acceptance is granted.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-120664",
+        "https://openssl-library.org/news/secadv/20261222.txt",
+        "https://secdb.alpinelinux.org/v3.24/main.json"
+      ]
+    },
+    {
+      "vulnerability": "CVE-2026-59850",
+      "package": "libssh2",
+      "version": "1.11.1-r4",
+      "purl": "pkg:apk/alpine/libssh2@1.11.1-r4?arch=x86_64&distro=alpine-3.24.4",
+      "namespace": "nvd:cpe",
+      "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2026-59850",
+      "fix": {
+        "versions": [],
+        "state": ""
+      },
+      "matchDetails": [
+        {
+          "type": "cpe-match",
+          "matcher": "apk-matcher",
+          "searchedBy": {
+            "namespace": "nvd:cpe",
+            "cpes": ["cpe:2.3:a:libssh:libssh:1.11.1:*:*:*:*:*:*:*"],
+            "package": {
+              "name": "libssh2",
+              "version": "1.11.1-r4"
+            }
+          },
+          "found": {
+            "vulnerabilityID": "CVE-2026-59850",
+            "versionConstraint": "none (unknown)",
+            "cpes": ["cpe:2.3:a:libssh:libssh:*:*:*:*:*:*:*:*"]
+          }
+        }
+      ],
+      "disposition": "PROPOSED_NOT_AFFECTED",
+      "rationale": "The advisory concerns libssh, not libssh2. Signed SPDX, APK inventory and static runtime-layer inspection identify libssh2 only; the library binary matches the local inspected image. The historical VEX is not reused or approved for this image.",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-59850",
+        "https://access.redhat.com/security/cve/cve-2026-59850",
+        "https://libssh2.org/"
+      ]
+    }
+  ]
+}
