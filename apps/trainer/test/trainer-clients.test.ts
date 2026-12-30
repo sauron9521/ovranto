@@ -62,6 +62,30 @@ describe('Trainer dashboard read boundary', () => {
     expect(calls).toBe(0);
   });
 
+  it('uses the fresh capability account without /me and rejects a foreign relationship', async () => {
+    const requests: Request[] = [];
+    const send: typeof fetch = async (request) => {
+      requests.push(new Request(request));
+      return Response.json(pageResponse);
+    };
+    expect(await loadTrainerClients(cookie, 2, apiOrigin, send, trainerId)).toMatchObject({
+      kind: 'ready',
+      trainerId,
+    });
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual(['/v1/trainer-athletes']);
+    expect(await loadTrainerClients(cookie, 2, apiOrigin, send, 'invalid')).toEqual({
+      kind: 'unavailable',
+    });
+    expect(requests).toHaveLength(1);
+    expect(await loadTrainerClients(cookie, 2, apiOrigin, send, athleteId)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(requests.map((r) => new URL(r.url).pathname)).toEqual([
+      '/v1/trainer-athletes',
+      '/v1/trainer-athletes',
+    ]);
+  });
+
   it('uses only a fixed server API origin and asks for scoped active rows with strict transport', async () => {
     const requests: Request[] = [];
     const send: typeof fetch = async (request) => {

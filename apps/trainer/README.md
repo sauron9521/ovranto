@@ -49,9 +49,10 @@ read models via the shared typed `@ovranto/api-client` transport:
 
 - `GET /v1/trainer-athletes?scope=trainer&status=ACTIVE&limit=8&page=N`:
   bounded client list and pagination, where API SQL scopes active relationships
-  to the trainer **before** COUNT/LIMIT/OFFSET. An uncached, same-cookie
-  `GET /v1/users/me` establishes the independent current trainer ID before
-  contact rows are fetched. Existing API callers are unchanged.
+  to the trainer **before** COUNT/LIMIT/OFFSET. The uncached, same-cookie
+  capability response establishes the verified current trainer ID before
+  contact rows are fetched; legacy responses without the account header
+  require `GET /v1/users/me`. Existing API callers are unchanged.
 - `GET /v1/trainer-dashboard/overview` (backend #312, merged #473): three
   bounded PostgreSQL counts: active clients; active program assignments;
   **completed assigned-program** workouts in the last 30 days. Progress is
@@ -117,8 +118,9 @@ Trainer Web lists programs through the existing owner-scoped
 latest-update order. Status filters are applied before pagination, and each
 program links to a protected summary of its latest version. Before listing
 programs (including recent dashboard programs and the client-first published
-chooser), an independent uncached same-cookie
-`GET /v1/users/me` verifies the current account. Only an explicit missing
+chooser), the uncached same-cookie capability response verifies the current account
+via its account UUID; only a legacy response without the header requires
+`GET /v1/users/me`. Only an explicit missing
 versioned route permits the legacy identity fallback. Every program owner
 must match that account (UUID comparison is case-insensitive). Missing or
 mismatched identities, or invalid list program/version IDs, fail closed for
@@ -141,20 +143,24 @@ current API projection does not include its programId.
 
 ### Identity request budget and acceptance (#364, #313)
 
-Independent dashboard loaders each request identity, but the production Next
-SSR runtime at main `b5294946` coalesces the identical reads within a single
-document render. The Docker smoke fixture counts **actual upstream HTTP
-requests**, not JavaScript loader calls:
+The production Docker smoke counts **actual upstream HTTP requests**, not
+JavaScript loader calls:
 
-- One versioned identity GET and one GET per private list per render.
-- Explicit missing versioned route: one versioned and one legacy identity GET.
+- Modern API: one fresh capability GET per document, zero additional
+  identity GETs, and one GET per private dashboard list. The library and
+  both assignment selection flows reuse the same verified account UUID.
+- Legacy API without the capability account header: Next SSR coalesces
+  identical identity reads within a document; an explicit missing versioned
+  route permits one legacy identity GET.
 - Separate documents (including simultaneous ones and the same cookie) each
-  perform a new identity read. Parallel distinct accounts receive only their
-  own contact/program links, never a shared identity snapshot.
-- Identity 401/403 denies the private workspace; ordinary 404, 429, 503 or
-  malformed IDs hide both lists without fetching them or trying a legacy
-  route. A successful render followed by 429 for the same cookie must hide
-  previous private lists, never reuse a cached success.
+  perform a fresh capability check. Parallel distinct accounts receive only
+  their own contact/program links, never a shared identity snapshot.
+- A malformed capability account header does not trigger an identity
+  fallback or any private list read. Later API denials and mismatched
+  owners still fail closed; a subsequent capability 429 never reuses a
+  successful earlier render. On legacy API, identity 401/403 denies the
+  workspace; ordinary 404, 429, 503 or malformed IDs hide both lists
+  without fetching them or trying a legacy route.
 
 The individual client detail also requires one independent, uncached account
 read before requesting progress and contact metadata. It rejects a relationship

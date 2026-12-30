@@ -140,14 +140,10 @@ export async function loadVerifiedTrainerClientProgress(
   if (!RELATION_ID_RE.test(relationId)) return { kind: 'not_found' };
 
   try {
-    if (verifiedAccountId !== undefined && !RELATION_ID_RE.test(verifiedAccountId))
-      return { kind: 'unavailable' };
-    const account =
-      verifiedAccountId === undefined
-        ? await readTrainerAccount(
-            createTrainerServerApiClient(cookieHeader, configuredOrigin, send),
-          )
-        : { kind: 'ready' as const, id: verifiedAccountId };
+    const account = await readTrainerAccount(
+      createTrainerServerApiClient(cookieHeader, configuredOrigin, send),
+      verifiedAccountId,
+    );
     if (account.kind !== 'ready') return account;
 
     const progress = await loadTrainerClientProgress(

@@ -110,6 +110,36 @@ describe('program-first assignment choice', () => {
       fetch,
     );
   });
+  it('supplies the same trusted capability identity to the parent and client-list readers', async () => {
+    const accountId = program.trainerId;
+    expect(
+      await loadProgramAssignmentChoice(
+        'cookie',
+        programId,
+        versionId,
+        1,
+        relationId,
+        undefined,
+        fetch,
+        accountId,
+      ),
+    ).toMatchObject({ kind: 'ready' });
+    expect(loadTrainerProgram).toHaveBeenCalledExactlyOnceWith(
+      'cookie',
+      programId,
+      undefined,
+      fetch,
+      accountId,
+    );
+    expect(loadTrainerClients).toHaveBeenCalledExactlyOnceWith(
+      'cookie',
+      1,
+      undefined,
+      fetch,
+      accountId,
+    );
+  });
+
   it('rejects a program owned by a different trainer than the verified client-list owner', async () => {
     vi.mocked(loadTrainerClients).mockResolvedValue({ ...clients, trainerId: uuid(99) });
     expect(await load(relationId)).toEqual({ kind: 'unavailable' });

@@ -71,13 +71,14 @@ async function loadProgramPage(
   limit: number,
   configuredOrigin: string | undefined,
   send: typeof fetch,
+  verifiedAccountId?: string,
 ): Promise<ProgramPage | Failure> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!Number.isSafeInteger(page) || page < 1 || page > MAX_PAGE) return { kind: 'unavailable' };
 
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
-    const account = await readTrainerAccount(api);
+    const account = await readTrainerAccount(api, verifiedAccountId);
     if (account.kind !== 'ready') return account;
     const options = { params: { query: { page, limit, status } } };
     let result = await api.GET('/v1/training-programs', options);
@@ -150,14 +151,16 @@ export function loadTrainerPrograms(
   query: ListQuery,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ) {
-  return loadProgramPage(cookieHeader, query, PAGE_SIZE, configuredOrigin, send);
+  return loadProgramPage(cookieHeader, query, PAGE_SIZE, configuredOrigin, send, verifiedAccountId);
 }
 
 export async function loadTrainerRecentPrograms(
   cookieHeader: string,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<Omit<ProgramPage, 'totalPages'> | Failure> {
   const result = await loadProgramPage(
     cookieHeader,
@@ -165,6 +168,7 @@ export async function loadTrainerRecentPrograms(
     PREVIEW_LIMIT,
     configuredOrigin,
     send,
+    verifiedAccountId,
   );
   return result.kind === 'ready'
     ? { kind: 'ready', programs: result.programs, total: result.total }
@@ -182,14 +186,7 @@ export async function loadTrainerProgram(
   if (!isProgramUuid(programId)) return { kind: 'not_found' };
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
-    // The optional ID is only from this render's trusted same-cookie capability
-    // check. Older API versions require a fresh independent account read.
-    if (verifiedAccountId !== undefined && !isProgramUuid(verifiedAccountId))
-      return { kind: 'unavailable' };
-    const account =
-      verifiedAccountId === undefined
-        ? await readTrainerAccount(api)
-        : { kind: 'ready' as const, id: verifiedAccountId };
+    const account = await readTrainerAccount(api, verifiedAccountId);
     if (account.kind !== 'ready') return account;
     const options = { params: { path: { programId } } };
     let result = await api.GET('/v1/training-programs/{programId}', options);

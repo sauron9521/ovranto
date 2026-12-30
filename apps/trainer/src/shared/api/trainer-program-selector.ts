@@ -149,6 +149,7 @@ export async function loadTrainerProgramSelector(
   { page, expectedTrainerId, programId, versionId, beforeVersion }: ProgramSelectorQuery,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<TrainerProgramSelectorResult> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!isUuid(expectedTrainerId)) return { kind: 'scope_unavailable' };
@@ -167,7 +168,7 @@ export async function loadTrainerProgramSelector(
   let scopeVerified = false;
   try {
     const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
-    const account = await readTrainerAccount(api);
+    const account = await readTrainerAccount(api, verifiedAccountId);
     if (account.kind === 'unavailable') return { kind: 'scope_unavailable' };
     if (account.kind !== 'ready') return account;
     // Bind the earlier collaboration to the independently authenticated account.

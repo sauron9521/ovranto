@@ -13,8 +13,9 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict','program-detail-header','program-detail-foreign','program-detail-bad-header'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict','program-detail-header','program-detail-foreign','program-detail-bad-header','cap-list-primary','cap-list-other','cap-list-foreign','cap-list-malformed','cap-list-next-429','cap-list-chooser-mismatch','cap-list-revoked-list'];
 let next429Reads=0;
+let nextCapability429Reads=0;
 http.createServer((req,res)=>{
   const send=(status,body,headers={})=>{
     res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',...headers});
@@ -36,12 +37,18 @@ http.createServer((req,res)=>{
   if(path==='/users/me/capabilities'||path==='/v1/users/me/capabilities'){
     if(session==='malformed')return send(200,{trainer:'true'});
     if(session==='outage')return send(503,{denied:true});
+    if(session.startsWith('cap-list-')){
+      console.log('capability-read:'+session+':'+path);
+      if(session==='cap-list-next-429'&&++nextCapability429Reads>1)return send(429,{denied:true},{'retry-after':'60'});
+      return send(200,{athlete:true,trainer:true,admin:false},{'x-ovranto-account-id':session==='cap-list-malformed'?'invalid':session==='cap-list-other'?foreignId:trainerId});
+    }
     const header=session.startsWith('program-detail-')?{'x-ovranto-account-id':session==='program-detail-bad-header'?'invalid':trainerId}:{};
     return send(200,{athlete:true,trainer:[...trainerSessions,'revoked','admin'].includes(session),admin:session==='admin'},header);
   }
   if(session==='revoked')return send(403,{denied:true});
   if(!trainerSessions.includes(session))return send(403,{denied:true});
-  const accountId=session==='other-trainer'?foreignId:trainerId;
+  const otherTrainer=['other-trainer','cap-list-other'].includes(session);
+  const accountId=otherTrainer?foreignId:trainerId;
   if(path==='/v1/users/me'||path==='/users/me'){
     console.log('identity-read:'+session+':'+path);
     if(session==='legacy-identity'&&path==='/v1/users/me')return send(404,{message:'Cannot GET /v1/users/me'});
@@ -55,10 +62,10 @@ http.createServer((req,res)=>{
   }
   if(path==='/v1/trainer-athletes'){
     console.log('private-read:'+session+':'+path);
-    const owner=session==='foreign-owner'?foreignId:accountId;
-    return send(200,{data:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000021':'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
+    const owner=['foreign-owner','cap-list-foreign'].includes(session)?foreignId:accountId;
+    return send(200,{data:[{id:otherTrainer?'00000000-0000-4000-8000-000000000021':'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
       trainerId:owner,trainer:{id:owner},athleteId,
-      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:session==='other-trainer'?'other-athlete@example.test':'private-athlete@example.test'}}],
+      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:otherTrainer?'other-athlete@example.test':'private-athlete@example.test'}}],
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
@@ -68,7 +75,7 @@ http.createServer((req,res)=>{
   }
   if(path==='/v1/trainer-athletes/00000000-0000-4000-8000-000000000001'){
     console.log('private-read:'+session+':'+path);
-    const owner=['chooser-mismatch','detail-foreign-owner'].includes(session)?foreignId:trainerId;
+    const owner=['chooser-mismatch','detail-foreign-owner','cap-list-chooser-mismatch'].includes(session)?foreignId:trainerId;
     return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,email:'chooser-private@example.test'}});
   }
   if(path==='/v1/training-programs/assignments'){
@@ -101,7 +108,8 @@ http.createServer((req,res)=>{
   }
   if(path==='/v1/training-programs'){
     console.log('private-read:'+session+':'+path);
-    const program={id:session==='other-trainer'?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:session==='foreign-program'?foreignId:accountId,status:'DRAFT',versions:[{id:session==='other-trainer'?'00000000-0000-4000-8000-000000000023':'00000000-0000-4000-8000-000000000003',title:session==='other-trainer'?'Other Fixture Program':'Private Fixture Program',version:1,status:'DRAFT',publishedAt:null}]};
+    const program={id:otherTrainer?'00000000-0000-4000-8000-000000000022':'00000000-0000-4000-8000-000000000002',trainerId:['foreign-program','cap-list-foreign'].includes(session)?foreignId:accountId,status:'DRAFT',versions:[{id:otherTrainer?'00000000-0000-4000-8000-000000000023':'00000000-0000-4000-8000-000000000003',title:otherTrainer?'Other Fixture Program':'Private Fixture Program',version:1,status:'DRAFT',publishedAt:null}]};
+    if(session==='cap-list-revoked-list')return send(403,{denied:true});
     if(session==='chooser-program-outage')return send(503,{denied:true});
     const chooser=new URL(req.url,'http://fixture').searchParams.get('status')==='PUBLISHED';
     if(chooser){
@@ -109,7 +117,7 @@ http.createServer((req,res)=>{
     }
     const data=[program];
     if(session==='colliding-program-version')data.push({...program,id:'00000000-0000-4000-8000-000000000004',versions:[{...program.versions[0],title:'Colliding Fixture Program'}]});
-    return send(200,{data,meta:{total:data.length,totalPages:1,take:chooser?8:5,skip:0}});
+    return send(200,{data,meta:{total:data.length,totalPages:1,take:Number(new URL(req.url,'http://fixture').searchParams.get('limit')),skip:0}});
   }
   if(path.startsWith('/v1/training-programs/'))console.log('private-read:'+session+':'+path);
   send(404,{denied:true});
@@ -541,6 +549,65 @@ try {
   assert.match(await programPage('legacy-identity'), new RegExp(programTitle));
   assert.equal(identityReads('legacy-identity'), legacyBefore + 1);
   assert.equal(identityReads('legacy-identity', '/users/me'), legacyFallbackBefore + 1);
+
+  // Modern capability identity: no account GET, but freshness and ownership
+  // still apply across independent document requests, including parallel accounts.
+  const [modernPrimary, modernOther] = await Promise.all([
+    workspace('pilot_session=cap-list-primary'),
+    workspace('pilot_session=cap-list-other'),
+  ]);
+  assert.match(modernPrimary, /Private Fixture Program/);
+  assert.match(modernPrimary, /private-athlete@example.test/);
+  assert.doesNotMatch(modernPrimary, /Other Fixture Program|other-athlete@example.test/);
+  assert.match(modernOther, /Other Fixture Program/);
+  assert.match(modernOther, /other-athlete@example.test/);
+  assert.doesNotMatch(modernOther, /Private Fixture Program|private-athlete@example.test/);
+  const assertModern = (session, capabilities, clients, programs) => {
+    assert.equal(identityReads(session), 0, session);
+    assert.equal(identityReads(session, '/users/me'), 0, session);
+    assert.equal(
+      fixtureReads('capability-read', session, '/v1/users/me/capabilities'),
+      capabilities,
+      session,
+    );
+    assert.equal(fixtureReads('private-read', session, '/v1/trainer-athletes'), clients, session);
+    assert.equal(fixtureReads('private-read', session, chooserProgramPath), programs, session);
+  };
+  assertModern('cap-list-primary', 1, 1, 1);
+  assertModern('cap-list-other', 1, 1, 1);
+  assert.match(await workspace('pilot_session=cap-list-primary'), /Private Fixture Program/);
+  assertModern('cap-list-primary', 2, 2, 2);
+  const libraryResponse = await request('/workspace/programs', {
+    headers: { cookie: 'pilot_session=cap-list-primary', 'accept-language': 'en' },
+  });
+  assert.equal(libraryResponse.status, 200);
+  assert.match(await libraryResponse.text(), /Private Fixture Program/);
+  assertModern('cap-list-primary', 3, 2, 3);
+  const modernChooser = await chooser('cap-list-primary');
+  assert.match(modernChooser, /chooser-private@example.test/);
+  assert.match(modernChooser, /Chooser Fixture Version/);
+  assertModern('cap-list-primary', 4, 2, 4);
+  assert.equal(fixtureReads('private-read', 'cap-list-primary', chooserVersionPath), 1);
+  for (const session of ['cap-list-foreign', 'cap-list-malformed', 'cap-list-revoked-list']) {
+    assert.doesNotMatch(
+      await workspace('pilot_session=' + session),
+      /Private Fixture Program|private-athlete@example.test/,
+      session,
+    );
+    const reads = session === 'cap-list-malformed' ? 0 : 1;
+    assertModern(session, 1, reads, reads);
+  }
+  const blockedChooser = await chooser('cap-list-chooser-mismatch');
+  assert.match(blockedChooser, /id="program-choice-blocked"/);
+  assert.doesNotMatch(blockedChooser, /chooser-private@example.test|Chooser Fixture Version/);
+  assertModern('cap-list-chooser-mismatch', 1, 0, 0);
+  assert.equal(fixtureReads('private-read', 'cap-list-chooser-mismatch', chooserVersionPath), 0);
+  assert.match(await workspace('pilot_session=cap-list-next-429'), /Private Fixture Program/);
+  assert.doesNotMatch(
+    await workspace('pilot_session=cap-list-next-429'),
+    /Private Fixture Program|private-athlete@example.test/,
+  );
+  assertModern('cap-list-next-429', 2, 1, 1);
 
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],

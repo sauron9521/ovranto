@@ -91,13 +91,19 @@ export default async function TrainerChooseClientProgramPage({
   const query = await searchParams;
   const page = parseProgramChoicePage(query.page);
   const beforeVersion = parseVersionCursor(query.beforeVersion);
-  const choices = await loadTrainerProgramSelector(cookieHeader, {
-    page,
-    expectedTrainerId: client.trainerId,
-    programId: query.programId,
-    versionId: query.versionId,
-    beforeVersion,
-  });
+  const choices = await loadTrainerProgramSelector(
+    cookieHeader,
+    {
+      page,
+      expectedTrainerId: client.trainerId,
+      programId: query.programId,
+      versionId: query.versionId,
+      beforeVersion,
+    },
+    undefined,
+    fetch,
+    access.accountId,
+  );
 
   // Rejected/revoked authorization in any *later* upstream read suppresses
   // earlier client contact and program data, not just the affected widget.

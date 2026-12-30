@@ -70,7 +70,13 @@ describe('Trainer dashboard client pagination', () => {
       expect(nav.queryByRole('link', { name: t.nextPage })).toBeNull();
       expect(nav.getByText(`${t.pageLabel} ${page}`)).toBeTruthy();
       expect(loadTrainerClients).toHaveBeenCalledTimes(1);
-      expect(loadTrainerClients).toHaveBeenCalledWith('__Host-sid=opaque', page);
+      expect(loadTrainerClients).toHaveBeenCalledWith(
+        '__Host-sid=opaque',
+        page,
+        undefined,
+        fetch,
+        undefined,
+      );
     },
   );
 
