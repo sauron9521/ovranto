@@ -84,8 +84,8 @@ const page = (data: unknown[], take: number) => ({
 function choiceReads() {
   return vi
     .fn<typeof fetch>()
-    .mockImplementationOnce(async () => Response.json({ revision, template }))
-    .mockImplementationOnce(async () => Response.json({ id: trainerId }));
+    .mockImplementationOnce(async () => Response.json({ id: trainerId }))
+    .mockImplementationOnce(async () => Response.json({ revision, template }));
 }
 
 describe('Share review and scoped reads', () => {
@@ -113,8 +113,8 @@ describe('Share review and scoped reads', () => {
       selectionUnavailable: false,
     });
     expect(send.mock.calls.map((call) => new Request(call[0]).url)).toEqual([
-      origin + '/v1/workout-templates/' + templateId,
       origin + '/v1/users/me',
+      origin + '/v1/workout-templates/' + templateId,
       origin + '/v1/trainer-athletes?page=1&limit=8&status=ACTIVE&scope=trainer',
       origin + '/v1/trainer-athletes/' + relationshipId,
     ]);
@@ -125,18 +125,74 @@ describe('Share review and scoped reads', () => {
       expect(req.headers.get('cookie')).toBe(cookie);
     }
   });
+  it('uses the live capability account for both share recipient and issued receipt reads', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision, template }))
+      .mockResolvedValueOnce(Response.json(page([relation], 8)))
+      .mockResolvedValueOnce(Response.json(relation))
+      .mockResolvedValueOnce(Response.json(page([receipt], 20)));
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send, trainerId),
+    ).toMatchObject({ kind: 'ready', trainerId, selection: client });
+    expect(await loadIssuedTemplateShares(cookie, 1, origin, send, trainerId)).toMatchObject({
+      kind: 'ready',
+      trainerId,
+    });
+    expect(send.mock.calls.map(([input]) => new URL(new Request(input).url).pathname)).toEqual([
+      '/v1/workout-templates/' + templateId,
+      '/v1/trainer-athletes',
+      '/v1/trainer-athletes/' + relationshipId,
+      '/v1/template-shares',
+    ]);
+  });
+
+  it('denies foreign capability-scoped recipient and receipt projections without a fallback', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision, template }))
+      .mockResolvedValueOnce(Response.json(page([relation], 8)))
+      .mockResolvedValueOnce(Response.json(page([receipt], 20)));
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send, uuid(99)),
+    ).toEqual({ kind: 'unavailable' });
+    expect(await loadIssuedTemplateShares(cookie, 1, origin, send, uuid(99))).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send.mock.calls.map(([input]) => new URL(new Request(input).url).pathname)).toEqual([
+      '/v1/workout-templates/' + templateId,
+      '/v1/trainer-athletes',
+      '/v1/template-shares',
+    ]);
+    expect(
+      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, send, 'bad'),
+    ).toEqual({ kind: 'unavailable' });
+    expect(await loadIssuedTemplateShares(cookie, 1, origin, send, 'bad')).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
   it('never loads clients for a missing or archived template', async () => {
     const denied = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 404 }));
     expect(
-      await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, denied),
+      await loadTemplateShareChoice(
+        cookie,
+        templateId,
+        1,
+        relationshipId,
+        origin,
+        denied,
+        trainerId,
+      ),
     ).toEqual({ kind: 'not_found' });
     expect(denied).toHaveBeenCalledTimes(1);
     const archived = vi
       .fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json({ id: trainerId }))
       .mockImplementationOnce(async () =>
         Response.json({ revision, template: { ...template, archivedAt: timestamp } }),
-      )
-      .mockImplementationOnce(async () => Response.json({ id: trainerId }));
+      );
     expect(
       await loadTemplateShareChoice(cookie, templateId, 1, relationshipId, origin, archived),
     ).toEqual({ kind: 'ineligible' });

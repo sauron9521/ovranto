@@ -1,5 +1,5 @@
 import { hasConsistentTemplateSharePage } from '@ovranto/api-client/received-template';
-import { createTrainerServerApiClient } from './trainer-server-api';
+import { createTrainerServerApiClient, readTrainerAccount } from './trainer-server-api';
 import { loadTrainerTemplateEditor } from './trainer-template-editor';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 import {
@@ -51,10 +51,11 @@ export async function loadTemplateShareChoice(
   relationId: unknown,
   origin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<Choice> {
   if (!cookie) return { kind: 'unauthenticated' };
   if (!validPage(page)) return { kind: 'unavailable' };
-  const result = await loadTrainerTemplateEditor(cookie, { id }, origin, send);
+  const result = await loadTrainerTemplateEditor(cookie, { id }, origin, send, verifiedAccountId);
   if (result.kind !== 'ready') return result;
   const { snapshot, trainerId } = result;
   if (!snapshot || !canShareTemplate(snapshot)) return { kind: 'ineligible' };
@@ -109,15 +110,15 @@ export async function loadIssuedTemplateShares(
   page: number,
   origin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<Shares> {
   if (!cookie) return { kind: 'unauthenticated' };
   if (!validPage(page)) return { kind: 'unavailable' };
   try {
     const api = createTrainerServerApiClient(cookie, origin, send);
-    const me = await api.GET('/v1/users/me');
-    if (me.response.status !== 200) return failure(me.response.status);
-    const trainerId = me.data?.id;
-    if (!isProgramUuid(trainerId)) return { kind: 'unavailable' };
+    const account = await readTrainerAccount(api, verifiedAccountId);
+    if (account.kind !== 'ready') return account;
+    const trainerId = account.id;
     const response = await api.GET('/v1/template-shares', {
       params: { query: { direction: 'issued', page, limit: sharePageSize } },
     });

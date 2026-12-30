@@ -31,7 +31,15 @@ export default async function ShareTemplatePage({
   const { templateId } = await params,
     { page: rawPage, relationId } = await searchParams,
     page = parseTrainerClientsPage(rawPage);
-  const result = await loadTemplateShareChoice(cookie, templateId, page, relationId);
+  const result = await loadTemplateShareChoice(
+    cookie,
+    templateId,
+    page,
+    relationId,
+    undefined,
+    fetch,
+    access.accountId,
+  );
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   if (result.kind !== 'ready')

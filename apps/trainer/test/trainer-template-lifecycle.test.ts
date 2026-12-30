@@ -233,8 +233,8 @@ describe('Lifecycle server reads', () => {
   it('loads a scoped source and complete active destinations', async () => {
     const send = vi
       .fn<typeof fetch>()
-      .mockImplementationOnce(async () => Response.json({ revision, template }))
       .mockImplementationOnce(async () => Response.json({ id: uuid(10) }))
+      .mockImplementationOnce(async () => Response.json({ revision, template }))
       .mockImplementationOnce(async () => Response.json(page([folder])));
     expect(await loadTrainerTemplateLifecycle(cookie, id, origin, send)).toEqual({
       kind: 'ready',
@@ -242,17 +242,30 @@ describe('Lifecycle server reads', () => {
       folders: [folder],
     });
     expect(send.mock.calls.map((call) => new Request(call[0]).url)).toEqual([
-      origin + '/v1/workout-templates/' + id,
       origin + '/v1/users/me',
+      origin + '/v1/workout-templates/' + id,
       origin + '/v1/template-folders?page=1&limit=100&status=active',
+    ]);
+  });
+  it('uses capability identity without an account GET and suppresses content on later denial', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ revision, template }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect(await loadTrainerTemplateLifecycle(cookie, id, origin, send, uuid(10))).toEqual({
+      kind: 'forbidden',
+    });
+    expect(send.mock.calls.map(([input]) => new URL(new Request(input).url).pathname)).toEqual([
+      '/v1/workout-templates/' + id,
+      '/v1/template-folders',
     ]);
   });
   it('fails closed if destination list fails or omits current folder', async () => {
     for (const last of [() => new Response(null, { status: 403 }), () => Response.json(page([]))]) {
       const send = vi
         .fn<typeof fetch>()
-        .mockImplementationOnce(async () => Response.json({ revision, template }))
         .mockImplementationOnce(async () => Response.json({ id: uuid(10) }))
+        .mockImplementationOnce(async () => Response.json({ revision, template }))
         .mockImplementationOnce(async () => last());
       expect((await loadTrainerTemplateLifecycle(cookie, id, origin, send)).kind).not.toBe('ready');
     }
@@ -260,10 +273,10 @@ describe('Lifecycle server reads', () => {
   it('does not load destinations for archived sources', async () => {
     const send = vi
       .fn<typeof fetch>()
+      .mockImplementationOnce(async () => Response.json({ id: uuid(10) }))
       .mockImplementationOnce(async () =>
         Response.json({ revision, template: { ...template, archivedAt: times.updatedAt } }),
-      )
-      .mockImplementationOnce(async () => Response.json({ id: uuid(10) }));
+      );
     expect(await loadTrainerTemplateLifecycle(cookie, id, origin, send)).toMatchObject({
       kind: 'ready',
       folders: [],

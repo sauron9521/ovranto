@@ -114,8 +114,8 @@ describe('Template editor server loader', () => {
   it('reads exact template and current account through versioned cookie transport', async () => {
     const send = vi
       .fn<typeof fetch>()
-      .mockImplementationOnce(async () => Response.json({ revision, template }))
-      .mockImplementationOnce(async () => Response.json({ id: exerciseId }));
+      .mockImplementationOnce(async () => Response.json({ id: exerciseId }))
+      .mockImplementationOnce(async () => Response.json({ revision, template }));
     expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send)).toEqual({
       kind: 'ready',
       trainerId: exerciseId,
@@ -123,8 +123,8 @@ describe('Template editor server loader', () => {
       folder: null,
     });
     expect(send.mock.calls.map((call) => new Request(call[0]).url)).toEqual([
-      origin + '/v1/workout-templates/' + id,
       origin + '/v1/users/me',
+      origin + '/v1/workout-templates/' + id,
     ]);
     for (const call of send.mock.calls) {
       const req = new Request(call[0]);
@@ -133,37 +133,100 @@ describe('Template editor server loader', () => {
       expect(req.headers.get('cookie')).toBe(cookie);
     }
   });
+  it('uses the live capability account with no identity GET for existing and new templates', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ revision, template }));
+    expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send, exerciseId)).toEqual({
+      kind: 'ready',
+      trainerId: exerciseId,
+      snapshot,
+      folder: null,
+    });
+    expect(send.mock.calls.map(([input]) => new Request(input).url)).toEqual([
+      origin + '/v1/workout-templates/' + id,
+    ]);
+    expect(
+      await loadTrainerTemplateEditor(cookie, { folderId: null }, origin, send, exerciseId),
+    ).toEqual({
+      kind: 'ready',
+      trainerId: exerciseId,
+      snapshot: null,
+      folder: null,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send, 'invalid')).toEqual({
+      kind: 'unavailable',
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403, 404, 429, 503])(
+    'blocks resource reads on legacy identity response %s',
+    async (status) => {
+      const send = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json({ message: 'Account unavailable' }, { status }));
+      expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send)).toEqual({
+        kind: status === 401 ? 'unauthenticated' : status === 403 ? 'forbidden' : 'unavailable',
+      });
+      expect(send.mock.calls.map(([input]) => new Request(input).url)).toEqual([
+        origin + '/v1/users/me',
+      ]);
+    },
+  );
+
+  it('reads legacy identity only on the exact missing-route error, before the template', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ message: 'Cannot GET /v1/users/me' }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ id: exerciseId }))
+      .mockResolvedValueOnce(Response.json({ revision, template }));
+    expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send)).toMatchObject({
+      kind: 'ready',
+      trainerId: exerciseId,
+    });
+    expect(send.mock.calls.map(([input]) => new Request(input).url)).toEqual([
+      origin + '/v1/users/me',
+      origin + '/users/me',
+      origin + '/v1/workout-templates/' + id,
+    ]);
+  });
+
   it('denies missing, foreign or archived destination before opening a new editor', async () => {
     const send = vi
       .fn<typeof fetch>()
       .mockImplementation(async () => new Response(null, { status: 404 }));
-    expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send)).toEqual({
+    expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send, exerciseId)).toEqual({
       kind: 'not_found',
     });
     expect(send).toHaveBeenCalledTimes(1);
     expect(
-      await loadTrainerTemplateEditor(cookie, { folderId }, origin, async () =>
-        Response.json({
-          id: folderId,
-          name: 'Archive',
-          sortOrder: 0,
-          ...dates,
-          archivedAt: dates.updatedAt,
-        }),
+      await loadTrainerTemplateEditor(
+        cookie,
+        { folderId },
+        origin,
+        async () =>
+          Response.json({
+            id: folderId,
+            name: 'Archive',
+            sortOrder: 0,
+            ...dates,
+            archivedAt: dates.updatedAt,
+          }),
+        exerciseId,
       ),
     ).toEqual({ kind: 'not_found' });
     expect(await loadTrainerTemplateEditor('', { id }, origin, send)).toEqual({
       kind: 'unauthenticated',
     });
   });
-  it('discards partial content after capability/account failure', async () => {
+  it('does not request content after account failure', async () => {
     const send = vi
       .fn<typeof fetch>()
-      .mockImplementationOnce(async () => Response.json({ revision, template }))
       .mockImplementationOnce(async () => new Response(null, { status: 403 }));
     expect(await loadTrainerTemplateEditor(cookie, { id }, origin, send)).toEqual({
       kind: 'forbidden',
     });
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 describe('Template content writer', () => {

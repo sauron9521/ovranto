@@ -27,7 +27,13 @@ export default async function NewTemplatePage({
   const { folderId } = await searchParams;
   if (folderId !== undefined && !isProgramUuid(folderId))
     return <p role="alert">{t.templateContentNotFound}</p>;
-  const result = await loadTrainerTemplateEditor(cookie, { folderId: folderId ?? null });
+  const result = await loadTrainerTemplateEditor(
+    cookie,
+    { folderId: folderId ?? null },
+    undefined,
+    fetch,
+    access.accountId,
+  );
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   if (result.kind !== 'ready')

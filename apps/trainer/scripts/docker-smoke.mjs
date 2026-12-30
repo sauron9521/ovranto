@@ -13,7 +13,7 @@ const http = require('node:http');
 const trainerId='00000000-0000-4000-8000-000000000010';
 const athleteId='00000000-0000-4000-8000-000000000011';
 const foreignId='00000000-0000-4000-8000-000000000012';
-const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict','program-detail-header','program-detail-foreign','program-detail-bad-header','cap-list-primary','cap-list-other','cap-list-foreign','cap-list-malformed','cap-list-next-429','cap-list-chooser-mismatch','cap-list-revoked-list'];
+const trainerSessions=['trainer','identity-outage','identity-malformed','foreign-owner','athlete-mismatch','foreign-program','colliding-program-version','other-trainer','legacy-identity','identity-401','identity-403','identity-404','identity-429','identity-next-429','chooser-ok','chooser-mismatch','chooser-program-outage','detail-foreign-owner','assignment-history-ok','assignment-active-collision','assignment-version-collision','assignment-title-conflict','program-detail-header','program-detail-foreign','program-detail-bad-header','cap-list-primary','cap-list-other','cap-list-foreign','cap-list-malformed','cap-list-next-429','cap-list-chooser-mismatch','cap-list-revoked-list','cap-template-primary','cap-template-malformed','cap-template-foreign','cap-template-denied'];
 let next429Reads=0;
 let nextCapability429Reads=0;
 http.createServer((req,res)=>{
@@ -42,6 +42,10 @@ http.createServer((req,res)=>{
       if(session==='cap-list-next-429'&&++nextCapability429Reads>1)return send(429,{denied:true},{'retry-after':'60'});
       return send(200,{athlete:true,trainer:true,admin:false},{'x-ovranto-account-id':session==='cap-list-malformed'?'invalid':session==='cap-list-other'?foreignId:trainerId});
     }
+    if(session.startsWith('cap-template-')){
+      console.log('capability-read:'+session+':'+path);
+      return send(200,{athlete:true,trainer:true,admin:false},{'x-ovranto-account-id':session==='cap-template-malformed'?'invalid':trainerId});
+    }
     const header=session.startsWith('program-detail-')?{'x-ovranto-account-id':session==='program-detail-bad-header'?'invalid':trainerId}:{};
     return send(200,{athlete:true,trainer:[...trainerSessions,'revoked','admin'].includes(session),admin:session==='admin'},header);
   }
@@ -62,10 +66,11 @@ http.createServer((req,res)=>{
   }
   if(path==='/v1/trainer-athletes'){
     console.log('private-read:'+session+':'+path);
-    const owner=['foreign-owner','cap-list-foreign'].includes(session)?foreignId:accountId;
+    if(session==='cap-template-denied')return send(403,{denied:true});
+    const owner=['foreign-owner','cap-list-foreign','cap-template-foreign'].includes(session)?foreignId:accountId;
     return send(200,{data:[{id:otherTrainer?'00000000-0000-4000-8000-000000000021':'00000000-0000-4000-8000-000000000001',status:'ACTIVE',
       trainerId:owner,trainer:{id:owner},athleteId,
-      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,email:otherTrainer?'other-athlete@example.test':'private-athlete@example.test'}}],
+      athlete:{id:session==='athlete-mismatch'?foreignId:athleteId,role:'ATHLETE',email:otherTrainer?'other-athlete@example.test':'private-athlete@example.test'}}],
       meta:{total:1,totalPages:1,take:8,skip:0}});
   }
   if(path==='/v1/trainer-dashboard/overview')return send(200,{asOf:'2026-11-27T12:00:00.000Z',windowStart:'2026-10-28T12:00:00.000Z',activeClients:1,activeProgramAssignments:0,completedProgramWorkouts30d:0});
@@ -76,7 +81,7 @@ http.createServer((req,res)=>{
   if(path==='/v1/trainer-athletes/00000000-0000-4000-8000-000000000001'){
     console.log('private-read:'+session+':'+path);
     const owner=['chooser-mismatch','detail-foreign-owner','cap-list-chooser-mismatch'].includes(session)?foreignId:trainerId;
-    return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,email:'chooser-private@example.test'}});
+    return send(200,{id:'00000000-0000-4000-8000-000000000001',status:'ACTIVE',trainerId:owner,trainer:{id:owner},athleteId,athlete:{id:athleteId,role:'ATHLETE',email:session.startsWith('cap-template-')?'private-athlete@example.test':'chooser-private@example.test'}});
   }
   if(path==='/v1/training-programs/assignments'){
     console.log('private-read:'+session+':'+path);
@@ -118,6 +123,28 @@ http.createServer((req,res)=>{
     const data=[program];
     if(session==='colliding-program-version')data.push({...program,id:'00000000-0000-4000-8000-000000000004',versions:[{...program.versions[0],title:'Colliding Fixture Program'}]});
     return send(200,{data,meta:{total:data.length,totalPages:1,take:Number(new URL(req.url,'http://fixture').searchParams.get('limit')),skip:0}});
+  }
+  const templateId='00000000-0000-4000-8000-000000000041';
+  const folderId='00000000-0000-4000-8000-000000000042';
+  const timestamp='2026-11-27T12:00:00.000Z';
+  const dates={createdAt:timestamp,updatedAt:timestamp,archivedAt:null};
+  const folder={id:folderId,name:'Private Fixture Folder',sortOrder:0,...dates};
+  const revision='a'.repeat(64);
+  if(path==='/v1/workout-templates/'+templateId){
+    console.log('private-read:'+session+':'+path);
+    return send(200,{revision,template:{id:templateId,folderId,title:'Private Fixture Template',notes:null,sortOrder:0,...dates,exercises:[{id:'00000000-0000-4000-8000-000000000043',exerciseId:'00000000-0000-4000-8000-000000000044',exerciseNameSnapshot:'Bench',exerciseTypeSnapshot:'STRENGTH',sortOrder:0,notes:null,sets:[{id:'00000000-0000-4000-8000-000000000045',setNumber:1,setType:'WORKING',plannedReps:8,plannedWeightKg:'62.5',plannedDurationSeconds:null,plannedDistanceMeters:null,restSeconds:0,targetRpe:null,targetRir:0,notes:null}]}]}});
+  }
+  if(path==='/v1/template-folders/'+folderId){
+    console.log('private-read:'+session+':'+path);
+    return send(200,folder);
+  }
+  if(path==='/v1/template-folders'){
+    console.log('private-read:'+session+':'+path);
+    return send(200,{data:[folder],meta:{total:1,totalPages:1,take:100,skip:0}});
+  }
+  if(path==='/v1/template-shares'){
+    console.log('private-read:'+session+':'+path);
+    return send(200,{data:[{id:'00000000-0000-4000-8000-000000000046',templateId,relationshipId:'00000000-0000-4000-8000-000000000001',trainerId:session==='cap-template-foreign'?foreignId:trainerId,athleteId,revision,grantedAt:timestamp,revokedAt:null,revokedById:null}],meta:{total:1,totalPages:1,take:20,skip:0}});
   }
   if(path.startsWith('/v1/training-programs/'))console.log('private-read:'+session+':'+path);
   send(404,{denied:true});
@@ -609,6 +636,98 @@ try {
   );
   assertModern('cap-list-next-429', 2, 1, 1);
 
+  // Template routes reuse only the current capability identity, including
+  // editing, new folder destination, lifecycle, recipient selection and receipts.
+  const templateId = '00000000-0000-4000-8000-000000000041';
+  const folderId = '00000000-0000-4000-8000-000000000042';
+  const receiptId = '00000000-0000-4000-8000-000000000046';
+  const templateApi = '/v1/workout-templates/' + templateId;
+  const templatePath = '/workspace/templates/' + templateId;
+  const shareRoute = templatePath + '/share?relationId=00000000-0000-4000-8000-000000000001';
+  const templatePage = async (session, path) => {
+    const response = await request(path, {
+      headers: { cookie: 'pilot_session=' + session, 'accept-language': 'en' },
+    });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const primaryTemplateSession = 'cap-template-primary';
+  assert.match(
+    await templatePage(primaryTemplateSession, templatePath),
+    /Private Fixture Template/,
+  );
+  assert.match(
+    await templatePage(primaryTemplateSession, templatePath + '/manage'),
+    /Private Fixture Template/,
+  );
+  assert.match(
+    await templatePage(primaryTemplateSession, '/workspace/templates/new?folderId=' + folderId),
+    /Private Fixture Folder/,
+  );
+  const share = await templatePage(primaryTemplateSession, shareRoute);
+  assert.match(share, /Private Fixture Template/);
+  assert.match(share, /private-athlete@example.test/);
+  assert.match(
+    await templatePage(primaryTemplateSession, '/workspace/templates/shares'),
+    new RegExp(receiptId),
+  );
+  assert.equal(identityReads(primaryTemplateSession), 0);
+  assert.equal(identityReads(primaryTemplateSession, '/users/me'), 0);
+  assert.equal(
+    fixtureReads('capability-read', primaryTemplateSession, '/v1/users/me/capabilities'),
+    5,
+  );
+  assert.equal(fixtureReads('private-read', primaryTemplateSession, templateApi), 3);
+  assert.equal(fixtureReads('private-read', primaryTemplateSession, '/v1/template-folders'), 1);
+  assert.equal(
+    fixtureReads('private-read', primaryTemplateSession, '/v1/template-folders/' + folderId),
+    1,
+  );
+  assert.equal(fixtureReads('private-read', primaryTemplateSession, '/v1/trainer-athletes'), 1);
+  assert.equal(
+    fixtureReads(
+      'private-read',
+      primaryTemplateSession,
+      '/v1/trainer-athletes/00000000-0000-4000-8000-000000000001',
+    ),
+    1,
+  );
+  assert.equal(fixtureReads('private-read', primaryTemplateSession, '/v1/template-shares'), 1);
+  for (const session of ['cap-template-foreign', 'cap-template-denied']) {
+    assert.doesNotMatch(
+      await templatePage(session, shareRoute),
+      /Private Fixture Template|private-athlete@example.test/,
+    );
+    assert.equal(identityReads(session), 0);
+    assert.equal(fixtureReads('private-read', session, templateApi), 1);
+    assert.equal(fixtureReads('private-read', session, '/v1/trainer-athletes'), 1);
+    assert.equal(
+      fixtureReads(
+        'private-read',
+        session,
+        '/v1/trainer-athletes/00000000-0000-4000-8000-000000000001',
+      ),
+      0,
+    );
+  }
+  assert.doesNotMatch(
+    await templatePage('cap-template-foreign', '/workspace/templates/shares'),
+    new RegExp(receiptId),
+  );
+  assert.equal(identityReads('cap-template-foreign'), 0);
+  for (const session of ['cap-template-malformed', 'identity-403', 'identity-429']) {
+    const identityBefore = identityReads(session);
+    assert.doesNotMatch(
+      await templatePage(session, shareRoute),
+      /Private Fixture Template|private-athlete@example.test/,
+    );
+    assert.equal(
+      identityReads(session),
+      identityBefore + (session === 'cap-template-malformed' ? 0 : 1),
+    );
+    assert.equal(fixtureReads('private-read', session, templateApi), 0);
+  }
+
   for (const env of [
     ['GYM_API_INTERNAL_URL=http://wrong:3000'],
     ['OVRANTO_API_INTERNAL_URL=http://wrong:3000'],
@@ -624,7 +743,7 @@ try {
     assert.match(logs.stdout + logs.stderr, /Invalid fixed API origin/);
   }
   console.log(
-    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation, client/program identity gates, per-render request budget and account isolation, noindex, assets, fixed upstream.',
+    'Trainer Web container smoke passed: rewrite, cookies, capability, revocation, client/program/template identity gates, per-render request budget and account isolation, noindex, assets, fixed upstream.',
   );
 } catch (error) {
   for (const id of ids) console.error(docker('logs', id));

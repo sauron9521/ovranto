@@ -1,4 +1,4 @@
-import { createTrainerServerApiClient } from './trainer-server-api';
+import { createTrainerServerApiClient, readTrainerAccount } from './trainer-server-api';
 import { isProgramUuid } from '@/shared/lib/program-draft-schedule';
 import { parseTemplateSnapshot, type TemplateSnapshot } from '@/shared/lib/template-editor';
 import { parseFolder, type TemplateFolder } from '@/shared/lib/template-library';
@@ -28,6 +28,7 @@ export async function loadTrainerTemplateEditor(
   target: { id: string } | { folderId: string | null },
   origin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<Result> {
   if (!cookie) return { kind: 'unauthenticated' };
   if (
@@ -38,6 +39,10 @@ export async function loadTrainerTemplateEditor(
     return { kind: 'not_found' };
   try {
     const api = createTrainerServerApiClient(cookie, origin, send);
+    // Use only the fresh server-side capability identity; legacy callers
+    // must establish their account before requesting private resources.
+    const account = await readTrainerAccount(api, verifiedAccountId);
+    if (account.kind !== 'ready') return account;
     let snapshot: TemplateSnapshot | null = null,
       folder: TemplateFolder | null = null;
     if ('id' in target) {
@@ -57,10 +62,7 @@ export async function loadTrainerTemplateEditor(
         return { kind: 'unavailable' };
       if (folder.archivedAt) return { kind: 'not_found' };
     }
-    const me = await api.GET('/v1/users/me');
-    if (me.response.status !== 200) return failure(me.response.status);
-    if (!isProgramUuid(me.data?.id)) return { kind: 'unavailable' };
-    return { kind: 'ready', trainerId: me.data.id, snapshot, folder };
+    return { kind: 'ready', trainerId: account.id, snapshot, folder };
   } catch {
     return { kind: 'unavailable' };
   }
