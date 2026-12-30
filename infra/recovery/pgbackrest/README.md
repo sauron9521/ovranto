@@ -471,3 +471,53 @@ Critical scan gate. New signed admission, a fresh High/Critical review
 and a distinct publication decision are required before live-copy
 acceptance. Historical admission and publication records are unchanged;
 the old image is not currently security-accepted for transition.
+
+### 2026-12-30 — verified inactive refresh candidate (HOLD)
+
+Candidate run [52827263291](https://github.com/sauron9521/ovranto/actions/runs/52827263291)
+passed the exact-main CI gate, encrypted backup and WAL-outage/named PITR
+rehearsals, UID/restart fixture, SPDX generation, Critical scan and signing.
+Its artifact 18272232471 (expires 2027-01-29 at 19:53 UTC) was downloaded
+to restricted operator storage. The ZIP digest, both GitHub attestations
+and each manifest-bound file hash were independently verified. The same
+attestation covers both the image archive and the manifest. The image
+ID is `sha256:17da17174348e8b7cd673a14b7d4223fe64f6db9a09946e36b4016776ea81f7d`;
+it is a local OCI index identity, not a new registry publication receipt.
+
+The separate [candidate admission snapshot](../../release/postgres-recovery-candidates/52827263291/admission.json),
+[manifest](../../release/postgres-recovery-candidates/52827263291/manifest.json),
+[static OCI evidence](../../release/postgres-recovery-candidates/52827263291/oci-static-verification.json)
+and [security HOLD record](../../release/postgres-recovery-candidates/52827263291/security-hold.json)
+register only that inactive candidate. The original admission, security
+review, OCI index, publication, transition and B2 records remain intact.
+The existing publisher does not read the new snapshot. No publication,
+deployment, transition, archival configuration, VEX or risk acceptance
+is authorized by this record.
+
+Grype 0.110.0 found 0 Critical, 6 High, 7 Medium, 1 Low and no ignored
+matches. All six High matches remain blocking: the three BusyBox HTTPD
+matches and one libssh/libssh2 CPE mismatch are proposed non-applicability
+evidence only. A hash-verified OCI layer inspection showed the exact
+BusyBox and libssh2 binaries match the previously tested local image,
+where the HTTPD applet was absent and libssh was not installed. The two
+OpenSSL High matches (CVE-2026-120664, libssl3 and libcrypto3 3.5.10-r0)
+remain unresolved. The [OpenSSL advisory](https://openssl-library.org/news/secadv/20261222.txt)
+announced the fix for 3.5.11, scheduled for 2027-01-26; check the signed
+Alpine package repositories for a verified backport or release. Do not
+downgrade scanner severity or carry any historical VEX to this image.
+
+After independently verifying both attestations against exact source
+and signer workflow, the read-only content/snapshot validator can be
+run with the private ZIP and extracted evidence directory:
+
+```sh
+node scripts/postgres-recovery-hold-review.mjs \\
+  infra/release/postgres-recovery-candidates/52827263291 \\
+  candidate.zip evidence
+```
+
+It verifies the recorded manifest bytes, candidate evidence hashes and
+exact six High matches; it returns HOLD, never publication authority.
+A new review and fresh scan, resolved OpenSSL risk and separate explicit
+publication authorization are necessary before considering migration.
+VPS08d/VPS09 and Beta/production remain HOLD/NO_GO.

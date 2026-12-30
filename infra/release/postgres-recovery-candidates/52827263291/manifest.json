@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "profile": "inactive-postgres-recovery-candidate",
+  "sourceSha": "8922ca7c2ea81fcf6f688713ec4b9f078cf58a0f",
+  "repository": "sauron9521/ovranto",
+  "runId": "52827263291",
+  "runAttempt": "1",
+  "imageId": "sha256:17da17174348e8b7cd673a14b7d4223fe64f6db9a09946e36b4016776ea81f7d",
+  "tag": "ovranto-postgres-recovery-candidate:8922ca7c2ea81fcf6f688713ec4b9f078cf58a0f",
+  "sha256": {
+    "archive": "ab26701fccae6ffd10b39974380647d454ea98240ec3131041e034148f104d9e",
+    "sbom": "4a7ad5a3b6bcd85bc619c21bbaf32adcc40a208bdfd9813bd92cb24b5a191eb6",
+    "scan": "a8b4c1c0e919306e4f761eb8955d73312c5827efc5bb45814568a6b9e5ff12aa",
+    "rehearsal": "dcdca9a760f3a7dfa27722ef0bb87e40dd2aa61cd8bcc6c1f50ee6ae0ebd655e"
+  },
+  "deploymentAuthorized": false,
+  "registryPublicationAuthorized": false
+}
