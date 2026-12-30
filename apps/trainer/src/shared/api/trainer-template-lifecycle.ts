@@ -16,8 +16,9 @@ export async function loadTrainerTemplateLifecycle(
   id: string,
   origin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<Result> {
-  const result = await loadTrainerTemplateEditor(cookie, { id }, origin, send);
+  const result = await loadTrainerTemplateEditor(cookie, { id }, origin, send, verifiedAccountId);
   if (result.kind !== 'ready') return result;
   if (!result.snapshot) return { kind: 'unavailable' };
   if (result.snapshot.summary.archivedAt)

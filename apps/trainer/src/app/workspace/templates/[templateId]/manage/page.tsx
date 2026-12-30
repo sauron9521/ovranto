@@ -24,7 +24,13 @@ export default async function ManageTemplatePage({
   const access = await verifyTrainerAccess(cookie);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
   const { templateId } = await params;
-  const result = await loadTrainerTemplateLifecycle(cookie, templateId);
+  const result = await loadTrainerTemplateLifecycle(
+    cookie,
+    templateId,
+    undefined,
+    fetch,
+    access.accountId,
+  );
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   if (result.kind !== 'ready')

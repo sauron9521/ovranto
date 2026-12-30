@@ -26,7 +26,7 @@ export default async function IssuedSharesPage({
   const access = await verifyTrainerAccess(cookie);
   if (access.kind !== 'allowed') return <WorkspaceAccessNotice kind={access.kind} t={t} />;
   const page = parseTrainerClientsPage((await searchParams).page);
-  const result = await loadIssuedTemplateShares(cookie, page);
+  const result = await loadIssuedTemplateShares(cookie, page, undefined, fetch, access.accountId);
   if (result.kind === 'unauthenticated' || result.kind === 'forbidden')
     return <WorkspaceAccessNotice kind={result.kind} t={t} />;
   return (

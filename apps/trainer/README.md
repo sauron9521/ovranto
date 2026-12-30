@@ -562,6 +562,18 @@ eligibility again within the locked transaction.
 
 ## Template sharing recipient integrity (#304, #366)
 
+The protected new/existing template editor, lifecycle route, share chooser
+and issued-share journal reuse the fresh same-cookie capability account UUID.
+Modern API renders require no additional account GET. Without the capability
+header, an independent uncached identity read must succeed before any template,
+folder, recipient or receipt read; only an explicit missing versioned identity
+route permits the legacy fallback. A malformed account header or identity
+denial never triggers a resource read. Later resource denials still suppress
+the affected protected view. No cross-render cache is introduced.
+Template/folder projections do not include an owner UUID: Nest's scoped
+authorization remains the authority for these resources. The independent
+account check identifies the current editor or sender, not the resource owner.
+
 The protected template-share chooser checks the current account independently
 of its recipient list, and the ACTIVE relationship must name that verified
 trainer both at the relationship level and in the nested trainer projection.
