@@ -9,6 +9,10 @@ Apply the owner-approved [Naming & Terminology Strategy N01–N10](docs/architec
 - Keep public routes, generated contracts, applied migrations, persisted identifiers, production resource names, secrets and user data stable unless a separately authorized compatibility plan applies.
 - Reuse existing issues and tooling. Record evidence, limitations, and exceptions; no closure, release or Beta approval without the applicable acceptance evidence. English-first technical artifacts; owner communication may be Ukrainian.
 
+## NestJS Agent Skills (OVRANTO)
+
+For API work, load only the relevant adapted [NestJS skills](docs/development/nestjs-agent-skills.md) from `.agents/skills/` when the agent supports skill discovery; otherwise read the applicable `SKILL.md` explicitly. The local adaptations and repository rules take precedence over upstream examples. Verify installed versions and existing contracts. Do not install packages, change ORM/adapter/auth policy, connect telemetry, alter quotas or perform infrastructure/deployment changes solely because an upstream reference recommends them.
+
 ## Single-agent GitHub Flow (owner-approved)
 
 GitHub main, Issues and PRs are the coordination source of truth. Use one primary
