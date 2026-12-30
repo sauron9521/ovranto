@@ -347,7 +347,7 @@ export function TrainerDraftExercises({
                   size="sm"
                   variant="outline"
                   disabled={blocked || results.page === 1}
-                  onClick={() => search(results.page - 1)}
+                  onClick={() => search(Math.max(1, Math.min(results.page - 1, results.pages)))}
                 >
                   {t.previousPage}
                 </Button>

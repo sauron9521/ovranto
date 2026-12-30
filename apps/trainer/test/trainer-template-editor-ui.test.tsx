@@ -155,6 +155,43 @@ describe('Template editor user workflow', () => {
     expect(screen.queryByRole('button', { name: 'Add set' })).toBeNull();
     expect(screen.getByText('Archived template — read only.')).toBeTruthy();
   });
+  it.each([0, 2])(
+    'recovers an exercise search from stale page four (%i pages remain)',
+    async (pages) => {
+      const search = vi.mocked(searchTrainerExercises);
+      for (let page = 1; page <= 3; page++)
+        search.mockResolvedValueOnce({
+          items: [{ id: exerciseId, name: 'Bench press' }],
+          pages: 4,
+        });
+      mount(null);
+      fireEvent.change(screen.getByLabelText('Search the exercise catalog'), {
+        target: { value: 'Bench' },
+      });
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Find exercises' })),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      search.mockResolvedValueOnce({ items: [], pages });
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      expect(await screen.findByText('No available exercises on this page.')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+      expect(search).toHaveBeenCalledTimes(4);
+      search.mockResolvedValueOnce({
+        items: pages ? [{ id: exerciseId, name: 'Bench press' }] : [],
+        pages,
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      await screen.findByText(pages ? 'Bench press' : 'No available exercises on this page.');
+      expect(search).toHaveBeenLastCalledWith('Bench', pages || 1, id, expect.any(AbortSignal));
+      expect(search).toHaveBeenCalledTimes(5);
+      if (!pages) expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+      expect(writeTemplateContent).not.toHaveBeenCalled();
+    },
+  );
   it('adds a selected catalog exercise without persisting a workout or template', async () => {
     vi.mocked(searchTrainerExercises).mockResolvedValueOnce({
       items: [{ id: exerciseId, name: 'Bench press' }],

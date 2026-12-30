@@ -10,6 +10,7 @@ import {
 } from '../src/features/training-programs/lib/read-import-templates';
 import { fieldsForSet } from '../src/shared/lib/program-draft-set';
 import type { TemplateSnapshot } from '../src/shared/lib/template-editor';
+import { templatePageSize } from '../src/shared/lib/template-library';
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
 vi.mock('../src/features/training-programs/lib/read-import-templates', async (original) => ({
@@ -122,6 +123,66 @@ describe('Program template picker', () => {
     expect(screen.queryByRole('button', { name: 'Add to draft' })).toBeNull();
     expect(readImportTemplates).toHaveBeenLastCalledWith(folderId, 1, expect.any(AbortSignal));
   });
+  it.each([0, 2])(
+    'recovers a shrinking folder from page four to its last reachable page (%i)',
+    async (pages) => {
+      const list = vi.mocked(readImportTemplates);
+      const folderSummary = { ...summary, folderId };
+      const total = 3 * templatePageSize + 1;
+      list.mockResolvedValueOnce({ data: [summary], total: 1, totalPages: 1 });
+      for (let page = 1; page <= 3; page++) {
+        const data = Array.from({ length: templatePageSize }, (_, index) => ({
+          ...folderSummary,
+          id: '123e4567-e89b-42d3-a456-' + String(page * 100 + index).padStart(12, '0'),
+          title: `Template ${page}-${index}`,
+        }));
+        if (page === 3) data[0] = folderSummary;
+        list.mockResolvedValueOnce({ data, total, totalPages: 4 });
+      }
+      vi.mocked(readImportTemplate).mockResolvedValueOnce({
+        snapshot: { ...snapshot, summary: folderSummary },
+        names,
+      });
+      render(
+        <TrainerTemplateImport
+          trainerId={trainerId}
+          slots={[2]}
+          disabled={false}
+          onImport={onImport}
+        />,
+      );
+      await open();
+      await act(async () =>
+        fireEvent.change(screen.getByLabelText('Folders'), { target: { value: folderId } }),
+      );
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+      await choose();
+      expect(screen.getByRole('button', { name: 'Add to draft' })).toBeTruthy();
+      list.mockResolvedValueOnce({
+        data: [],
+        total: pages ? templatePageSize + 1 : 0,
+        totalPages: pages,
+      });
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Next' })));
+      expect(screen.getByText('No items on this page. Return to a previous page.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Add to draft' })).toBeNull();
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+      expect(list).toHaveBeenCalledTimes(5);
+      list.mockResolvedValueOnce({
+        data: pages ? [folderSummary] : [],
+        total: pages ? templatePageSize + 1 : 0,
+        totalPages: pages,
+      });
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Previous' })));
+      expect(list).toHaveBeenLastCalledWith(folderId, pages || 1, expect.any(AbortSignal));
+      expect(list).toHaveBeenCalledTimes(6);
+      expect(onImport).not.toHaveBeenCalled();
+      if (!pages) expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+    },
+  );
   it('hides loaded choices after an authorization failure', async () => {
     vi.mocked(readImportTemplate).mockRejectedValueOnce(new TemplateImportReadError('access'));
     render(

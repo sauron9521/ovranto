@@ -5,7 +5,11 @@ import { Button } from '@ovranto/ui-web';
 import { useLocale } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { getTrainerCopy } from '@/shared/i18n/copy';
-import type { TemplateFolder, TemplateSummary } from '@/shared/lib/template-library';
+import {
+  previousTemplatePage,
+  type TemplateFolder,
+  type TemplateSummary,
+} from '@/shared/lib/template-library';
 import {
   readImportFolders,
   readImportTemplates,
@@ -191,7 +195,9 @@ export function TrainerTemplateImport({
                     ))}
                   </select>
                 </label>
-                {!loading && rows.length === 0 && <p>{t.templateListEmpty}</p>}
+                {!loading && rows.length === 0 && (
+                  <p>{page > 1 ? t.templatePageEmpty : t.templateListEmpty}</p>
+                )}
                 <ul className="space-y-2">
                   {rows.map((row) => (
                     <li key={row.id}>
@@ -208,24 +214,26 @@ export function TrainerTemplateImport({
                     </li>
                   ))}
                 </ul>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={page <= 1}
-                    onClick={() => void list(folderId, page - 1)}
-                  >
-                    {t.previousPage}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={page >= pages}
-                    onClick={() => void list(folderId, page + 1)}
-                  >
-                    {t.nextPage}
-                  </Button>
-                </div>
+                {!loading && (page > 1 || page < pages) && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={page <= 1}
+                      onClick={() => void list(folderId, previousTemplatePage(page, pages))}
+                    >
+                      {t.previousPage}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={page >= pages}
+                      onClick={() => void list(folderId, page + 1)}
+                    >
+                      {t.nextPage}
+                    </Button>
+                  </div>
+                )}
                 {preview && (
                   <div className="space-y-2 rounded-lg border p-3">
                     <p className="text-xs text-muted-foreground">{t.programTemplateReview}</p>

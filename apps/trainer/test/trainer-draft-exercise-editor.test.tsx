@@ -103,6 +103,43 @@ describe('Trainer draft exercise editor lifecycle', () => {
     expect(screen.queryByText('Stale squat')).toBeNull();
   });
 
+  it.each([0, 2])(
+    'recovers a draft exercise search from stale page four (%i pages remain)',
+    async (pages) => {
+      const search = vi.mocked(searchTrainerExercises);
+      for (let page = 1; page <= 3; page++)
+        search.mockResolvedValueOnce({ items: [{ id: uuid(7), name: 'Squat' }], pages: 4 });
+      mount();
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search the exercise catalog' }), {
+        target: { value: 'squat' },
+      });
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Find exercises' })),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      search.mockResolvedValueOnce({ items: [], pages });
+      fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+      expect(await screen.findByText('No available exercises on this page.')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+      expect(search).toHaveBeenCalledTimes(4);
+      search.mockResolvedValueOnce({ items: pages ? [{ id: uuid(7), name: 'Squat' }] : [], pages });
+      fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      await screen.findByText(pages ? 'Squat' : 'No available exercises on this page.');
+      expect(search).toHaveBeenLastCalledWith(
+        'squat',
+        pages || 1,
+        uuid(6),
+        expect.any(AbortSignal),
+      );
+      expect(search).toHaveBeenCalledTimes(5);
+      if (!pages) expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+      expect(writeTrainerDraftContent).not.toHaveBeenCalled();
+      expect(writeTrainerDraftExercise).not.toHaveBeenCalled();
+    },
+  );
   it('stages notes without a write and preserves local values after an uncertain save', async () => {
     vi.mocked(writeTrainerDraftContent).mockResolvedValueOnce({ kind: 'uncertain' });
     mount();
