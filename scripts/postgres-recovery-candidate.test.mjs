@@ -54,6 +54,15 @@ test('runtime image replaces vulnerable UID helper and fixtures remain isolated'
   assert.match(dockerfile, /^FROM postgres:17-alpine@sha256:[a-f0-9]{64}$/m);
   assert.match(dockerfile, /pgbackrest=2\.58\.0-r0/);
   assert.match(dockerfile, /apk upgrade --no-cache/);
+  const packageInstall = dockerfile.split('apk add --no-cache')[1].split('&& for script')[0];
+  for (const floor of [
+    'krb5-libs>=1.22.5-r0',
+    'busybox>=1.37.0-r35',
+    'busybox-binsh>=1.37.0-r35',
+    'ssl_client>=1.37.0-r35',
+  ]) {
+    assert.ok(packageInstall.includes("'" + floor + "'"), floor);
+  }
   assert.match(dockerfile, /su-exec=0\.3-r0/);
   assert.match(dockerfile, /rm \/usr\/local\/bin\/gosu/);
   assert.match(dockerfile, /docker-ensure-initdb\.sh/);

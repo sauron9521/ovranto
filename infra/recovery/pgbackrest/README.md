@@ -438,3 +438,36 @@ complete evidence references nor synthetic acceptance authorize cutover.
 See the [B2 backup and WAL archive contract](b2-backup-plan.md) for
 inactive repository policy, admission evidence, archive health and
 independent restore gates. No backup, archive or timer is activated.
+
+### 2026-12-30 — fresh candidate security refresh (not admitted)
+
+A fresh VERIFY_ONLY run 52821592246 failed the Critical scan gate on
+the previously admitted image (diagnostic artifact 18268254904).
+CVE-2026-155441 affected `krb5-libs` 1.22.3-r0; the scan also reported
+High findings for outdated Kerberos and BusyBox packages. The signed
+Alpine 3.24 package indexes checked on 2026-12-30 provide
+`krb5-libs` 1.22.5-r0 and BusyBox, busybox-binsh and ssl_client
+1.37.0-r35. Keep the existing digest, PostgreSQL 17.12 and pgBackRest
+2.58.0, but require these fixed package versions or newer within the
+same signed distribution repositories. This avoids an unrelated Alpine
+major/minor or pgBackRest upgrade and preserves the previous receipts.
+The manual candidate workflow runs on a fresh GitHub-hosted runner;
+its security gate and attestation conditions are unchanged.
+
+An isolated local no-cache build verified the exact package versions
+and passed the encrypted backup, WAL outage / named PITR and entrypoint
+restart rehearsals. Grype 0.110.0 scanned its local image archive with
+zero Critical, six High, seven Medium, one Low and zero ignored matches
+(report SHA-256 `45d9ff4019a5055795f24127423a3741390552fe900b34525936de7af5b6fd41`).
+These results are diagnostic, not signed candidate evidence. The six
+High matches are CVE-2026-157324 (three BusyBox packages),
+CVE-2026-120664 (two OpenSSL packages) and CVE-2026-59850 (libssh2).
+The local scanner returned no fixed version for those six matches.
+They remain subject to fresh review; do not transfer the previous
+image-specific libssh2 VEX disposition.
+After reviewed merge and green exact-main CI, a separately confirmed
+candidate build must pass both recovery rehearsals and the unchanged
+Critical scan gate. New signed admission, a fresh High/Critical review
+and a distinct publication decision are required before live-copy
+acceptance. Historical admission and publication records are unchanged;
+the old image is not currently security-accepted for transition.
