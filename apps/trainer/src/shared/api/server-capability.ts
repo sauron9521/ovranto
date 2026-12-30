@@ -3,7 +3,7 @@ import { readCompatibleFetchRoute } from '@ovranto/api-client';
 import { getTrainerApiOrigin, readConfiguredApiOrigin } from './upstream.mjs';
 
 export type TrainerAccess =
-  | { kind: 'allowed' }
+  | { kind: 'allowed'; accountId?: string }
   | { kind: 'unauthenticated' }
   | { kind: 'forbidden' }
   | { kind: 'unavailable' };
@@ -57,7 +57,13 @@ export async function verifyTrainerAccess(
     if (!isCapabilities(capabilities)) return { kind: 'unavailable' };
     if (capabilities.admin || !capabilities.trainer) return { kind: 'forbidden' };
 
-    return { kind: 'allowed' };
+    // Newer APIs bind the fresh grants to the authenticated account. Older
+    // servers omit this header; callers needing identity must then read /me.
+    const accountId = response.headers.get('x-ovranto-account-id');
+    if (accountId === null) return { kind: 'allowed' };
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId))
+      return { kind: 'unavailable' };
+    return { kind: 'allowed', accountId };
   } catch {
     // Fail closed for untrusted responses, redirects, timeouts or API outages.
     // Never expose the cookie value or upstream errors in the client response.

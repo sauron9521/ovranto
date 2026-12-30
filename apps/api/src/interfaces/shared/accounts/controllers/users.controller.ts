@@ -8,12 +8,14 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Res,
   Delete,
   UploadedFile,
   UseInterceptors,
   Version,
   VERSION_NEUTRAL,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
@@ -125,6 +127,12 @@ export class UsersController {
   @RateLimit('read')
   @ApiOkResponse({
     description: 'Current database-derived account capabilities; does not authorize admin actions.',
+    headers: {
+      'X-OVRANTO-Account-Id': {
+        description: 'Authenticated account UUID, for binding same-request server-side reads.',
+        schema: { type: 'string', format: 'uuid' },
+      },
+    },
     schema: {
       type: 'object',
       required: ['athlete', 'trainer', 'admin'],
@@ -136,9 +144,16 @@ export class UsersController {
       },
     },
   })
-  async myCapabilities(@CurrentUser('id') authenticatedId: string) {
+  async myCapabilities(
+    @CurrentUser('id') authenticatedId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const ownerId = await authorizeAccountOwner(this.authorization, authenticatedId);
-    return this.usersService.getAccountCapabilities(ownerId);
+    const grants = await this.usersService.getAccountCapabilities(ownerId);
+    // Same authenticated, freshly checked account, without adding profile fields
+    // to the established capabilities JSON contract.
+    response.setHeader('X-OVRANTO-Account-Id', ownerId);
+    return grants;
   }
 
   @AuthorizeAfterValidation('ordinary-owner')

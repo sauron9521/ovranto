@@ -124,22 +124,30 @@ export async function loadTrainerClientProgress(
 }
 
 /**
- * Client detail SSR has no other independently verified account read. Require
- * one fresh same-cookie identity before loading the scoped projection, and
- * reject any disagreement before the page can load assignments or render it.
+ * Require one fresh same-cookie identity before loading the scoped projection.
+ * The optional identity must come only from the current server-side capability
+ * check for this cookie; legacy APIs require a separate /me read.
+ * Never use a resource owner, browser input or previous render as that identity.
  */
 export async function loadVerifiedTrainerClientProgress(
   cookieHeader: string,
   relationId: string,
   configuredOrigin?: string,
   send: typeof fetch = fetch,
+  verifiedAccountId?: string,
 ): Promise<TrainerClientProgressResult> {
   if (!cookieHeader) return { kind: 'unauthenticated' };
   if (!RELATION_ID_RE.test(relationId)) return { kind: 'not_found' };
 
   try {
-    const api = createTrainerServerApiClient(cookieHeader, configuredOrigin, send);
-    const account = await readTrainerAccount(api);
+    if (verifiedAccountId !== undefined && !RELATION_ID_RE.test(verifiedAccountId))
+      return { kind: 'unavailable' };
+    const account =
+      verifiedAccountId === undefined
+        ? await readTrainerAccount(
+            createTrainerServerApiClient(cookieHeader, configuredOrigin, send),
+          )
+        : { kind: 'ready' as const, id: verifiedAccountId };
     if (account.kind !== 'ready') return account;
 
     const progress = await loadTrainerClientProgress(

@@ -82,7 +82,13 @@ export default async function TrainerClientProgressPage({
   }
 
   const { relationId } = await params;
-  const result = await loadVerifiedTrainerClientProgress(cookieHeader, relationId);
+  const result = await loadVerifiedTrainerClientProgress(
+    cookieHeader,
+    relationId,
+    undefined,
+    fetch,
+    access.accountId,
+  );
 
   if (result.kind !== 'ready') {
     return <AccessNotice kind={result.kind} t={t} />;

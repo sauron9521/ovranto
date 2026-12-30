@@ -2618,6 +2618,15 @@
         "responses": {
           "200": {
             "description": "Current database-derived account capabilities; does not authorize admin actions.",
+            "headers": {
+              "X-OVRANTO-Account-Id": {
+                "description": "Authenticated account UUID, for binding same-request server-side reads.",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2658,6 +2667,15 @@
         "responses": {
           "200": {
             "description": "Current database-derived account capabilities; does not authorize admin actions.",
+            "headers": {
+              "X-OVRANTO-Account-Id": {
+                "description": "Authenticated account UUID, for binding same-request server-side reads.",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

@@ -245,6 +245,29 @@ describe('Trainer client detail independent identity fence', () => {
     ]);
   });
 
+  it('uses the same-render capability identity without another /me request', async () => {
+    const { calls, send } = detailFixture();
+    expect(
+      await loadVerifiedTrainerClientProgress(cookie, id, origin, send, trainerId.toUpperCase()),
+    ).toMatchObject({ kind: 'ready', trainerId });
+    expect(calls).toEqual([
+      '/v1/trainer-dashboard/clients/' + id + '/progress',
+      '/v1/trainer-athletes/' + id,
+    ]);
+  });
+
+  it('rejects a foreign or malformed capability identity without a /me fallback', async () => {
+    const { calls, send } = detailFixture();
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send, foreignId)).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toHaveLength(2);
+    expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send, 'invalid')).toEqual({
+      kind: 'unavailable',
+    });
+    expect(calls).toHaveLength(2);
+  });
+
   it('hides a self-consistent collaboration returned for a different trainer', async () => {
     const { calls, send } = detailFixture({ id: foreignId });
     expect(await loadVerifiedTrainerClientProgress(cookie, id, origin, send)).toEqual({

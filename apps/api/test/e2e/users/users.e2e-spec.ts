@@ -321,6 +321,7 @@ describe.each([
   it('reads fresh grants from the current actor, not a stale session role', async () => {
     const anonymous = await request(app.getHttpServer()).get('/users/me/capabilities');
     expect(anonymous.status).toBe(401);
+    expect(anonymous.headers['x-ovranto-account-id']).toBeUndefined();
 
     const own = () =>
       request(app.getHttpServer()).get('/users/me/capabilities').set('Cookie', athleteCookie);
@@ -328,12 +329,21 @@ describe.each([
     const initial = await own();
     expect(initial.status).toBe(200);
     expect(initial.headers['cache-control']).toBe('no-store');
+    expect(initial.headers['x-ovranto-account-id']).toBe(athleteId);
     expect(initial.body).toEqual({ athlete: true, trainer: false, admin: false });
+    const versioned = await request(app.getHttpServer())
+      .get('/v1/users/me/capabilities')
+      .set('Cookie', athleteCookie)
+      .set('X-OVRANTO-Account-Id', otherId)
+      .expect(200);
+    expect(versioned.headers['x-ovranto-account-id']).toBe(athleteId);
+    expect(versioned.body).toEqual(initial.body);
 
     const legacy = await request(app.getHttpServer())
       .get('/users/me/capabilities')
       .set('Cookie', otherCookie);
     expect(legacy.status).toBe(200);
+    expect(legacy.headers['x-ovranto-account-id']).toBe(otherId);
     expect(legacy.body).toEqual({ athlete: true, trainer: true, admin: false });
 
     const admin = await request(app.getHttpServer())

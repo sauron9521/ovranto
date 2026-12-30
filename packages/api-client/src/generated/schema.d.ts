@@ -4832,6 +4832,8 @@ export interface operations {
       /** @description Current database-derived account capabilities; does not authorize admin actions. */
       200: {
         headers: {
+          /** @description Authenticated account UUID, for binding same-request server-side reads. */
+          'X-OVRANTO-Account-Id'?: string;
           [name: string]: unknown;
         };
         content: {
@@ -4856,6 +4858,8 @@ export interface operations {
       /** @description Current database-derived account capabilities; does not authorize admin actions. */
       200: {
         headers: {
+          /** @description Authenticated account UUID, for binding same-request server-side reads. */
+          'X-OVRANTO-Account-Id'?: string;
           [name: string]: unknown;
         };
         content: {
