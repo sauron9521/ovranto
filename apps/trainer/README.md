@@ -560,6 +560,18 @@ eligibility again within the locked transaction.
   another tab can initiate a separate request; the API's partial unique index
   prevents two ACTIVE assignments of the same version to the same athlete.
 
+## Template pagination recovery (#302, #304)
+
+The template library, archived folders, recipient chooser and issued-share
+journal keep navigation within validated pagination metadata. When a saved
+URL is no longer reachable, Previous links jump directly to the last
+available page (or page one if empty); no automatic retry, redirect or write.
+Each library axis preserves the other axis, selected folder and status filters.
+Recipient page changes discard stale selection IDs, keeping the reviewed
+template fixed. Nonempty collections with an empty page show a localized
+page-empty message instead of implying that the whole collection is empty.
+No empty pagination landmark is rendered on a single-page result.
+
 ## Template sharing recipient integrity (#304, #366)
 
 The protected new/existing template editor, lifecycle route, share chooser

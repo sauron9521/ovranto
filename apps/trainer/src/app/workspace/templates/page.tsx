@@ -7,7 +7,11 @@ import { getLocale } from 'next-intl/server';
 import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadTrainerTemplateLibrary } from '@/shared/api/trainer-template-library';
 import { getTrainerCopy } from '@/shared/i18n/copy';
-import { libraryHref, parseLibraryQuery } from '@/shared/lib/template-library';
+import {
+  libraryHref,
+  parseLibraryQuery,
+  previousTemplatePage,
+} from '@/shared/lib/template-library';
 import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
 import { WorkspaceAccessNotice } from '@/shared/ui/workspace-access-notice';
 import { TemplateFolderManager } from '@/features/workout-templates';
@@ -157,14 +161,20 @@ export default async function TrainerTemplatesPage({
             </ul>
           ) : (
             <p className="rounded-xl border border-dashed border-border p-5 text-muted-foreground">
-              {t.templateListEmpty}
+              {result.templates.total > 0 ? t.templatePageEmpty : t.templateListEmpty}
             </p>
           )}
           {(query.page > 1 || query.page < result.templates.totalPages) && (
             <nav aria-label={t.programLibraryPagination} className="flex flex-wrap gap-3">
               {query.page > 1 && (
                 <Button asChild variant="outline" size="touch">
-                  <Link prefetch={false} href={libraryHref({ ...query, page: query.page - 1 })}>
+                  <Link
+                    prefetch={false}
+                    href={libraryHref({
+                      ...query,
+                      page: previousTemplatePage(query.page, result.templates.totalPages),
+                    })}
+                  >
                     {t.previousPage}
                   </Link>
                 </Button>

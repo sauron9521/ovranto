@@ -104,6 +104,20 @@ test('Trainer grants and revokes a reviewed template share', async ({ page }) =>
     expect(created.status()).toBe(201);
     const source = await created.json();
     const sharePath = library + '/' + source.template.id + '/share';
+    await page.goto(sharePath + '?page=10000&relationId=' + relation);
+    await expect(
+      main.getByText('No clients on this page. Return to a previous page.'),
+    ).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Share template' })).toHaveCount(0);
+    const previousClient = main
+      .getByRole('navigation', { name: 'Active clients' })
+      .getByRole('link', { name: 'Previous' });
+    await expect(previousClient).toHaveAttribute('href', new URL(sharePath).pathname + '?page=1');
+    await previousClient.click();
+    await expect(page).toHaveURL(sharePath + '?page=1');
+    await expect(main.getByText(athleteEmail, { exact: true })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Share template' })).toHaveCount(0);
+
     await page.goto(sharePath + '?relationId=' + foreignRelation);
     await expect(main.getByText('The selected client is unavailable on this page.')).toBeVisible();
     await expect(main.getByRole('button', { name: 'Share template' })).toHaveCount(0);
@@ -123,7 +137,15 @@ test('Trainer grants and revokes a reviewed template share', async ({ page }) =>
     await main.getByRole('button', { name: 'Share template' }).click();
     await expect(main.getByRole('status')).toHaveText('Share granted.');
     expect(writes).toEqual(['POST']);
-    await page.goto(library + '/shares');
+    await page.goto(library + '/shares?page=10000');
+    await expect(main.getByText('No items on this page. Return to a previous page.')).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Revoke share' })).toHaveCount(0);
+    const previousReceipt = main
+      .getByRole('navigation', { name: 'Issued shares' })
+      .getByRole('link', { name: 'Previous' });
+    await expect(previousReceipt).toHaveAttribute('href', '/workspace/templates/shares?page=1');
+    await previousReceipt.click();
+    await expect(page).toHaveURL(library + '/shares?page=1');
     await expect(main.getByRole('heading', { name: 'Not revoked' })).toBeVisible();
     await expect(main.getByText(source.revision, { exact: true })).toBeVisible();
     await main.getByRole('button', { name: 'Revoke share' }).click();
