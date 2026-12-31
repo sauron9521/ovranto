@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useProgramAssignments } from '@/features/programs/model/program-assignments-query';
 import { useTrainerAthletes } from '@/features/trainer-athletes/model/trainer-athletes-query';
+import {
+  useWorkoutCalendarQuery,
+  calendarQueryKey,
+} from '@/features/workouts/model/workout-calendar-query';
+import { useWorkoutDetailsQuery } from '@/features/workouts/model/workout-details-query';
 import { useWorkoutsQuery } from '@/features/workouts/model/workouts-query';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { useWorkoutSummary } from '@/features/progress/model/workout-summary-query';
@@ -16,9 +21,11 @@ vi.mock('@/features/auth', () => ({
     account: { id: 'account' },
     capabilities: { athlete: true, trainer: true, admin: false },
     getApi: () => ({ GET: get }),
+    getScopedApi: () => ({ GET: get }),
     signOut,
   }),
 }));
+vi.mock('expo-router', () => ({ useFocusEffect: vi.fn() }));
 vi.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   digestStringAsync: vi.fn(),
@@ -101,6 +108,8 @@ it('evicts cached sibling workout filters and retains denial across failed refre
   const siblingKey = [...scope, 'PLANNED'];
   const otherOwnerKey = [...accountQueryKeys.workouts('other'), 'PLANNED'];
   const cached = { pages: [page], pageParams: [1] };
+  const calendarKey = calendarQueryKey('account', { year: 2026, month: 11 });
+  client.setQueryData(calendarKey, []);
   client.setQueryData(siblingKey, cached);
   client.setQueryData(otherOwnerKey, cached);
   get.mockResolvedValueOnce({ response: { status: 200 }, data: page });
@@ -112,6 +121,7 @@ it('evicts cached sibling workout filters and retains denial across failed refre
   });
   await waitFor(() => expect(view.result.current.error).toBeInstanceOf(MobileAccessDeniedError));
   expect(client.getQueryData(siblingKey)).toBeUndefined();
+  expect(client.getQueryData(calendarKey)).toBeUndefined();
   expect(client.getQueryData(otherOwnerKey)).toEqual(cached);
   await view.unmount();
 
@@ -217,3 +227,106 @@ it.each([
     client.clear();
   },
 );
+
+it('calendar denial resets list and other periods, preserving detail and other account cache', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false, gcTime: Infinity } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const period = { year: 2026, month: 11 };
+  const sibling = calendarQueryKey('account', { year: 2026, month: 10 });
+  const list = [...accountQueryKeys.workouts('account'), 'ALL'];
+  const other = calendarQueryKey('other', period);
+  const detail = accountQueryKeys.workoutDetail('account', 'workout');
+  const marker = accountQueryKeys.me('account');
+  client.setQueryData(marker, { id: 'account' });
+  for (const key of [sibling, list, other, detail]) client.setQueryData(key, []);
+  get.mockResolvedValueOnce({
+    response: { status: 200 },
+    data: { data: [], meta: { total: 0, totalPages: 0, skip: 0, take: 100 } },
+  });
+  const view = await renderHook(() => useWorkoutCalendarQuery(period), { wrapper });
+  await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+  get.mockResolvedValueOnce({ response: { status: 403 } });
+  await act(async () => {
+    await view.result.current.refetch();
+  });
+  await waitFor(() => expect(view.result.current.error).toBeInstanceOf(MobileAccessDeniedError));
+  expect(client.getQueryData(sibling)).toBeUndefined();
+  expect(client.getQueryData(list)).toBeUndefined();
+  expect(client.getQueryData(other)).toEqual([]);
+  expect(client.getQueryData(detail)).toEqual([]);
+  await view.unmount();
+  client.clear();
+});
+
+it('workout detail denial survives failed refresh without incrementing canonical read proof', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false, gcTime: Infinity } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  client.setQueryData(accountQueryKeys.me('account'), { id: 'account' });
+  const data = {
+    id: 'workout',
+    athleteId: 'account',
+    title: 'Private',
+    status: 'PLANNED',
+    exercises: [],
+  };
+  get.mockResolvedValueOnce({ response: { status: 200 }, data });
+  const view = await renderHook(() => useWorkoutDetailsQuery('workout'), { wrapper });
+  await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+  expect(view.result.current.canonicalReadVersion).toBe(1);
+  get.mockResolvedValueOnce({ response: { status: 403 } });
+  await act(async () => {
+    await view.result.current.refetch();
+  });
+  await waitFor(() => expect(view.result.current.error).toBeInstanceOf(MobileAccessDeniedError));
+  await view.unmount();
+  const reopened = await renderHook(() => useWorkoutDetailsQuery('workout'), { wrapper });
+  get.mockResolvedValueOnce({ response: { status: 500 } });
+  await act(async () => {
+    await reopened.result.current.refetch();
+  });
+  expect(reopened.result.current.error).toBeInstanceOf(MobileAccessDeniedError);
+  expect(reopened.result.current.canonicalReadVersion).toBe(1);
+  get.mockResolvedValueOnce({ response: { status: 200 }, data });
+  await act(async () => {
+    await reopened.result.current.refetch();
+  });
+  await waitFor(() => expect(reopened.result.current.isSuccess).toBe(true));
+  expect(reopened.result.current.canonicalReadVersion).toBe(2);
+  await reopened.unmount();
+  client.clear();
+});
+
+it('ignores a stale calendar 401 after same-account session replacement', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false, gcTime: Infinity } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const marker = accountQueryKeys.me('account');
+  const sibling = [...accountQueryKeys.workouts('account'), 'ALL'];
+  client.setQueryData(marker, { id: 'account' });
+  get.mockImplementationOnce(async () => {
+    client.removeQueries({ queryKey: marker, exact: true });
+    client.setQueryData(marker, { id: 'account' });
+    client.setQueryData(sibling, []);
+    return { response: { status: 401 } };
+  });
+  const view = await renderHook(() => useWorkoutCalendarQuery({ year: 2026, month: 11 }), {
+    wrapper,
+  });
+  await waitFor(() => expect(view.result.current.error).toMatchObject({ reason: 'scopeChanged' }));
+  expect(signOut).not.toHaveBeenCalled();
+  expect(client.getQueryData(sibling)).toEqual([]);
+  expect(get).toHaveBeenCalledOnce();
+  await view.unmount();
+  client.clear();
+});

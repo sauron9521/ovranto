@@ -54,7 +54,11 @@ describe('versioned mobile workout details', () => {
   it.each([200, 404])('counts a successful canonical read exactly once (%i)', async (status) => {
     const { signal } = new AbortController();
     const options = { params: { path: { id } }, signal };
-    if (status === 404) get.mockResolvedValueOnce({ response: { status } });
+    if (status === 404)
+      get.mockResolvedValueOnce({
+        response: { status },
+        error: { message: 'Cannot GET /v1/workouts/' + id },
+      });
     get.mockResolvedValueOnce({ response: { status: 200 }, data });
     await expect(read(signal)).resolves.toEqual(data);
     expect(get.mock.calls).toEqual(
@@ -67,7 +71,7 @@ describe('versioned mobile workout details', () => {
     );
     expect(client.getQueryData(readKey)).toBe(6);
   });
-  it.each([401, 403, 429, 503])(
+  it.each([401, 403, 404, 429, 503])(
     'preserves HTTP %i without a fallback or read proof',
     async (status) => {
       get.mockResolvedValueOnce({ response: { status } });

@@ -12,10 +12,12 @@ import { isWorkoutDetailFor, type WorkoutDetails } from './workout-detail-respon
 
 import { useAuth } from '@/features/auth';
 import {
+  isMissingMobileReadRoute,
   isSessionExpired,
   mobileReadError,
   MobileSessionExpiredError,
   shouldRetryMobileRead,
+  retainPrivateReadDenial,
 } from '@/shared/api/api-error-policy';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { reconcileWorkoutOnFocus } from './workout-reconciliation';
@@ -42,53 +44,55 @@ export function useWorkoutDetailsQuery(workoutId: string) {
     }, [queryClient, account?.id, workoutId]),
   );
 
+  const queryKey = accountQueryKeys.workoutDetail(account?.id ?? 'signed-out', workoutId);
   const query = useQuery({
-    queryKey: accountQueryKeys.workoutDetail(account?.id ?? 'signed-out', workoutId),
+    queryKey,
     enabled: Boolean(account && workoutId),
-    queryFn: async ({ signal }) => {
-      const markerKey = accountQueryKeys.me(account?.id ?? 'signed-out');
-      const marker = queryClient.getQueryCache().find({ queryKey: markerKey, exact: true });
-      const current = () =>
-        !signal.aborted &&
-        Boolean(account && marker && queryClient.getQueryData(markerKey)) &&
-        queryClient.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker;
-      const assertCurrent = () => {
-        if (!current()) {
-          const error = new Error('Workout detail session changed');
-          error.name = 'AbortError';
-          throw error;
-        }
-      };
-      assertCurrent();
-      const api = getScopedApi(current);
-      if (!api) throw new Error('Не налаштовано адресу API.');
-      const options = { params: { path: { id: workoutId } }, signal };
-      let response = await api.GET('/v1/workouts/{id}', options);
-      assertCurrent();
-      if (response.response.status === 404) {
-        response = await api.GET('/workouts/{id}', options);
+    queryFn: ({ signal }) =>
+      retainPrivateReadDenial(queryClient.getQueryState(queryKey)?.error, async () => {
+        const markerKey = accountQueryKeys.me(account?.id ?? 'signed-out');
+        const marker = queryClient.getQueryCache().find({ queryKey: markerKey, exact: true });
+        const current = () =>
+          !signal.aborted &&
+          Boolean(account && marker && queryClient.getQueryData(markerKey)) &&
+          queryClient.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker;
+        const assertCurrent = () => {
+          if (!current()) {
+            const error = new Error('Workout detail session changed');
+            error.name = 'AbortError';
+            throw error;
+          }
+        };
         assertCurrent();
-      }
-      if (isSessionExpired(response.response.status)) {
-        await signOut();
-        throw new MobileSessionExpiredError('Сесію завершено.');
-      }
-      if (
-        response.response.status !== 200 ||
-        !isWorkoutDetailFor(response.data, account?.id, workoutId)
-      ) {
-        throw mobileReadError(response.response.status, 'Не вдалося завантажити тренування.');
-      }
-      // Increment only for a successful canonical GET. A mutation cache update
-      // must never satisfy the proof required after an ambiguous write.
-      if (current() && account?.id) {
-        queryClient.setQueryData<number>(
-          accountQueryKeys.workoutDetailRead(account.id, workoutId),
-          (previous) => (previous ?? 0) + 1,
-        );
-      }
-      return response.data;
-    },
+        const api = getScopedApi(current);
+        if (!api) throw new Error('Не налаштовано адресу API.');
+        const options = { params: { path: { id: workoutId } }, signal };
+        let response = await api.GET('/v1/workouts/{id}', options);
+        assertCurrent();
+        if (isMissingMobileReadRoute(response, '/v1/workouts/' + encodeURIComponent(workoutId))) {
+          response = await api.GET('/workouts/{id}', options);
+          assertCurrent();
+        }
+        if (isSessionExpired(response.response.status)) {
+          await signOut();
+          throw new MobileSessionExpiredError('Сесію завершено.');
+        }
+        if (
+          response.response.status !== 200 ||
+          !isWorkoutDetailFor(response.data, account?.id, workoutId)
+        ) {
+          throw mobileReadError(response.response.status, 'Не вдалося завантажити тренування.');
+        }
+        // Increment only for a successful canonical GET. A mutation cache update
+        // must never satisfy the proof required after an ambiguous write.
+        if (current() && account?.id) {
+          queryClient.setQueryData<number>(
+            accountQueryKeys.workoutDetailRead(account.id, workoutId),
+            (previous) => (previous ?? 0) + 1,
+          );
+        }
+        return response.data;
+      }),
     retry: shouldRetryMobileRead,
     // Always read canonical state after native background/foreground and reconnect,
     // even inside the default 30-second cache stale window. This is GET-only.

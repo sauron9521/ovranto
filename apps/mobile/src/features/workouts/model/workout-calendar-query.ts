@@ -4,9 +4,14 @@ import { z } from 'zod';
 import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
 import { accountQueryKeys } from '@/shared/api/query-client';
-import { mobileReadError, MobileSessionExpiredError } from '@/shared/api/api-error-policy';
+import {
+  isMissingMobileReadRoute,
+  mobileReadError,
+  MobileSessionExpiredError,
+} from '@/shared/api/api-error-policy';
 import type { createMobileApi } from '@/shared/api/client';
 import { calendarPeriodBounds, type CalendarPeriod } from '@ovranto/datetime';
+import { resetDeniedWorkoutSummaries } from './workout-summary-read-policy';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
@@ -81,7 +86,7 @@ export async function readWorkoutCalendar({
     };
     let result = await api.GET('/v1/workouts', options);
     checkScope();
-    if (result.response.status === 404) {
+    if (isMissingMobileReadRoute(result, '/v1/workouts')) {
       result = await api.GET('/workouts', options);
       checkScope();
     }
@@ -134,16 +139,32 @@ export function useWorkoutCalendarQuery(period: CalendarPeriod) {
   const { account, allowed, getScopedApi, signOut } = useAthleteWorkoutSession();
   const client = useQueryClient();
   const ownerId = account?.id;
+  const queryKey = calendarQueryKey(ownerId ?? 'signed-out', period);
   return useQuery({
-    queryKey: calendarQueryKey(ownerId ?? 'signed-out', period),
+    queryKey,
     enabled: Boolean(ownerId && allowed),
     queryFn: async ({ signal }) => {
+      const markerKey = accountQueryKeys.me(ownerId ?? 'signed-out');
+      const marker = client.getQueryCache().find({ queryKey: markerKey, exact: true });
       const isCurrent = () =>
-        Boolean(ownerId && !signal.aborted && client.getQueryData(accountQueryKeys.me(ownerId)));
+        Boolean(ownerId && !signal.aborted && marker && client.getQueryData(markerKey)) &&
+        client.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker;
       if (!ownerId || !allowed || !isCurrent()) throw new CalendarDataError('scopeChanged');
       const api = getScopedApi(isCurrent);
       if (!api) throw new CalendarDataError('scopeChanged');
-      return readWorkoutCalendar({ api, ownerId, period, signal, isCurrent, onExpired: signOut });
+      try {
+        return await readWorkoutCalendar({
+          api,
+          ownerId,
+          period,
+          signal,
+          isCurrent,
+          onExpired: signOut,
+        });
+      } catch (error) {
+        if (isCurrent()) resetDeniedWorkoutSummaries(client, ownerId, queryKey, error);
+        throw error;
+      }
     },
     retry: false,
     refetchOnWindowFocus: 'always',
