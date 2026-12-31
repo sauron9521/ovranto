@@ -3,7 +3,6 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth';
 import {
   isMissingMobileReadRoute,
-  isPrivateReadDenied,
   isSessionExpired,
   mobileReadError,
   MobileSessionExpiredError,
@@ -12,6 +11,7 @@ import {
 } from '@/shared/api/api-error-policy';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { nextWorkoutPage } from '../lib/workouts-pagination';
+import { resetDeniedWorkoutSummaries } from './workout-summary-read-policy';
 
 export type WorkoutFilter = 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | undefined;
 
@@ -57,18 +57,7 @@ export function useWorkoutsQuery(status?: WorkoutFilter) {
             response.response.status,
             'Не вдалося завантажити тренування.',
           );
-          if (isPrivateReadDenied(error)) {
-            // Other status filters share the same private list endpoint. Remove
-            // their cached projections before they can be reopened (active
-            // observers refetch; inactive filters stay empty until opened).
-            void client.resetQueries({
-              queryKey: scope,
-              predicate: (query) =>
-                query.queryKey.length === queryKey.length &&
-                query.queryKey[scope.length] !== queryKey[scope.length] &&
-                query.state.data !== undefined,
-            });
-          }
+          resetDeniedWorkoutSummaries(client, account?.id ?? 'signed-out', queryKey, error);
           throw error;
         }
 

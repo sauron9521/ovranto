@@ -100,8 +100,11 @@ describe('calendar bounded authenticated read', () => {
     ]);
     expect(calendarQueryKey(otherOwner, month)).not.toEqual(calendarQueryKey(ownerId, month));
   });
-  it('falls back only for a current 404 with the same page options', async () => {
-    const h = harness({ response: { status: 404 } }, page([item(1)], 1));
+  it('falls back only for an explicit missing route with the same page options', async () => {
+    const h = harness(
+      { response: { status: 404 }, error: { message: 'Cannot GET /v1/workouts' } },
+      page([item(1)], 1),
+    );
     await expect(h.run()).resolves.toEqual([item(1)]);
     expect(h.get.mock.calls).toEqual([
       ['/v1/workouts', h.get.mock.calls[0]?.[1]],
@@ -117,6 +120,11 @@ describe('calendar bounded authenticated read', () => {
     const limited = harness({ response: { status: 429 } });
     await expect(limited.run()).rejects.toThrow();
     expect(limited.get).toHaveBeenCalledOnce();
+  });
+  it('does not fall back on a hidden resource', async () => {
+    const h = harness({ response: { status: 404 } }, page([item(1)], 1));
+    await expect(h.run()).rejects.toMatchObject({ name: 'MobileReadHttpError', status: 404 });
+    expect(h.get).toHaveBeenCalledOnce();
   });
   it('supports zero results without requesting extra pages', async () => {
     const h = harness(page([], 0));
