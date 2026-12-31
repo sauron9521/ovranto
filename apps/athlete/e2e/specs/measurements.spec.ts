@@ -199,6 +199,49 @@ test('measurement history pages independently and hides private content on denia
   await expect(page.getByText('private-message')).toHaveCount(0);
 });
 
+test('measurement history returns directly to the last valid page after another session changes it', async ({
+  page,
+  baseURL,
+}) => {
+  await login(page, baseURL);
+  await mockStats(page);
+  let total = 31;
+  const reads: number[] = [];
+  await page.route(api + '?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const current = Number(params.get('page'));
+    const take = Number(params.get('limit'));
+    const skip = (current - 1) * take;
+    reads.push(current);
+    const data = Array.from({ length: Math.max(0, Math.min(take, total - skip)) }, (_, i) => ({
+      ...initial,
+      id: '00000000-0000-4000-8000-' + String(skip + i + 1).padStart(12, '0'),
+      notes: 'Reading ' + (skip + i + 1),
+    }));
+    return route.fulfill({
+      json: { data, meta: { total, totalPages: Math.ceil(total / take), skip, take } },
+    });
+  });
+  await page.goto(url);
+  const nav = page.getByRole('navigation', { name: 'History pages' });
+  for (let next = 2; next <= 3; next++) {
+    await nav.getByRole('button', { name: 'Next' }).click();
+    await expect(nav.getByText(next + ' / 4')).toBeVisible();
+  }
+  total = 1;
+  await nav.getByRole('button', { name: 'Next' }).click();
+  await expect(
+    page.getByText('No measurements on this page. Return to an earlier page.'),
+  ).toBeVisible();
+  await expect(page.getByText('No measurements yet.')).toHaveCount(0);
+  await expect(nav.getByText('4 / 1')).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await nav.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Reading 1', { exact: true })).toBeVisible();
+  await expect(nav).toHaveCount(0);
+  expect(reads.at(-1)).toBe(1);
+});
+
 test('downloads both formats from the full journal, independent of the page and trend', async ({
   page,
   baseURL,

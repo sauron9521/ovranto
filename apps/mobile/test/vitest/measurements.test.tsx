@@ -194,6 +194,56 @@ it('navigates history independently from chart metric and range', async () => {
   expect(view.getByText('Older reading')).toBeTruthy();
 });
 
+it.each([0, 1, 11])(
+  'recovers stale history directly after another session leaves %i readings',
+  async (remaining) => {
+    let total = 31;
+    const reads: number[] = [];
+    get.mockImplementation(
+      async (path: string, options: { params: { query: { page?: number; limit?: number } } }) => {
+        if (path.endsWith('/statistics')) return result(200, trend);
+        const page = options.params.query.page!;
+        const take = options.params.query.limit!;
+        const skip = (page - 1) * take;
+        reads.push(page);
+        const data = Array.from({ length: Math.max(0, Math.min(take, total - skip)) }, (_, i) => ({
+          ...row,
+          id: '00000000-0000-4000-8000-' + String(skip + i + 1).padStart(12, '0'),
+          notes: 'Reading ' + (skip + i + 1),
+        }));
+        return result(200, {
+          data,
+          meta: { skip, take, total, totalPages: Math.ceil(total / take) },
+        });
+      },
+    );
+    const view = await screen();
+    for (let next = 2; next <= 3; next++) {
+      await fireEvent.press(await view.findByRole('button', { name: 'Next' }));
+      expect(await view.findByText(next + ' / 4')).toBeTruthy();
+    }
+    total = remaining;
+    await fireEvent.press(view.getByRole('button', { name: 'Next' }));
+    expect(
+      await view.findByText('No measurements on this page. Return to an earlier page.'),
+    ).toBeTruthy();
+    expect(view.queryByText('No measurements yet.')).toBeNull();
+    expect(view.queryByText('4 / ' + Math.ceil(total / 10))).toBeNull();
+    expect(view.getByRole('button', { name: 'Next' }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(view.getByRole('button', { name: 'Previous' }));
+    const last = Math.max(1, Math.ceil(total / 10));
+    expect(
+      await view.findByText(
+        total === 0 ? 'No measurements yet.' : 'Reading ' + ((last - 1) * 10 + 1),
+      ),
+    ).toBeTruthy();
+    expect(reads.at(-1)).toBe(last);
+    expect(post).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  },
+);
+
 it('never submits invalid values and keeps valid input after rejection', async () => {
   post.mockResolvedValue(result(400));
   const view = await screen();

@@ -108,6 +108,7 @@ export function Measurements({ accountId }: { accountId: string }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const rows = history.data;
+  const stalePage = !!rows && page > Math.max(1, rows.meta.totalPages);
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6 [overflow-wrap:anywhere] sm:px-6">
       <Link
@@ -226,7 +227,7 @@ export function Measurements({ accountId }: { accountId: string }) {
         ) : (
           rows && (
             <>
-              {!rows.data.length && <p>{t('empty')}</p>}
+              {!rows.data.length && <p>{t(stalePage ? 'pageEmpty' : 'empty')}</p>}
               {rows.data.map((entry) => (
                 <article key={entry.id} className="space-y-3 rounded-xl border bg-card p-4">
                   <h3 className="font-semibold">
@@ -274,13 +275,15 @@ export function Measurements({ accountId }: { accountId: string }) {
                     size="touch"
                     variant="outline"
                     disabled={page === 1 || !!editor}
-                    onClick={() => setPage(page - 1)}
+                    onClick={() => setPage(Math.max(1, Math.min(page - 1, rows.meta.totalPages)))}
                   >
                     {t('previous')}
                   </Button>
-                  <span>
-                    {page} / {rows.meta.totalPages}
-                  </span>
+                  {!stalePage && (
+                    <span>
+                      {page} / {rows.meta.totalPages}
+                    </span>
+                  )}
                   <Button
                     size="touch"
                     variant="outline"
