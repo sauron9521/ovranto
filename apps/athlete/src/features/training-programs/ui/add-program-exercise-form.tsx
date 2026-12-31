@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
@@ -42,6 +43,7 @@ export function AddProgramExerciseForm({
   onCancel: () => void;
 }) {
   const router = useRouter();
+  const t = useTranslations('web.exerciseCatalog');
   const queryClient = useQueryClient();
   const redirecting = useRef(false);
   const [search, setSearch] = useState('');
@@ -118,6 +120,8 @@ export function AddProgramExerciseForm({
     };
   }
 
+  const stalePage = catalog.kind === 'ready' && page > Math.max(1, catalog.pages);
+
   // A failed session must never expose a cached private exercise list.
   if (unauthenticated) return null;
 
@@ -181,7 +185,9 @@ export function AddProgramExerciseForm({
       {catalog.kind === 'ready' && (
         <>
           {catalog.items.length === 0 && (
-            <p className="text-sm text-muted-foreground">Доступних вправ не знайдено.</p>
+            <p className="text-sm text-muted-foreground">
+              {stalePage ? t('pageEmpty') : 'Доступних вправ не знайдено.'}
+            </p>
           )}
           <ul className="max-h-64 space-y-2 overflow-auto" aria-label="Результати пошуку вправ">
             {catalog.items.map((exercise) => {
@@ -207,7 +213,7 @@ export function AddProgramExerciseForm({
               );
             })}
           </ul>
-          {catalog.pages > 1 && (
+          {(page > 1 || catalog.pages > 1) && (
             <nav
               aria-label="Сторінки вправ для програми"
               className="flex items-center justify-between gap-2"
@@ -216,13 +222,15 @@ export function AddProgramExerciseForm({
                 type="button"
                 variant="outline"
                 disabled={busy || page <= 1}
-                onClick={() => changePage(page - 1)}
+                onClick={() => changePage(Math.max(1, Math.min(page - 1, catalog.pages)))}
               >
                 Назад
               </Button>
-              <span className="text-sm">
-                {page} / {catalog.pages}
-              </span>
+              {!stalePage && (
+                <span className="text-sm">
+                  {page} / {Math.max(1, catalog.pages)}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"

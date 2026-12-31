@@ -24,7 +24,9 @@ when another session removes or archives items. A successful out-of-range page
 offers a direct return to the last available page (or page one for an empty
 collection), without changing the selected filter or folder. Empty-page copy
 is distinguished from an empty collection; authentication and error handling
-remain unchanged.
+remain unchanged. The exercise catalog and workout, own-template and legacy
+program exercise pickers use the same bounded back-navigation rule, retaining
+search and selections without mutating workouts or programs.
 
 ## Quality checks
 

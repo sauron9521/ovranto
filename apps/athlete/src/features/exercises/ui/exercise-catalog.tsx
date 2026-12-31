@@ -116,6 +116,8 @@ export function ExerciseCatalog({ role }: { role: 'ATHLETE' | 'TRAINER' | 'ADMIN
             pages: query.data.pages,
           };
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.pages);
+
   // Do not expose cached private results after an authentication failure.
   if (unauthenticated) return null;
 
@@ -266,8 +268,8 @@ export function ExerciseCatalog({ role }: { role: 'ATHLETE' | 'TRAINER' | 'ADMIN
 
       {state.kind === 'ready' && state.exercises.length === 0 && (
         <section className="rounded-xl border bg-card p-6">
-          <h2 className="font-semibold">{t('empty')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">{t('emptyHint')}</p>
+          <h2 className="font-semibold">{t(stalePage ? 'pageEmpty' : 'empty')}</h2>
+          {!stalePage && <p className="mt-2 text-sm text-muted-foreground">{t('emptyHint')}</p>}
         </section>
       )}
 
@@ -302,19 +304,21 @@ export function ExerciseCatalog({ role }: { role: 'ATHLETE' | 'TRAINER' | 'ADMIN
         </section>
       )}
 
-      {state.kind === 'ready' && state.pages > 1 && (
+      {state.kind === 'ready' && (page > 1 || state.pages > 1) && (
         <nav aria-label={t('pages')} className="flex items-center justify-between gap-4">
           <Button
             type="button"
             variant="outline"
             disabled={page <= 1}
-            onClick={() => changePage(page - 1)}
+            onClick={() => changePage(Math.max(1, Math.min(page - 1, state.pages)))}
           >
             {t('back')}
           </Button>
-          <span className="text-sm text-muted-foreground">
-            {t('page', { page, total: state.pages })}
-          </span>
+          {!stalePage && (
+            <span className="text-sm text-muted-foreground">
+              {t('page', { page, total: Math.max(1, state.pages) })}
+            </span>
+          )}
           <Button
             type="button"
             variant="outline"

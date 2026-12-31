@@ -1124,6 +1124,7 @@
       "found": "Found: {count}",
       "loading": "Loading exercises…",
       "retryAgain": "Try again",
+      "pageEmpty": "No exercises on this page. Return to a previous page.",
       "empty": "No exercises found",
       "emptyHint": "Change your search or clear the filters.",
       "list": "Exercise list",

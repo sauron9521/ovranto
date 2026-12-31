@@ -25,6 +25,7 @@ export function WorkoutExercisePicker({
   disabled: boolean;
 }) {
   const onAuthFailure = useAuthFailure();
+  const t = useTranslations('web.exerciseCatalog');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -76,6 +77,8 @@ export function WorkoutExercisePicker({
           }
         : { kind: 'ready', items: query.data.exercises, pages: query.data.pages };
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.pages);
+
   // Never expose cached private exercise entries after a 401.
   if (unauthenticated) return null;
 
@@ -117,7 +120,9 @@ export function WorkoutExercisePicker({
       {state.kind === 'ready' && (
         <>
           {state.items.length === 0 && (
-            <p className="text-sm text-muted-foreground">Вправ не знайдено.</p>
+            <p className="text-sm text-muted-foreground">
+              {stalePage ? t('pageEmpty') : 'Вправ не знайдено.'}
+            </p>
           )}
           <ul className="space-y-2">
             {state.items.map((exercise) => {
@@ -141,19 +146,21 @@ export function WorkoutExercisePicker({
               );
             })}
           </ul>
-          {state.pages > 1 && (
+          {(page > 1 || state.pages > 1) && (
             <nav aria-label="Сторінки каталогу" className="flex items-center justify-between">
               <Button
                 type="button"
                 variant="outline"
                 disabled={disabled || page <= 1}
-                onClick={() => updatePage(page - 1)}
+                onClick={() => updatePage(Math.max(1, Math.min(page - 1, state.pages)))}
               >
                 Назад
               </Button>
-              <span className="text-sm text-muted-foreground">
-                {page} / {state.pages}
-              </span>
+              {!stalePage && (
+                <span className="text-sm text-muted-foreground">
+                  {page} / {Math.max(1, state.pages)}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -181,6 +188,7 @@ export function OwnTemplateExercisePicker({
 }) {
   const t = useTranslations('web.ownTemplates'),
     common = useTranslations('web.receivedTemplates'),
+    exerciseText = useTranslations('web.exerciseCatalog'),
     auth = useAuthFailure();
   const [term, setTerm] = useState(''),
     [search, setSearch] = useState(''),
@@ -201,6 +209,7 @@ export function OwnTemplateExercisePicker({
     if (query.error instanceof ExerciseListRequestError) auth(query.error);
   }, [query.error, auth]);
   const current = term.trim() === search;
+  const pages = query.data?.pages ?? 1;
   const rows =
     current && !query.isError && !query.isFetching && !query.isPending
       ? (query.data?.exercises.filter((row) => ownCatalogExercise(row, actorId)) ?? [])
@@ -244,7 +253,7 @@ export function OwnTemplateExercisePicker({
       {search && current && !query.isFetching && !query.isPending && !query.isError && (
         <>
           {!rows.length ? (
-            <p>{t('noExercises')}</p>
+            <p>{page > Math.max(1, pages) ? exerciseText('pageEmpty') : t('noExercises')}</p>
           ) : (
             <ul className="space-y-2">
               {rows.map((row) => (
@@ -279,14 +288,14 @@ export function OwnTemplateExercisePicker({
               type="button"
               variant="outline"
               disabled={disabled || page <= 1}
-              onClick={() => setPage(page - 1)}
+              onClick={() => setPage(Math.max(1, Math.min(page - 1, pages)))}
             >
               {common('previous')}
             </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={disabled || page >= (query.data?.pages ?? 1)}
+              disabled={disabled || page >= pages}
               onClick={() => setPage(page + 1)}
             >
               {common('next')}
