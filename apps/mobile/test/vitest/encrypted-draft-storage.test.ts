@@ -319,3 +319,43 @@ describe('encrypted offline draft native adapter (mocked native modules)', () =>
     expect(mocks.writeMarker).not.toHaveBeenCalled();
   });
 });
+
+describe('native draft marker durability (mocked native modules)', () => {
+  it('does not initialize an encrypted database if the new key marker was not stored', async () => {
+    const storage = await restart();
+    await storage.prepareVerifiedOwner(ownerA);
+    mocks.writeMarker.mockResolvedValueOnce(undefined);
+    await expect(storage.write(ownerA, draft())).rejects.toThrow(
+      'encrypted-draft-storage-unavailable',
+    );
+    expect(marker).toBeNull();
+    expect(files.size).toBe(0);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+
+  it('does not delete database files unless the key-free purge intent is confirmed', async () => {
+    const storage = await restart();
+    await storage.prepareVerifiedOwner(ownerA);
+    await storage.write(ownerA, draft());
+    const saved = marker;
+    mocks.writeMarker.mockResolvedValueOnce(undefined);
+    await expect(storage.remove(ownerA)).rejects.toThrow('encrypted-draft-storage-unavailable');
+    expect(marker).toBe(saved);
+    expect(files.has(uri)).toBe(true);
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
+  });
+
+  it('retries only marker/file cleanup when the marker deletion silently failed', async () => {
+    const storage = await restart();
+    await storage.prepareVerifiedOwner(ownerA);
+    await storage.write(ownerA, draft());
+    mocks.open.mockClear();
+    mocks.deleteMarker.mockResolvedValueOnce(undefined);
+    await expect(storage.remove(ownerA)).rejects.toThrow('encrypted-draft-storage-unavailable');
+    expect(files.size).toBe(0);
+    expect(JSON.parse(marker!)).toEqual({ version: 1, state: 'purging', ownerId: ownerA });
+    await storage.remove(ownerA);
+    expect(marker).toBeNull();
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+});

@@ -324,3 +324,35 @@ describe('durable reviewed submission reservation', () => {
     expect(storage.write).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('local draft durability acknowledgments', () => {
+  it('does not report a saved draft when the adapter silently drops the write', async () => {
+    const { repository, storage } = harness();
+    repository.unlockVerifiedOwner(ownerA);
+    storage.write.mockResolvedValueOnce(undefined);
+    await expect(repository.save(form)).rejects.toMatchObject({ code: 'storage-failed' });
+    expect(await repository.load()).toBeNull();
+  });
+
+  it('does not report an updated draft when the old revision remains on disk', async () => {
+    const { repository, storage } = harness();
+    repository.unlockVerifiedOwner(ownerA);
+    await repository.save(form, 1);
+    storage.write.mockResolvedValueOnce(undefined);
+    await expect(repository.save({ ...form, title: 'Updated' }, 2)).rejects.toMatchObject({
+      code: 'storage-failed',
+    });
+    expect(await repository.load()).toEqual(createOfflineWorkoutDraft(ownerA, form, 1));
+  });
+
+  it('does not report discard success until the current owner slot is empty', async () => {
+    const { repository, storage } = harness();
+    repository.unlockVerifiedOwner(ownerA);
+    await repository.save(form, 1);
+    storage.remove.mockResolvedValueOnce(undefined);
+    await expect(repository.discard()).rejects.toMatchObject({ code: 'storage-failed' });
+    expect(await repository.load()).toEqual(createOfflineWorkoutDraft(ownerA, form, 1));
+    await repository.discard();
+    expect(await repository.load()).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import {
   parseOwnedWorkoutDraft,
   draftBodyJson,
   reserveWorkoutDraft,
+  type OfflineWorkoutDraft,
   type PendingWorkoutDraft,
   type AcknowledgedWorkoutDraft,
   type PersistedWorkoutDraft,
@@ -56,7 +57,10 @@ export class OfflineDraftRepository {
   private purgeInFlight: Promise<void> | null = null;
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly storage: OfflineDraftStorage) {}
+  constructor(
+    private readonly storage: OfflineDraftStorage,
+    private readonly isForeground: () => boolean = () => true,
+  ) {}
 
   unlockVerifiedOwner(ownerId: string) {
     if (!z.uuid().safeParse(ownerId).success) throw new OfflineDraftRepositoryError('locked');
@@ -75,12 +79,19 @@ export class OfflineDraftRepository {
   }
 
   private scope() {
-    if (!this.unlocked || !this.ownerId) throw new OfflineDraftRepositoryError('locked');
+    // A native state change can precede the auth lifecycle notification.
+    if (!this.unlocked || !this.ownerId || !this.isForeground())
+      throw new OfflineDraftRepositoryError('locked');
     return { ownerId: this.ownerId, generation: this.generation };
   }
 
   private assertCurrent(scope: { ownerId: string; generation: number }) {
-    if (!this.unlocked || this.ownerId !== scope.ownerId || this.generation !== scope.generation) {
+    if (
+      !this.unlocked ||
+      this.ownerId !== scope.ownerId ||
+      this.generation !== scope.generation ||
+      !this.isForeground()
+    ) {
       throw new OfflineDraftRepositoryError('locked');
     }
   }
@@ -137,10 +148,11 @@ export class OfflineDraftRepository {
 
   async save(form: MobileMultiWorkoutForm, now = Date.now()) {
     const scope = this.scope();
-    let serialized: string;
+    let record: OfflineWorkoutDraft;
     try {
-      serialized = JSON.stringify(createOfflineWorkoutDraft(scope.ownerId, form, now));
-      if (!parseOwnedWorkoutDraft(serialized, scope.ownerId)) throw new Error('invalid-draft');
+      record = createOfflineWorkoutDraft(scope.ownerId, form, now);
+      if (!parseOwnedWorkoutDraft(JSON.stringify(record), scope.ownerId))
+        throw new Error('invalid-draft');
     } catch {
       throw new OfflineDraftRepositoryError('invalid-draft');
     }
@@ -150,10 +162,16 @@ export class OfflineDraftRepository {
       if (existing && existing.state !== 'REQUIRES_REVIEW') {
         throw new OfflineDraftRepositoryError('submission-pending');
       }
-      this.assertCurrent(scope);
-      await this.accessStorage(() => this.storage.write(scope.ownerId, serialized));
-      this.assertCurrent(scope);
+      await this.persistAndVerify(scope, record);
     });
+  }
+
+  private async removeAndVerify(scope: { ownerId: string; generation: number }) {
+    this.assertCurrent(scope);
+    await this.accessStorage(() => this.storage.remove(scope.ownerId));
+    // A successful adapter call is not sufficient proof of removal.
+    if ((await this.readCurrent(scope)) !== null)
+      throw new OfflineDraftRepositoryError('storage-failed');
   }
 
   /** Remove only the current verified owner's draft after explicit discard. */
@@ -165,9 +183,7 @@ export class OfflineDraftRepository {
       if (existing && existing.state !== 'REQUIRES_REVIEW') {
         throw new OfflineDraftRepositoryError('submission-pending');
       }
-      this.assertCurrent(scope);
-      await this.accessStorage(() => this.storage.remove(scope.ownerId));
-      this.assertCurrent(scope);
+      await this.removeAndVerify(scope);
     });
   }
 
@@ -269,6 +285,8 @@ export class OfflineDraftRepository {
         // exact already-authorized cleanup, without needing to decrypt again.
         this.acknowledgedCleanup = { ...scope, key, workoutId };
       }
+      // The native adapter verifies key-marker and file removal. Do not
+      // require decrypting the record again during an interrupted cleanup.
       this.assertCurrent(scope);
       await this.accessStorage(() => this.storage.remove(scope.ownerId));
       this.assertCurrent(scope);
