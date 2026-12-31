@@ -1,10 +1,12 @@
+import { MobileAccessDeniedError } from '@/shared/api/api-error-policy';
 import { renderHook } from '@testing-library/react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { useTrainerAthletes } from '@/features/trainer-athletes/model/trainer-athletes-query';
 
-const { get, signOut, useInfiniteQuery } = vi.hoisted(() => ({
+const { get, signOut, useInfiniteQuery, getQueryState } = vi.hoisted(() => ({
   get: vi.fn(),
+  getQueryState: vi.fn(),
   signOut: vi.fn(),
   useInfiniteQuery:
     vi.fn<
@@ -17,6 +19,7 @@ const { get, signOut, useInfiniteQuery } = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useInfiniteQuery,
+  useQueryClient: () => ({ getQueryState }),
 }));
 vi.mock('@/features/auth', () => ({
   useAuth: () => ({
@@ -42,6 +45,7 @@ async function readPage(signal: AbortSignal) {
 
 beforeEach(() => {
   get.mockReset();
+  getQueryState.mockReset();
   signOut.mockReset();
 });
 
@@ -88,4 +92,13 @@ it('does not send the legacy read when the versioned request was cancelled', asy
   await expect(readPage(controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   expect(get).toHaveBeenCalledOnce();
   expect(signOut).not.toHaveBeenCalled();
+});
+
+it('retains a previous denial through a failed refresh and clears it on successful data', async () => {
+  const denial = new MobileAccessDeniedError();
+  getQueryState.mockReturnValue({ error: denial });
+  get.mockResolvedValueOnce({ response: { status: 500 } });
+  await expect(readPage(new AbortController().signal)).rejects.toBe(denial);
+  get.mockResolvedValueOnce(success);
+  await expect(readPage(new AbortController().signal)).resolves.toEqual(success.data);
 });

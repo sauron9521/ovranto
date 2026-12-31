@@ -5,6 +5,11 @@ import {
   useCreateWorkoutFromProgram,
   useProgramAssignment,
 } from '@/features/programs/model/program-assignments-query';
+import {
+  MobileAccessDeniedError,
+  MobileReadHttpError,
+  MobileSessionExpiredError,
+} from '@/shared/api/api-error-policy';
 import { ProgramDetailsScreen } from '@/screens/programs/ui/program-details-screen';
 
 const push = vi.fn();
@@ -78,6 +83,25 @@ describe('ProgramDetailsScreen native workout scheduling', () => {
     expect(callbacks).toBeDefined();
     callbacks.onSuccess({ id: 'late-workout' });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'missing'),
+    new Error('temporary'),
+  ])('hides cached program details and scheduling on a failed verification: %s', async (error) => {
+    const previous = vi.mocked(useProgramAssignment).getMockImplementation()!('assignment-1');
+    vi.mocked(useProgramAssignment).mockReturnValue({
+      ...previous,
+      isError: true,
+      error,
+    } as ReturnType<typeof useProgramAssignment>);
+    const view = await render(<ProgramDetailsScreen id="assignment-1" />);
+    expect(view.queryByText('Програма сили')).toBeNull();
+    expect(view.queryByText('День 1')).toBeNull();
+    expect(view.queryByTestId('program-create-workout-day-1')).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('hides mutation actions for completed assignments', async () => {

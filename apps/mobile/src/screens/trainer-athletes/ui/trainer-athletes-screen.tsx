@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTrainerAthletes } from '@/features/trainer-athletes';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 
 export function TrainerAthletesScreen() {
@@ -10,6 +11,7 @@ export function TrainerAthletesScreen() {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
   const query = useTrainerAthletes();
+  const blocked = isPrivateReadDenied(query.error);
   const athletes = useMemo(() => {
     const seen = new Set<string>();
     return (
@@ -28,11 +30,11 @@ export function TrainerAthletesScreen() {
       testID="trainer-athletes-list"
       style={styles.container}
       contentContainerStyle={styles.content}
-      data={athletes}
+      data={blocked ? [] : athletes}
       keyExtractor={(item) => item.id}
       bounces={false}
       onEndReached={() => {
-        if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) {
+        if (!blocked && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) {
           void query.fetchNextPage();
         }
       }}
@@ -57,15 +59,17 @@ export function TrainerAthletesScreen() {
           {query.isPending ? (
             <Text style={styles.muted}>{t('mobile.trainerAthletes.loading')}</Text>
           ) : null}
-          {query.isError ? (
+          {blocked || query.isError ? (
             <Text accessibilityRole="alert" style={styles.error}>
-              {query.error.message}
+              {blocked
+                ? 'Доступ до підопічних не підтверджено. Оновіть список.'
+                : query.error?.message}
             </Text>
           ) : null}
         </View>
       }
       ListEmptyComponent={
-        !query.isPending && !query.isError ? (
+        !blocked && !query.isPending && !query.isError ? (
           <Text style={styles.muted}>{t('mobile.trainerAthletes.empty')}</Text>
         ) : undefined
       }
@@ -77,7 +81,7 @@ export function TrainerAthletesScreen() {
         </View>
       )}
       ListFooterComponent={
-        query.hasNextPage ? (
+        !blocked && query.hasNextPage ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t(
