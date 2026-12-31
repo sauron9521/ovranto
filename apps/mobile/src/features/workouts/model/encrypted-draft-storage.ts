@@ -63,6 +63,16 @@ async function readMarker(): Promise<Marker | null> {
 
 async function writeMarker(marker: Marker) {
   await SecureStore.setItemAsync(MARKER, JSON.stringify(marker), KEY_OPTIONS);
+  const confirmed = await readMarker();
+  // Do not open a disk database or erase files until the corresponding
+  // key/provisioning or key-free purge marker is durably observable.
+  if (
+    !confirmed ||
+    confirmed.state !== marker.state ||
+    confirmed.ownerId !== marker.ownerId ||
+    ('key' in marker && (!('key' in confirmed) || confirmed.key !== marker.key))
+  )
+    fail();
 }
 
 async function assertCipher(db: SQLiteDatabase) {
@@ -128,6 +138,8 @@ class NativeEncryptedDraftStorage implements EncryptedOfflineDraftStorage {
     }
     if (anyDatabaseFiles()) fail();
     await SecureStore.deleteItemAsync(MARKER, KEY_OPTIONS);
+    // Verify the marker itself, not a decrypt/read of a removed database.
+    if ((await readMarker()) !== null) fail();
   }
 
   private async checkedMarker() {

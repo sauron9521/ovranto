@@ -228,3 +228,106 @@ describe('offline draft auth lifecycle', () => {
     expect((await lifecycle.load())?.state).toBe('SUBMISSION_PENDING');
   });
 });
+
+describe('draft foreground and recovery boundary', () => {
+  it.each(['load', 'save', 'discard'] as const)(
+    'rejects %s while backgrounded even before the auth lock notification',
+    async (operation) => {
+      let foreground = true;
+      const { lifecycle, storage, records } = harness(() => foreground);
+      await lifecycle.verified(ownerA, athlete);
+      await lifecycle.save(form);
+      const saved = records.get(ownerA);
+      storage.read.mockClear();
+      storage.write.mockClear();
+      storage.remove.mockClear();
+      foreground = false;
+      const call =
+        operation === 'save'
+          ? lifecycle.save({ ...form, title: 'Changed' })
+          : lifecycle[operation]();
+      await expect(call).rejects.toMatchObject({ code: 'locked' });
+      expect(storage.read).not.toHaveBeenCalled();
+      expect(storage.write).not.toHaveBeenCalled();
+      expect(storage.remove).not.toHaveBeenCalled();
+      expect(records.get(ownerA)).toBe(saved);
+      // Explicit termination must still purge while backgrounded.
+      await lifecycle.end();
+      expect(records.size).toBe(0);
+    },
+  );
+
+  it('rejects a delayed private read and queued save when foreground is lost before lock', async () => {
+    let foreground = true;
+    const { lifecycle, storage, records } = harness(() => foreground);
+    await lifecycle.verified(ownerA, athlete);
+    await lifecycle.save(form);
+    const saved = records.get(ownerA);
+    const started = deferred();
+    const finish = deferred();
+    storage.read.mockImplementationOnce(async () => {
+      started.resolve();
+      await finish.promise;
+      return saved ?? null;
+    });
+    storage.write.mockClear();
+    const reading = lifecycle.load();
+    const readRejected = expect(reading).rejects.toMatchObject({ code: 'locked' });
+    await started.promise;
+    const writing = lifecycle.save({ ...form, title: 'Queued' });
+    const writeRejected = expect(writing).rejects.toMatchObject({ code: 'locked' });
+    foreground = false;
+    finish.resolve();
+    await readRejected;
+    await writeRejected;
+    expect(storage.write).not.toHaveBeenCalled();
+    expect(records.get(ownerA)).toBe(saved);
+    foreground = true;
+    await lifecycle.verified(ownerA, athlete);
+    expect((await lifecycle.load())?.form).toEqual(form);
+  });
+
+  it('recovers the same frozen key after losing the foreground during a send', async () => {
+    let foreground = true;
+    const { lifecycle } = harness(() => foreground);
+    await lifecycle.verified(ownerA, athlete);
+    await lifecycle.save(form);
+    const key = 'draft-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const other = 'draft-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const createKey = vi.fn(() => key);
+    const first = vi.fn(async () => {
+      foreground = false;
+      return { id: '33333333-3333-4333-8333-333333333333', athleteId: ownerA };
+    });
+    const options = {
+      ownerId: ownerA,
+      generation: lifecycle.getSnapshot().generation,
+      form,
+      explicitlyConfirmed: true,
+      isOnline: () => true,
+      createKey,
+      send: first,
+    };
+    await expect(lifecycle.submitReviewed(options)).rejects.toThrow('draft-send-blocked');
+    foreground = true;
+    await lifecycle.verified(ownerA, athlete);
+    const reserved = await lifecycle.load();
+    expect(reserved).toMatchObject({ state: 'SUBMISSION_PENDING', key });
+    const retryKey = vi.fn(() => other);
+    const send = vi.fn(async () => ({
+      id: '33333333-3333-4333-8333-333333333333',
+      athleteId: ownerA,
+    }));
+    await expect(
+      lifecycle.submitReviewed({
+        ...options,
+        generation: lifecycle.getSnapshot().generation,
+        createKey: retryKey,
+        send,
+      }),
+    ).resolves.toMatchObject({ state: 'SUBMISSION_ACKNOWLEDGED', key });
+    expect(send.mock.calls).toHaveLength(1);
+    expect(send).toHaveBeenCalledWith(reserved, expect.any(Function));
+    expect(retryKey).not.toHaveBeenCalled();
+  });
+});

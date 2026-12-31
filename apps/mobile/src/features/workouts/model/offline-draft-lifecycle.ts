@@ -47,7 +47,7 @@ export class OfflineDraftLifecycle implements PrivateDataLifecycle {
     private readonly storage: EncryptedOfflineDraftStorage,
     private readonly isForeground: () => boolean = () => true,
   ) {
-    this.repository = new OfflineDraftRepository(storage);
+    this.repository = new OfflineDraftRepository(storage, isForeground);
   }
 
   get status() {
