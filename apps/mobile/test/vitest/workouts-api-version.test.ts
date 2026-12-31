@@ -17,6 +17,7 @@ const { get, signOut, useInfiniteQuery } = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useInfiniteQuery,
+  useQueryClient: () => ({ getQueryState: () => undefined, resetQueries: vi.fn() }),
 }));
 vi.mock('@/features/auth', () => ({
   useAuth: () => ({
@@ -48,7 +49,11 @@ describe('versioned workout list reads', () => {
       signal,
     };
     const data = { data: [], meta: { total: 0 } };
-    if (status === 404) get.mockResolvedValueOnce({ response: { status } });
+    if (status === 404)
+      get.mockResolvedValueOnce({
+        response: { status },
+        error: { message: 'Cannot GET /v1/workouts' },
+      });
     get.mockResolvedValueOnce({ response: { status: 200 }, data });
     await expect(read(signal)).resolves.toEqual(data);
     expect(get.mock.calls).toEqual(
@@ -61,11 +66,25 @@ describe('versioned workout list reads', () => {
     );
   });
 
-  it.each([401, 403, 429, 500])('preserves the existing HTTP %i error path', async (status) => {
-    get.mockResolvedValueOnce({ response: { status } });
-    await expect(read(new AbortController().signal)).rejects.toThrow();
+  it.each([401, 403, 404, 429, 500])(
+    'preserves the existing HTTP %i error path',
+    async (status) => {
+      get.mockResolvedValueOnce({ response: { status } });
+      await expect(read(new AbortController().signal)).rejects.toThrow();
+      expect(get).toHaveBeenCalledOnce();
+      expect(signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    },
+  );
+
+  it('does not sign out or fall back when a cancelled read returns 401', async () => {
+    const controller = new AbortController();
+    get.mockImplementationOnce(async () => {
+      controller.abort();
+      return { response: { status: 401 } };
+    });
+    await expect(read(controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(get).toHaveBeenCalledOnce();
-    expect(signOut).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it('does not fall back after cancellation', async () => {
