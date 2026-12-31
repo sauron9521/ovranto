@@ -88,6 +88,15 @@ test('Athlete reviews received content and recovers a lost application response 
     await page.getByRole('link', { name: 'Received templates' }).click();
     await expect(page.getByRole('heading', { name: 'Received templates' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Not revoked' })).toBeVisible();
+    await page.goto(library + '?page=10000');
+    await expect(page.getByText('No items on this page. Return to a previous page.')).toBeVisible();
+    await expect(page.getByText('No received templates.', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Previous' })).toHaveAttribute(
+      'href',
+      '/workouts/templates?page=1',
+    );
+    await page.getByRole('link', { name: 'Previous' }).click();
+    await expect(page.getByRole('heading', { name: 'Not revoked' })).toBeVisible();
     await page.getByRole('link', { name: 'Review template' }).click();
     await expect(page.getByRole('heading', { name: 'Received strength session' })).toBeVisible();
     await expect(page.getByText('62.5', { exact: true })).toBeVisible();

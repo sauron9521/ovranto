@@ -91,6 +91,8 @@ export function WorkoutsList({ owner }: { owner: string }) {
           totalPages: query.data.totalPages,
         };
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.totalPages);
+
   // No cached private content is rendered after the server responds with 401.
   if (unauthenticated) return null;
   if (denied)
@@ -187,11 +189,13 @@ export function WorkoutsList({ owner }: { owner: string }) {
 
       {state.kind === 'ready' && state.workouts.length === 0 && (
         <section className="rounded-xl border bg-card p-8">
-          <h2 className="font-semibold">{t('emptyTitle')}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {filter === 'ALL' ? t('emptyAll') : t('emptyFilter')}
-          </p>
-          {filter !== 'ALL' && (
+          <h2 className="font-semibold">{t(stalePage ? 'pageEmpty' : 'emptyTitle')}</h2>
+          {!stalePage && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {filter === 'ALL' ? t('emptyAll') : t('emptyFilter')}
+            </p>
+          )}
+          {!stalePage && filter !== 'ALL' && (
             <Button
               type="button"
               size="touch"
@@ -242,20 +246,22 @@ export function WorkoutsList({ owner }: { owner: string }) {
         </section>
       )}
 
-      {state.kind === 'ready' && state.totalPages > 1 && (
+      {state.kind === 'ready' && (page > 1 || state.totalPages > 1) && (
         <nav aria-label={t('pages')} className="flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="outline"
             type="button"
             size="touch"
             disabled={page <= 1}
-            onClick={() => changePage(page - 1)}
+            onClick={() => changePage(Math.max(1, Math.min(page - 1, state.totalPages)))}
           >
             {t('back')}
           </Button>
-          <span className="text-sm text-muted-foreground">
-            {t('page', { page, total: state.totalPages })}
-          </span>
+          {!stalePage && (
+            <span className="text-sm text-muted-foreground">
+              {t('page', { page, total: Math.max(1, state.totalPages) })}
+            </span>
+          )}
           <Button
             variant="outline"
             type="button"
