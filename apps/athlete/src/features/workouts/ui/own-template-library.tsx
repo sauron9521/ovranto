@@ -107,7 +107,11 @@ export function OwnTemplateLibrary({
               </Link>
             </Button>
             {library.folders.data.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t('folderEmpty')}</p>
+              <p className="text-sm text-muted-foreground">
+                {query.folderPage > Math.max(1, library.folders.totalPages)
+                  ? common('pageEmpty')
+                  : t('folderEmpty')}
+              </p>
             ) : (
               <ul className="space-y-2">
                 {library.folders.data.map((folder, i) => (
@@ -153,7 +157,15 @@ export function OwnTemplateLibrary({
             <div className="flex flex-wrap gap-2">
               {query.folderPage > 1 && (
                 <Button asChild variant="outline">
-                  <Link prefetch={false} href={href({ folderPage: query.folderPage - 1 })}>
+                  <Link
+                    prefetch={false}
+                    href={href({
+                      folderPage: Math.max(
+                        1,
+                        Math.min(query.folderPage - 1, library.folders.totalPages),
+                      ),
+                    })}
+                  >
                     {common('previous')}
                   </Link>
                 </Button>
@@ -281,7 +293,11 @@ export function OwnTemplateLibrary({
               </Button>
             )}
             {!library.templates.data.length ? (
-              <p>{t('empty')}</p>
+              <p>
+                {query.page > Math.max(1, library.templates.totalPages)
+                  ? common('pageEmpty')
+                  : t('empty')}
+              </p>
             ) : (
               <ul className="space-y-3">
                 {library.templates.data.map((row) => (
@@ -304,7 +320,12 @@ export function OwnTemplateLibrary({
             <nav className="flex flex-wrap gap-2" aria-label={t('title')}>
               {query.page > 1 && (
                 <Button asChild variant="outline">
-                  <Link prefetch={false} href={href({ page: query.page - 1 })}>
+                  <Link
+                    prefetch={false}
+                    href={href({
+                      page: Math.max(1, Math.min(query.page - 1, library.templates.totalPages)),
+                    })}
+                  >
                     {common('previous')}
                   </Link>
                 </Button>

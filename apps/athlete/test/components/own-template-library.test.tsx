@@ -93,6 +93,35 @@ describe('Own library and application', () => {
     cleanup();
     vi.unstubAllGlobals();
   });
+  it('returns stale archived folders and templates directly to existing pages, preserving filters', () => {
+    mount(
+      <OwnTemplateLibrary
+        query={{ ...query, folderStatus: 'archived', folderPage: 99, status: 'archived', page: 98 }}
+        library={{
+          ...library,
+          folders: { data: [], total: 0, totalPages: 0 },
+          templates: { data: [], total: 21, totalPages: 2 },
+        }}
+      />,
+    );
+    expect(screen.getAllByText('No items on this page. Return to a previous page.')).toHaveLength(
+      2,
+    );
+    expect(screen.queryByText('No folders.')).toBeNull();
+    expect(screen.queryByText('No templates in this folder.')).toBeNull();
+    const links = screen
+      .getAllByRole('link', { name: 'Previous' })
+      .map((link) => new URL(link.getAttribute('href')!, 'http://localhost').searchParams);
+    expect(links[0]!.get('folderPage')).toBeNull();
+    expect(links[0]!.get('page')).toBe('98');
+    expect(links[1]!.get('page')).toBe('2');
+    expect(links[1]!.get('folderPage')).toBe('99');
+    for (const params of links) {
+      expect(params.get('folderId')).toBe(folderId);
+      expect(params.get('folderStatus')).toBe('archived');
+      expect(params.get('status')).toBe('archived');
+    }
+  });
   it('creates a folder once and blocks further writes until reload', async () => {
     let resolve!: (value: FolderResult) => void;
     vi.mocked(writeOwnFolder).mockImplementationOnce(

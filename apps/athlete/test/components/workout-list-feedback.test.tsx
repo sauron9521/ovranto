@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { WorkoutListRequestError } from '@features/workouts/api/workouts-list-query';
+import {
+  workoutListQueryOptions,
+  WorkoutListRequestError,
+} from '@features/workouts/api/workouts-list-query';
 import { WorkoutsList } from '@features/workouts/ui/workouts-list';
 
 const mocks = vi.hoisted(() => ({
@@ -56,3 +59,34 @@ test('preserves the empty state and hides data after a 401', () => {
   expect(mocks.clear).toHaveBeenCalled();
   expect(mocks.replace).toHaveBeenCalledWith('/login');
 });
+
+test.each([0, 1, 2])(
+  'recovers stale journal page directly to the last available page (%i)',
+  (pages) => {
+    const refetch = vi.fn();
+    const workouts = Array.from({ length: 10 }, (_, i) => ({
+      id: String(i),
+      title: 'Workout ' + i,
+      status: 'COMPLETED',
+      scheduledAt: null,
+    }));
+    mocks.query.mockReturnValue({ data: { workouts, total: 30, totalPages: 3 }, refetch });
+    const view = render(<WorkoutsList owner="athlete" />);
+    fireEvent.change(screen.getByLabelText('status'), { target: { value: 'COMPLETED' } });
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'next' }));
+    mocks.query.mockReturnValue({
+      data: { workouts: [], total: pages * 10, totalPages: pages },
+      refetch,
+    });
+    view.rerender(<WorkoutsList owner="athlete" />);
+    expect(screen.getByText('pageEmpty')).toBeTruthy();
+    expect(screen.queryByText('emptyAll')).toBeNull();
+    expect(screen.queryByText('emptyFilter')).toBeNull();
+    expect((screen.getByRole('button', { name: 'next' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(mocks.query.mock.lastCall?.[0].queryKey).toEqual(
+      workoutListQueryOptions('COMPLETED', Math.max(1, pages)).queryKey,
+    );
+  },
+);

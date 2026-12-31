@@ -19,6 +19,13 @@ pnpm --filter @ovranto/athlete dev
 
 Open http://localhost:3000.
 
+The workout journal and own/received template libraries recover stale pagination
+when another session removes or archives items. A successful out-of-range page
+offers a direct return to the last available page (or page one for an empty
+collection), without changing the selected filter or folder. Empty-page copy
+is distinguished from an empty collection; authentication and error handling
+remain unchanged.
+
 ## Quality checks
 
 ```bash

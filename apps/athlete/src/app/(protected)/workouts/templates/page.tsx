@@ -43,7 +43,7 @@ export default async function ReceivedTemplatesPage({
           <p className="text-muted-foreground">{t('description')}</p>
           <p className="text-sm text-muted-foreground">{t('statusHint')}</p>
           {result.data.length === 0 ? (
-            <p>{t('empty')}</p>
+            <p>{t(page > Math.max(1, result.totalPages) ? 'pageEmpty' : 'empty')}</p>
           ) : (
             <ul className="space-y-3">
               {result.data.map((row) => (
@@ -86,7 +86,12 @@ export default async function ReceivedTemplatesPage({
           <nav className="flex flex-wrap gap-2" aria-label={t('title')}>
             {page > 1 && (
               <Button asChild variant="outline">
-                <Link prefetch={false} href={'/workouts/templates?page=' + (page - 1)}>
+                <Link
+                  prefetch={false}
+                  href={
+                    '/workouts/templates?page=' + Math.max(1, Math.min(page - 1, result.totalPages))
+                  }
+                >
                   {t('previous')}
                 </Link>
               </Button>
