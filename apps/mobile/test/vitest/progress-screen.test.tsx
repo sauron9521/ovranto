@@ -3,6 +3,11 @@ import { getFlatMessages, type Locale } from '@ovranto/i18n';
 import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MobileAccessDeniedError,
+  MobileSessionExpiredError,
+  MobileReadHttpError,
+} from '@/shared/api/api-error-policy';
 import { useExercisesQuery } from '@/features/exercises/model/exercises-query';
 import { useWorkoutSummary } from '@/features/progress/model/workout-summary-query';
 import { ProgressScreen } from '@/screens/progress/ui/progress-screen';
@@ -83,6 +88,25 @@ describe('Mobile ProgressScreen locale and query regression', () => {
     expect(view.queryByLabelText(/2026: 125 kg/)).toBeNull();
     expect(view.getAllByText('1')).toHaveLength(2);
     expect(view.getByText('3')).toBeTruthy();
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'private'),
+  ])('hides cached summary after %s', async (error) => {
+    prepare({ isError: true, error });
+    const view = await screenFor('en');
+    expect(view.queryByText('3')).toBeNull();
+    expect(view.queryByText('No recorded strength volume in this period.')).toBeNull();
+    expect(view.getByTestId('progress-retry')).toBeTruthy();
+  });
+
+  it('keeps cached summary on transient failure before revocation', async () => {
+    prepare({ isError: true, error: new MobileReadHttpError(503, 'private') });
+    const view = await screenFor('en');
+    expect(view.getByText('3')).toBeTruthy();
+    expect(view.getByTestId('progress-retry')).toBeTruthy();
   });
 
   it('keeps the selected range and query arguments on locale change', async () => {

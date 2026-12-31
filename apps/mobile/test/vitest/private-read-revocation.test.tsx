@@ -6,7 +6,9 @@ import { useProgramAssignments } from '@/features/programs/model/program-assignm
 import { useTrainerAthletes } from '@/features/trainer-athletes/model/trainer-athletes-query';
 import { useWorkoutsQuery } from '@/features/workouts/model/workouts-query';
 import { accountQueryKeys } from '@/shared/api/query-client';
-import { MobileAccessDeniedError } from '@/shared/api/api-error-policy';
+import { useWorkoutSummary } from '@/features/progress/model/workout-summary-query';
+import { useExerciseProgress } from '@/features/progress/model/exercise-progress-query';
+import { MobileAccessDeniedError, MobileReadHttpError } from '@/shared/api/api-error-policy';
 
 const { get, signOut } = vi.hoisted(() => ({ get: vi.fn(), signOut: vi.fn() }));
 vi.mock('@/features/auth', () => ({
@@ -134,3 +136,84 @@ it('evicts cached sibling workout filters and retains denial across failed refre
   await reopened.unmount();
   client.clear();
 });
+
+it.each([
+  {
+    name: 'summary role denial',
+    hook: () => useWorkoutSummary('30d'),
+    status: 403,
+    sibling: ['account', 'account', 'workout-summary', '7d'],
+    unrelated: ['account', 'account', 'exercise-progress', 'other-exercise', '90d'],
+    crossScopeCleared: true,
+  },
+  {
+    name: 'exercise role denial',
+    hook: () => useExerciseProgress('exercise', '30d'),
+    status: 403,
+    sibling: ['account', 'account', 'exercise-progress', 'exercise', '7d'],
+    unrelated: ['account', 'account', 'workout-summary', '90d'],
+    crossScopeCleared: true,
+  },
+  {
+    name: 'hidden exercise',
+    hook: () => useExerciseProgress('exercise', '30d'),
+    status: 404,
+    sibling: ['account', 'account', 'exercise-progress', 'exercise', '7d'],
+    unrelated: ['account', 'account', 'exercise-progress', 'other-exercise', '90d'],
+    crossScopeCleared: false,
+  },
+])(
+  '$name revokes only applicable cached projections and survives failed refresh',
+  async ({ hook, status, sibling, unrelated, crossScopeCleared }) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnMount: false, gcTime: Infinity } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const data = { daily: [] };
+    const otherAccount = ['account', 'other-account', 'workout-summary', '7d'];
+    const profile = ['account', 'account', 'profile'];
+    for (const key of [sibling, unrelated, otherAccount, profile]) client.setQueryData(key, data);
+    const useRead = () => {
+      const query = hook();
+      return {
+        error: query.error,
+        data: query.data,
+        isSuccess: query.isSuccess,
+        refetch: query.refetch,
+      };
+    };
+    get.mockResolvedValueOnce({ response: { status: 200 }, data });
+    const view = await renderHook(useRead, { wrapper });
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    get.mockResolvedValueOnce({ response: { status } });
+    await act(async () => {
+      await view.result.current.refetch();
+    });
+    const errorType = status === 403 ? MobileAccessDeniedError : MobileReadHttpError;
+    await waitFor(() => expect(view.result.current.error).toBeInstanceOf(errorType));
+    expect(client.getQueryData(sibling)).toBeUndefined();
+    expect(client.getQueryData(unrelated)).toEqual(crossScopeCleared ? undefined : data);
+    expect(client.getQueryData(otherAccount)).toEqual(data);
+    expect(client.getQueryData(profile)).toEqual(data);
+    await view.unmount();
+    const reopened = await renderHook(useRead, { wrapper });
+    expect(reopened.result.current.error).toBeInstanceOf(errorType);
+    get.mockResolvedValueOnce({ response: { status: 500 } });
+    await act(async () => {
+      await reopened.result.current.refetch();
+    });
+    expect(reopened.result.current.error).toBeInstanceOf(errorType);
+    expect(get).toHaveBeenCalledTimes(3);
+    get.mockResolvedValueOnce({ response: { status: 200 }, data });
+    await act(async () => {
+      await reopened.result.current.refetch();
+    });
+    await waitFor(() => expect(reopened.result.current.isSuccess).toBe(true));
+    expect(reopened.result.current.error).toBeNull();
+    expect(get).toHaveBeenCalledTimes(4);
+    await reopened.unmount();
+    client.clear();
+  },
+);

@@ -3,6 +3,11 @@ import { IntlProvider } from 'react-intl';
 import { getFlatMessages, type Locale } from '@ovranto/i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MobileAccessDeniedError,
+  MobileSessionExpiredError,
+  MobileReadHttpError,
+} from '@/shared/api/api-error-policy';
 import { useExerciseProgress } from '@/features/progress/model/exercise-progress-query';
 import { ExerciseProgressScreen } from '@/screens/progress/ui/exercise-progress-screen';
 
@@ -59,6 +64,26 @@ describe('ExerciseProgressScreen (native)', () => {
     expect(useExerciseProgress).toHaveBeenCalledWith('exercise-1', '30d');
   });
 
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'private'),
+  ])('hides cached name and records after %s', async (error) => {
+    prepare({ isError: true, error });
+    const view = await screenFor('en');
+    expect(view.queryByText('Жим лежачи')).toBeNull();
+    expect(view.queryByText('Heaviest weight: 80 kg')).toBeNull();
+    expect(view.queryByText(/2100 kg/)).toBeNull();
+    expect(view.getByTestId('exercise-progress-retry')).toBeTruthy();
+  });
+
+  it('keeps cached records on transient failure before revocation', async () => {
+    prepare({ isError: true, error: new MobileReadHttpError(503, 'private') });
+    const view = await screenFor('en');
+    expect(view.getByText('Жим лежачи')).toBeTruthy();
+    expect(view.getByText('Heaviest weight: 80 kg')).toBeTruthy();
+  });
+
   it('switches query ranges without changing exercise', async () => {
     const view = await screenFor('uk');
     await fireEvent.press(view.getByTestId('exercise-progress-range-7d'));
@@ -68,7 +93,8 @@ describe('ExerciseProgressScreen (native)', () => {
   it('offers a retry after API failure', async () => {
     prepare({ data: undefined, isError: true, error: new Error('Немає зв’язку') });
     const view = await screenFor('uk');
-    expect(view.getByText('Немає зв’язку')).toBeTruthy();
+    expect(view.getByText('Не вдалося завантажити статистику. Спробуйте ще раз.')).toBeTruthy();
+    expect(view.queryByText('Немає зв’язку')).toBeNull();
     await fireEvent.press(view.getByTestId('exercise-progress-retry'));
     expect(refetch).toHaveBeenCalledOnce();
   });
