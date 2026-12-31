@@ -173,6 +173,41 @@ test('English catalog paginates with accessible navigation and keeps names untou
   await expect(page.getByRole('heading', { name: 'Присідання' })).toBeVisible();
 });
 
+test('recovers a stale filtered exercise page when the catalog shrinks between reads', async ({
+  page,
+}) => {
+  await signInEnglish(page);
+  const options = { total: 41, pages: 3 };
+  await mockExerciseCatalog(page, options).register();
+  await page.route('**/backend/v1/exercises?**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('page') !== '2') return route.fallback();
+    expect(url.searchParams.get('exerciseType')).toBe('STRENGTH');
+    options.total = 1;
+    options.pages = 1;
+    return route.fulfill({
+      status: 200,
+      json: { data: [], meta: { total: 1, page: 2, limit: 20, totalPages: 1 } },
+    });
+  });
+  await page.goto('/exercises');
+  const type = page.getByLabel('Exercise type');
+  await type.selectOption('STRENGTH');
+  const nav = page.getByRole('navigation', { name: 'Exercise pages' });
+  await expect(nav).toContainText('Page 1 of 3');
+  await nav.getByRole('button', { name: 'Next' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'No exercises on this page. Return to a previous page.' }),
+  ).toBeVisible();
+  await expect(nav).not.toContainText('Page 2 of 1');
+  await expect(nav.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await nav.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Жим лежачи' })).toBeVisible();
+  await expect(page.getByText('Found: 1', { exact: true })).toBeVisible();
+  await expect(type).toHaveValue('STRENGTH');
+  await expect(nav).toHaveCount(0);
+});
+
 test('English taxonomy 429 uses safe locale-specific feedback', async ({ page }) => {
   await signInEnglish(page);
   const mock = mockExerciseCatalog(page, { taxonomyRateLimited: true });
