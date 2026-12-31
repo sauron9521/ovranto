@@ -78,6 +78,8 @@ export function TrainerProgramsList() {
     };
   }
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.pages);
+
   // Do not show cached trainer data after authentication fails.
   if (unauthenticated) return null;
 
@@ -137,10 +139,16 @@ export function TrainerProgramsList() {
           </p>
           {state.programs.length === 0 ? (
             <section className="rounded-xl border bg-card p-6">
-              <h2 className="font-semibold">Програм не знайдено</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Поки немає програм з обраним статусом.
-              </p>
+              <h2 className="font-semibold">
+                {stalePage
+                  ? 'На цій сторінці немає програм. Поверніться на попередню сторінку.'
+                  : 'Програм не знайдено'}
+              </h2>
+              {!stalePage && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Поки немає програм з обраним статусом.
+                </p>
+              )}
             </section>
           ) : (
             <section aria-label="Список тренувальних програм" className="grid gap-4">
@@ -199,7 +207,7 @@ export function TrainerProgramsList() {
               ))}
             </section>
           )}
-          {state.pages > 1 && (
+          {(page > 1 || state.pages > 1) && (
             <nav
               className="flex items-center justify-between gap-4"
               aria-label="Сторінки тренувальних програм"
@@ -208,13 +216,15 @@ export function TrainerProgramsList() {
                 type="button"
                 variant="outline"
                 disabled={page <= 1}
-                onClick={() => changePage(page - 1)}
+                onClick={() => changePage(Math.max(1, Math.min(page - 1, state.pages)))}
               >
                 Назад
               </Button>
-              <span className="text-sm text-muted-foreground">
-                Сторінка {page} із {state.pages}
-              </span>
+              {!stalePage && (
+                <span className="text-sm text-muted-foreground">
+                  Сторінка {page} із {state.pages}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"

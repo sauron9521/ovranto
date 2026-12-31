@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
-import { login, register } from '../support/real-api-accounts';
+import { login, register, withDisposableDatabase } from '../support/real-api-accounts';
 import {
   seedActiveAssignment,
   seedReferenceTrainer,
@@ -56,6 +56,41 @@ test('real API: athlete sees only their own published program assignment', async
     await athletePage.locator('#training-assignment-status').selectOption('ALL');
     await expect(athletePage.getByRole('heading', { name: program.title })).toBeVisible();
     await expect(athletePage.getByText('Усього призначень: 1')).toBeVisible();
+
+    // Populate a real second page, then simulate the other session completing
+    // assignments before the athlete follows the already visible Next button.
+    for (let index = 0; index < 20; index++) {
+      const referenceTrainer = await seedReferenceTrainer();
+      const extraProgram = await seedTrainingProgram(
+        referenceTrainer,
+        'Extra program ' + randomUUID(),
+        'PUBLISHED',
+      );
+      await seedActiveAssignment(referenceTrainer, athlete.id, extraProgram.versionId);
+    }
+    await athletePage.locator('#training-assignment-status').selectOption('ACTIVE');
+    await expect(athletePage.getByText('Усього призначень: 21')).toBeVisible();
+    await expect(athletePage.getByText('Сторінка 1 із 2')).toBeVisible();
+
+    await withDisposableDatabase(async (db) => {
+      const result = await db.query(
+        'UPDATE "training_program_assignments" SET "status" = $1, "started_at" = "assigned_at", "completed_at" = NOW(), "updated_at" = NOW() WHERE "athlete_id" = $2 AND "id" <> $3',
+        ['COMPLETED', athlete.id, assignmentId],
+      );
+      expect(result.rowCount).toBe(20);
+    });
+    await athletePage.getByRole('button', { name: 'Далі', exact: true }).click();
+    await expect(
+      athletePage.getByRole('heading', {
+        name: 'На цій сторінці немає призначень. Поверніться на попередню сторінку.',
+      }),
+    ).toBeVisible();
+    await expect(athletePage.getByRole('button', { name: 'Далі', exact: true })).toBeDisabled();
+    await expect(athletePage.getByText('Сторінка 2 із 1')).toHaveCount(0);
+    await athletePage.getByRole('button', { name: 'Назад', exact: true }).click();
+    await expect(athletePage.getByText('Усього призначень: 1')).toBeVisible();
+    await expect(athletePage.getByRole('heading', { name: program.title })).toBeVisible();
+    await expect(athletePage.locator('#training-assignment-status')).toHaveValue('ACTIVE');
 
     await otherPage.goto('/athlete/programs');
     await expect(
