@@ -10,6 +10,7 @@ import { verifyTrainerAccess } from '@/shared/api/server-capability';
 import { loadVerifiedTrainerClientProgress } from '@/shared/api/trainer-client-progress';
 import {
   loadTrainerClientAssignments,
+  MAX_CLIENT_ASSIGNMENTS_PAGE,
   parseClientAssignmentsPage,
 } from '@/shared/api/trainer-client-assignments';
 import { formatProgramTimestamp } from '@/shared/lib/program-display-metadata';
@@ -113,6 +114,13 @@ export default async function TrainerClientProgressPage({
     return <AccessNotice kind={assignments.kind} t={t} />;
   }
 
+  const lastAssignmentPage =
+    assignments.kind === 'ready'
+      ? Math.min(assignments.totalPages, MAX_CLIENT_ASSIGNMENTS_PAGE)
+      : 0;
+  const staleAssignmentPage =
+    assignments.kind === 'ready' && assignments.page > Math.max(1, lastAssignmentPage);
+
   return (
     <section aria-labelledby="client-progress-title" className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-5">
@@ -207,7 +215,7 @@ export default async function TrainerClientProgressPage({
               {t.retry}
             </Link>
           </div>
-        ) : assignments.total === 0 ? (
+        ) : assignments.total === 0 && !staleAssignmentPage ? (
           <p className="rounded-xl border border-dashed border-border p-6 text-muted-foreground">
             {t.clientAssignmentsEmpty}
           </p>
@@ -249,25 +257,27 @@ export default async function TrainerClientProgressPage({
           </>
         )}
 
-        {assignments.kind === 'ready' && assignments.totalPages > 1 ? (
+        {assignments.kind === 'ready' && (assignments.page > 1 || lastAssignmentPage > 1) ? (
           <nav
             className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5"
             aria-label={t.clientAssignmentsPagination}
           >
-            <span className="text-sm text-muted-foreground">
-              {t.pageLabel} {assignments.page} / {assignments.totalPages}
-            </span>
+            {!staleAssignmentPage && (
+              <span className="text-sm text-muted-foreground">
+                {t.pageLabel} {assignments.page} / {lastAssignmentPage}
+              </span>
+            )}
             <div className="flex gap-3">
               {assignments.page > 1 ? (
                 <Link
-                  href={`/workspace/clients/${encodeURIComponent(relationId)}?assignmentsPage=${assignments.page - 1}`}
+                  href={`/workspace/clients/${encodeURIComponent(relationId)}?assignmentsPage=${Math.max(1, Math.min(assignments.page - 1, lastAssignmentPage))}`}
                   prefetch={false}
                   className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 font-medium hover:bg-muted"
                 >
                   {t.previousPage}
                 </Link>
               ) : null}
-              {assignments.page < assignments.totalPages ? (
+              {assignments.page < lastAssignmentPage ? (
                 <Link
                   href={`/workspace/clients/${encodeURIComponent(relationId)}?assignmentsPage=${assignments.page + 1}`}
                   prefetch={false}

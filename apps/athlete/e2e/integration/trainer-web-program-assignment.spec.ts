@@ -360,7 +360,25 @@ test('Trainer Web builds, publishes and reconciles an uncertain assignment of th
       const rows = await db.query('SELECT id,status FROM workouts WHERE athlete_id=$1', [athlete]);
       expect(rows.rows).toEqual([{ id: workoutId, status: 'COMPLETED' }]);
     });
-    await refresh.click();
+    // An old bookmarked assignment page must recover without a new write
+    // or exposing data from another client. Progress remains independently valid.
+    const clientPath = origin + '/workspace/clients/' + relation;
+    await page.goto(clientPath + '?assignmentsPage=10000');
+    await expect(
+      main.getByText('No assignments on this page. Return to an earlier page.'),
+    ).toBeVisible();
+    const pagination = main.getByRole('navigation', { name: 'Assigned programs pages' });
+    await expect(pagination.getByRole('link', { name: 'Next' })).toHaveCount(0);
+    await expect(pagination.getByRole('link', { name: 'Previous' })).toHaveAttribute(
+      'href',
+      '/workspace/clients/' + relation + '?assignmentsPage=1',
+    );
+    await pagination.getByRole('link', { name: 'Previous' }).click();
+    await expect(page).toHaveURL(clientPath + '?assignmentsPage=1');
+    await expect(
+      main.getByRole('list', { name: 'Assigned programs' }).getByText(title),
+    ).toBeVisible();
+    expect(writes).toEqual([assignmentPath]);
     await expect(
       main
         .getByRole('region', { name: 'Completed workouts (30 days)' })

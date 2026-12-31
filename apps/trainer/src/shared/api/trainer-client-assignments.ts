@@ -1,7 +1,7 @@
 import { createTrainerServerApiClient, isMissingTrainerReadRoute } from './trainer-server-api';
 
 const ASSIGNMENTS_PER_PAGE = 8;
-const MAX_PAGE = 10_000;
+export const MAX_CLIENT_ASSIGNMENTS_PAGE = 10_000;
 const MAX_VERSION_NUMBER = 2_147_483_647;
 const RELATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +35,7 @@ export type TrainerClientAssignmentsResult =
 export function parseClientAssignmentsPage(value: string | readonly string[] | undefined): number {
   if (typeof value !== 'string' || !/^[1-9][0-9]{0,4}$/.test(value)) return 1;
   const page = Number(value);
-  return page <= MAX_PAGE ? page : 1;
+  return page <= MAX_CLIENT_ASSIGNMENTS_PAGE ? page : 1;
 }
 
 /**
@@ -56,7 +56,7 @@ export async function loadTrainerClientAssignments(
   if (
     !Number.isSafeInteger(page) ||
     page < 1 ||
-    page > MAX_PAGE ||
+    page > MAX_CLIENT_ASSIGNMENTS_PAGE ||
     !isUuid(scope.trainerId) ||
     !isUuid(scope.athleteId) ||
     matchesUuid(scope.trainerId, scope.athleteId)
