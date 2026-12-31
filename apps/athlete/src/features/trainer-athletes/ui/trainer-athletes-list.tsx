@@ -109,6 +109,8 @@ export function TrainerAthletesList({
     };
   }
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.pages);
+
   // Do not render cached relationship data after an authentication failure.
   if (unauthenticated) return null;
 
@@ -196,12 +198,18 @@ export function TrainerAthletesList({
           </p>
           {state.relationships.length === 0 ? (
             <section className="space-y-2 rounded-xl border bg-card p-6">
-              <h2 className="font-semibold">Підопічних не знайдено</h2>
-              <p className="text-sm text-muted-foreground">
-                {filter === 'ALL'
-                  ? 'Відносин з атлетами поки немає.'
-                  : 'За цим статусом записів немає. Спробуйте інший фільтр.'}
-              </p>
+              <h2 className="font-semibold">
+                {stalePage
+                  ? 'На цій сторінці немає відносин. Поверніться на попередню сторінку.'
+                  : 'Підопічних не знайдено'}
+              </h2>
+              {!stalePage && (
+                <p className="text-sm text-muted-foreground">
+                  {filter === 'ALL'
+                    ? 'Відносин з атлетами поки немає.'
+                    : 'За цим статусом записів немає. Спробуйте інший фільтр.'}
+                </p>
+              )}
             </section>
           ) : visible.length === 0 ? (
             <section className="space-y-2 rounded-xl border bg-card p-6">
@@ -261,7 +269,7 @@ export function TrainerAthletesList({
               })}
             </section>
           )}
-          {state.pages > 1 && (
+          {(page > 1 || state.pages > 1) && (
             <nav
               aria-label="Сторінки підопічних"
               className="flex items-center justify-between gap-4"
@@ -270,13 +278,15 @@ export function TrainerAthletesList({
                 type="button"
                 variant="outline"
                 disabled={page <= 1}
-                onClick={() => changePage(page - 1)}
+                onClick={() => changePage(Math.max(1, Math.min(page - 1, state.pages)))}
               >
                 Назад
               </Button>
-              <span className="text-sm text-muted-foreground">
-                Сторінка {page} із {state.pages}
-              </span>
+              {!stalePage && (
+                <span className="text-sm text-muted-foreground">
+                  Сторінка {page} із {state.pages}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"

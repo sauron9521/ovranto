@@ -87,6 +87,8 @@ export function AthleteProgramsList() {
     };
   }
 
+  const stalePage = state.kind === 'ready' && page > Math.max(1, state.pages);
+
   // Do not render cached private assignment data after an authentication failure.
   if (unauthenticated) return null;
 
@@ -140,8 +142,8 @@ export function AthleteProgramsList() {
           </p>
           {state.assignments.length === 0 ? (
             <section className="rounded-xl border bg-card p-6">
-              <h2 className="font-semibold">{t.emptyList}</h2>
-              <p className="mt-2 text-sm text-muted-foreground">{t.noMatches}</p>
+              <h2 className="font-semibold">{stalePage ? t.pageEmpty : t.emptyList}</h2>
+              {!stalePage && <p className="mt-2 text-sm text-muted-foreground">{t.noMatches}</p>}
             </section>
           ) : (
             <section aria-label={t.assignedPrograms} className="grid gap-4 sm:grid-cols-2">
@@ -204,19 +206,21 @@ export function AthleteProgramsList() {
               {t.workouts}
             </Link>
           </div>
-          {state.pages > 1 && (
+          {(page > 1 || state.pages > 1) && (
             <nav aria-label={t.pages} className="flex flex-wrap items-center justify-between gap-3">
               <Button
                 type="button"
                 variant="outline"
                 disabled={page <= 1}
-                onClick={() => changePage(page - 1)}
+                onClick={() => changePage(Math.max(1, Math.min(page - 1, state.pages)))}
               >
                 {t.previous}
               </Button>
-              <span className="text-sm text-muted-foreground">
-                {t.page} {page} {t.of} {state.pages}
-              </span>
+              {!stalePage && (
+                <span className="text-sm text-muted-foreground">
+                  {t.page} {page} {t.of} {state.pages}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="outline"
