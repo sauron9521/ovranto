@@ -57,6 +57,7 @@ beforeEach(() => {
   refetch.mockResolvedValue(undefined);
   prepare();
   vi.mocked(useExercisesQuery).mockReturnValue({
+    captureSelection: () => () => true,
     data: { pages: [{ data: [{ id: 'exercise-1', name: 'Жим лежачи', isArchived: false }] }] },
     isPending: false,
     isError: false,

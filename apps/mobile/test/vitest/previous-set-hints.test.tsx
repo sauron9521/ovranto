@@ -166,10 +166,17 @@ describe('previous sets query lifecycle', () => {
   });
 
   it('falls back to the same exercise on the legacy API after a current 404', async () => {
-    state.get.mockResolvedValueOnce({ response: { status: 404 } }).mockResolvedValueOnce({
-      response: { status: 200 },
-      data: history,
-    });
+    state.get
+      .mockResolvedValueOnce({
+        response: { status: 404 },
+        error: {
+          message: 'Cannot GET /v1/workout-analytics/exercises/' + exerciseId + '/previous-sets',
+        },
+      })
+      .mockResolvedValueOnce({
+        response: { status: 200 },
+        data: history,
+      });
     await expect(client.fetchQuery(previousSetsOptions(scope(), exerciseId))).resolves.toEqual(
       history,
     );
@@ -178,6 +185,37 @@ describe('previous sets query lifecycle', () => {
       ['/v1/workout-analytics/exercises/{exerciseId}/previous-sets', options],
       ['/workout-analytics/exercises/{exerciseId}/previous-sets', options],
     ]);
+  });
+
+  it('does not fall back for resource 404', async () => {
+    state.get.mockResolvedValueOnce({ response: { status: 404 } });
+    await expect(client.fetchQuery(previousSetsOptions(scope(), exerciseId))).rejects.toMatchObject(
+      { status: 404 },
+    );
+    expect(state.get).toHaveBeenCalledOnce();
+  });
+
+  it('revokes other workout hints for a hidden exercise and retains denial until fresh read', async () => {
+    const otherWorkout = accountQueryKeys.previousSets(accountId, 'workout-b', exerciseId);
+    const otherAccount = accountQueryKeys.previousSets('other', 'workout-b', exerciseId);
+    const otherExercise = accountQueryKeys.previousSets(accountId, 'workout-b', 'other-exercise');
+    for (const key of [otherWorkout, otherAccount, otherExercise])
+      client.setQueryData(key, history);
+    const options = previousSetsOptions(scope(), exerciseId);
+    await client.fetchQuery(options);
+    state.get.mockResolvedValueOnce({ response: { status: 404 } });
+    await expect(client.fetchQuery({ ...options, staleTime: 0 })).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(client.getQueryData(otherWorkout)).toBeUndefined();
+    expect(client.getQueryData(otherAccount)).toEqual(history);
+    expect(client.getQueryData(otherExercise)).toEqual(history);
+    state.get.mockResolvedValueOnce({ response: { status: 500 } });
+    await expect(client.fetchQuery({ ...options, staleTime: 0 })).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(client.fetchQuery({ ...options, staleTime: 0 })).resolves.toEqual(history);
+    expect(state.get).toHaveBeenCalledTimes(4);
   });
 
   it('does not retry rate-limited optional history or sign out on 403/429', async () => {

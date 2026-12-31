@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 
+import {
+  MobileAccessDeniedError,
+  mobileReadError,
+  shouldRetryMobileRead,
+} from '../src/shared/api/api-error-policy.ts';
 import { nextExercisePage } from '../src/features/exercises/lib/exercises-pagination.ts';
 
 test('exercise catalog page navigation stops at last or invalid page', () => {
@@ -25,8 +30,13 @@ test('typed exercise queries scope filters, page sizes and 401 handling', () => 
   assert.match(code, /nextExercisePage/);
   assert.match(code, /limit: 20/);
   assert.match(code, /status === 401/g);
-  assert.match(code, /SessionExpiredError/);
-  assert.match(code, /retry: \(count, error\)/);
+  assert.match(code, /MobileSessionExpiredError/);
+  assert.match(code, /retry: shouldRetryMobileRead/);
+  assert.match(code, /getScopedApi/);
+  assert.match(code, /retainPrivateReadDenial/);
+  const denied = mobileReadError(403, 'private');
+  assert.ok(denied instanceof MobileAccessDeniedError);
+  assert.equal(shouldRetryMobileRead(0, denied), false);
 });
 
 test('catalog offers search debounce, manual page retry and home navigation', () => {
