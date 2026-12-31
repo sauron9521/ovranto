@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MobileAccessDeniedError,
+  MobileSessionExpiredError,
+  MobileReadHttpError,
+} from '@/shared/api/api-error-policy';
 import { useExercisesQuery } from '@/features/exercises/model/exercises-query';
 import { ExercisePicker } from '@/features/exercises/ui/exercise-picker';
 
@@ -11,6 +16,7 @@ const fetchNextPage = vi.fn();
 
 function prepareQuery(overrides: Record<string, unknown> = {}) {
   vi.mocked(useExercisesQuery).mockReturnValue({
+    captureSelection: () => () => true,
     data: {
       pages: [
         {
@@ -96,6 +102,28 @@ describe('ExercisePicker (native)', () => {
     expect(view.queryByText('Жим лежачи')).toBeNull();
     await fireEvent.press(view.getByRole('button', { name: 'Спробувати ще раз' }));
     expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'hidden'),
+  ])('hides cached exercise choices and selected label after %s', async (error) => {
+    const onSelect = vi.fn();
+    prepareQuery({ isError: true, error, hasNextPage: true });
+    const view = await render(
+      <ExercisePicker
+        selectedId="exercise-1"
+        fallbackName="Private fallback"
+        onSelect={onSelect}
+      />,
+    );
+    await fireEvent.press(view.getByTestId('workout-exercise-open'));
+    expect(view.queryByText('Жим лежачи')).toBeNull();
+    expect(view.queryByText('Private fallback')).toBeNull();
+    expect(view.queryByTestId('workout-exercises-next')).toBeNull();
+    expect(view.getByRole('button', { name: 'Спробувати ще раз' })).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('debounces and trims API search requests', async () => {

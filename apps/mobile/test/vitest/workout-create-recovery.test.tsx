@@ -29,6 +29,7 @@ vi.mock('@/features/auth', () => ({
 }));
 vi.mock('@/features/exercises/model/exercises-query', () => ({
   useExercisesQuery: () => ({
+    captureSelection: () => () => true,
     data: { pages: [{ data: [{ id: exerciseId, name: 'Bench', isArchived: false }] }] },
     isPending: false,
     isError: false,

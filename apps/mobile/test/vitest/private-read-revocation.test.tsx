@@ -9,6 +9,7 @@ import {
   calendarQueryKey,
 } from '@/features/workouts/model/workout-calendar-query';
 import { useWorkoutDetailsQuery } from '@/features/workouts/model/workout-details-query';
+import { useExercisesQuery } from '@/features/exercises/model/exercises-query';
 import { useWorkoutsQuery } from '@/features/workouts/model/workouts-query';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { useWorkoutSummary } from '@/features/progress/model/workout-summary-query';
@@ -328,5 +329,59 @@ it('ignores a stale calendar 401 after same-account session replacement', async 
   expect(client.getQueryData(sibling)).toEqual([]);
   expect(get).toHaveBeenCalledOnce();
   await view.unmount();
+  client.clear();
+});
+
+it('catalog denial revokes cached search selections and retains typed denial until fresh read', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false, gcTime: Infinity } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const marker = accountQueryKeys.me('account');
+  client.setQueryData(marker, { id: 'account' });
+  const privateExercise = { id: 'exercise', name: 'Private exercise', isArchived: false };
+  const data = { data: [privateExercise], meta: { totalPages: 2, total: 21 } };
+  get.mockResolvedValueOnce({ response: { status: 200 }, data });
+  const first = await renderHook(() => useExercisesQuery({ search: 'first' }), { wrapper });
+  await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+  const remembered = first.result.current.captureSelection(
+    privateExercise.id,
+    privateExercise.name,
+  );
+  expect(remembered()).toBe(true);
+  await first.unmount();
+  const sibling = ['account', 'account', 'exercises', 'first', 'all-muscles', 'all-equipment'];
+  const other = ['account', 'other', 'exercises', 'first', 'all-muscles', 'all-equipment'];
+  client.setQueryData(other, { pages: [data], pageParams: [1] });
+  get.mockResolvedValueOnce({ response: { status: 200 }, data });
+  const second = await renderHook(() => useExercisesQuery({ search: 'second' }), { wrapper });
+  await waitFor(() => expect(second.result.current.isSuccess).toBe(true));
+  get.mockResolvedValueOnce({ response: { status: 403 } });
+  await act(async () => {
+    await second.result.current.fetchNextPage();
+  });
+  await waitFor(() => expect(second.result.current.error).toBeInstanceOf(MobileAccessDeniedError));
+  expect(client.getQueryData(sibling)).toBeUndefined();
+  expect(client.getQueryData(other)).toBeDefined();
+  expect(remembered()).toBe(false);
+  get.mockResolvedValueOnce({ response: { status: 500 } });
+  await act(async () => {
+    await second.result.current.refetch();
+  });
+  expect(second.result.current.error).toBeInstanceOf(MobileAccessDeniedError);
+  get.mockResolvedValueOnce({ response: { status: 200 }, data });
+  await act(async () => {
+    await second.result.current.refetch();
+  });
+  await waitFor(() => expect(second.result.current.isSuccess).toBe(true));
+  const current = second.result.current.captureSelection(privateExercise.id, privateExercise.name);
+  expect(current()).toBe(true);
+  client.removeQueries({ queryKey: marker, exact: true });
+  client.setQueryData(marker, { id: 'account' });
+  expect(current()).toBe(false);
+  expect(get).toHaveBeenCalledTimes(5);
+  await second.unmount();
   client.clear();
 });

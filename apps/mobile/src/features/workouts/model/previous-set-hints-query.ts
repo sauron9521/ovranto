@@ -4,7 +4,14 @@ import { useAppSettings } from '@/features/app-settings';
 import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
 import { accountQueryKeys } from '@/shared/api/query-client';
-import { MobileSessionExpiredError, mobileReadError } from '@/shared/api/api-error-policy';
+import {
+  isMissingMobileReadRoute,
+  isPrivateReadDenied,
+  MobileAccessDeniedError,
+  MobileSessionExpiredError,
+  mobileReadError,
+  retainPrivateReadDenial,
+} from '@/shared/api/api-error-policy';
 import type { createMobileApi } from '@/shared/api/client';
 import {
   parsePreviousSets,
@@ -22,43 +29,67 @@ type Scope = {
 };
 
 export function previousSetsOptions(scope: Scope, exerciseId: string) {
+  const queryKey = accountQueryKeys.previousSets(scope.accountId, scope.workoutId, exerciseId);
   return queryOptions({
-    queryKey: accountQueryKeys.previousSets(scope.accountId, scope.workoutId, exerciseId),
-    queryFn: async ({ signal }) => {
-      const markerKey = accountQueryKeys.me(scope.accountId);
-      const marker = scope.client.getQueryCache().find({ queryKey: markerKey, exact: true });
-      const current = () =>
-        !signal.aborted &&
-        Boolean(marker && scope.client.getQueryData(markerKey)) &&
-        scope.client.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker;
-      const assertCurrent = () => {
-        if (!current()) {
-          const error = new Error('Previous sets session changed');
-          error.name = 'AbortError';
+    queryKey,
+    queryFn: ({ signal }) =>
+      retainPrivateReadDenial(scope.client.getQueryState(queryKey)?.error, async () => {
+        const markerKey = accountQueryKeys.me(scope.accountId);
+        const marker = scope.client.getQueryCache().find({ queryKey: markerKey, exact: true });
+        const current = () =>
+          !signal.aborted &&
+          Boolean(marker && scope.client.getQueryData(markerKey)) &&
+          scope.client.getQueryCache().find({ queryKey: markerKey, exact: true }) === marker;
+        const assertCurrent = () => {
+          if (!current()) {
+            const error = new Error('Previous sets session changed');
+            error.name = 'AbortError';
+            throw error;
+          }
+        };
+        assertCurrent();
+        const api = scope.getScopedApi(current);
+        if (!api) throw new Error('Previous sets API unavailable');
+        const options = { params: { path: { exerciseId } }, signal };
+        let result = await api.GET(
+          '/v1/workout-analytics/exercises/{exerciseId}/previous-sets',
+          options,
+        );
+        assertCurrent();
+        if (
+          isMissingMobileReadRoute(
+            result,
+            '/v1/workout-analytics/exercises/' + encodeURIComponent(exerciseId) + '/previous-sets',
+          )
+        ) {
+          result = await api.GET(
+            '/workout-analytics/exercises/{exerciseId}/previous-sets',
+            options,
+          );
+          assertCurrent();
+        }
+        if (result.response.status === 401) {
+          await scope.signOut();
+          throw new MobileSessionExpiredError();
+        }
+        if (result.response.status !== 200) {
+          const error = mobileReadError(result.response.status, 'Previous sets unavailable');
+          if (isPrivateReadDenied(error)) {
+            // A cached hint for an earlier workout is also a projection of
+            // the same exercise history. A role denial may affect all hints.
+            void scope.client.resetQueries({
+              queryKey: queryKey.slice(0, 3),
+              predicate: (other) =>
+                other.queryKey.length === queryKey.length &&
+                !queryKey.every((part, index) => part === other.queryKey[index]) &&
+                (error instanceof MobileAccessDeniedError || other.queryKey[4] === exerciseId) &&
+                other.state.data !== undefined,
+            });
+          }
           throw error;
         }
-      };
-      assertCurrent();
-      const api = scope.getScopedApi(current);
-      if (!api) throw new Error('Previous sets API unavailable');
-      const options = { params: { path: { exerciseId } }, signal };
-      let result = await api.GET(
-        '/v1/workout-analytics/exercises/{exerciseId}/previous-sets',
-        options,
-      );
-      assertCurrent();
-      if (result.response.status === 404) {
-        result = await api.GET('/workout-analytics/exercises/{exerciseId}/previous-sets', options);
-        assertCurrent();
-      }
-      if (result.response.status === 401) {
-        await scope.signOut();
-        throw new MobileSessionExpiredError();
-      }
-      if (result.response.status !== 200)
-        throw mobileReadError(result.response.status, 'Previous sets unavailable');
-      return parsePreviousSets(result.data, exerciseId);
-    },
+        return parsePreviousSets(result.data, exerciseId);
+      }),
     // Optional information: avoid background refresh storms and retries on
     // shared analytics throttling. Fresh workout = fresh query key.
     retry: false,

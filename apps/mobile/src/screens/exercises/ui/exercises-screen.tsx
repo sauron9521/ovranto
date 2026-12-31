@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useExerciseFilters, useExercisesQuery } from '@/features/exercises';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { createThemedStyles, useMobileTheme } from '@/shared/config/theme-provider';
 
 export function ExercisesScreen() {
@@ -37,7 +38,9 @@ export function ExercisesScreen() {
   }, [search]);
   const query = useExercisesQuery({ search: debouncedSearch, muscleGroup, equipment });
   const filters = useExerciseFilters();
+  const blocked = isPrivateReadDenied(query.error);
   const exercises = useMemo(() => {
+    if (blocked) return [];
     const seen = new Set<string>();
     return (
       query.data?.pages.flatMap((page) =>
@@ -48,7 +51,7 @@ export function ExercisesScreen() {
         }),
       ) ?? []
     );
-  }, [query.data]);
+  }, [blocked, query.data]);
 
   return (
     <FlatList
@@ -58,7 +61,7 @@ export function ExercisesScreen() {
       keyExtractor={(item) => item.id}
       onEndReached={() => {
         // A failed page should be retried manually, not in an endless FlatList loop.
-        if (query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) {
+        if (!blocked && query.hasNextPage && !query.isFetching && !query.isFetchNextPageError) {
           void query.fetchNextPage();
         }
       }}
@@ -107,20 +110,23 @@ export function ExercisesScreen() {
                 {t('allMuscles')}
               </Text>
             </Pressable>
-            {filters.muscleGroups.data?.map((group) => (
-              <Pressable
-                key={group.id}
-                testID={`exercise-muscle-${group.slug}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: muscleGroup === group.slug }}
-                onPress={() => setMuscleGroup(group.slug)}
-                style={[styles.chip, muscleGroup === group.slug && styles.selected]}
-              >
-                <Text style={[styles.chipText, muscleGroup === group.slug && styles.selectedText]}>
-                  {group.name}
-                </Text>
-              </Pressable>
-            ))}
+            {!isPrivateReadDenied(filters.muscleGroups.error) &&
+              filters.muscleGroups.data?.map((group) => (
+                <Pressable
+                  key={group.id}
+                  testID={`exercise-muscle-${group.slug}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: muscleGroup === group.slug }}
+                  onPress={() => setMuscleGroup(group.slug)}
+                  style={[styles.chip, muscleGroup === group.slug && styles.selected]}
+                >
+                  <Text
+                    style={[styles.chipText, muscleGroup === group.slug && styles.selectedText]}
+                  >
+                    {group.name}
+                  </Text>
+                </Pressable>
+              ))}
           </ScrollView>
           <Text style={styles.subtitle}>{t('equipment')}</Text>
           <ScrollView
@@ -139,20 +145,21 @@ export function ExercisesScreen() {
                 {t('allEquipment')}
               </Text>
             </Pressable>
-            {filters.equipment.data?.map((item) => (
-              <Pressable
-                key={item.id}
-                testID={`exercise-equipment-${item.slug}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: equipment === item.slug }}
-                onPress={() => setEquipment(item.slug)}
-                style={[styles.chip, equipment === item.slug && styles.selected]}
-              >
-                <Text style={[styles.chipText, equipment === item.slug && styles.selectedText]}>
-                  {item.name}
-                </Text>
-              </Pressable>
-            ))}
+            {!isPrivateReadDenied(filters.equipment.error) &&
+              filters.equipment.data?.map((item) => (
+                <Pressable
+                  key={item.id}
+                  testID={`exercise-equipment-${item.slug}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: equipment === item.slug }}
+                  onPress={() => setEquipment(item.slug)}
+                  style={[styles.chip, equipment === item.slug && styles.selected]}
+                >
+                  <Text style={[styles.chipText, equipment === item.slug && styles.selectedText]}>
+                    {item.name}
+                  </Text>
+                </Pressable>
+              ))}
           </ScrollView>
           {filters.muscleGroups.isError ? (
             <View style={styles.errorGroup}>
@@ -220,10 +227,10 @@ export function ExercisesScreen() {
       )}
       ListFooterComponent={
         <View style={styles.footer}>
-          {query.isFetchingNextPage ? (
+          {!blocked && query.isFetchingNextPage ? (
             <Text style={styles.subtitle}>{t('nextLoading')}</Text>
           ) : null}
-          {query.hasNextPage && !query.isFetchingNextPage ? (
+          {!blocked && query.hasNextPage && !query.isFetchingNextPage ? (
             <Pressable
               testID="exercises-load-more"
               accessibilityRole="button"

@@ -99,6 +99,7 @@ async function confirmAlert() {
 
 function prepare() {
   vi.mocked(useExercisesQuery).mockReturnValue({
+    captureSelection: () => () => true,
     data: {
       pages: [{ data: [{ id: exerciseId, name: 'Жим лежачи', isArchived: false }] }],
     },

@@ -1,3 +1,5 @@
+import { QueryClient } from '@tanstack/react-query';
+import { accountQueryKeys } from '@/shared/api/query-client';
 import { renderHook } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,13 +23,20 @@ const { get, signOut, useQuery, useInfiniteQuery } = vi.hoisted(() => ({
     >(),
 }));
 
+let client: QueryClient;
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useQuery,
   useInfiniteQuery,
+  useQueryClient: () => client,
 }));
 vi.mock('@/features/auth', () => ({
-  useAuth: () => ({ account: { id: 'athlete' }, getApi: () => ({ GET: get }), signOut }),
+  useAuth: () => ({
+    account: { id: 'athlete' },
+    getApi: () => ({ GET: get }),
+    getScopedApi: () => ({ GET: get }),
+    signOut,
+  }),
 }));
 
 async function readTaxonomy(resource: string, signal: AbortSignal) {
@@ -39,6 +48,8 @@ async function readTaxonomy(resource: string, signal: AbortSignal) {
 }
 
 beforeEach(() => {
+  client = new QueryClient();
+  client.setQueryData(accountQueryKeys.me('athlete'), { id: 'athlete' });
   get.mockReset();
   signOut.mockReset();
   useQuery.mockClear();
@@ -56,7 +67,7 @@ describe.each([
     data: [{ id: 'barbell-id', name: 'Barbell', slug: 'barbell' }],
     error: 'Не вдалося завантажити обладнання.',
   },
-])('$resource taxonomy', ({ resource, data, error }) => {
+])('$resource taxonomy', ({ resource, data }) => {
   const versionedPath = `/v1/exercises/${resource}`;
   const legacyPath = `/exercises/${resource}`;
   const success = { response: { status: 200 }, data };
@@ -70,7 +81,12 @@ describe.each([
 
   it('uses the legacy route on a 404 from an older API', async () => {
     const { signal } = new AbortController();
-    get.mockResolvedValueOnce({ response: { status: 404 } }).mockResolvedValueOnce(success);
+    get
+      .mockResolvedValueOnce({
+        response: { status: 404 },
+        error: { message: 'Cannot GET ' + versionedPath },
+      })
+      .mockResolvedValueOnce(success);
     await expect(readTaxonomy(resource, signal)).resolves.toEqual(data);
     expect(get.mock.calls).toEqual([
       [versionedPath, { signal }],
@@ -80,7 +96,11 @@ describe.each([
 
   it.each([versionedPath, legacyPath])('signs out on a 401 from %s', async (path) => {
     const { signal } = new AbortController();
-    if (path === legacyPath) get.mockResolvedValueOnce({ response: { status: 404 } });
+    if (path === legacyPath)
+      get.mockResolvedValueOnce({
+        response: { status: 404 },
+        error: { message: 'Cannot GET ' + versionedPath },
+      });
     get.mockResolvedValueOnce({ response: { status: 401 } });
 
     await expect(readTaxonomy(resource, signal)).rejects.toThrow('Сесію завершено.');
@@ -95,11 +115,23 @@ describe.each([
     );
   });
 
-  it.each([429, 500])('does not fall back on HTTP %i', async (status) => {
+  it.each([403, 404, 429, 500])('does not fall back on HTTP %i', async (status) => {
     const { signal } = new AbortController();
     get.mockResolvedValueOnce({ response: { status } });
-    await expect(readTaxonomy(resource, signal)).rejects.toThrow(error);
+    await expect(readTaxonomy(resource, signal)).rejects.toThrow();
     expect(get.mock.calls).toEqual([[versionedPath, { signal }]]);
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('ignores cancelled 401 and does not sign out', async () => {
+    const controller = new AbortController();
+    get.mockImplementationOnce(async () => {
+      controller.abort();
+      return { response: { status: 401 } };
+    });
+    await expect(readTaxonomy(resource, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
     expect(signOut).not.toHaveBeenCalled();
   });
 
@@ -110,7 +142,9 @@ describe.each([
       return { response: { status: 404 } };
     });
 
-    await expect(readTaxonomy(resource, controller.signal)).rejects.toThrow(error);
+    await expect(readTaxonomy(resource, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
     expect(get.mock.calls).toEqual([[versionedPath, { signal: controller.signal }]]);
   });
 });
@@ -124,10 +158,15 @@ it('retries the legacy catalog on a v1 404 with the same filters and page', asyn
   if (!options) throw new Error('Expected the exercise catalog query.');
 
   const page = { data: [], meta: { page: 2, limit: 20, total: 21, totalPages: 2 } };
-  get.mockResolvedValueOnce({ response: { status: 404 } }).mockResolvedValueOnce({
-    response: { status: 200 },
-    data: page,
-  });
+  get
+    .mockResolvedValueOnce({
+      response: { status: 404 },
+      error: { message: 'Cannot GET /v1/exercises' },
+    })
+    .mockResolvedValueOnce({
+      response: { status: 200 },
+      data: page,
+    });
   const { signal } = new AbortController();
 
   await expect(options.queryFn({ signal, pageParam: 2 })).resolves.toEqual(page);

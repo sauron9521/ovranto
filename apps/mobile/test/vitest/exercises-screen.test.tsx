@@ -3,6 +3,11 @@ import { getFlatMessages, type Locale } from '@ovranto/i18n';
 import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MobileAccessDeniedError,
+  MobileSessionExpiredError,
+  MobileReadHttpError,
+} from '@/shared/api/api-error-policy';
 import { useExerciseFilters, useExercisesQuery } from '@/features/exercises/model/exercises-query';
 import { ExercisesScreen } from '@/screens/exercises/ui/exercises-screen';
 
@@ -96,6 +101,19 @@ describe('Native exercise catalog and uk/en localization', () => {
     expect(view.getByText('Штанга')).toBeTruthy();
     expect(view.getByLabelText('Пошук вправ')).toBeTruthy();
     expect(view.getByLabelText('Оновити каталог вправ')).toBeTruthy();
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'hidden'),
+  ])('hides cached exercise rows and pagination after %s', async (error) => {
+    prepare({ pageError: true, query: { isError: true, error } });
+    const view = await screenFor('uk');
+    expect(view.queryByText('Жим лежачи')).toBeNull();
+    expect(view.queryByText('Авторський опис вправи')).toBeNull();
+    expect(view.queryByTestId('exercises-load-more')).toBeNull();
+    expect(view.getByTestId('exercises-retry')).toBeTruthy();
   });
 
   it('localizes English headers, filters, refresh and exercise type without rewriting user data', async () => {

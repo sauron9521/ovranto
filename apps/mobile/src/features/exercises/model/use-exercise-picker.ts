@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard } from 'react-native';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { useExercisesQuery } from './exercises-query';
 
 export type ExercisePickerOptions = {
@@ -12,6 +13,7 @@ export type ExercisePickerOptions = {
 type RememberedSelection = {
   id: string;
   name: string;
+  current: () => boolean;
 };
 
 /** Coordinates the modal, debounced query and controlled exercise selection. */
@@ -33,8 +35,13 @@ export function useExercisePicker({
 
   const query = useExercisesQuery({ search });
   const isSearching = input.trim() !== search;
-  const initialError = query.isError && !query.data ? query.error : null;
+  const blocked = isPrivateReadDenied(query.error);
+  const initialError = query.isError && (blocked || !query.data) ? query.error : null;
+  // Drop invalid local labels during render rather than restoring them from
+  // a later search; the condition converges when remembered becomes null.
+  if (remembered && (blocked || !remembered.current())) setRemembered(null);
   const entries = useMemo(() => {
+    if (blocked) return [];
     const seen = new Set<string>();
     return (
       query.data?.pages.flatMap((page) =>
@@ -45,11 +52,15 @@ export function useExercisePicker({
         }),
       ) ?? []
     );
-  }, [query.data]);
+  }, [blocked, query.data]);
 
   const selectedName = selectedId
-    ? (entries.find((exercise) => exercise.id === selectedId)?.name ??
-      (remembered?.id === selectedId ? remembered.name : fallbackName || 'Вправу обрано'))
+    ? blocked
+      ? 'Вправу обрано'
+      : (entries.find((exercise) => exercise.id === selectedId)?.name ??
+        (remembered?.id === selectedId && remembered.current()
+          ? remembered.name
+          : (query.data ? fallbackName : undefined) || 'Вправу обрано'))
     : null;
   const visibleEntries = isSearching || initialError ? [] : entries;
 
@@ -61,13 +72,22 @@ export function useExercisePicker({
   };
 
   const chooseExercise = (id: string, name: string) => {
-    if (disabled) return;
-    setRemembered({ id, name });
+    if (
+      disabled ||
+      blocked ||
+      isSearching ||
+      !entries.some((entry) => entry.id === id && entry.name === name)
+    )
+      return;
+    const current = query.captureSelection(id, name);
+    if (!current()) return;
+    setRemembered({ id, name, current });
     close();
     onSelect(id);
   };
 
-  const canLoadMore = !isSearching && !query.isPending && !initialError && query.hasNextPage;
+  const canLoadMore =
+    !blocked && !isSearching && !query.isPending && !initialError && query.hasNextPage;
   return {
     open,
     input,
