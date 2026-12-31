@@ -234,6 +234,25 @@ describe('WorkoutsScreen native pagination and localized copy', () => {
     expect(view.queryByText('SECRET_BACKEND_PAYLOAD')).toBeNull();
   });
 
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'hidden'),
+  ])('hides cached workouts and pagination after %s', async (error) => {
+    prepare('ATHLETE', true, { isError: true, error });
+    const view = await screenFor('en');
+    expect(view.queryByText('Силове')).toBeNull();
+    expect(view.queryByTestId('workouts-load-more')).toBeNull();
+    expect(view.getByTestId('workouts-refresh')).toBeTruthy();
+  });
+
+  it('keeps cached rows for a temporary page failure before any denial', async () => {
+    prepare('ATHLETE', true, { isError: true, error: new MobileReadHttpError(503, 'hidden') });
+    const view = await screenFor('en');
+    expect(view.getByText('Силове')).toBeTruthy();
+    expect(view.getByTestId('workouts-load-more')).toBeTruthy();
+  });
+
   it('translates loading, empty, page error and refresh actions without changing query behavior', async () => {
     prepare('ATHLETE', true, { isFetching: true, isFetchingNextPage: true, isPending: false });
     const view = await screenFor('en');

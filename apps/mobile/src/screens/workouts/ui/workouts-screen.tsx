@@ -11,6 +11,7 @@ import { useWorkoutsQuery, type WorkoutFilter } from '@/features/workouts';
 import { ActiveWorkoutCard } from '@/features/workouts/active-card';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 import {
+  isPrivateReadDenied,
   MobileAccessDeniedError,
   MobileReadHttpError,
   MobileSessionExpiredError,
@@ -59,11 +60,12 @@ export function WorkoutsScreen() {
     }
     return 'errorDefault';
   };
+  const blocked = isPrivateReadDenied(error);
   const workouts = useMemo(() => {
     const items: { id: string; title: string; status: WorkoutState; scheduledAt: string | null }[] =
       [];
     const seen = new Set<string>();
-    for (const page of data?.pages ?? []) {
+    for (const page of blocked ? [] : (data?.pages ?? [])) {
       for (const item of page.data) {
         // Offset pagination can repeat rows when another device creates a workout.
         if (seen.has(item.id)) continue;
@@ -77,7 +79,7 @@ export function WorkoutsScreen() {
       }
     }
     return items;
-  }, [data]);
+  }, [blocked, data]);
 
   return (
     <FlatList
@@ -88,14 +90,14 @@ export function WorkoutsScreen() {
       bounces={false}
       onEndReached={() => {
         // Prevent failed-page retry loops and overlapping refresh/page fetches.
-        if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+        if (!blocked && hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
       }}
       onEndReachedThreshold={0.45}
       ListHeaderComponent={
         <View style={styles.heading}>
           <Text style={styles.title}>{t('title')}</Text>
           <Text style={styles.subtitle}>{t('subtitle')}</Text>
-          {hasAthleteAccess(capabilities) ? <ActiveWorkoutCard /> : null}
+          {!blocked && hasAthleteAccess(capabilities) ? <ActiveWorkoutCard /> : null}
           {hasAthleteAccess(capabilities) ? (
             <Pressable
               testID="workouts-create"
@@ -211,8 +213,10 @@ export function WorkoutsScreen() {
       )}
       ListFooterComponent={
         <View style={styles.footer}>
-          {isFetchingNextPage ? <Text style={styles.subtitle}>{t('nextLoading')}</Text> : null}
-          {hasNextPage && !isFetchingNextPage ? (
+          {!blocked && isFetchingNextPage ? (
+            <Text style={styles.subtitle}>{t('nextLoading')}</Text>
+          ) : null}
+          {!blocked && hasNextPage && !isFetchingNextPage ? (
             <Pressable
               testID="workouts-load-more"
               accessibilityRole="button"
