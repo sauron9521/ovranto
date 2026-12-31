@@ -8,6 +8,7 @@ import {
 import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
 import { workoutTitleError } from '../lib/workout-edit-policy';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { accountQueryKeys } from '@/shared/api/query-client';
 
 type Options = { canSend: () => boolean; onSettled: () => void };
@@ -49,7 +50,8 @@ function useWorkoutEdit(id: string, readVersion: number) {
       const detailKey = accountQueryKeys.workoutDetail(ownerId, workoutId);
       const readKey = accountQueryKeys.workoutDetailRead(ownerId, workoutId);
       const version = () => queryClient.getQueryData<number>(readKey) ?? 0;
-      const allowed = () => current() && onlineManager.isOnline() && canSend();
+      const denied = () => isPrivateReadDenied(queryClient.getQueryState(detailKey)?.error);
+      const allowed = () => current() && onlineManager.isOnline() && !denied() && canSend();
       if (!allowed()) throw new WorkoutWriteFailure('conflict', version());
       const api = getScopedApi(allowed);
       if (!api) throw new WorkoutWriteFailure('unavailable');
@@ -71,8 +73,10 @@ function useWorkoutEdit(id: string, readVersion: number) {
             ? result.status === 'CANCELLED'
             : result.status === 'PLANNED' && result.title === change.title,
       });
+      if (denied()) throw new WorkoutWriteFailure('unconfirmed', version());
       await queryClient.cancelQueries({ queryKey: detailKey });
       if (!current()) return;
+      if (denied()) throw new WorkoutWriteFailure('unconfirmed', version());
       queryClient.setQueryData(detailKey, workout);
       void queryClient.invalidateQueries({ queryKey: accountQueryKeys.workouts(account.id) });
     },

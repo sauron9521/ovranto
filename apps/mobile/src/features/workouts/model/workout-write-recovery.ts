@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { classifyHttpFailure, parseRetryAfterSeconds } from '@ovranto/api-client';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import { isWorkoutDetailFor, type WorkoutDetails } from './workout-detail-response';
 
@@ -50,6 +51,8 @@ export async function verifyWorkoutWrite({
   const detailKey = accountQueryKeys.workoutDetail(ownerId, workoutId);
   const readKey = accountQueryKeys.workoutDetailRead(ownerId, workoutId);
   const version = () => queryClient.getQueryData<number>(readKey) ?? 0;
+  const denied = () => isPrivateReadDenied(queryClient.getQueryState(detailKey)?.error);
+  if (denied()) throw new WorkoutWriteFailure('conflict', version());
   const remaining = retryAt.current - Date.now();
   if (remaining > 0)
     throw new WorkoutWriteFailure('throttled', undefined, Math.ceil(remaining / 1000));
@@ -99,6 +102,10 @@ export async function verifyWorkoutWrite({
         return requireRead('unconfirmed');
     }
   }
+
+  // A valid write receipt is not a fresh authorization read. Keep the denial
+  // and require a newer canonical GET rather than publishing the receipt.
+  if (denied()) throw new WorkoutWriteFailure('unconfirmed', version());
 
   const workout = response.data;
   if (!isWorkoutDetailFor(workout, ownerId, workoutId) || !matches(workout)) {

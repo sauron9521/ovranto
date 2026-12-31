@@ -8,6 +8,7 @@ import {
   useWorkoutTransition,
   type WorkoutDetails,
 } from '@/features/workouts/model/workout-details-query';
+import { MobileAccessDeniedError, MobileReadHttpError } from '@/shared/api/api-error-policy';
 import { useAuth } from '@/features/auth';
 import { accountQueryKeys } from '@/shared/api/query-client';
 
@@ -344,3 +345,46 @@ describe('start and completion recovery', () => {
     }
   });
 });
+
+it.each([
+  {
+    action: 'start',
+    error: new MobileAccessDeniedError(),
+    before: 'PLANNED',
+    after: 'IN_PROGRESS',
+  },
+  {
+    action: 'complete',
+    error: new MobileReadHttpError(404, 'hidden'),
+    before: 'IN_PROGRESS',
+    after: 'COMPLETED',
+  },
+] as const)(
+  'keeps detail denial after late $action receipt',
+  async ({ action, error, before, after }) => {
+    const original = { ...snapshot, status: before };
+    client.setQueryData(detailKey, original);
+    post.mockImplementationOnce(async () => {
+      await expect(
+        client.fetchQuery({
+          queryKey: detailKey,
+          queryFn: async () => {
+            throw error;
+          },
+          staleTime: 0,
+          retry: false,
+        }),
+      ).rejects.toBe(error);
+      return { response: { status: 200 }, data: { ...original, status: after } };
+    });
+    const view = await mountTransition();
+    await act(async () => view.result.current.mutate(action));
+    await waitFor(() => expect(view.result.current.isError).toBe(true));
+    expect(view.result.current.needsRead).toBe(true);
+    expect(client.getQueryState(detailKey)?.error).toBe(error);
+    expect(client.getQueryData(detailKey)).toEqual(original);
+    expect(client.getQueryData(readKey)).toBe(5);
+    expect(post).toHaveBeenCalledOnce();
+    await view.unmount();
+  },
+);
