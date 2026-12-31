@@ -101,6 +101,7 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
   const error = mutation.isError ? failure(mutation.error, true) : null;
   const busy = mutation.isPending;
   const uncertain = error === 'writeError';
+  const stalePage = !!history.data && page > Math.max(1, history.data.meta.totalPages);
   const retry = (error: unknown, refetch: () => unknown) => (
     <View style={styles.stack}>
       <Text accessibilityRole="alert" style={styles.error}>
@@ -225,7 +226,9 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
             retry(history.error, history.refetch)
           ) : (
             <>
-              {!history.data.data.length && <Text style={styles.text}>{t('empty')}</Text>}
+              {!history.data.data.length && (
+                <Text style={styles.text}>{t(stalePage ? 'pageEmpty' : 'empty')}</Text>
+              )}
               {history.data.data.map((entry) => (
                 <View key={entry.id} style={styles.card}>
                   <Text accessibilityRole="header" style={styles.heading}>
@@ -258,11 +261,15 @@ export function MeasurementJournal({ owner, getScopedApi, signOut }: JournalSess
                   <Action
                     label={t('previous')}
                     disabled={page <= 1}
-                    onPress={() => setPage(page - 1)}
+                    onPress={() =>
+                      setPage(Math.max(1, Math.min(page - 1, history.data.meta.totalPages)))
+                    }
                   />
-                  <Text style={styles.text}>
-                    {page} / {history.data.meta.totalPages}
-                  </Text>
+                  {!stalePage && (
+                    <Text style={styles.text}>
+                      {page} / {history.data.meta.totalPages}
+                    </Text>
+                  )}
                   <Action
                     label={t('next')}
                     disabled={page >= history.data.meta.totalPages}
