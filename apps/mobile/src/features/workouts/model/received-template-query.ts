@@ -6,10 +6,13 @@ import {
   useMutation,
   onlineManager,
   focusManager,
+  type QueryClient,
+  type QueryKey,
 } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useAthleteWorkoutSession } from './workout-calendar-query';
 import { accountQueryKeys } from '@/shared/api/query-client';
+import { retainPrivateReadDenial } from '@/shared/api/api-error-policy';
 import {
   captureTemplateScope,
   readReceivedShares,
@@ -54,6 +57,11 @@ export const templateReadOptions = {
   refetchOnReconnect: 'always',
   refetchOnWindowFocus: 'always',
 } as const;
+// Check the current cache, not an observer snapshot captured before a refetch or denial.
+export function readyTemplateData<T>(client: QueryClient, key: QueryKey): T | undefined {
+  const state = client.getQueryState<T>(key);
+  return state?.status === 'success' && state.fetchStatus === 'idle' ? state.data : undefined;
+}
 export function useReceivedTemplates(page: number) {
   const available = useAvailable();
   const scope = useScope(),
@@ -64,7 +72,10 @@ export function useReceivedTemplates(page: number) {
     ...templateReadOptions,
     queryKey: key,
     enabled: !!scope,
-    queryFn: ({ signal }) => readReceivedShares(scope!, page, signal),
+    queryFn: ({ signal }) =>
+      retainPrivateReadDenial(client.getQueryState(key)?.error, () =>
+        readReceivedShares(scope!, page, signal),
+      ),
   });
   useFocusEffect(
     useCallback(() => {
@@ -84,7 +95,10 @@ export function useReceivedTemplate(id: string) {
     ...templateReadOptions,
     queryKey: key,
     enabled: !!scope && uuid.safeParse(id).success,
-    queryFn: ({ signal }) => readReceivedTemplate(scope!, id, signal),
+    queryFn: ({ signal }) =>
+      retainPrivateReadDenial(client.getQueryState(key)?.error, () =>
+        readReceivedTemplate(scope!, id, signal),
+      ),
   });
   useFocusEffect(
     useCallback(() => {
@@ -104,8 +118,14 @@ export function useApplyTemplate(
   const client = useQueryClient(),
     owner = scope?.ownerId ?? 'signed-out';
   const mutation = useMutation({
-    mutationFn: async (revision: string): Promise<ApplyResult> =>
-      scope ? attempts.apply(scope, id, revision, randomUUID, source) : { kind: 'session_changed' },
+    mutationFn: async (revision: string): Promise<ApplyResult> => {
+      if (!scope?.isCurrent()) return { kind: 'session_changed' };
+      if (!onlineManager.isOnline()) return { kind: 'offline' };
+      const key = ['account', owner, source + '-template', id];
+      if (readyTemplateData<{ revision: string }>(client, key)?.revision !== revision)
+        return { kind: 'conflict' };
+      return attempts.apply(scope, id, revision, randomUUID, source);
+    },
     networkMode: 'always',
     retry: false,
     onSuccess: (result) => {
