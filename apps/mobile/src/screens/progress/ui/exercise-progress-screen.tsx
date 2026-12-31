@@ -6,6 +6,7 @@ import { strengthVolumeHeights } from '@/features/progress/chart';
 import { exercisePersonalBests } from '@/features/progress/personal-bests';
 import { useExerciseProgress } from '@/features/progress/exercise';
 import type { ProgressRange } from '@/features/progress';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 
 const periods: ProgressRange[] = ['7d', '30d', '90d'];
@@ -25,7 +26,7 @@ export function ExerciseProgressScreen({ id }: { id: string }) {
     }).format(new Date(`${day}T00:00:00Z`));
   const [range, setRange] = useState<ProgressRange>('30d');
   const query = useExerciseProgress(id, range);
-  const data = query.data;
+  const data = isPrivateReadDenied(query.error) ? undefined : query.data;
   const heights = useMemo(() => strengthVolumeHeights(data?.daily ?? []), [data?.daily]);
   const highlights = useMemo(() => exercisePersonalBests(data?.daily ?? []), [data?.daily]);
   const bestWeightLabel =
@@ -70,7 +71,7 @@ export function ExerciseProgressScreen({ id }: { id: string }) {
       {query.isError ? (
         <View style={styles.errorGroup}>
           <Text accessibilityRole="alert" style={styles.error}>
-            {query.error?.message ?? 'Не вдалося завантажити прогрес вправи.'}
+            {intl.formatMessage({ id: 'mobile.progressView.error' })}
           </Text>
           <Pressable
             testID="exercise-progress-retry"

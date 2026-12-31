@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { ExercisePicker } from '@/features/exercises/picker';
 import { strengthVolumeHeights } from '@/features/progress/chart';
 import { useWorkoutSummary, type ProgressRange } from '@/features/progress';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { createThemedStyles } from '@/shared/config/theme-provider';
 
 const periods: ProgressRange[] = ['7d', '30d', '90d'];
@@ -27,8 +28,8 @@ export function ProgressScreen() {
   const [selectedExerciseId, setSelectedExerciseId] = useState('');
   const [range, setRange] = useState<ProgressRange>('30d');
   const query = useWorkoutSummary(range);
-  const heights = useMemo(() => strengthVolumeHeights(query.data?.daily ?? []), [query.data]);
-  const stats = query.data;
+  const stats = isPrivateReadDenied(query.error) ? undefined : query.data;
+  const heights = useMemo(() => strengthVolumeHeights(stats?.daily ?? []), [stats]);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} bounces={false}>
