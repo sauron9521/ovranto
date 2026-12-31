@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { classifyHttpFailure, parseRetryAfterSeconds, type paths } from '@ovranto/api-client';
 
 import { useAuth } from '@/features/auth';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { accountQueryKeys } from '@/shared/api/query-client';
 import type { WorkoutDetails } from './workout-details-query';
 import {
@@ -149,6 +150,8 @@ export function useWorkoutSetMutation(workoutId: string) {
             accountQueryKeys.workoutDetailRead(ownerId, workoutId),
           ) ?? 0,
         );
+      const denied = () => isPrivateReadDenied(queryClient.getQueryState(key)?.error);
+      if (denied()) throw conflict();
       const target = () =>
         findActiveSet(queryClient.getQueryData<WorkoutDetails>(key), ownerId, workoutId, setId);
       const expected = body.expectedRevision;
@@ -162,7 +165,11 @@ export function useWorkoutSetMutation(workoutId: string) {
       )
         throw conflict();
       const allowed = () =>
-        mounted.current && current() && onlineManager.isOnline() && target()?.revision === expected;
+        mounted.current &&
+        current() &&
+        onlineManager.isOnline() &&
+        !denied() &&
+        target()?.revision === expected;
       const api = getScopedApi(allowed);
       if (!api) throw new WorkoutSetRequestError('unconfigured');
       let response;
@@ -206,8 +213,12 @@ export function useWorkoutSetMutation(workoutId: string) {
       if (isUncertainWorkoutSetResponse(status, matches)) throw new WorkoutSetOutcomeUnknownError();
       if (status !== 200 || !updated) throw new WorkoutSetRequestError('failed');
 
+      // A successful PATCH cannot supersede a denied canonical GET.
+      // Leave any existing denial and read proof intact.
+      if (denied()) throw conflict();
       await queryClient.cancelQueries({ queryKey: key, exact: true });
       if (!current()) throw new WorkoutSetRequestError('session');
+      if (denied()) throw conflict();
       // A newer GET can win the race while the PATCH response is in transit.
       const latest = target();
       if (
@@ -279,6 +290,18 @@ export function useWorkoutSetMutation(workoutId: string) {
         online: onlineManager.isOnline(),
       });
       if (!current() || !mounted.current) throw new WorkoutSetRequestError('session');
+      if (
+        isPrivateReadDenied(
+          queryClient.getQueryState(accountQueryKeys.workoutDetail(ownerId, workoutId))?.error,
+        )
+      ) {
+        throw new WorkoutSetRequestError(
+          'conflict',
+          queryClient.getQueryData<number>(
+            accountQueryKeys.workoutDetailRead(ownerId, workoutId),
+          ) ?? 0,
+        );
+      }
       if (Platform.OS !== 'web') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
           () => undefined,

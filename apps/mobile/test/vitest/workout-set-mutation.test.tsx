@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { QueryClientProvider, QueryObserver, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MobileAccessDeniedError, MobileReadHttpError } from '@/shared/api/api-error-policy';
 import { useAuth } from '@/features/auth';
 import {
   useWorkoutSetMutation,
@@ -626,4 +627,59 @@ describe('WorkoutSetMutation uncertain PATCH outcomes', () => {
       await h.dispose();
     }
   });
+});
+
+it.each([new MobileAccessDeniedError(), new MobileReadHttpError(404, 'hidden')])(
+  'does not publish a successful set PATCH or haptic after %s',
+  async (denied) => {
+    vi.clearAllMocks();
+    const h = await harness();
+    try {
+      patch.mockImplementationOnce(async () => {
+        await expect(
+          h.client.fetchQuery({
+            queryKey: detailKey,
+            queryFn: async () => {
+              throw denied;
+            },
+            staleTime: 0,
+            retry: false,
+          }),
+        ).rejects.toBe(denied);
+        return { response: { status: 200 }, data: saved };
+      });
+      const failure = await submit(h.result);
+      expect(failure).toMatchObject({ code: 'conflict' });
+      expect(h.client.getQueryState(detailKey)?.error).toBe(denied);
+      expect(h.client.getQueryData(detailKey)).toEqual(workout(original));
+      expect(haptic).not.toHaveBeenCalled();
+      expect(patch).toHaveBeenCalledOnce();
+    } finally {
+      await h.dispose();
+    }
+  },
+);
+
+it('does not dispatch a set PATCH from a denied cache', async () => {
+  vi.clearAllMocks();
+  const h = await harness();
+  const denied = new MobileAccessDeniedError();
+  try {
+    await expect(
+      h.client.fetchQuery({
+        queryKey: detailKey,
+        queryFn: async () => {
+          throw denied;
+        },
+        staleTime: 0,
+        retry: false,
+      }),
+    ).rejects.toBe(denied);
+    expect(await submit(h.result)).toMatchObject({ code: 'conflict' });
+    expect(patch).not.toHaveBeenCalled();
+    expect(h.client.getQueryState(detailKey)?.error).toBe(denied);
+    expect(haptic).not.toHaveBeenCalled();
+  } finally {
+    await h.dispose();
+  }
 });
