@@ -45,3 +45,42 @@ native builds, dependency/security scan and workflow/secret review, residual
 risks and independent security signoff. Keep the existing owning issues open
 until their acceptance criteria are verified; no new duplicate issue is
 required by this test-focused change.
+
+## BR27 — private analytics response boundary (2026-12-31)
+
+Reviewed main `a4c42b2c` (refs #288, #352). The shared early no-store
+middleware covered private resource roots but omitted the two authenticated
+analytics roots: `workout-analytics` and `trainer-dashboard`. Existing
+personal-data scoping is not sufficient to prevent a browser or intermediary
+from retaining a successful private response. This slice adds both roots to
+the existing middleware; it does not alter routes, ownership, authentication,
+permissions, session lifetimes, quotas, or API response bodies.
+
+Checks cover the four personal analytics reads and both Trainer dashboard
+reads on neutral and v1 URIs, including successful cookie and bearer
+responses, separate accounts, anonymous/malformed/foreign denials and
+unchanged public/unrelated root handling. The existing explicit previous-sets
+header remains in place. Before the middleware change, eight focused unit
+assertions and six selected real HTTP test cases failed on absent cache
+headers. These are local regression results, not evidence that a deployed
+cache ever exposed private data.
+
+### Residual security scope
+
+The reviewed Admin controller composition still exposes legacy scoped
+session inspection/revocation, directory/metrics, notification inbox and
+Trainer review under Admin cookie, origin and permission checks. Existing
+legacy password-only sessions for unenrolled identities are transitional;
+membership-v2 authority and public MFA challenge/step-up integration are
+separate gates (#288/#290). Account suspend/reactivate is not a public
+Admin route in the reviewed source (#293). Enrolled ordinary-account
+deletion intake still requires its separately reviewed proof/rollout
+boundary (#948). These are source observations, not accepted exceptions or
+authorization to activate dormant routes.
+
+S1/S2/S3 remain pending: final endpoint/capability/object evidence,
+release-specific security and dependency/image review, HTTPS proxy/browser
+behavior, actual signed native storage isolation, and independent security
+signoff. Preserve the PostgreSQL recovery candidate security hold from
+#1918. No staging or production activity, risk acceptance, issue closure,
+or Beta GO is implied.

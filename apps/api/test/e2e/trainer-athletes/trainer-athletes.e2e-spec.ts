@@ -318,7 +318,8 @@ describe.each([
 
       const me = await request(app!.getHttpServer())
         .get('/trainer-dashboard/overview')
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(me.status).toBe(200);
       expect(me.body).toMatchObject({
         activeClients: 1,
@@ -330,7 +331,8 @@ describe.each([
 
       const mine = await request(app!.getHttpServer())
         .get(`/trainer-dashboard/clients/${relationId}/progress`)
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(mine.status).toBe(200);
       expect(mine.body).toMatchObject({
         activeProgramAssignments: 1,
@@ -342,20 +344,24 @@ describe.each([
 
       const foreignClient = await request(app!.getHttpServer())
         .get(`/trainer-dashboard/clients/${foreignRelationId}/progress`)
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(foreignClient.status).toBe(404);
       const nonexistentClient = await request(app!.getHttpServer())
         .get(`/trainer-dashboard/clients/${randomUUID()}/progress`)
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(nonexistentClient.status).toBe(404);
       const otherTrainerDenied = await request(app!.getHttpServer())
         .get(`/trainer-dashboard/clients/${relationId}/progress`)
-        .set('Cookie', trainerTwoCookie);
+        .set('Cookie', trainerTwoCookie)
+        .expect('Cache-Control', 'no-store');
       expect(otherTrainerDenied.status).toBe(404);
 
       const versionedOverview = await request(app!.getHttpServer())
         .get('/v1/trainer-dashboard/overview')
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(versionedOverview.status).toBe(200);
       expect(versionedOverview.body).toMatchObject({
         activeClients: me.body.activeClients,
@@ -365,7 +371,8 @@ describe.each([
 
       const versionedProgress = await request(app!.getHttpServer())
         .get(`/v1/trainer-dashboard/clients/${relationId}/progress`)
-        .set('Cookie', trainerOneCookie);
+        .set('Cookie', trainerOneCookie)
+        .expect('Cache-Control', 'no-store');
       expect(versionedProgress.status).toBe(200);
       expect(versionedProgress.body).toMatchObject({
         activeProgramAssignments: mine.body.activeProgramAssignments,
@@ -375,6 +382,7 @@ describe.each([
       await request(app!.getHttpServer())
         .get(`/v1/trainer-dashboard/clients/${relationId}/progress`)
         .set('Cookie', trainerTwoCookie)
+        .expect('Cache-Control', 'no-store')
         .expect(404);
 
       // Both URI forms and verified credentials retain scoped aggregate reads.
@@ -387,23 +395,44 @@ describe.each([
         const overviewPath = prefix + '/trainer-dashboard/overview';
         const progressPath = prefix + '/trainer-dashboard/clients/' + relationId + '/progress';
         expect(
-          (await http.get(overviewPath).set('Authorization', trainerBearer).expect(200)).body,
+          (
+            await http
+              .get(overviewPath)
+              .set('Authorization', trainerBearer)
+              .expect('Cache-Control', 'no-store')
+              .expect(200)
+          ).body,
         ).toMatchObject({
           activeClients: 1,
           activeProgramAssignments: 1,
           completedProgramWorkouts30d: 1,
         });
         expect(
-          (await http.get(progressPath).set('Authorization', trainerBearer).expect(200)).body,
+          (
+            await http
+              .get(progressPath)
+              .set('Authorization', trainerBearer)
+              .expect('Cache-Control', 'no-store')
+              .expect(200)
+          ).body,
         ).toMatchObject({ activeProgramAssignments: 1, completedProgramWorkouts30d: 1 });
-        await http.get(progressPath).set('Authorization', otherBearer).expect(404);
+        await http
+          .get(progressPath)
+          .set('Authorization', otherBearer)
+          .expect('Cache-Control', 'no-store')
+          .expect(404);
         await http
           .get(prefix + '/trainer-dashboard/clients/' + foreignRelationId + '/progress')
           .set('Authorization', trainerBearer)
+          .expect('Cache-Control', 'no-store')
           .expect(404);
         for (const path of [overviewPath, progressPath]) {
-          await http.get(path).expect(401);
-          const denied = await http.get(path).set('Authorization', athleteBearer).expect(403);
+          await http.get(path).expect('Cache-Control', 'no-store').expect(401);
+          const denied = await http
+            .get(path)
+            .set('Authorization', athleteBearer)
+            .expect('Cache-Control', 'no-store')
+            .expect(403);
           expect(denied.body).toMatchObject({
             statusCode: 403,
             code: 'FORBIDDEN',
@@ -415,6 +444,7 @@ describe.each([
         await http
           .get(prefix + '/trainer-dashboard/clients/not-a-uuid/progress')
           .set('Authorization', athleteBearer)
+          .expect('Cache-Control', 'no-store')
           .expect(400);
       }
 

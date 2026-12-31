@@ -302,15 +302,24 @@ describe.each([
       `/workout-analytics/exercises/${benchId}?range=30d`,
       `/workout-analytics/exercises/${benchId}/previous-sets`,
     ]) {
-      const legacy = await http.get(path).set('Cookie', athleteCookie).expect(200);
-      await http.get('/v1' + path).expect(401);
+      const legacy = await http
+        .get(path)
+        .set('Cookie', athleteCookie)
+        .expect('Cache-Control', 'no-store')
+        .expect(200);
+      await http
+        .get('/v1' + path)
+        .expect('Cache-Control', 'no-store')
+        .expect(401);
       const sameSession = await http
         .get('/v1' + path)
         .set('Cookie', athleteCookie)
+        .expect('Cache-Control', 'no-store')
         .expect(200);
       const bearer = await http
         .get('/v1' + path)
         .set('Authorization', 'Bearer ' + token)
+        .expect('Cache-Control', 'no-store')
         .expect(200);
       // Generated timestamps reflect each request, even when the underlying history matches.
       const { asOf: _legacyAsOf, from: _legacyFrom, ...expected } = legacy.body;
@@ -324,6 +333,7 @@ describe.each([
     await http
       .get('/v1/workout-analytics/summary?athleteId=' + anotherAthleteId)
       .set('Cookie', athleteCookie)
+      .expect('Cache-Control', 'no-store')
       .expect(400);
     await http.get('/v2/workout-analytics/summary').set('Cookie', athleteCookie).expect(404);
   });
@@ -355,14 +365,19 @@ describe.each([
       ] as const;
       for (const prefix of ['', '/v1']) {
         for (const [path, expected] of paths) {
-          await http.get(prefix + path).expect(401);
+          await http
+            .get(prefix + path)
+            .expect('Cache-Control', 'no-store')
+            .expect(401);
           const session = await http
             .get(prefix + path)
             .set('Cookie', cookie)
+            .expect('Cache-Control', 'no-store')
             .expect(200);
           const bearer = await http
             .get(prefix + path)
             .set('Authorization', authorization)
+            .expect('Cache-Control', 'no-store')
             .expect(200);
           expect(session.body).toMatchObject(expected);
           expect(bearer.body).toMatchObject(expected);
@@ -371,10 +386,12 @@ describe.each([
         await http
           .get(prefix + '/workout-analytics/summary?athleteId=' + athleteId)
           .set('Authorization', authorization)
+          .expect('Cache-Control', 'no-store')
           .expect(400);
         await http
           .get(prefix + '/workout-analytics/exercises/not-a-uuid')
           .set('Cookie', cookie)
+          .expect('Cache-Control', 'no-store')
           .expect(400);
       }
     }
