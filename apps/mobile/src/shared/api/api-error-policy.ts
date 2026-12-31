@@ -69,3 +69,33 @@ export function isMissingMobileReadRoute(
     (error.message === 'Cannot GET ' + path || error.message.startsWith('Cannot GET ' + path + '?'))
   );
 }
+
+/** Explicit denials invalidate previously authorized private read projections. */
+export function isPrivateReadDenied(
+  error: unknown,
+): error is MobileAccessDeniedError | MobileSessionExpiredError | MobileReadHttpError {
+  return (
+    error instanceof MobileAccessDeniedError ||
+    error instanceof MobileSessionExpiredError ||
+    (error instanceof MobileReadHttpError && error.status === 404)
+  );
+}
+
+/** Keep a denial in the query state through failed refreshes (including remounts).
+ * A successful read replaces it; cancellation must retain its own semantics. */
+export async function retainPrivateReadDenial<T>(
+  previous: unknown,
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (
+      isPrivateReadDenied(previous) &&
+      !isPrivateReadDenied(error) &&
+      !(error instanceof Error && error.name === 'AbortError')
+    )
+      throw previous;
+    throw error;
+  }
+}

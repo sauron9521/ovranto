@@ -6,6 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { uniqueAssignments } from '@/features/programs/pagination';
 import { useProgramAssignments } from '@/features/programs';
 import { createThemedStyles } from '@/shared/config/theme-provider';
+import { isPrivateReadDenied } from '@/shared/api/api-error-policy';
 import { AsyncResourceState } from '@/shared/ui/async-resource-state';
 
 function EmptyAssignedPrograms() {
@@ -37,13 +38,14 @@ export function ProgramsScreen() {
   };
   const router = useRouter();
   const query = useProgramAssignments();
-  const pages = query.data?.pages;
+  const blocked = isPrivateReadDenied(query.error);
+  const pages = blocked ? undefined : query.data?.pages;
   const assignments = useMemo(() => uniqueAssignments(pages ?? []), [pages]);
-  const initialError = query.isError && !query.data;
+  const initialError = blocked || (query.isError && !query.data);
   const loading = query.isPending;
   const fetching = query.isFetching;
-  const canLoadMore = query.hasNextPage && !fetching;
-  const showEmpty = !loading && !query.isError && assignments.length === 0;
+  const canLoadMore = !blocked && query.hasNextPage && !fetching;
+  const showEmpty = !blocked && !loading && !query.isError && assignments.length === 0;
 
   const refresh = () => {
     if (!fetching) void query.refetch();
@@ -74,7 +76,7 @@ export function ProgramsScreen() {
               retrying={fetching}
             />
           ) : null}
-          {query.isRefetchError && query.data ? (
+          {!blocked && query.isRefetchError && query.data ? (
             <AsyncResourceState
               kind="error"
               message={t('refreshFailed')}
@@ -101,7 +103,7 @@ export function ProgramsScreen() {
       )}
       ListFooterComponent={
         <View style={styles.footer}>
-          {query.isFetchNextPageError && query.hasNextPage ? (
+          {!blocked && query.isFetchNextPageError && query.hasNextPage ? (
             <AsyncResourceState
               kind="error"
               message={t('loadMoreFailed')}
@@ -110,7 +112,7 @@ export function ProgramsScreen() {
               retrying={fetching}
             />
           ) : null}
-          {query.hasNextPage && !query.isFetchNextPageError ? (
+          {!blocked && query.hasNextPage && !query.isFetchNextPageError ? (
             <Pressable
               testID="programs-load-more"
               accessibilityRole="button"

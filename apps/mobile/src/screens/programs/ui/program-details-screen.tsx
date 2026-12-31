@@ -13,7 +13,7 @@ export function ProgramDetailsScreen({ id }: { id: string }) {
   const submitLock = useRef(false);
   const scheduleWorkout = (programWorkoutId: string) => {
     // Blocking inside the event protects against two presses before React rerenders.
-    if (submitLock.current || create.isPending) return;
+    if (query.isError || !query.data || submitLock.current || create.isPending) return;
     submitLock.current = true;
     create.mutate(programWorkoutId, {
       onSuccess: (result) => {
@@ -35,7 +35,7 @@ export function ProgramDetailsScreen({ id }: { id: string }) {
       {query.isError ? (
         <>
           <Text accessibilityRole="alert" style={styles.error}>
-            {query.error.message}
+            Не вдалося відкрити програму.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -46,7 +46,7 @@ export function ProgramDetailsScreen({ id }: { id: string }) {
           </Pressable>
         </>
       ) : null}
-      {assignment ? (
+      {!query.isError && assignment ? (
         <>
           <Text style={styles.title}>{assignment.version.title}</Text>
           <Text style={styles.muted}>{assignment.version.description}</Text>

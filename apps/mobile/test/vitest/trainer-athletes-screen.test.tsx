@@ -2,6 +2,11 @@ import { fireEvent, render } from '@testing-library/react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useTrainerAthletes } from '@/features/trainer-athletes/model/trainer-athletes-query';
+import {
+  MobileAccessDeniedError,
+  MobileReadHttpError,
+  MobileSessionExpiredError,
+} from '@/shared/api/api-error-policy';
 import { TrainerAthletesScreen } from '@/screens/trainer-athletes/ui/trainer-athletes-screen';
 
 const fetchNextPage = vi.fn();
@@ -76,6 +81,40 @@ describe('TrainerAthletesScreen native', () => {
     expect(view.getByText('Помилка завантаження. Повторити')).toBeTruthy();
     await fireEvent.press(view.getByTestId('trainer-athletes-load-more'));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'missing'),
+  ])('hides cached relationships after access loss: %s', async (error) => {
+    prepare({ pageError: true });
+    const previous = vi.mocked(useTrainerAthletes).getMockImplementation()!();
+    vi.mocked(useTrainerAthletes).mockReturnValue({
+      ...previous,
+      isError: true,
+      error,
+    } as ReturnType<typeof useTrainerAthletes>);
+    const view = await render(<TrainerAthletesScreen />);
+    expect(view.queryByText('Спортсмен · athlete-')).toBeNull();
+    expect(view.queryByTestId('trainer-athletes-load-more')).toBeNull();
+    await fireEvent.press(view.getByTestId('trainer-athletes-refresh'));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    vi.mocked(useTrainerAthletes).mockReturnValue({
+      ...previous,
+      isError: true,
+      error: new MobileAccessDeniedError(),
+    } as ReturnType<typeof useTrainerAthletes>);
+    await view.rerender(<TrainerAthletesScreen />);
+    expect(view.queryByText('Спортсмен · athlete-')).toBeNull();
+    vi.mocked(useTrainerAthletes).mockReturnValue({
+      ...previous,
+      isSuccess: true,
+      error: null,
+    } as ReturnType<typeof useTrainerAthletes>);
+    await view.rerender(<TrainerAthletesScreen />);
+    expect(view.getByText('Спортсмен · athlete-')).toBeTruthy();
   });
 
   it('renders a pending placeholder', async () => {

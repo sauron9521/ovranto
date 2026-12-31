@@ -4,6 +4,11 @@ import { IntlProvider } from 'react-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useProgramAssignments } from '@/features/programs/model/program-assignments-query';
+import {
+  MobileAccessDeniedError,
+  MobileReadHttpError,
+  MobileSessionExpiredError,
+} from '@/shared/api/api-error-policy';
 import { ProgramsScreen } from '@/screens/programs/ui/programs-screen';
 
 const push = vi.hoisted(() => vi.fn());
@@ -110,6 +115,43 @@ describe('ProgramsScreen paginated assignments and native uk/en localization', (
     await fireEvent.press(view.getByRole('button', { name: 'Повторити сторінку' }));
     expect(fetchNextPage).toHaveBeenCalledOnce();
     expect(refetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new MobileAccessDeniedError(),
+    new MobileSessionExpiredError(),
+    new MobileReadHttpError(404, 'missing'),
+  ])(
+    'hides cached assignments and retries the first-page read after access loss: %s',
+    async (error) => {
+      prepare({ isError: true, isFetchNextPageError: true, error });
+      const view = await screenFor('en');
+      expect(view.queryByText('Сила')).toBeNull();
+      expect(view.queryByRole('button', { name: 'Open program Сила' })).toBeNull();
+      expect(view.queryByTestId('programs-load-more')).toBeNull();
+      expect(view.queryByRole('button', { name: 'Retry page' })).toBeNull();
+      await fireEvent.press(view.getByRole('button', { name: 'Try again' }));
+      expect(refetch).toHaveBeenCalledOnce();
+      expect(fetchNextPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not reveal denied cached rows until a successful read', async () => {
+    prepare({ isError: true, isRefetchError: true, error: new MobileAccessDeniedError() });
+    const view = await screenFor('en');
+    const rerender = () =>
+      view.rerender(
+        <IntlProvider locale="en" defaultLocale="uk" messages={getFlatMessages('en')}>
+          <ProgramsScreen />
+        </IntlProvider>,
+      );
+    expect(view.queryByText('Сила')).toBeNull();
+    prepare({ isError: true, isRefetchError: true, error: new MobileAccessDeniedError() });
+    await rerender();
+    expect(view.queryByText('Сила')).toBeNull();
+    prepare({ isSuccess: true, error: null });
+    await rerender();
+    expect(view.getByText('Сила')).toBeTruthy();
   });
 
   it.each([

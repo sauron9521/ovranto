@@ -14,7 +14,13 @@ import { useAuth } from '@/features/auth';
 import { hasAthleteAccess } from '@/features/auth/capabilities';
 import { nextAssignmentPage } from '../lib/assignment-pagination';
 import { accountQueryKeys } from '@/shared/api/query-client';
-import { isMissingMobileReadRoute } from '@/shared/api/api-error-policy';
+import {
+  isMissingMobileReadRoute,
+  mobileReadError,
+  MobileSessionExpiredError,
+  shouldRetryMobileRead,
+  retainPrivateReadDenial,
+} from '@/shared/api/api-error-policy';
 import { createProgramWorkoutAttempts } from '../lib/program-workout-attempt';
 import { programWorkoutAttemptStorage } from './program-workout-attempt-storage';
 
@@ -33,40 +39,51 @@ function useProgramsApi() {
 
 export function useProgramAssignments() {
   const { account, capabilities, getApi, signOut } = useProgramsApi();
+  const client = useQueryClient();
+  const queryKey = [...accountQueryKeys.all, account?.id ?? 'signed-out', 'program-assignments'];
   return useInfiniteQuery({
-    queryKey: [...accountQueryKeys.all, account?.id ?? 'signed-out', 'program-assignments'],
+    queryKey,
     enabled: hasAthleteAccess(capabilities),
     initialPageParam: 1,
-    queryFn: async ({ signal, pageParam }) => {
-      const api = getApi();
-      if (!api) throw new Error('Немає доступу до API.');
-      const options = {
-        params: {
-          query: {
-            page: pageParam,
-            limit: 20,
-            status: 'ACTIVE' as const,
-            view: 'summary' as const,
+    queryFn: ({ signal, pageParam }) =>
+      retainPrivateReadDenial(client.getQueryState(queryKey)?.error, async () => {
+        const api = getApi();
+        if (!api) throw new Error('Немає доступу до API.');
+        const options = {
+          params: {
+            query: {
+              page: pageParam,
+              limit: 20,
+              status: 'ACTIVE' as const,
+              view: 'summary' as const,
+            },
           },
-        },
-        signal,
-      };
-      let response = await api.GET('/v1/training-programs/assignments', options);
-      if (response.response.status === 404 && !signal.aborted) {
-        response = await api.GET('/training-programs/assignments', options);
-      }
-      if (response.response.status === 401) {
-        await signOut();
-        throw new SessionExpiredError('Сесію завершено.');
-      }
-      if (response.response.status !== 200 || !response.data) {
-        throw new Error('Не вдалося завантажити програми.');
-      }
-      return response.data;
-    },
+          signal,
+        };
+        let response = await api.GET('/v1/training-programs/assignments', options);
+        if (
+          !signal.aborted &&
+          isMissingMobileReadRoute(response, '/v1/training-programs/assignments')
+        ) {
+          response = await api.GET('/training-programs/assignments', options);
+        }
+        if (signal.aborted) {
+          const error = new Error('Assignment read cancelled');
+          error.name = 'AbortError';
+          throw error;
+        }
+        if (response.response.status === 401) {
+          await signOut();
+          throw new MobileSessionExpiredError();
+        }
+        if (response.response.status !== 200 || !response.data) {
+          throw mobileReadError(response.response.status, 'Не вдалося завантажити програми.');
+        }
+        return response.data;
+      }),
     getNextPageParam: (page, _pages, lastPageParam) =>
       nextAssignmentPage(lastPageParam, page.meta.totalPages),
-    retry: (count, error) => !(error instanceof SessionExpiredError) && count < 1,
+    retry: shouldRetryMobileRead,
   });
 }
 
@@ -89,16 +106,21 @@ export function useProgramAssignment(id: string) {
       ) {
         response = await api.GET('/training-programs/assignments/{assignmentId}', options);
       }
+      if (signal.aborted) {
+        const error = new Error('Assignment read cancelled');
+        error.name = 'AbortError';
+        throw error;
+      }
       if (response.response.status === 401) {
         await signOut();
-        throw new SessionExpiredError('Сесію завершено.');
+        throw new MobileSessionExpiredError();
       }
       if (response.response.status !== 200 || !response.data) {
-        throw new Error('Не вдалося відкрити програму.');
+        throw mobileReadError(response.response.status, 'Не вдалося відкрити програму.');
       }
       return response.data;
     },
-    retry: (count, error) => !(error instanceof SessionExpiredError) && count < 1,
+    retry: shouldRetryMobileRead,
   });
 }
 
