@@ -31,7 +31,7 @@ The `SUPERADMIN_USER_IDS` allowlist currently grants explicit elevated
 administrative permissions; it does not create a separate automatic
 `SUPERADMIN` role.
 
-### Admin compatibility overlay (BR48–BR50, 2027-01-02)
+### Admin compatibility overlay (BR48–BR51, 2027-01-02)
 
 For the dedicated Admin cookie realm and its existing privileged directory,
 dashboard, Trainer Review and Inbox operations, the legacy matrix below is an
@@ -48,27 +48,27 @@ ADMIN cannot manage formerly owned CUSTOM exercises (404). Public catalog
 and taxonomy reads, ordinary credential/transport and Athlete/Trainer
 ownership remain unchanged. Admin notification fanout also intersects its
 existing operator/role filter with `admin.accounts.manage` under User locks.
-Ordinary GLOBAL-write transport is not yet migrated to the persisted Admin
-cookie/MFA realm. See [BR50](admin-capability-transition.md#r4g3--residual-admin-privilege-paths-br50).
+BR51 moves GLOBAL writes to the dedicated Admin cookie/TOTP realm; ordinary write routes no longer permit GLOBAL management. The BR50 permission intersection continues within the write transaction, with exact session revalidation. The live browser MFA issuance flow remains a separate **operational HOLD**; see [BR51](admin-capability-transition.md#r4g4--dedicated-admin-catalog-mutation-boundary-br51).
 
 ## Endpoint x capability x ownership
 
-| Method / route group              | Permission / object predicate              | Enforcement                      |
-| --------------------------------- | ------------------------------------------ | -------------------------------- |
-| `GET/PATCH /users/me*`            | Own authenticated account                  | Users service + account ID       |
-| `GET /users/me/capabilities`      | Own current capability snapshot            | Users service                    |
-| `GET/POST/PATCH /workouts*`       | Athlete capability + own `athleteId`       | Workout service + repository     |
-| `GET /exercises*`                 | Guest: global; account: owner/share policy | Exercise visibility SQL          |
-| `GET /exercises/:id`              | Same visibility predicate as list          | Exercise `findById`              |
-| `POST /exercises`                 | Live capability + optional explicit scope  | Exercise source policy           |
-| `PATCH/DELETE /exercises/:id`     | Own custom or Admin-managed global only    | Management SQL + policy          |
-| `/exercises/:id/trainer-access*`  | Explicit owner-controlled Trainer grant    | Trainer access service           |
-| `/trainer-athletes*`              | Current participant + relation ownership   | Relationship service + SQL       |
-| `GET /trainer-dashboard*`         | Current trainer + active client scope      | Dashboard service                |
-| `/training-programs/:programId*`  | Active trainer + owned program             | Program access service           |
-| `/training-programs/assignments*` | Athlete self or authorized trainer side    | Assignment read/write policy     |
-| `GET /admin/users*`               | Admin-purpose cookie + `accounts.read`     | Origin/purpose/permission guards |
-| `/admin/trainer-applications*`    | Admin-purpose cookie + `accounts.manage`   | Origin/purpose + service policy  |
+| Method / route group                  | Permission / object predicate                                  | Enforcement                           |
+| ------------------------------------- | -------------------------------------------------------------- | ------------------------------------- |
+| `GET/PATCH /users/me*`                | Own authenticated account                                      | Users service + account ID            |
+| `GET /users/me/capabilities`          | Own current capability snapshot                                | Users service                         |
+| `GET/POST/PATCH /workouts*`           | Athlete capability + own `athleteId`                           | Workout service + repository          |
+| `GET /exercises*`                     | Guest: global; account: owner/share policy                     | Exercise visibility SQL               |
+| `GET /exercises/:id`                  | Same visibility predicate as list                              | Exercise `findById`                   |
+| `POST /exercises`                     | Live capability + optional explicit scope                      | Exercise source policy                |
+| `PATCH/DELETE /exercises/:id`         | Own CUSTOM only                                                | Management SQL + policy               |
+| `POST/PATCH/DELETE /admin/exercises*` | Current Admin + TOTP cookie + trusted Origin + BR50 permission | Exact locked session + management SQL |
+| `/exercises/:id/trainer-access*`      | Explicit owner-controlled Trainer grant                        | Trainer access service                |
+| `/trainer-athletes*`                  | Current participant + relation ownership                       | Relationship service + SQL            |
+| `GET /trainer-dashboard*`             | Current trainer + active client scope                          | Dashboard service                     |
+| `/training-programs/:programId*`      | Active trainer + owned program                                 | Program access service                |
+| `/training-programs/assignments*`     | Athlete self or authorized trainer side                        | Assignment read/write policy          |
+| `GET /admin/users*`                   | Admin-purpose cookie + `accounts.read`                         | Origin/purpose/permission guards      |
+| `/admin/trainer-applications*`        | Admin-purpose cookie + `accounts.manage`                       | Origin/purpose + service policy       |
 
 The table groups related routes; each mutation still has its own state and
 ownership requirements. For example: program draft mutation requires a **DRAFT**

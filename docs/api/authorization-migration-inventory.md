@@ -12,7 +12,7 @@ not measure runtime policy coverage.
 
 The package option `globalGuard` remains false. The separate declaration
 guard runs only in tests. The sections below record decisions at each stage.
-See AUTHZ09.4b for the current rehearsal scope and outstanding evidence.
+See AUTHZ09.4b for the historical rehearsal scope and outstanding evidence. BR51 adds three deferred Admin declarations (146 handlers total; 288 OpenAPI operations); the [route evidence ledger](authorization-evidence-ledger.md) reconciles the current structure. This does not activate the global guard.
 
 ## AUTHZ01 — Original inventory and conditional adoption decision
 

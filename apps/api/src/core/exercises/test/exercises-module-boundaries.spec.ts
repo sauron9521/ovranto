@@ -9,8 +9,8 @@ import { ExerciseTrainerAccessService } from '../services/exercise-trainer-acces
 import { buildExerciseVisibilityWhere } from '../policies/exercise-access.policy.js';
 import { workoutExerciseReferenceSelect } from '../selects/exercise.select.js';
 import { exerciseIdSchema } from '../dto/exercise.schemas.js';
-import { createExerciseSchema } from '../dto/create-exercise.dto.js';
-import { updateExerciseSchema } from '../dto/update-exercise.dto.js';
+import { createExerciseSchema, createGlobalExerciseSchema } from '../dto/create-exercise.dto.js';
+import { updateExerciseSchema, updateGlobalExerciseSchema } from '../dto/update-exercise.dto.js';
 import { queryExercisesSchema } from '../dto/query-exercises.dto.js';
 import {
   exerciseTrainerAccessIdSchema,
@@ -51,7 +51,9 @@ describe('ExercisesModule public boundary', () => {
       workoutExerciseReferenceSelect,
       exerciseIdSchema,
       createExerciseSchema,
+      createGlobalExerciseSchema,
       updateExerciseSchema,
+      updateGlobalExerciseSchema,
       queryExercisesSchema,
       exerciseTrainerAccessIdSchema,
       grantExerciseTrainerAccessSchema,

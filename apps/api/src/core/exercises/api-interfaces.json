@@ -1,1 +1,1 @@
-{ "audiences": ["athlete", "public", "shared"] }
+{ "audiences": ["admin", "athlete", "public", "shared"] }

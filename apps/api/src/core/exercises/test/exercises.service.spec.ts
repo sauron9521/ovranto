@@ -77,8 +77,11 @@ describe('ExercisesService', () => {
     isArchived: false,
   };
 
+  const checkAdminSession = vi.fn().mockResolvedValue(undefined);
+
   beforeEach(() => {
     vi.resetAllMocks();
+    checkAdminSession.mockResolvedValue(undefined);
 
     repository.findMuscleGroupsBySlugs.mockResolvedValue([
       { id: 'muscle-1', slug: 'chest' },
@@ -110,10 +113,10 @@ describe('ExercisesService', () => {
     'rechecks persisted Admin permission before GLOBAL %s',
     async (operation) => {
       repository.findById.mockResolvedValue({ ...exercise, source: 'GLOBAL', createdById: null });
-      if (operation === 'create') await service.create(admin, input);
+      if (operation === 'create') await service.create(admin, input, checkAdminSession);
       else if (operation === 'update')
-        await service.update(exercise.id, admin, { name: 'changed' });
-      else await service.archive(exercise.id, admin);
+        await service.update(exercise.id, admin, { name: 'changed' }, checkAdminSession);
+      else await service.archive(exercise.id, admin, checkAdminSession);
       const authorize = repository[operation].mock.calls[0]?.[operation === 'update' ? 2 : 1];
       const query = vi.fn().mockResolvedValue([{ status: 'ACTIVE', role: 'ADMIN' }]);
       await expect(authorize({ $queryRaw: query })).rejects.toThrow(ForbiddenException);
@@ -121,12 +124,25 @@ describe('ExercisesService', () => {
       expect(query.mock.calls[0]?.[1]).toBe(admin.id);
       query.mockResolvedValueOnce([{ status: 'ACTIVE', role: 'SUPER_ADMIN' }]);
       await expect(authorize({ $queryRaw: query })).resolves.toBeUndefined();
+      expect(checkAdminSession).toHaveBeenCalledWith({ $queryRaw: query }, admin.id);
       query.mockResolvedValueOnce([{ status: 'REVOKED', role: 'SUPER_ADMIN' }]);
       await expect(authorize({ $queryRaw: query })).rejects.toThrow(ForbiddenException);
       query.mockResolvedValueOnce([]);
       await expect(authorize({ $queryRaw: query })).resolves.toBeUndefined();
     },
   );
+
+  it('fails closed for ordinary ADMIN writes without an exact Admin session check', async () => {
+    repository.findById.mockResolvedValue({ ...exercise, source: 'GLOBAL', createdById: null });
+    await expect(service.create(admin, input)).rejects.toThrow(ForbiddenException);
+    await expect(service.update(exercise.id, admin, { name: 'Denied' })).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(service.archive(exercise.id, admin)).rejects.toThrow(ForbiddenException);
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(repository.archive).not.toHaveBeenCalled();
+  });
 
   describe('public taxonomy', () => {
     it('delegates muscle and equipment reads with no ownership context', async () => {
@@ -191,7 +207,7 @@ describe('ExercisesService', () => {
         createdById: admin.id,
       });
 
-      await service.create(admin, input);
+      await service.create(admin, input, checkAdminSession);
 
       expect(repository.create.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
@@ -251,7 +267,9 @@ describe('ExercisesService', () => {
         admin: false,
       });
 
-      await expect(service.create(admin, input)).rejects.toThrow(ForbiddenException);
+      await expect(service.create(admin, input, checkAdminSession)).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(repository.create).not.toHaveBeenCalled();
     });
 
@@ -298,7 +316,9 @@ describe('ExercisesService', () => {
 
     it('does not accept personal scope on an Admin account', async () => {
       const requested: CreateExerciseInput = { ...input, creationScope: 'ATHLETE' };
-      await expect(service.create(admin, requested)).rejects.toThrow(ForbiddenException);
+      await expect(service.create(admin, requested, checkAdminSession)).rejects.toThrow(
+        ForbiddenException,
+      );
       expect(repository.create).not.toHaveBeenCalled();
     });
 
@@ -361,7 +381,7 @@ describe('ExercisesService', () => {
     });
 
     it('rejects a global exercise when Admin capability is demoted before commit', async () => {
-      await service.create(admin, input);
+      await service.create(admin, input, checkAdminSession);
       usersService.getAccountCapabilitiesForWrite.mockResolvedValue({
         athlete: true,
         trainer: false,
@@ -869,9 +889,14 @@ describe('ExercisesService', () => {
         source: 'GLOBAL',
       });
 
-      await service.update(exercise.id, admin, {
-        name: 'Updated Global Exercise',
-      });
+      await service.update(
+        exercise.id,
+        admin,
+        {
+          name: 'Updated Global Exercise',
+        },
+        checkAdminSession,
+      );
 
       expect(repository.update).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -918,7 +943,7 @@ describe('ExercisesService', () => {
         source: 'GLOBAL',
         createdById: null,
       });
-      await service.update(exercise.id, admin, { name: 'Denied' });
+      await service.update(exercise.id, admin, { name: 'Denied' }, checkAdminSession);
       const authorize = repository.update.mock.calls[0]?.[2];
       usersService.getAccountCapabilitiesForWrite.mockResolvedValue({
         athlete: true,
@@ -1026,7 +1051,7 @@ describe('ExercisesService', () => {
         createdById: null,
       });
       repository.archive.mockResolvedValue({ id: exercise.id, isArchived: true });
-      await expect(service.archive(exercise.id, admin)).resolves.toEqual({
+      await expect(service.archive(exercise.id, admin, checkAdminSession)).resolves.toEqual({
         id: exercise.id,
         isArchived: true,
       });
@@ -1046,7 +1071,7 @@ describe('ExercisesService', () => {
         source: 'GLOBAL',
         createdById: null,
       });
-      await service.archive(exercise.id, admin);
+      await service.archive(exercise.id, admin, checkAdminSession);
       const authorize = repository.archive.mock.calls[0]?.[1];
       usersService.getAccountCapabilitiesForWrite.mockResolvedValue({
         athlete: true,

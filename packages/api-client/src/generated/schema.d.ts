@@ -550,6 +550,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/admin/exercises': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExercisesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/exercises': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AdminExercisesController_create_v1'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/admin/exercises/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['AdminExercisesController_archive'];
+    options?: never;
+    head?: never;
+    patch: operations['AdminExercisesController_update'];
+    trace?: never;
+  };
+  '/v1/admin/exercises/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['AdminExercisesController_archive_v1'];
+    options?: never;
+    head?: never;
+    patch: operations['AdminExercisesController_update_v1'];
+    trace?: never;
+  };
   '/users/me/capabilities': {
     parameters: {
       query?: never;
@@ -4813,6 +4877,456 @@ export interface operations {
       };
       /** @description Expected account differs from authenticated admin account */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          description?: string;
+          instructions?: string;
+          /**
+           * @default STRENGTH
+           * @enum {string}
+           */
+          exerciseType?: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+          muscleGroups: {
+            slug: string;
+            /** @enum {string} */
+            role: 'PRIMARY' | 'SECONDARY';
+          }[];
+          /** @default [] */
+          equipment?: string[];
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            slug: string | null;
+            name: string;
+            description: string | null;
+            instructions: string | null;
+            /** @enum {string} */
+            source: 'GLOBAL' | 'ATHLETE_CUSTOM' | 'TRAINER_CUSTOM';
+            /** @enum {string|null} */
+            visibility: 'PRIVATE' | 'SELECTED_TRAINERS' | null;
+            /** @enum {string} */
+            exerciseType: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+            /** Format: uuid */
+            createdById: string | null;
+            isArchived: boolean;
+            /** Format: uuid */
+            copiedFromExerciseId: string | null;
+            muscleGroups: {
+              /** @enum {string} */
+              role: 'PRIMARY' | 'SECONDARY';
+              muscleGroup: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            equipment: {
+              equipment: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_create_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          description?: string;
+          instructions?: string;
+          /**
+           * @default STRENGTH
+           * @enum {string}
+           */
+          exerciseType?: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+          muscleGroups: {
+            slug: string;
+            /** @enum {string} */
+            role: 'PRIMARY' | 'SECONDARY';
+          }[];
+          /** @default [] */
+          equipment?: string[];
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            slug: string | null;
+            name: string;
+            description: string | null;
+            instructions: string | null;
+            /** @enum {string} */
+            source: 'GLOBAL' | 'ATHLETE_CUSTOM' | 'TRAINER_CUSTOM';
+            /** @enum {string|null} */
+            visibility: 'PRIVATE' | 'SELECTED_TRAINERS' | null;
+            /** @enum {string} */
+            exerciseType: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+            /** Format: uuid */
+            createdById: string | null;
+            isArchived: boolean;
+            /** Format: uuid */
+            copiedFromExerciseId: string | null;
+            muscleGroups: {
+              /** @enum {string} */
+              role: 'PRIMARY' | 'SECONDARY';
+              muscleGroup: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            equipment: {
+              equipment: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_archive: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            isArchived: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_update: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string;
+          description?: string | null;
+          instructions?: string | null;
+          /** @enum {string} */
+          exerciseType?: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+          muscleGroups?: {
+            slug: string;
+            /** @enum {string} */
+            role: 'PRIMARY' | 'SECONDARY';
+          }[];
+          equipment?: string[];
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            slug: string | null;
+            name: string;
+            description: string | null;
+            instructions: string | null;
+            /** @enum {string} */
+            source: 'GLOBAL' | 'ATHLETE_CUSTOM' | 'TRAINER_CUSTOM';
+            /** @enum {string|null} */
+            visibility: 'PRIVATE' | 'SELECTED_TRAINERS' | null;
+            /** @enum {string} */
+            exerciseType: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+            /** Format: uuid */
+            createdById: string | null;
+            isArchived: boolean;
+            /** Format: uuid */
+            copiedFromExerciseId: string | null;
+            muscleGroups: {
+              /** @enum {string} */
+              role: 'PRIMARY' | 'SECONDARY';
+              muscleGroup: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            equipment: {
+              equipment: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_archive_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            isArchived: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AdminExercisesController_update_v1: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name?: string;
+          description?: string | null;
+          instructions?: string | null;
+          /** @enum {string} */
+          exerciseType?: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+          muscleGroups?: {
+            slug: string;
+            /** @enum {string} */
+            role: 'PRIMARY' | 'SECONDARY';
+          }[];
+          equipment?: string[];
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            slug: string | null;
+            name: string;
+            description: string | null;
+            instructions: string | null;
+            /** @enum {string} */
+            source: 'GLOBAL' | 'ATHLETE_CUSTOM' | 'TRAINER_CUSTOM';
+            /** @enum {string|null} */
+            visibility: 'PRIVATE' | 'SELECTED_TRAINERS' | null;
+            /** @enum {string} */
+            exerciseType: 'STRENGTH' | 'CARDIO' | 'MOBILITY' | 'PLYOMETRIC' | 'OTHER';
+            /** Format: uuid */
+            createdById: string | null;
+            isArchived: boolean;
+            /** Format: uuid */
+            copiedFromExerciseId: string | null;
+            muscleGroups: {
+              /** @enum {string} */
+              role: 'PRIMARY' | 'SECONDARY';
+              muscleGroup: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            equipment: {
+              equipment: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                slug: string;
+              };
+            }[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+          };
+        };
+      };
+      /** @description Valid dedicated Admin cookie required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Verified TOTP, trusted Origin and current catalog permission required */
+      403: {
         headers: {
           [name: string]: unknown;
         };

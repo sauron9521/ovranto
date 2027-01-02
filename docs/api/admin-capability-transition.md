@@ -1138,3 +1138,39 @@ The legacy ordinary credential transport for GLOBAL writes is not a
 persisted Admin-cookie/MFA cutover. That migration and final resource/realm
 acceptance, bootstrap lifecycle, authorized audit privacy/retention and
 real HTTPS staging proof remain separate #352 gates.
+
+### R4g.4 — dedicated Admin catalog mutation boundary (BR51)
+
+Owner-approved HTTP compatibility change: the old ordinary POST/PATCH/DELETE
+exercise routes no longer authorize GLOBAL writes. They retain existing
+CUSTOM ownership, legacy Admin concealment of former CUSTOM identifiers,
+public/taxonomy reads and ordinary cookie/bearer admission. No new product
+capability or persisted role grant is introduced.
+
+New POST /admin/exercises and PATCH/DELETE /admin/exercises/:id, including
+their /v1 aliases, select only the existing Admin cookie provider. They
+require a trusted explicit Origin, existing cookie CSRF rejection, purpose,
+exact server-bound TOTP evidence and narrowly validated GLOBAL-only input
+(no creationScope/visibility selector). The response is no-store. The
+ordinary session/bearer and password-only/pending/recovery or wrong-origin
+Admin credentials cannot authorize this mutation. The existing BR50 role
+and membership intersection remains mandatory (no additional allowlist
+requirement). After the current eligible User and membership locks and
+before each actual write, the exact session is re-read under a shared row
+lock in the same transaction, checking confirmed factor, verified legacy
+challenge provenance, actor binding, expiry/idle deadline and invalidation
+epoch. This is not fresh per-command step-up or persisted-only cutover.
+
+**Operational HOLD:** the current production AdminAuthenticationApiModule
+still registers the legacy password sign-in/session/logout controllers;
+the TOTP challenge/enrollment and persisted provider activation are not
+wired for live browser issuance. Tests issue a real legacy TOTP session
+through existing internal enrollment/challenge services in disposable
+PostgreSQL, then exercise the new HTTP routes. They do not establish a
+normal operator login/enrollment journey. Do not deploy this change for
+catalog operations or claim Beta readiness until an owner-approved
+issuance/enrollment slice and real HTTPS staging journey pass, or the
+owner separately accepts a temporary catalog-write outage. No mixed-binary
+rollback that reopens ordinary GLOBAL writes, no infrastructure changes,
+no automatic gate closure. Old Admin API clients must use the new routes
+after the approved cutover; the Admin Web has no catalog-edit UI today.

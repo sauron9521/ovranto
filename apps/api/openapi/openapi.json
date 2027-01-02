@@ -2611,6 +2611,1030 @@
         "tags": ["Admin notifications"]
       }
     },
+    "/admin/exercises": {
+      "post": {
+        "operationId": "AdminExercisesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "exerciseType": {
+                    "default": "STRENGTH",
+                    "type": "string",
+                    "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                  },
+                  "muscleGroups": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["PRIMARY", "SECONDARY"]
+                        }
+                      },
+                      "required": ["slug", "role"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "equipment": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "required": ["name", "muscleGroups"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["GLOBAL", "ATHLETE_CUSTOM", "TRAINER_CUSTOM"]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": ["PRIVATE", "SELECTED_TRAINERS"],
+                      "nullable": true
+                    },
+                    "exerciseType": {
+                      "type": "string",
+                      "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                    },
+                    "createdById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "copiedFromExerciseId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "muscleGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": ["PRIMARY", "SECONDARY"]
+                          },
+                          "muscleGroup": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["role", "muscleGroup"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "equipment": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "equipment": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["equipment"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "name",
+                    "description",
+                    "instructions",
+                    "source",
+                    "visibility",
+                    "exerciseType",
+                    "createdById",
+                    "isArchived",
+                    "copiedFromExerciseId",
+                    "muscleGroups",
+                    "equipment",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      }
+    },
+    "/v1/admin/exercises": {
+      "post": {
+        "operationId": "AdminExercisesController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "exerciseType": {
+                    "default": "STRENGTH",
+                    "type": "string",
+                    "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                  },
+                  "muscleGroups": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["PRIMARY", "SECONDARY"]
+                        }
+                      },
+                      "required": ["slug", "role"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "equipment": {
+                    "default": [],
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "required": ["name", "muscleGroups"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["GLOBAL", "ATHLETE_CUSTOM", "TRAINER_CUSTOM"]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": ["PRIVATE", "SELECTED_TRAINERS"],
+                      "nullable": true
+                    },
+                    "exerciseType": {
+                      "type": "string",
+                      "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                    },
+                    "createdById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "copiedFromExerciseId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "muscleGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": ["PRIMARY", "SECONDARY"]
+                          },
+                          "muscleGroup": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["role", "muscleGroup"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "equipment": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "equipment": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["equipment"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "name",
+                    "description",
+                    "instructions",
+                    "source",
+                    "visibility",
+                    "exerciseType",
+                    "createdById",
+                    "isArchived",
+                    "copiedFromExerciseId",
+                    "muscleGroups",
+                    "equipment",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      }
+    },
+    "/admin/exercises/{id}": {
+      "patch": {
+        "operationId": "AdminExercisesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "instructions": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "exerciseType": {
+                    "type": "string",
+                    "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                  },
+                  "muscleGroups": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["PRIMARY", "SECONDARY"]
+                        }
+                      },
+                      "required": ["slug", "role"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "equipment": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["GLOBAL", "ATHLETE_CUSTOM", "TRAINER_CUSTOM"]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": ["PRIVATE", "SELECTED_TRAINERS"],
+                      "nullable": true
+                    },
+                    "exerciseType": {
+                      "type": "string",
+                      "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                    },
+                    "createdById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "copiedFromExerciseId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "muscleGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": ["PRIMARY", "SECONDARY"]
+                          },
+                          "muscleGroup": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["role", "muscleGroup"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "equipment": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "equipment": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["equipment"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "name",
+                    "description",
+                    "instructions",
+                    "source",
+                    "visibility",
+                    "exerciseType",
+                    "createdById",
+                    "isArchived",
+                    "copiedFromExerciseId",
+                    "muscleGroups",
+                    "equipment",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      },
+      "delete": {
+        "operationId": "AdminExercisesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": ["id", "isArchived", "updatedAt"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      }
+    },
+    "/v1/admin/exercises/{id}": {
+      "patch": {
+        "operationId": "AdminExercisesController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 5000
+                  },
+                  "instructions": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "exerciseType": {
+                    "type": "string",
+                    "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                  },
+                  "muscleGroups": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "slug": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": ["PRIMARY", "SECONDARY"]
+                        }
+                      },
+                      "required": ["slug", "role"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "equipment": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instructions": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": ["GLOBAL", "ATHLETE_CUSTOM", "TRAINER_CUSTOM"]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": ["PRIVATE", "SELECTED_TRAINERS"],
+                      "nullable": true
+                    },
+                    "exerciseType": {
+                      "type": "string",
+                      "enum": ["STRENGTH", "CARDIO", "MOBILITY", "PLYOMETRIC", "OTHER"]
+                    },
+                    "createdById": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "copiedFromExerciseId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "muscleGroups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": ["PRIMARY", "SECONDARY"]
+                          },
+                          "muscleGroup": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["role", "muscleGroup"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "equipment": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "equipment": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "slug": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["id", "name", "slug"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["equipment"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "name",
+                    "description",
+                    "instructions",
+                    "source",
+                    "visibility",
+                    "exerciseType",
+                    "createdById",
+                    "isArchived",
+                    "copiedFromExerciseId",
+                    "muscleGroups",
+                    "equipment",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      },
+      "delete": {
+        "operationId": "AdminExercisesController_archive_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "isArchived": {
+                      "type": "boolean"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": ["id", "isArchived", "updatedAt"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Valid dedicated Admin cookie required"
+          },
+          "403": {
+            "description": "Verified TOTP, trusted Origin and current catalog permission required"
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Admin exercises"]
+      }
+    },
     "/users/me/capabilities": {
       "get": {
         "operationId": "UsersController_myCapabilities",

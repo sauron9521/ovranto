@@ -42,6 +42,7 @@ type OpenApiDocument = {
       {
         operationId?: string;
         tags?: string[];
+        security?: Record<string, string[]>[];
         requestBody?: { content?: Record<string, { schema?: Schema }> };
         responses?: Record<
           string,
@@ -570,6 +571,28 @@ describe('OpenAPI / HTTP contract regression (PostgreSQL)', () => {
         tags: ['Exercises'],
         statuses: [String(status)],
       });
+    }
+  });
+
+  it('publishes only Admin cookie authenticated GLOBAL mutations with narrow payloads', () => {
+    for (const [path, method, id, success] of [
+      ['/admin/exercises', 'post', 'AdminExercisesController_create', '201'],
+      ['/admin/exercises/{id}', 'patch', 'AdminExercisesController_update', '200'],
+      ['/admin/exercises/{id}', 'delete', 'AdminExercisesController_archive', '200'],
+    ] as const) {
+      const legacy = document.paths?.[path]?.[method];
+      expect(legacy?.operationId).toBe(id);
+      expect(legacy?.security).toEqual([{ adminSessionCookie: [] }]);
+      expect(Object.keys(legacy?.responses ?? {}).sort()).toEqual([success, '401', '403']);
+      expect(document.paths?.['/v1' + path]?.[method]).toEqual({
+        ...legacy,
+        operationId: id + '_v1',
+      });
+      if (method !== 'delete') {
+        const payload = JSON.stringify(legacy?.requestBody);
+        expect(payload).not.toContain('"creationScope"');
+        expect(payload).not.toContain('"visibility"');
+      }
     }
   });
 

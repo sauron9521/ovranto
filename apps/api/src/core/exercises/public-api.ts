@@ -22,10 +22,21 @@ export type { ExerciseAccessContext, ExerciseActor } from './types/exercise.type
 
 // Existing application services and HTTP adapter contracts.
 export { ExercisesService } from './services/exercises.service.js';
+export type { AdminExerciseWriteCheck } from './services/exercises.service.js';
 export { ExerciseTrainerAccessService } from './services/exercise-trainer-access.service.js';
 export { exerciseIdSchema } from './dto/exercise.schemas.js';
-export { createExerciseSchema, type CreateExerciseDto } from './dto/create-exercise.dto.js';
-export { updateExerciseSchema, type UpdateExerciseDto } from './dto/update-exercise.dto.js';
+export {
+  createExerciseSchema,
+  type CreateExerciseDto,
+  createGlobalExerciseSchema,
+  type CreateGlobalExerciseDto,
+} from './dto/create-exercise.dto.js';
+export {
+  updateExerciseSchema,
+  type UpdateExerciseDto,
+  updateGlobalExerciseSchema,
+  type UpdateGlobalExerciseDto,
+} from './dto/update-exercise.dto.js';
 export { queryExercisesSchema, type QueryExercisesDto } from './dto/query-exercises.dto.js';
 export {
   exerciseTrainerAccessIdSchema,

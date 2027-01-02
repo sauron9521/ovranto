@@ -14,6 +14,7 @@ import { AdminMfaRecoveryService } from './services/admin-mfa-recovery.service.j
 import { AdminMfaEnrollmentService } from './services/admin-mfa-enrollment.service.js';
 import { AdminAuthenticationEvents } from './services/admin-authentication-events.service.js';
 import { AdminCookieAuthService } from './services/admin-cookie-auth.service.js';
+import { LegacyAdminCatalogSessionAuthority } from './services/legacy-admin-catalog-session-authority.service.js';
 import { AdminSessionFacade } from './services/admin-session.facade.js';
 import { PersistedAdminSessionAuthorityService } from './services/persisted-admin-session-authority.service.js';
 import { AdminMembershipShadowService } from './services/admin-membership-shadow.service.js';
@@ -37,6 +38,7 @@ import { PrismaTokenStore } from './stores/prisma-token.store.js';
     SessionAuth,
     AdminCookieAuthService,
     AdminAuthenticationEvents,
+    LegacyAdminCatalogSessionAuthority,
     AdminSessionFacade,
     AdminSignInService,
     AdminMembershipShadowService,
@@ -59,6 +61,7 @@ import { PrismaTokenStore } from './stores/prisma-token.store.js';
     AuthCleanupLockService,
   ],
   exports: [
+    LegacyAdminCatalogSessionAuthority,
     AdminSessionFacade,
     AdminSignInService,
     CredentialsService,
