@@ -19,6 +19,7 @@ import { HealthController } from '#infra/health/health.controller';
 import { HealthModule } from '#infra/health/health.module';
 import { AdminAuthenticationApiModule } from '#interfaces/admin/authentication/admin-authentication-api.module';
 import { AdminAuthController } from '#interfaces/admin/authentication/controllers/admin-auth.controller';
+import { AdminMfaController } from '#interfaces/admin/authentication/controllers/admin-mfa.controller';
 import { AdminSessionsController } from '#interfaces/admin/authentication/controllers/admin-sessions.controller';
 import { AdminSignOutController } from '#interfaces/admin/authentication/controllers/admin-sign-out.controller';
 import { PublicAccountsApiModule } from '#interfaces/public/accounts/public-accounts-api.module';
@@ -78,6 +79,7 @@ const routes: readonly [ControllerType, string, Access, string][] = [
     'ExercisesController_listEquipment',
   ],
   [AdminAuthController, 'adminSignIn', 'admin-credential-flow', 'AuthController_adminSignIn'],
+  [AdminMfaController, 'confirmTotp', 'admin-credential-flow', 'AdminMfaController_confirmTotp'],
   [
     AdminSignOutController,
     'adminSignOut',
@@ -123,7 +125,7 @@ describe('AUTHZ07 public, operational and Admin Auth route classification', () =
     );
     const observed = [...controllers, HttpMetricsController].flatMap(registeredRoutes);
     expect(observed.sort()).toEqual(routes.map(([type, name]) => type.name + '.' + name).sort());
-    expect(new Set(observed).size).toBe(21);
+    expect(new Set(observed).size).toBe(22);
   });
 
   it.each(
@@ -206,14 +208,19 @@ describe('AUTHZ07 public, operational and Admin Auth route classification', () =
         expect(versions).toBeUndefined();
         return [{ path, method, id: operationId }];
       }
+      if (controller === AdminMfaController && name === 'confirmTotp') {
+        expect(versions).toBe('1');
+        expect(actual.some((entry) => entry.path === path)).toBe(false);
+        return [{ path: '/v1' + path, method, id: operationId }];
+      }
       expect(versions).toEqual([VERSION_NEUTRAL, '1']);
       return [
         { path, method, id: operationId },
         { path: '/v1' + path, method, id: operationId + '_v1' },
       ];
     });
-    expect(expected).toHaveLength(38);
-    expect(new Set(expected.map((entry) => entry.method + ' ' + entry.path)).size).toBe(38);
+    expect(expected).toHaveLength(39);
+    expect(new Set(expected.map((entry) => entry.method + ' ' + entry.path)).size).toBe(39);
     for (const entry of expected) {
       const operation = actual.find(
         (value) => value.path === entry.path && value.method === entry.method,

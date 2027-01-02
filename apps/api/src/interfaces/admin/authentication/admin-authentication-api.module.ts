@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AdminMfaController } from './controllers/admin-mfa.controller.js';
+import { legacyAdminBrowserTotpProvider } from './admin-browser-totp.provider.js';
 import { ApiAuthorizationModule } from '#common/authorization/api-authorization.module';
 import { AdminSessionAuthorizationPolicy } from './policies/admin-session-authorization.policy.js';
 import { AuthenticationModule } from '#core/authentication/authentication.module';
@@ -10,10 +12,16 @@ import { AdminSignOutController } from './controllers/admin-sign-out.controller.
 
 @Module({
   imports: [AuthenticationModule, ApiAuthorizationModule],
-  controllers: [AdminAuthController, AdminSessionsController, AdminSignOutController],
+  controllers: [
+    AdminAuthController,
+    AdminSessionsController,
+    AdminSignOutController,
+    AdminMfaController,
+  ],
   providers: [
     legacyAdminBrowserSignInProvider,
     legacyAdminBrowserSignOutProvider,
+    legacyAdminBrowserTotpProvider,
     AdminSessionAuthorizationPolicy,
   ],
 })

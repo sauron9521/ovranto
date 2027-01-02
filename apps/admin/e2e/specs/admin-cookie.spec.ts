@@ -153,19 +153,90 @@ test('revoking Admin sessions does not remove the regular login cookie', async (
   await expect(page.locator('main[role=alert]')).toBeVisible();
 });
 
-test('pending MFA is cleared before the dashboard can open', async ({ page, context }) => {
+test('pending MFA cannot open the dashboard and explicit restart clears only the Admin cookie', async ({
+  page,
+  context,
+}) => {
+  await signInOrdinary(page);
+  await signIn(page, 'pending@example.test');
+  await expect(page.locator('#admin-totp')).toBeVisible();
+  await expect(page.locator('#admin-password')).toHaveCount(0);
+  await expect(page).toHaveURL(adminUrl + '/sign-in');
+  const pending = (await context.cookies(adminUrl)).find(
+    (entry) => entry.name === '__Host-admin-sid',
+  );
+  expect(pending).toMatchObject({ secure: true, httpOnly: true, path: '/' });
+  expect((await page.request.get('/backend/v1/auth/admin-session')).status()).toBe(401);
+
   const signOut = page.waitForResponse((response) =>
     response.url().endsWith('/backend/v1/auth/admin-sign-out'),
   );
-  await signIn(page, 'pending@example.test');
+  await page.getByRole('button', { name: 'Почати заново' }).click();
   expect((await signOut).status()).toBe(204);
-  await expect(page.locator('p[role=alert]')).toBeVisible();
-  await expect(page).toHaveURL(adminUrl + '/sign-in');
+  await expect(page.locator('#admin-email')).toBeVisible();
+  await expect(page.locator('#admin-password')).toHaveValue('');
   expect((await context.cookies(adminUrl)).some((entry) => entry.name === '__Host-admin-sid')).toBe(
     false,
   );
+  expect(
+    (await context.cookies(adminUrl)).find((entry) => entry.name === '__Host-sid')?.value,
+  ).toBe('ordinary-test-token');
   await page.goto('/');
   await expect(page.locator('main[role=alert]')).toBeVisible();
+});
+
+test('pending MFA opens Admin only after valid versioned proof rotates its cookie', async ({
+  page,
+  context,
+}) => {
+  await signIn(page, 'pending@example.test');
+  const code = page.locator('#admin-totp');
+  await expect(code).toBeVisible();
+  const pending = (await context.cookies(adminUrl)).find(
+    (entry) => entry.name === '__Host-admin-sid',
+  );
+  expect(pending).toBeDefined();
+  expect((await page.request.get('/backend/v1/auth/admin-session')).status()).toBe(401);
+
+  const badProof = page.waitForResponse((response) =>
+    response.url().endsWith('/backend/v1/auth/admin-mfa/totp'),
+  );
+  await code.fill('999999');
+  await page.getByRole('button', { name: 'Підтвердити код' }).click();
+  expect((await badProof).status()).toBe(401);
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Код неправильний');
+  await expect(page).toHaveURL(adminUrl + '/sign-in');
+  await expect(code).toHaveValue('');
+  expect(
+    (await context.cookies(adminUrl)).find((entry) => entry.name === '__Host-admin-sid')?.value,
+  ).toBe(pending!.value);
+
+  const proof = page.waitForResponse((response) =>
+    response.url().endsWith('/backend/v1/auth/admin-mfa/totp'),
+  );
+  const identity = page.waitForResponse((response) =>
+    response.url().endsWith('/backend/v1/auth/admin-session'),
+  );
+  await code.fill('001234');
+  await page.getByRole('button', { name: 'Підтвердити код' }).click();
+  const verified = await proof;
+  expect(verified.status()).toBe(200);
+  expect(verified.request().postDataJSON()).toEqual({ code: '001234' });
+  expect((await identity).status()).toBe(200);
+  await expect(page).toHaveURL(adminUrl + '/');
+  await expect(page.locator('nav[aria-label]').first()).toBeVisible();
+  const rotated = (await context.cookies(adminUrl)).find(
+    (entry) => entry.name === '__Host-admin-sid',
+  );
+  expect(rotated).toMatchObject({ secure: true, httpOnly: true, path: '/' });
+  expect(rotated?.value).not.toBe(pending!.value);
+  expect(
+    (
+      await page.request.get('/backend/v1/auth/admin-session', {
+        headers: { cookie: '__Host-admin-sid=' + pending!.value },
+      })
+    ).status(),
+  ).toBe(401);
 });
 
 for (const copy of [

@@ -32,7 +32,7 @@ function setup() {
   const events = new AdminAuthenticationEvents();
   const published = vi.spyOn(events, 'publish');
   const store = { discardAdminSession: vi.fn() };
-  const challengeService = { complete: vi.fn() };
+  const challengeService = { complete: vi.fn(), hasConfirmedFactor: vi.fn(), begin: vi.fn() };
   const mfaSessions = { read: vi.fn(), discard: vi.fn().mockResolvedValue(false) };
   const config = {
     get: (key: string) => (key === 'ADMIN_APP_URL' ? 'https://admin.example.test' : undefined),
@@ -104,6 +104,63 @@ describe('separate Admin cookie realm', () => {
     );
     expect(create).not.toHaveBeenCalled();
     expect(mfa.isEnrolled).not.toHaveBeenCalled();
+  });
+
+  it('issues only a scoped pending cookie for a confirmed factor, never a password-only session', async () => {
+    const { service, challengeService, request, response } = setup();
+    request.headers.origin = 'https://admin.example.test';
+    challengeService.hasConfirmedFactor.mockResolvedValue(true);
+    const issued = { session: record, token: adminToken, cookie: '__Host-admin-sid=' + adminToken };
+    challengeService.begin.mockResolvedValueOnce(issued).mockResolvedValueOnce(null);
+    const legacy = vi.spyOn(service.sessions, 'create');
+    await expect(
+      service.signInWithPassword('admin-id', 'password', request, response as never),
+    ).resolves.toBe(issued);
+    expect(challengeService.begin).toHaveBeenCalledExactlyOnceWith(
+      'admin-id',
+      'password',
+      createHash('sha256').update(adminToken).digest('base64url'),
+    );
+    await expect(
+      service.signInWithPassword('admin-id', 'password', request, response as never),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(legacy).not.toHaveBeenCalled();
+    expect(response.append).toHaveBeenCalledExactlyOnceWith('Set-Cookie', issued.cookie);
+  });
+
+  it('requires exact Origin, canonical single Admin cookie and TOTP-only proof', async () => {
+    const { service, challengeService, request, response } = setup();
+    challengeService.hasConfirmedFactor.mockResolvedValue(true);
+    await expect(
+      service.signInWithPassword('admin-id', 'password', request, response as never),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(service.completeTotp('001234', request, response as never)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(challengeService.begin).not.toHaveBeenCalled();
+    request.headers.origin = 'https://admin.example.test';
+    for (const cookie of [
+      '__Host-sid=' + ordinaryToken,
+      '__Host-admin-sid=' + adminToken + '; __Host-admin-sid=' + adminToken,
+      '__Host-admin-sid="' + adminToken + '"',
+      '__Host-admin-sid=%61' + adminToken.slice(1),
+    ]) {
+      request.headers.cookie = cookie;
+      await expect(service.completeTotp('001234', request, response as never)).resolves.toBeNull();
+    }
+    expect(challengeService.complete).not.toHaveBeenCalled();
+    request.headers.cookie = '__Host-admin-sid=' + adminToken;
+    challengeService.complete.mockResolvedValue({ cookie: '__Host-admin-sid=' + ordinaryToken });
+    await expect(service.completeTotp('001234', request, response as never)).resolves.toEqual({
+      mfaRequired: false,
+    });
+    expect(challengeService.complete).toHaveBeenCalledExactlyOnceWith(adminToken, {
+      code: '001234',
+    });
+    expect(response.append).toHaveBeenCalledExactlyOnceWith(
+      'Set-Cookie',
+      '__Host-admin-sid=' + ordinaryToken,
+    );
   });
 
   it('delegates exact Admin cookie proof and appends only a committed rotation', async () => {

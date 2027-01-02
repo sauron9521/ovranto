@@ -1,4 +1,4 @@
-/** This versioned route enters the generated contract at the coordinated cutover. */
+/** Exact versioned TOTP proof; never retry through a legacy or recovery endpoint. */
 export async function verifyAdminTotp(
   code: string,
 ): Promise<'verified' | 'invalid' | 'limited' | 'unavailable'> {

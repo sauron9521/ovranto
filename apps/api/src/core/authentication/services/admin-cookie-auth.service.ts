@@ -7,7 +7,7 @@ import {
   SessionService,
   type IssuedSession,
 } from '@nestjs/authentication';
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 
@@ -25,6 +25,7 @@ import {
   ADMIN_SESSION_CLEAR_COOKIE,
   isAdminBrowserCrossOriginWrite,
   readAdminBrowserCookie,
+  readExactAdminBrowserCookie,
 } from '../policies/admin-browser-cookie.policy.js';
 
 type BrowserRequest = Pick<Request, 'headers' | 'method'>;
@@ -93,6 +94,60 @@ export class AdminCookieAuthService {
     return issued;
   }
 
+  private assertMfaBrowserOrigin(request: BrowserRequest): void {
+    if (
+      request.method !== 'POST' ||
+      request.headers.origin !== this.origin ||
+      !isAllowedAdminOrigin(request.headers, this.origin) ||
+      isAdminBrowserCrossOriginWrite(request, this.origin)
+    ) {
+      throw new ForbiddenException('Administrative MFA request origin not trusted');
+    }
+  }
+
+  /** Confirmed factors never fall back to password-only issuance. */
+  async signInWithPassword(
+    userId: string,
+    password: string,
+    request: BrowserRequest,
+    response: Response,
+  ): Promise<IssuedSession> {
+    if (!(await this.challengeService.hasConfirmedFactor(userId))) {
+      // The global store independently checks the factor under the owner lock.
+      return this.signIn(userId, request, response);
+    }
+    this.assertMfaBrowserOrigin(request);
+    const prior = readExactAdminBrowserCookie(request);
+    const replacingId = prior ? createHash('sha256').update(prior).digest('base64url') : undefined;
+    const issued = await this.challengeService.begin(userId, password, replacingId);
+    if (!issued) throw new UnauthorizedException('Invalid credentials');
+    response.append('Set-Cookie', issued.cookie);
+    this.adminEvents.publish({
+      type: 'sign-in',
+      userId,
+      sessionId: issued.session.id,
+      method: 'password',
+      mfa: 'pending',
+      metadata: { purpose: ADMIN_SESSION_PURPOSE },
+    });
+    return issued;
+  }
+
+  /** Public TOTP only; recovery remains an internal ceremony. */
+  async completeTotp(
+    code: string,
+    request: BrowserRequest,
+    response: Pick<Response, 'append'>,
+  ): Promise<{ mfaRequired: boolean } | null> {
+    this.assertMfaBrowserOrigin(request);
+    const token = readExactAdminBrowserCookie(request);
+    if (!token || typeof code !== 'string' || !/^[0-9]{6}$/.test(code)) return null;
+    const rotated = await this.challengeService.complete(token, { code });
+    if (!rotated) return null;
+    response.append('Set-Cookie', rotated.cookie);
+    return { mfaRequired: false };
+  }
+
   /** Read only the Admin cookie; the global password-only fence stays intact. */
   async validateAdminSession(request: BrowserRequest) {
     const token = readAdminBrowserCookie(request, this.origin);
@@ -109,7 +164,7 @@ export class AdminCookieAuthService {
     return this.mfaSessions.read(createHash('sha256').update(token).digest('base64url'));
   }
 
-  /** Internal only: the public challenge endpoint is a separate rollout gate. */
+  /** Internal challenge adapter; recovery is not exposed by the public TOTP route. */
   async completeMfa(
     request: BrowserRequest,
     response: Response,

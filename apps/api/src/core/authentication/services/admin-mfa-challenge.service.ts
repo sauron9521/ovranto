@@ -63,8 +63,8 @@ function validProof({ code, recoveryCode }: ChallengeProof): boolean {
 }
 
 /**
- * Internal challenge only: no HTTP controller, no global session-store
- * exception, and no live MFA activation. A future caller must authenticate
+ * Scoped challenge orchestration; no global session-store exception.
+ * The browser adapter must authenticate
  * the Admin origin, use the exact Admin cookie realm and prevent disclosure
  * of raw tokens. No client-supplied principal can complete a challenge.
  */
@@ -115,7 +115,19 @@ export class AdminMfaChallengeService {
     };
   }
 
-  async begin(userId: string, password: string): Promise<IssuedSession | null> {
+  async hasConfirmedFactor(userId: string): Promise<boolean> {
+    const factor = await this.prisma.mfaAuthenticator.findUnique({
+      where: { userId },
+      select: { confirmed: true },
+    });
+    return factor?.confirmed === true;
+  }
+
+  async begin(
+    userId: string,
+    password: string,
+    replacingId?: string,
+  ): Promise<IssuedSession | null> {
     this.encryption();
     const initial = await readEnrolledAdmin(this.prisma, userId);
     if (!initial) return null;
@@ -132,10 +144,14 @@ export class AdminMfaChallengeService {
         return null;
       }
       const { sessions } = this.sessions(tx, userId, { state: 'pending' }, store);
-      return sessions.create(userId, {
+      const issued = await sessions.create(userId, {
         mfa: 'pending',
         metadata: ADMIN_MFA_METADATA,
       });
+      if (replacingId) {
+        await tx.session.deleteMany({ where: { ...adminMfaSessionScope(replacingId), userId } });
+      }
+      return issued;
     });
   }
 

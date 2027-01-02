@@ -1001,6 +1001,56 @@
         "tags": ["Sessions"]
       }
     },
+    "/v1/auth/admin-mfa/totp": {
+      "post": {
+        "operationId": "AdminMfaController_confirmTotp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$",
+                    "writeOnly": true
+                  }
+                },
+                "required": ["code"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mfaRequired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["mfaRequired"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSessionCookie": []
+          }
+        ],
+        "tags": ["Authentication"]
+      }
+    },
     "/admin/trainer-applications": {
       "get": {
         "operationId": "TrainerReviewController_findPending",

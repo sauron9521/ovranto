@@ -70,6 +70,7 @@ import { SessionsController } from '../../../src/interfaces/shared/authenticatio
 import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSessionsController } from '../../../src/interfaces/admin/authentication/controllers/admin-sessions.controller.js';
+import { AdminMfaController } from '../../../src/interfaces/admin/authentication/controllers/admin-mfa.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
 import { PublicAccountsApiModule } from '../../../src/interfaces/public/accounts/public-accounts-api.module.js';
 import { AvatarPublicController } from '../../../src/interfaces/public/accounts/controllers/avatar-public.controller.js';
@@ -390,7 +391,7 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       AdminApiModule,
       AdminAuthenticationApiModule,
       AdminSessionFacade,
-      [AdminSessionsController, AdminSignOutController],
+      [AdminSessionsController, AdminSignOutController, AdminMfaController],
     ],
     [
       AccountsModule,
@@ -671,7 +672,7 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       'ordinary-owner': 33,
       'ordinary-actor': 4,
       optional: 4,
-      public: 15,
+      public: 16,
     });
     const config = app.get(ApplicationConfig);
     const guards = config.getGlobalGuards();

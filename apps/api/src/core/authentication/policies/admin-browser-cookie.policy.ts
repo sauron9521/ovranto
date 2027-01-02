@@ -89,3 +89,22 @@ export function readAdminBrowserCookie(
   }
   return undefined;
 }
+
+/** MFA transport accepts exactly one canonical, unencoded Admin cookie. */
+export function readExactAdminBrowserCookie(request: BrowserRequest): string | undefined {
+  const raw = request.headers.cookie;
+  if (typeof raw !== 'string') return undefined;
+  const entries = raw
+    .split(';')
+    .map(trimCookieWhitespace)
+    .filter(
+      (entry) => trimCookieWhitespace(entry.split('=', 1)[0] ?? '') === ADMIN_SESSION_COOKIE_NAME,
+    );
+  if (entries.length !== 1) return undefined;
+  const token = entries[0]?.slice(ADMIN_SESSION_COOKIE_NAME.length + 1);
+  return entries[0]?.startsWith(ADMIN_SESSION_COOKIE_NAME + '=') &&
+    token &&
+    tokenPattern.test(token)
+    ? token
+    : undefined;
+}

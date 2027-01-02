@@ -16,6 +16,7 @@ import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { AdminSessionPurposeGuard } from '#common/auth/admin-session-purpose.guard';
 import { ADMIN_COOKIE_ROUTE } from '#common/auth/admin-cookie-route';
 import { AdminSessionsController } from '../../controllers/admin-sessions.controller.js';
+import { AdminMfaController } from '../../controllers/admin-mfa.controller.js';
 import { AdminSignOutController } from '../../controllers/admin-sign-out.controller.js';
 import { AuthenticationModule } from '#core/authentication/authentication.module';
 import { AuthNoStoreInterceptor } from '#core/authentication/public-api';
@@ -28,6 +29,7 @@ describe('AdminAuthenticationApiModule controller registry', () => {
       AdminAuthController,
       AdminSessionsController,
       AdminSignOutController,
+      AdminMfaController,
     ]);
     expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, AdminAuthenticationApiModule)).toEqual([
       AuthenticationModule,

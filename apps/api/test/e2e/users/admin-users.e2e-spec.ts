@@ -29,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../../src/app.module.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSessionsController } from '../../../src/interfaces/admin/authentication/controllers/admin-sessions.controller.js';
+import { AdminMfaController } from '../../../src/interfaces/admin/authentication/controllers/admin-mfa.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
 import { SessionsController } from '../../../src/interfaces/shared/authentication/controllers/sessions.controller.js';
 import { SharedAuthenticationApiModule } from '../../../src/interfaces/shared/authentication/shared-authentication-api.module.js';
@@ -78,7 +79,7 @@ import { EmailVerificationResendController } from '../../../src/interfaces/share
 import { createMfaEncryptionOptions } from '../../../src/common/config/mfa-keyring.config.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
-import { codeAt } from '../../utility/totp-code.js';
+import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 
 // Test-only consumer: prove route-scoped guards resolve the exported facade
 // from AuthenticationModule without re-registering Auth stores or throttle internals.
@@ -439,7 +440,7 @@ describe.each([
       [SharedAuthenticationApiModule, [EmailVerificationResendController, SessionsController]],
       [
         AdminAuthenticationApiModule,
-        [AdminAuthController, AdminSessionsController, AdminSignOutController],
+        [AdminAuthController, AdminSessionsController, AdminSignOutController, AdminMfaController],
       ],
     ] as const;
     expect(modules.filter((module) => module.metatype === AuthenticationModule)).toHaveLength(1);
@@ -1702,6 +1703,101 @@ describe.each([
     expect(
       (await request(app.getHttpServer()).get('/users/me').set('Cookie', cookies.athlete!)).status,
     ).toBe(200);
+  });
+
+  it('requires real browser TOTP proof for confirmed legacy Admin factors', async () => {
+    const owner = await seedAccount('browser-totp', 'ADMIN');
+    const legacyId = createHash('sha256')
+      .update(cookies['browser-totp']!.split('=', 2)[1]!)
+      .digest('base64url');
+    const config = app.get(ConfigService);
+    const previous = config.get('MFA_ENCRYPTION_KEYS');
+    const origin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
+    config.set(
+      'MFA_ENCRYPTION_KEYS',
+      createHash('sha256').update('browser totp fixture').digest('base64url'),
+    );
+    try {
+      const enrollment = app.get(AdminMfaEnrollmentService);
+      const principal = { userId: owner.id, sessionId: legacyId };
+      const staged = await enrollment.begin(principal, password);
+      expect(
+        await confirmPreviousTotpStep(staged.secret, (code) => enrollment.confirm(principal, code)),
+      ).toBeTruthy();
+      const http = request(app.getHttpServer());
+      const login = (path: string) =>
+        http.post(path).set('Origin', origin).send({ email: owner.email, password });
+      const first = await login('/auth/admin-login').expect(200, { mfaRequired: true });
+      const firstCookie = first.get('Set-Cookie')![0]!.split(';', 1)[0]!;
+      const second = await http
+        .post('/v1/auth/admin-login')
+        .set('Origin', origin)
+        .set('Cookie', firstCookie)
+        .send({ email: owner.email, password })
+        .expect(200, { mfaRequired: true });
+      const cookie = second.get('Set-Cookie')![0]!.split(';', 1)[0]!;
+      expect(cookie).not.toBe(firstCookie);
+      const sessionId = createHash('sha256').update(cookie.split('=', 2)[1]!).digest('base64url');
+      expect(await prisma.session.findUnique({ where: { id: sessionId } })).toMatchObject({
+        mfa: 'pending',
+        metadata: { purpose: 'admin', adminMfaFlow: 'challenge-v1' },
+      });
+      expect(
+        await prisma.session.findUnique({
+          where: {
+            id: createHash('sha256').update(firstCookie.split('=', 2)[1]!).digest('base64url'),
+          },
+        }),
+      ).toBeNull();
+      const proof = (value: string) =>
+        http.post('/v1/auth/admin-mfa/totp').set('Origin', origin).set('Cookie', value);
+      const session = (value: string) => http.get('/v1/auth/admin-session').set('Cookie', value);
+      await session(cookie).expect(401);
+      await session(cookies.athlete!).expect(401);
+      await http
+        .post('/v1/auth/admin-mfa/totp')
+        .set('Cookie', cookie)
+        .send({ code: codeAt(staged.secret) })
+        .expect(403);
+      await http
+        .post('/v1/auth/admin-mfa/totp')
+        .set('Origin', 'https://untrusted.invalid')
+        .set('Cookie', cookie)
+        .send({ code: codeAt(staged.secret) })
+        .expect(403);
+      await proof(cookies.athlete!)
+        .send({ code: codeAt(staged.secret) })
+        .expect(401);
+      await proof(cookie + '; ' + cookie)
+        .send({ code: codeAt(staged.secret) })
+        .expect(401);
+      await proof(firstCookie)
+        .send({ code: codeAt(staged.secret) })
+        .expect(401);
+      await proof(cookie).send({ recoveryCode: 'ABCDE-FGHIJ' }).expect(400);
+      const code = codeAt(staged.secret);
+      const result = await proof(cookie).send({ code }).expect(200, { mfaRequired: false });
+      const verified = result.get('Set-Cookie')![0]!.split(';', 1)[0]!;
+      expect(verified).not.toBe(cookie);
+      expect(result.get('Cache-Control')).toContain('no-store');
+      expect(result.get('Set-Cookie')![0]).toMatch(/HttpOnly/i);
+      await session(cookie).expect(401);
+      await proof(cookie).send({ code }).expect(401);
+      await session(verified).expect(200);
+      await http
+        .get('/users/me')
+        .set('Cookie', verified.replace('__Host-admin-sid=', '__Host-sid='))
+        .expect(401);
+      await http.get('/users/me').set('Cookie', cookies.athlete!).expect(200);
+      await http
+        .post('/v1/auth/admin-sign-out')
+        .set('Origin', origin)
+        .set('Cookie', verified)
+        .expect(204);
+      await session(verified).expect(401);
+    } finally {
+      config.set('MFA_ENCRYPTION_KEYS', previous);
+    }
   });
 
   it('denies recovery grants on Admin routes and revokes them on logout', async () => {

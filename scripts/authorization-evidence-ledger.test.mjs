@@ -49,8 +49,8 @@ test('authorization evidence ledger reconciles every contract alias and excluded
     }
     rows++;
   }
-  assert.equal(rows, 143);
-  assert.equal(expected.size, 283);
+  assert.equal(rows, 144);
+  assert.equal(expected.size, 284);
   assert.deepEqual(actual, expected);
   assert.deepEqual(used, new Set(sources.keys()));
 });

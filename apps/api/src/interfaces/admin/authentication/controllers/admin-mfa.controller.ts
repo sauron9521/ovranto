@@ -1,6 +1,8 @@
 import { Public } from '@nestjs/authentication';
 import {
   Body,
+  Controller,
+  Inject,
   HttpCode,
   Post,
   Req,
@@ -13,12 +15,13 @@ import {
 import { ApiCookieAuth, ApiOkResponse } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { AdminCookieRoute } from '#common/auth/admin-cookie-route';
 import { AdminOriginGuard } from '#common/auth/admin-origin.guard';
 import { StableHttpOperation } from '#common/http/stable-http-operation.decorator';
 import { RATE_LIMIT_POLICIES } from '#common/rate-limit/rate-limit.policies';
 import { AuthNoStoreInterceptor } from '#core/authentication/public-api';
 import { sessionSignInResponseSchema } from '#infra/openapi/response-contracts';
+
+import { ADMIN_BROWSER_TOTP, type AdminBrowserTotp } from '../admin-browser-totp.provider.js';
 
 const adminTotpSchema = z.strictObject({
   code: z
@@ -27,15 +30,10 @@ const adminTotpSchema = z.strictObject({
     .meta({ writeOnly: true }),
 });
 
-export type AdminBrowserTotp = (
-  code: string,
-  request: Pick<Request, 'headers' | 'method'>,
-  response: Pick<Response, 'append'>,
-) => Promise<{ mfaRequired: boolean } | null>;
-
-/** Route for a controller that selects persisted Admin MFA challenge completion. */
-export abstract class AdminBrowserTotpEndpoint {
-  constructor(private readonly complete: AdminBrowserTotp) {}
+/** Public pre-authentication proof; the cookie is not a principal. */
+@Controller('auth')
+export class AdminMfaController {
+  constructor(@Inject(ADMIN_BROWSER_TOTP) private readonly complete: AdminBrowserTotp) {}
 
   // The pending cookie can identify a challenge before it can authorize Admin requests.
   @Public()
@@ -48,7 +46,6 @@ export abstract class AdminBrowserTotpEndpoint {
   @Post('admin-mfa/totp')
   @Version('1')
   @HttpCode(200)
-  @AdminCookieRoute()
   @UseGuards(AdminOriginGuard)
   @UseInterceptors(AuthNoStoreInterceptor)
   @ApiCookieAuth('adminSessionCookie')
