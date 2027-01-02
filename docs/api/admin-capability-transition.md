@@ -920,3 +920,28 @@ existing sign-in password format and exactly six ASCII digits, preserves
 both submitted values, and marks both fields as write-only. A malformed
 body or an unexpected field is denied before credential verification.
 The transaction-bound service uses the same schema for its internal callers.
+
+### R4f — internal active-membership transition precondition
+
+The Accounts transition guard is internal and read-only: it validates a strict
+revoke/change-role intent with the expected active role and membership epoch.
+It requires the compatibility-stage intersection of a configured legacy Admin
+operator and an eligible persisted Super Admin with `admin.roles.assign`.
+It forbids all self-targeted commands, checks authority before target
+disclosure, and locks both User rows in sorted order before the actor
+membership (shared) and target membership (exclusive), using NOWAIT.
+Stale epochs, missing/revoked/pending memberships and contested locks deny.
+Revocation may target a suspended account; a role change requires an active
+target. A distinct eligible Super Admin actor stays locked throughout the
+transaction, so mutually opposing transitions cannot both leave no active
+Super Admin through this guard. This assumes all lifecycle writers honor the
+same fence; it does not establish a database-wide invariant against arbitrary
+direct writes or account deletion.
+
+This is not a grant/revoke implementation, step-up proof, or route activation.
+A future writer must bind the exact actor and target to current Admin
+session/step-up in the same transaction, condition its write on the expected
+epoch, revoke scoped Admin sessions and append durable role-change audit
+atomically. Audit taxonomy/schema, bootstrap-origin lifecycle, grant/regrant,
+retention and deployment require separate review. No role or session data is
+changed by this slice, and #294/#295 remain open.
