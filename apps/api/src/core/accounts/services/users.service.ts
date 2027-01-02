@@ -9,6 +9,7 @@ import { UsersRepository } from '../repositories/users.repository.js';
 import { deriveAccountCapabilities } from '../policies/account-capabilities.policy.js';
 import type {
   AccountCapabilityChecks,
+  AccountCapabilityReadTransaction,
   AccountCapabilityTransaction,
   TrainerCapabilityWriteCheck,
 } from '../types/account-capabilities.contract.js';
@@ -53,8 +54,10 @@ export class UsersService implements AccountCapabilityChecks, TrainerCapabilityW
   }
 
   /** Uses a fresh DB projection so moderation/revocation takes effect on the next read. */
-  async getAccountCapabilities(userId: string) {
-    const account = await this.usersRepository.findCapabilitySnapshot(userId);
+  async getAccountCapabilities(userId: string, tx?: AccountCapabilityReadTransaction) {
+    const account = tx
+      ? await this.usersRepository.findCapabilitySnapshot(userId, tx)
+      : await this.usersRepository.findCapabilitySnapshot(userId);
     if (!account) throw new NotFoundException('User not found');
     return deriveAccountCapabilities(account);
   }

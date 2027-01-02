@@ -9,6 +9,10 @@ import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js'
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
+import {
+  ACCOUNT_CAPABILITIES_READER,
+  type AccountCapabilitiesReader,
+} from '#core/accounts/public-api';
 import { compareAuthorizationResponses } from '../auth/authorization-http-parity.js';
 
 describe.each([
@@ -240,4 +244,47 @@ describe.each([
       (await prisma.workoutTemplate.findUniqueOrThrow({ where: { id: template.id } })).folderId,
     ).toBe(folder.id);
   });
+  it.each(['list', 'detail'] as const)(
+    'denies %s when account role changes at read admission',
+    async (operation) => {
+      const created = await http()
+        .post(prefix)
+        .set('Authorization', auth())
+        .send({ name: 'Private snapshot fixture' })
+        .expect(201);
+      const id = String(created.body.id);
+      const reader = app.get<AccountCapabilitiesReader>(ACCOUNT_CAPABILITIES_READER);
+      const read = reader.getAccountCapabilities.bind(reader);
+      const changeRole = () =>
+        prisma.user.update({ where: { id: ownerId }, data: { role: 'ADMIN' } });
+      // Deterministic interleaving: commit the role change at the boundary between
+      // the former root-client preflight and the resource snapshot. Never mock
+      // the authorization decision or the database query itself.
+      const admission = vi
+        .spyOn(reader, 'getAccountCapabilities')
+        .mockImplementationOnce(async (accountId, tx) => {
+          if (tx) {
+            await changeRole();
+            return read(accountId, tx);
+          }
+          const stale = await read(accountId);
+          await changeRole();
+          return stale;
+        });
+      try {
+        const response = await http()
+          .get(operation === 'list' ? prefix : prefix + '/' + id)
+          .set('Authorization', auth())
+          .expect('Cache-Control', 'no-store')
+          .expect(403);
+        expect(response.body).not.toHaveProperty('data');
+        expect(response.body).not.toHaveProperty('template');
+        expect(response.body).not.toHaveProperty('id');
+        expect(admission).toHaveBeenCalledExactlyOnceWith(ownerId, expect.any(Object));
+      } finally {
+        admission.mockRestore();
+        await prisma.user.update({ where: { id: ownerId }, data: { role: 'ATHLETE' } });
+      }
+    },
+  );
 });

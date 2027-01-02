@@ -144,6 +144,15 @@ describe('UsersRepository', () => {
   });
 
   describe('findCapabilitySnapshot', () => {
+    it('reads through the supplied transaction without falling back to the root client', async () => {
+      const tx = { user: { findUnique: vi.fn().mockResolvedValue(null) } };
+      await expect(repository.findCapabilitySnapshot('actor-1', tx)).resolves.toBeNull();
+      expect(tx.user.findUnique).toHaveBeenCalledExactlyOnceWith({
+        where: { id: 'actor-1', deletedAt: null, status: 'ACTIVE' },
+        select: { role: true, trainerProfile: { select: { isActive: true } } },
+      });
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
     it('queries only current non-deleted account role and trainer revocation state', async () => {
       const state = { role: 'ATHLETE', trainerProfile: { isActive: false } };
       prisma.user.findUnique.mockResolvedValue(state);

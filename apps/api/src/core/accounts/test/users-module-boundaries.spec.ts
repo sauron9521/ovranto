@@ -2,7 +2,10 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Prisma, PrismaClient } from '#prisma/client';
 import type { PrismaService } from '#infra/database/index';
-import type { AccountCapabilityTransaction } from '../types/account-capabilities.contract.js';
+import type {
+  AccountCapabilityReadTransaction,
+  AccountCapabilityTransaction,
+} from '../types/account-capabilities.contract.js';
 import type { AdminMembershipTransaction } from '../types/admin-membership-reader.contract.js';
 
 import { AdminMembershipRepository } from '../repositories/admin-membership.repository.js';
@@ -58,6 +61,13 @@ describe('AccountsModule public dependency boundary', () => {
   });
 
   it('limits authorization transaction capabilities and rejects a root client', () => {
+    expectTypeOf<keyof AccountCapabilityReadTransaction['user']>().toEqualTypeOf<'findUnique'>();
+    expectTypeOf<Prisma.TransactionClient>().toExtend<AccountCapabilityReadTransaction>();
+    expectTypeOf<PrismaClient>().not.toExtend<AccountCapabilityReadTransaction>();
+    expectTypeOf<PrismaService>().not.toExtend<AccountCapabilityReadTransaction>();
+    expectTypeOf<
+      Parameters<AccountCapabilitiesReader['getAccountCapabilities']>[1]
+    >().toEqualTypeOf<AccountCapabilityReadTransaction | undefined>();
     expectTypeOf<keyof AccountCapabilityTransaction>().toEqualTypeOf<
       '$queryRaw' | 'trainerProfile' | '$connect' | '$disconnect'
     >();

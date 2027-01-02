@@ -12,6 +12,13 @@ export type AccountCapabilityTransaction = Pick<Prisma.TransactionClient, '$quer
   readonly $disconnect?: never;
 };
 
+/** Read-only capability projection inside a caller-owned consistent snapshot. */
+export type AccountCapabilityReadTransaction = {
+  readonly user: Pick<Prisma.TransactionClient['user'], 'findUnique'>;
+  readonly $connect?: never;
+  readonly $disconnect?: never;
+};
+
 /**
  * Current ordinary/legacy capability projection, not session authentication
  * or persisted staff permission authority. The admin boolean is the legacy
@@ -20,7 +27,10 @@ export type AccountCapabilityTransaction = Pick<Prisma.TransactionClient, '$quer
  * the caller's transaction; missing/ineligible/contested snapshots deny.
  */
 export interface AccountCapabilitiesReader {
-  getAccountCapabilities(userId: string): Promise<AccountCapabilities>;
+  getAccountCapabilities(
+    userId: string,
+    tx?: AccountCapabilityReadTransaction,
+  ): Promise<AccountCapabilities>;
   getAccountCapabilitiesForWrite(
     tx: AccountCapabilityTransaction,
     userId: string,
