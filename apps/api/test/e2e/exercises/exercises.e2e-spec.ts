@@ -424,6 +424,123 @@ describe.each([
     }
   });
 
+  it('fences GLOBAL writes through ordinary cookie and bearer while leaving ordinary admission and public reads intact', async () => {
+    const email = `br50-admin-${randomUUID()}@example.test`;
+    const admin = await prisma.user.create({
+      data: {
+        email,
+        role: 'ADMIN',
+        passwordHash: await passwordHasher.hash(password),
+      },
+    });
+    userIds.push(admin.id);
+    const cookie = await login(email);
+    const token = (
+      await request(app!.getHttpServer()).post('/auth/token').send({ email, password }).expect(200)
+    ).body.accessToken as string;
+    const server = app!.getHttpServer();
+    const payload = { muscleGroups: [{ slug: 'chest', role: 'PRIMARY' }], equipment: [] };
+    const saved = await prisma.exercise.findUniqueOrThrow({ where: { id: globalExerciseId } });
+    const accessors = [
+      { path: '/exercises', auth: (req: request.Test) => req.set('Cookie', cookie) },
+      {
+        path: '/v1/exercises',
+        auth: (req: request.Test) => req.set('Authorization', 'Bearer ' + token),
+      },
+    ];
+    try {
+      const verify = async (allowed: boolean, state: string) => {
+        for (const { path, auth } of accessors) {
+          const created = await auth(request(server).post(path)).send({
+            ...payload,
+            name: `BR50 ${state} ${randomUUID()}`,
+          });
+          expect(created.status).toBe(allowed ? 201 : 403);
+          const id = allowed ? (created.body.id as string) : globalExerciseId;
+          if (allowed) {
+            exerciseIds.push(id);
+            expect(created.body.source).toBe('GLOBAL');
+          }
+          await auth(request(server).patch(path + '/' + id))
+            .send({ name: 'BR50 changed' })
+            .expect(allowed ? 200 : 403);
+          await auth(request(server).delete(path + '/' + id)).expect(allowed ? 200 : 403);
+        }
+      };
+      await verify(true, 'missing');
+      await prisma.adminMembership.create({
+        data: { userId: admin.id, origin: 'LEGACY_ADMIN_INVENTORY' },
+      });
+      await verify(true, 'pending');
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: {
+          status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: ownerId,
+        },
+      });
+      await verify(true, 'super-admin');
+      await prisma.adminMembership.update({ where: { userId: admin.id }, data: { role: 'ADMIN' } });
+      await verify(false, 'admin');
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: { role: 'MODERATOR' },
+      });
+      await verify(false, 'moderator');
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: { status: 'REVOKED', revokedAt: new Date(), revokedById: ownerId },
+      });
+      await verify(false, 'revoked');
+      expect(await prisma.exercise.findUniqueOrThrow({ where: { id: globalExerciseId } })).toEqual(
+        saved,
+      );
+      await request(server).get('/users/me').set('Cookie', cookie).expect(200);
+      await request(server)
+        .get('/users/me')
+        .set('Authorization', 'Bearer ' + token)
+        .expect(200);
+      await request(server)
+        .get('/exercises/' + globalExerciseId)
+        .expect(200);
+      // Even a permitted active SUPER_ADMIN cannot manage custom data.
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: { status: 'ACTIVE', role: 'SUPER_ADMIN', revokedAt: null, revokedById: null },
+      });
+      // Former personal ownership cannot become an Admin bypass; same 404 as unknown.
+      for (const source of ['ATHLETE_CUSTOM', 'TRAINER_CUSTOM'] as const) {
+        const former = await prisma.exercise.create({
+          data: {
+            name: 'Former custom ' + randomUUID(),
+            source,
+            createdById: admin.id,
+            exerciseType: 'STRENGTH',
+            ...(source === 'ATHLETE_CUSTOM' ? { visibility: 'PRIVATE' as const } : {}),
+          },
+        });
+        exerciseIds.push(former.id);
+        for (const { path, auth } of accessors) {
+          await auth(request(server).patch(path + '/' + former.id))
+            .send({ name: 'Forbidden' })
+            .expect(404);
+          await auth(request(server).delete(path + '/' + former.id)).expect(404);
+        }
+        expect(await prisma.exercise.findUniqueOrThrow({ where: { id: former.id } })).toEqual(
+          former,
+        );
+      }
+      expect(
+        await prisma.exercise.count({ where: { createdById: admin.id, source: 'GLOBAL' } }),
+      ).toBe(6);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: admin.id } });
+    }
+  }, 30_000);
+
   describe('POST /exercises', () => {
     it('should reject attempts to override protected fields', async () => {
       const response = await request(app!.getHttpServer())

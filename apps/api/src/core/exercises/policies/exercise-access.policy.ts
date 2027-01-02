@@ -144,10 +144,12 @@ export function resolveExerciseVisibility(
  * Foreign custom IDs never reach the service, so PATCH and DELETE cannot reveal
  * their existence via a different status from an unknown ID.
  * Global exercises are included to preserve 403 for non-admin writers.
+ * Admin has only the global catalog, even for former previously owned custom data.
  */
 export function buildExerciseManagementLookupWhere(
   actor: ExerciseActor,
 ): Prisma.ExerciseWhereInput {
+  if (actor.role === 'ADMIN') return { isArchived: false, source: 'GLOBAL' };
   return {
     isArchived: false,
     OR: [{ source: 'GLOBAL' }, { source: { not: 'GLOBAL' }, createdById: actor.id }],
@@ -161,8 +163,9 @@ export function assertCanManageExercise(
     createdById: string | null;
   },
 ): void {
-  if (actor.role === 'ADMIN' && exercise.source === 'GLOBAL') {
-    return;
+  if (actor.role === 'ADMIN') {
+    if (exercise.source === 'GLOBAL') return;
+    throw new NotFoundException('Exercise not found');
   }
 
   if (exercise.source !== 'GLOBAL' && exercise.createdById === actor.id) {
@@ -184,7 +187,7 @@ export function getExerciseManagementWhere(
     createdById: string | null;
   },
 ): Prisma.ExerciseWhereUniqueInput {
-  if (actor.role === 'ADMIN' && exercise.source === 'GLOBAL') {
+  if (actor.role === 'ADMIN') {
     return {
       id: exercise.id,
       source: 'GLOBAL',

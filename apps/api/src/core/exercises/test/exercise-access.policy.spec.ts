@@ -348,7 +348,7 @@ describe('exercise access policy', () => {
     );
   });
 
-  it.each([athlete, trainer, admin])(
+  it.each([athlete, trainer])(
     'limits management lookups to global and actor-owned exercises: %s',
     (actor) => {
       expect(buildExerciseManagementLookupWhere(actor)).toEqual({
@@ -357,6 +357,22 @@ describe('exercise access policy', () => {
       });
     },
   );
+
+  it('limits an Admin to GLOBAL even for previously owned private/custom data', () => {
+    expect(buildExerciseManagementLookupWhere(admin)).toEqual({
+      isArchived: false,
+      source: 'GLOBAL',
+    });
+    for (const source of ['ATHLETE_CUSTOM', 'TRAINER_CUSTOM'] as const) {
+      const former = { id: 'former', source, createdById: admin.id };
+      expect(() => assertCanManageExercise(admin, former)).toThrow(NotFoundException);
+      expect(getExerciseManagementWhere(admin, former)).toEqual({
+        id: former.id,
+        source: 'GLOBAL',
+        isArchived: false,
+      });
+    }
+  });
 
   it('preserves 403 for visible global resources and 404 for foreign custom resources', () => {
     const global = { id: 'ex-global', source: 'GLOBAL' as const, createdById: null };

@@ -424,4 +424,120 @@ describe.each([
       config.set('SUPERADMIN_USER_IDS', allowlist);
     }
   });
+  it('intersects fanout with persisted permission under the existing User locks, including replay', async () => {
+    const applicant = await request(app.getHttpServer())
+      .post('/trainer-applications')
+      .set('Cookie', asUser('other'))
+      .send({ applicantNote: 'Synthetic membership fanout fixture' })
+      .expect(201);
+    const id = applicant.body.id as string;
+    const source = await prisma.trainerApplication.findUniqueOrThrow({ where: { id } });
+    const unlisted = await createUser('br50-unlisted', 'ADMIN');
+    const grantData = {
+      status: 'ACTIVE' as const,
+      origin: 'EXPLICIT_ASSIGNMENT' as const,
+      grantedAt: new Date(),
+      grantedById: source.userId,
+    };
+    const memberIds = [operatorId, secondOperator, unlisted.id];
+    await prisma.adminMembership.createMany({
+      data: [
+        { ...grantData, userId: operatorId, role: 'SUPER_ADMIN' },
+        { ...grantData, userId: secondOperator, role: 'MODERATOR' },
+        { ...grantData, userId: unlisted.id, role: 'SUPER_ADMIN' },
+      ],
+    });
+    const absentCandidate = randomUUID();
+    users.push(absentCandidate);
+    config.set('SUPERADMIN_USER_IDS', allowlist + ',' + absentCandidate);
+    let pending: Promise<unknown> | undefined;
+    try {
+      let blocked = false;
+      await prisma.$transaction(
+        async (tx) => {
+          const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`
+          SELECT pg_backend_pid() AS pid FROM "users" WHERE "id" = ${operatorId} FOR UPDATE
+        `;
+          await tx.adminMembership.update({
+            where: { userId: operatorId },
+            data: { role: 'ADMIN' },
+          });
+          pending = dispatch(id, 'skipped').then(
+            (value) => value,
+            (error) => error,
+          );
+          for (let i = 0; i < 100; i++) {
+            const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS(SELECT 1 FROM pg_stat_activity a
+              WHERE a.datname=current_database() AND ${holder!.pid}=ANY(pg_blocking_pids(a.pid))) AS blocked
+          `;
+            if (state?.blocked) {
+              blocked = true;
+              break;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 25));
+          }
+          // This configured UUID was missing when the worker acquired its
+          // locking statement snapshot. It must not be added by the later read.
+          await tx.user.create({
+            data: {
+              id: absentCandidate,
+              email: `br50-late-operator-${absentCandidate}@example.test`,
+              passwordHash: 'fixture-only',
+              role: 'ADMIN',
+            },
+          });
+        },
+        { timeout: 15_000 },
+      );
+      expect(blocked).toBe(true);
+      const completed = await pending;
+      const event = await prisma.outboxEvent.findUniqueOrThrow({ where: { eventKey: key(id) } });
+      expect(completed).toMatchObject({ id: event.id });
+      expect(event.lastErrorCode).toBe('RECIPIENT_INELIGIBLE');
+      expect(await prisma.notification.count({ where: { eventId: event.id } })).toBe(0);
+      config.set('SUPERADMIN_USER_IDS', allowlist);
+      const replay = async () => {
+        await prisma.outboxEvent.update({
+          where: { id: event.id },
+          data: { status: 'PENDING', processedAt: null },
+        });
+        await dispatch(id);
+      };
+      await prisma.adminMembership.update({
+        where: { userId: operatorId },
+        data: { role: 'SUPER_ADMIN' },
+      });
+      await prisma.adminMembership.update({
+        where: { userId: secondOperator },
+        data: {
+          status: 'REVOKED',
+          revokedAt: new Date(),
+          revokedById: source.userId,
+        },
+      });
+      await replay();
+      const rows = await prisma.notification.findMany({ where: { eventId: event.id } });
+      expect(rows.map((row) => row.recipientId)).toEqual([operatorId]);
+      // Pending retains the legacy allowlist decision, but replay never
+      // deletes/duplicates prior inbox rows and never includes an unlisted SUPER_ADMIN.
+      await prisma.adminMembership.delete({ where: { userId: secondOperator } });
+      await prisma.adminMembership.create({
+        data: { userId: secondOperator, origin: 'LEGACY_ADMIN_INVENTORY' },
+      });
+      await replay();
+      expect(
+        (await prisma.notification.findMany({ where: { eventId: event.id } }))
+          .map((row) => row.recipientId)
+          .sort(),
+      ).toEqual([operatorId, secondOperator].sort());
+      expect(await prisma.notification.findUniqueOrThrow({ where: { id: rows[0]!.id } })).toEqual(
+        rows[0],
+      );
+    } finally {
+      await pending;
+      config.set('SUPERADMIN_USER_IDS', allowlist);
+      await prisma.adminMembership.deleteMany({ where: { userId: { in: memberIds } } });
+    }
+  }, 30_000);
 });
