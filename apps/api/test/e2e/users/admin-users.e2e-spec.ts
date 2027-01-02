@@ -691,6 +691,65 @@ describe.each([
     }
   });
 
+  it('denies revoked legacy operator login and stale cookies without changing ordinary admission', async () => {
+    const grantor = await prisma.user.findUniqueOrThrow({
+      where: { email: `admin-list-athlete-${suffix}@example.test` },
+    });
+    const operator = await prisma.user.findUniqueOrThrow({ where: { id: operatorId } });
+    const ordinary = await loginOperator('/auth/login');
+    const legacy = await loginOperator('/auth/admin-login');
+    const membership = await prisma.adminMembership.create({
+      data: { userId: operatorId, origin: 'LEGACY_ADMIN_INVENTORY' },
+    });
+    try {
+      expect(membership.status).toBe('PENDING_REVIEW');
+      const pendingReview = await loginOperator('/auth/admin-login');
+      await list(pendingReview.cookie).expect(200);
+      await prisma.adminMembership.update({
+        where: { userId: operatorId },
+        data: {
+          status: 'ACTIVE',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: grantor.id,
+        },
+      });
+      const active = await loginOperator('/auth/admin-login');
+      await list(active.cookie).expect(200);
+      const stale = await prisma.session.findUniqueOrThrow({ where: { id: active.id } });
+      // Deliberately leave old rows behind to test admission independently of writer cleanup.
+      await prisma.adminMembership.update({
+        where: { userId: operatorId },
+        data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantor.id },
+      });
+      const count = await prisma.session.count({ where: { userId: operatorId } });
+      const denied = await request(app.getHttpServer())
+        .post('/auth/admin-login')
+        .send({ email: operator.email, password })
+        .expect(401);
+      expect(denied.body.message).toBe('Invalid credentials');
+      expect(denied.headers['set-cookie']).toBeUndefined();
+      expect(await prisma.session.count({ where: { userId: operatorId } })).toBe(count);
+      for (const cookie of [legacy.cookie, pendingReview.cookie, active.cookie]) {
+        await request(app.getHttpServer())
+          .get('/auth/admin-session')
+          .set('Cookie', cookie)
+          .expect(401);
+        await list(cookie).expect(401);
+      }
+      expect(
+        (await prisma.session.findUniqueOrThrow({ where: { id: active.id } })).lastActiveAt,
+      ).toEqual(stale.lastActiveAt);
+      await request(app.getHttpServer())
+        .get('/users/me')
+        .set('Cookie', ordinary.cookie)
+        .expect(200);
+      await loginOperator('/auth/login');
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: operatorId } });
+    }
+  });
+
   it('persists an 8h absolute Admin expiry and issues the same bounded cookie lifetime', async () => {
     const { cookie, cookieHeader, row } = await loginOperator('/auth/admin-login');
     expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(8 * 60 * 60 * 1000);

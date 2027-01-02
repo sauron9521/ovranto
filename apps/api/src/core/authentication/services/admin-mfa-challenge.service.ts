@@ -17,6 +17,7 @@ import { isAdminSessionExpired } from '#common/auth/admin-session-lifetime.polic
 import type { AppConfigService } from '#common/config/app-config.types';
 import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
 import { PrismaService } from '#infra/database/index';
+import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
 import { recordMfaSecurityEvent } from './record-mfa-security-event.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
@@ -45,6 +46,7 @@ function readEnrolledAdmin(db: Prisma.TransactionClient, userId: string) {
       role: 'ADMIN',
       status: 'ACTIVE',
       deletedAt: null,
+      ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED,
       mfaAuthenticator: { is: { confirmed: true } },
     },
     select: { passwordHash: true, authInvalidatedAt: true },

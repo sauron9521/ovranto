@@ -1040,3 +1040,23 @@ revocation and audit; no HTTP mutation endpoint is exercised or enabled.
 Legacy privilege-path cutover, bootstrap lifecycle, authorized audit reads,
 correlation, retention, actual HTTPS staging acceptance and #352 remain
 separate gates. No issue closure or release approval follows from this slice.
+
+### R4g.1 — negative-only legacy Admin revocation fence (BR48)
+
+The compatibility policy now rejects explicitly REVOKED persisted Admin
+membership at legacy Admin password-session creation (under the existing
+User-first credential lock), exact Admin-purpose session admission, scoped
+MFA-cookie admission/touch and internal challenge issuance/rotation.
+Enrollment and recovery/replacement proof paths use the same predicate.
+Missing membership, PENDING_REVIEW and ACTIVE retain legacy behavior;
+membership alone does not grant any legacy privilege. Ordinary session and
+token eligibility are unchanged by this predicate. The password-only
+Admin read rechecks the exact session row with the membership predicate,
+rather than admitting an old row after a separate membership read.
+
+This slice is not a permission cutover or an additive privilege grant.
+Existing lifecycle writer cleanup remains necessary, older binaries do
+not enforce this rule, and already-admitted requests are not universally
+transactionally fenced. ACTIVE-role permission intersections, bootstrap
+lifecycle, mixed-version rollout acceptance and real staging evidence
+remain separate. No schema, HTTP contract or deployment change is included.
