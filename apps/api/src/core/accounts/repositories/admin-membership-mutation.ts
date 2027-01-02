@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { z } from 'zod';
-import type { AdminMembershipStatus, AdminStaffRole, Prisma } from '#prisma/client';
+import type { AdminStaffRole, Prisma } from '#prisma/client';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
 import type { AdminMembershipTransaction } from '../types/admin-membership-reader.contract.js';
 import {
@@ -29,7 +29,7 @@ export async function mutateAdminMembershipWithinTransaction(
   stepUpTargetId: string,
   input: unknown,
   configuredOperatorIds: unknown,
-): Promise<Readonly<{ role: AdminStaffRole; status: AdminMembershipStatus; auditId: string }>> {
+): Promise<Readonly<{ role: AdminStaffRole; status: 'ACTIVE' | 'REVOKED'; auditId: string }>> {
   const command = adminMembershipMutationCommandSchema.parse(input);
   if (command.intent.targetId !== stepUpTargetId.toLowerCase()) {
     throw new ForbiddenException('Administrative target mismatch');

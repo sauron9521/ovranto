@@ -51,3 +51,10 @@ export type {
   AdminMembershipPermissionComparison,
   AdminMembershipSessionAuthority,
 } from './types/admin-membership-reader.contract.js';
+
+// R4f: dormant operation-specific Accounts boundary for trusted browser proof.
+export {
+  AdminMembershipMutationService,
+  adminMembershipMutationCommandSchema,
+} from './services/admin-membership-mutation.service.js';
+export type { AdminMembershipMutationResult } from './services/admin-membership-mutation.service.js';

@@ -30,3 +30,7 @@ export type {
   DeletionIntakeProof,
   DeletionPrincipal,
 } from './services/deletion-intake-proof.service.js';
+
+// R4f: dormant Admin command admission contract; no runtime provider export.
+export { adminStepUpProofSchema } from './dto/auth.schemas.js';
+export type { PersistedAdminBrowserStepUpService } from './services/persisted-admin-browser-step-up.service.js';
