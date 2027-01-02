@@ -13,6 +13,9 @@ import { UsersService } from '../../../src/core/accounts/services/users.service.
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 describe('Exercise management revocation races (PostgreSQL)', () => {
+  // These legacy race fixtures isolate the pre-existing capability/membership
+  // lock. Exact session races are exercised separately against real HTTP.
+  const checkAdminSession = async () => undefined;
   let app: INestApplication | undefined;
   let prisma: PrismaService;
   let exercises: ExercisesService;
@@ -109,8 +112,8 @@ describe('Exercise management revocation races (PostgreSQL)', () => {
         const actor = { id: adminId, role: 'ADMIN' as const };
         pending = (
           operation === 'update'
-            ? exercises.update(exercise.id, actor, { name: 'FORBIDDEN UPDATE' })
-            : exercises.archive(exercise.id, actor)
+            ? exercises.update(exercise.id, actor, { name: 'FORBIDDEN UPDATE' }, checkAdminSession)
+            : exercises.archive(exercise.id, actor, checkAdminSession)
         ).then(
           () => 'UNEXPECTED_WRITE',
           (error: unknown) => error,
@@ -188,14 +191,23 @@ describe('Exercise management revocation races (PostgreSQL)', () => {
             });
             const action =
               operation === 'create'
-                ? exercises.create(actor, {
-                    name: 'BR50 denied create',
-                    muscleGroups: [{ slug: 'chest', role: 'PRIMARY' }],
-                    equipment: [],
-                  })
+                ? exercises.create(
+                    actor,
+                    {
+                      name: 'BR50 denied create',
+                      muscleGroups: [{ slug: 'chest', role: 'PRIMARY' }],
+                      equipment: [],
+                    },
+                    checkAdminSession,
+                  )
                 : operation === 'update'
-                  ? exercises.update(exercise.id, actor, { name: 'BR50 denied update' })
-                  : exercises.archive(exercise.id, actor);
+                  ? exercises.update(
+                      exercise.id,
+                      actor,
+                      { name: 'BR50 denied update' },
+                      checkAdminSession,
+                    )
+                  : exercises.archive(exercise.id, actor, checkAdminSession);
             pending = action.then(
               (value) => value,
               (error) => error,

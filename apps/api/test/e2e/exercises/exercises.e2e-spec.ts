@@ -1,21 +1,26 @@
 import { enableUriVersioning } from '#common/http/uri-versioning';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { INestApplication } from '@nestjs/common';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { PasswordHasher } from '@nestjs/authentication';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
 import request from 'supertest';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../../../src/app.module.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
+import { AdminCookieAuthService } from '../../../src/core/authentication/services/admin-cookie-auth.service.js';
+import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
+import { AdminMfaChallengeService } from '../../../src/core/authentication/services/admin-mfa-challenge.service.js';
+import { LegacyAdminCatalogSessionAuthority } from '#core/authentication/public-api';
+import { codeAt, confirmPreviousTotpStep } from '../../utility/totp-code.js';
 import { AuthorizationDeclarationGuard } from '#common/authorization/authorization-declaration.guard';
 
 describe.each([
@@ -467,11 +472,11 @@ describe.each([
           await auth(request(server).delete(path + '/' + id)).expect(allowed ? 200 : 403);
         }
       };
-      await verify(true, 'missing');
+      await verify(false, 'missing');
       await prisma.adminMembership.create({
         data: { userId: admin.id, origin: 'LEGACY_ADMIN_INVENTORY' },
       });
-      await verify(true, 'pending');
+      await verify(false, 'pending');
       await prisma.adminMembership.update({
         where: { userId: admin.id },
         data: {
@@ -482,7 +487,7 @@ describe.each([
           grantedById: ownerId,
         },
       });
-      await verify(true, 'super-admin');
+      await verify(false, 'super-admin');
       await prisma.adminMembership.update({ where: { userId: admin.id }, data: { role: 'ADMIN' } });
       await verify(false, 'admin');
       await prisma.adminMembership.update({
@@ -535,9 +540,219 @@ describe.each([
       }
       expect(
         await prisma.exercise.count({ where: { createdById: admin.id, source: 'GLOBAL' } }),
+      ).toBe(0);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: admin.id } });
+    }
+  }, 30_000);
+
+  it('requires a real, exact Admin TOTP cookie for GLOBAL mutations on both URI versions', async () => {
+    const config = app!.get(ConfigService);
+    const previous = config.get('MFA_ENCRYPTION_KEYS');
+    const origin = new URL(config.get('ADMIN_APP_URL') ?? config.getOrThrow('APP_URL')).origin;
+    const email = 'br51-admin-' + randomUUID() + '@example.test';
+    const admin = await prisma.user.create({
+      data: { email, role: 'ADMIN', passwordHash: await passwordHasher.hash(password) },
+    });
+    userIds.push(admin.id);
+    const server = app!.getHttpServer();
+    const body = {
+      name: 'BR51 ' + randomUUID(),
+      muscleGroups: [{ slug: 'chest', role: 'PRIMARY' }],
+      equipment: [],
+    };
+    const before = await prisma.exercise.findUniqueOrThrow({ where: { id: globalExerciseId } });
+    const ordinary = await login(email);
+    const bearer = (await request(server).post('/auth/token').send({ email, password }).expect(200))
+      .body.accessToken as string;
+    const cookieFor = (token: string) => '__Host-admin-sid=' + token;
+    const authority = app!.get(LegacyAdminCatalogSessionAuthority);
+    try {
+      config.set(
+        'MFA_ENCRYPTION_KEYS',
+        createHash('sha256').update('br51 test-only MFA').digest('base64url'),
+      );
+      const passwordOnly = await app!
+        .get(AdminCookieAuthService)
+        .sessions.create(admin.id, { metadata: { purpose: 'admin' } });
+      const passwordCookie = cookieFor(passwordOnly.token);
+      await request(server)
+        .post('/admin/exercises')
+        .set('Origin', origin)
+        .set('Cookie', passwordCookie)
+        .send(body)
+        .expect(403);
+      const enrollment = app!.get(AdminMfaEnrollmentService);
+      const actor = { userId: admin.id, sessionId: passwordOnly.session.id };
+      const started = await enrollment.begin(actor, password);
+      const confirmed = await confirmPreviousTotpStep(started.secret, (code) =>
+        enrollment.confirm(actor, code),
+      );
+      expect(confirmed).toBeTruthy();
+      const challenge = app!.get(AdminMfaChallengeService);
+      const pending = (await challenge.begin(admin.id, password))!;
+      expect(pending).toBeTruthy();
+      await request(server)
+        .post('/admin/exercises')
+        .set('Origin', origin)
+        .set('Cookie', cookieFor(pending.token))
+        .send(body)
+        .expect(401);
+      const verified = (await challenge.complete(pending.token, { code: codeAt(started.secret) }))!;
+      expect(verified).toBeTruthy();
+      const cookie = cookieFor(verified.token);
+      const sessionId = verified.session.id;
+      const auth = (req: request.Test) => req.set('Origin', origin).set('Cookie', cookie);
+      for (const prefix of ['', '/v1']) {
+        const route = prefix + '/admin/exercises';
+        await request(server)
+          .post(route)
+          .set('Origin', origin)
+          .set('Cookie', ordinary)
+          .send(body)
+          .expect(401);
+        await request(server)
+          .post(route)
+          .set('Origin', origin)
+          .set('Authorization', 'Bearer ' + bearer)
+          .send(body)
+          .expect(401);
+        await request(server).post(route).set('Cookie', cookie).send(body).expect(403);
+        const foreign = await request(server)
+          .post(route)
+          .set('Origin', 'https://foreign.example.test')
+          .set('Cookie', cookie)
+          .send(body);
+        expect([401, 403]).toContain(foreign.status);
+        await request(server)
+          .post(prefix + '/exercises')
+          .set('Cookie', cookie)
+          .send(body)
+          .expect(401);
+        await auth(request(server).patch(route + '/' + privateExerciseId))
+          .send({ name: 'Forbidden' })
+          .expect(404);
+        await auth(request(server).delete(route + '/' + privateExerciseId)).expect(404);
+        await auth(request(server).post(route))
+          .send({ ...body, creationScope: 'ATHLETE' })
+          .expect(400);
+      }
+      const verifyAllowed = async (state: string) => {
+        for (const prefix of ['', '/v1']) {
+          const route = prefix + '/admin/exercises';
+          const created = await auth(request(server).post(route))
+            .send({ ...body, name: 'BR51 ' + state + ' ' + randomUUID() })
+            .expect('Cache-Control', 'no-store')
+            .expect(201);
+          expect(created.body.source).toBe('GLOBAL');
+          const id = created.body.id as string;
+          exerciseIds.push(id);
+          await auth(request(server).patch(route + '/' + id))
+            .send({ name: 'BR51 updated' })
+            .expect(200);
+          await auth(request(server).delete(route + '/' + id)).expect(200);
+        }
+      };
+      await verifyAllowed('missing');
+      await prisma.adminMembership.create({
+        data: { userId: admin.id, origin: 'LEGACY_ADMIN_INVENTORY' },
+      });
+      await verifyAllowed('pending');
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: {
+          status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: ownerId,
+        },
+      });
+      await verifyAllowed('super admin');
+      for (const role of ['ADMIN', 'MODERATOR'] as const) {
+        await prisma.adminMembership.update({ where: { userId: admin.id }, data: { role } });
+        const status = role === 'ADMIN' ? 403 : 401;
+        await auth(request(server).post('/v1/admin/exercises')).send(body).expect(status);
+        await auth(request(server).patch('/v1/admin/exercises/' + globalExerciseId))
+          .send({ name: 'Forbidden' })
+          .expect(status);
+        await auth(request(server).delete('/v1/admin/exercises/' + globalExerciseId)).expect(
+          status,
+        );
+      }
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: {
+          role: 'SUPER_ADMIN',
+          status: 'REVOKED',
+          revokedAt: new Date(),
+          revokedById: ownerId,
+        },
+      });
+      await auth(request(server).post('/v1/admin/exercises')).send(body).expect(401);
+      await prisma.adminMembership.update({
+        where: { userId: admin.id },
+        data: { status: 'ACTIVE', revokedAt: null, revokedById: null },
+      });
+      // Admit a real HTTP request, then revoke only its exact session before
+      // the final transactional check. No mocked authorization result.
+      let entered!: () => void;
+      let release!: () => void;
+      const arrived = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const resume = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const original = authority.assertForWrite.bind(authority);
+      const spy = vi.spyOn(authority, 'assertForWrite').mockImplementation(async (tx, id, sid) => {
+        expect(id).toBe(admin.id);
+        expect(sid).toBe(sessionId);
+        entered();
+        await resume;
+        return original(tx, id, sid);
+      });
+      let action: Promise<request.Response> | undefined;
+      try {
+        action = auth(request(server).delete('/v1/admin/exercises/' + globalExerciseId)).then(
+          (result) => result,
+        );
+        await Promise.race([
+          arrived,
+          action.then(() => {
+            throw new Error('Write did not reach exact session check');
+          }),
+        ]);
+        await prisma.session.delete({ where: { id: sessionId } });
+        release();
+        expect((await action).status).toBe(403);
+      } finally {
+        release();
+        await action;
+        spy.mockRestore();
+      }
+      expect(await prisma.exercise.findUniqueOrThrow({ where: { id: globalExerciseId } })).toEqual(
+        before,
+      );
+      const recoveryPending = (await challenge.begin(admin.id, password))!;
+      const recovery = (await challenge.complete(recoveryPending.token, {
+        recoveryCode: confirmed!.recoveryCodes[0]!,
+      }))!;
+      expect(recovery.session.metadata?.adminMfaMethod).toBe('recovery');
+      for (const prefix of ['', '/v1']) {
+        await request(server)
+          .post(prefix + '/admin/exercises')
+          .set('Origin', origin)
+          .set('Cookie', cookieFor(recovery.token))
+          .send(body)
+          .expect(401);
+      }
+      expect(
+        await prisma.exercise.count({ where: { createdById: admin.id, source: 'GLOBAL' } }),
       ).toBe(6);
     } finally {
       await prisma.adminMembership.deleteMany({ where: { userId: admin.id } });
+      config.set('MFA_ENCRYPTION_KEYS', previous);
     }
   }, 30_000);
 

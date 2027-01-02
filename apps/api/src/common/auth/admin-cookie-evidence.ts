@@ -70,3 +70,14 @@ export function readAdminCookieEvidence(
   // Do not independently interpret assurance metadata here.
   return proof.assurance;
 }
+
+/** Exact server-validated TOTP session ID, only for an already authenticated request. */
+export function readAdminTotpSessionId(
+  request: object,
+  user: unknown,
+  session: unknown,
+): string | null {
+  return readAdminCookieEvidence(request, user, session) === 'totp'
+    ? (evidence.get(request)?.sessionId ?? null)
+    : null;
+}

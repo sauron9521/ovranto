@@ -35,6 +35,12 @@ import type {
 import type { WorkoutExerciseReader } from '../types/workout-exercise-reader.contract.js';
 import type { TrainingProgramExerciseReader } from '../types/training-program-exercise-reader.contract.js';
 
+/** Dedicated Admin interface supplies the exact session check; no HTTP input can supply it. */
+export type AdminExerciseWriteCheck = (
+  tx: Prisma.TransactionClient,
+  actorId: string,
+) => Promise<void>;
+
 @Injectable()
 export class ExercisesService implements WorkoutExerciseReader, TrainingProgramExerciseReader {
   constructor(
@@ -44,13 +50,19 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
   ) {}
 
   // CREATE
-  async create(actor: ExerciseActor, input: CreateExerciseInput) {
+  async create(
+    actor: ExerciseActor,
+    input: CreateExerciseInput,
+    authorizeAdmin?: AdminExerciseWriteCheck,
+  ) {
     const source = resolveExerciseSource(
       actor,
       await this.accountCapabilities.getAccountCapabilities(actor.id),
       input.creationScope,
     );
 
+    if (source === 'GLOBAL' && !authorizeAdmin)
+      throw new ForbiddenException('Administrative MFA session required');
     const visibility = resolveExerciseVisibility(source, input.visibility);
 
     await this.validateRelations(input.muscleGroups, input.equipment);
@@ -97,7 +109,8 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
       if (currentSource !== source) {
         throw new ForbiddenException('Exercise creation scope changed. Retry the request');
       }
-      if (currentSource === 'GLOBAL') await this.assertGlobalCatalogPermission(tx, actor.id);
+      if (currentSource === 'GLOBAL')
+        await this.assertGlobalCatalogPermission(tx, actor.id, authorizeAdmin);
     });
   }
 
@@ -205,7 +218,12 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
   }
 
   // UPDATE
-  async update(id: string, actor: ExerciseActor, input: UpdateExerciseInput) {
+  async update(
+    id: string,
+    actor: ExerciseActor,
+    input: UpdateExerciseInput,
+    authorizeAdmin?: AdminExerciseWriteCheck,
+  ) {
     const exercise = await this.exercisesRepository.findById(
       id,
       buildExerciseManagementLookupWhere(actor),
@@ -216,6 +234,8 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
     }
 
     assertCanManageExercise(actor, exercise);
+    if (actor.role === 'ADMIN' && !authorizeAdmin)
+      throw new ForbiddenException('Administrative MFA session required');
 
     if (input.muscleGroups !== undefined || input.equipment !== undefined) {
       await this.validateRelations(input.muscleGroups, input.equipment);
@@ -285,7 +305,7 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
 
     try {
       return await this.exercisesRepository.update(where, data, (tx) =>
-        this.assertManagementCapabilityForWrite(tx, actor),
+        this.assertManagementCapabilityForWrite(tx, actor, authorizeAdmin),
       );
     } catch (error) {
       if (hasPrismaErrorCode(error, 'P2025')) {
@@ -297,7 +317,7 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
   }
 
   // ARCHIVE
-  async archive(id: string, actor: ExerciseActor) {
+  async archive(id: string, actor: ExerciseActor, authorizeAdmin?: AdminExerciseWriteCheck) {
     const exercise = await this.exercisesRepository.findById(
       id,
       buildExerciseManagementLookupWhere(actor),
@@ -308,11 +328,13 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
     }
 
     assertCanManageExercise(actor, exercise);
+    if (actor.role === 'ADMIN' && !authorizeAdmin)
+      throw new ForbiddenException('Administrative MFA session required');
 
     try {
       return await this.exercisesRepository.archive(
         getExerciseManagementWhere(actor, exercise),
-        (tx) => this.assertManagementCapabilityForWrite(tx, actor),
+        (tx) => this.assertManagementCapabilityForWrite(tx, actor, authorizeAdmin),
       );
     } catch (error) {
       if (hasPrismaErrorCode(error, 'P2025')) {
@@ -331,19 +353,27 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
   private async assertManagementCapabilityForWrite(
     tx: Prisma.TransactionClient,
     actor: ExerciseActor,
+    authorizeAdmin?: AdminExerciseWriteCheck,
   ) {
     const current = await this.accountCapabilities.getAccountCapabilitiesForWrite(tx, actor.id);
     if (actor.role === 'ADMIN' ? !current.admin : !current.athlete || current.admin) {
       throw new ForbiddenException('Exercise management capability changed');
     }
-    if (actor.role === 'ADMIN') await this.assertGlobalCatalogPermission(tx, actor.id);
+    if (actor.role === 'ADMIN')
+      await this.assertGlobalCatalogPermission(tx, actor.id, authorizeAdmin);
   }
 
   /** The Accounts capability read already holds the current User lock. */
-  private async assertGlobalCatalogPermission(tx: Prisma.TransactionClient, actorId: string) {
+  private async assertGlobalCatalogPermission(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    authorizeAdmin?: AdminExerciseWriteCheck,
+  ) {
     if (!(await legacyMembershipPermitsLockedOwner(tx, actorId, 'admin.exercises.manage'))) {
       throw new ForbiddenException('Insufficient administrative permissions');
     }
+    if (!authorizeAdmin) throw new ForbiddenException('Administrative MFA session required');
+    await authorizeAdmin(tx, actorId);
   }
 
   // VALIDATION

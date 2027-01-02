@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { AuthenticationModule } from '../authentication.module.js';
 import {
+  LegacyAdminCatalogSessionAuthority,
   AdminSessionFacade,
   AdminSignInService,
   CredentialsService,
@@ -28,6 +29,7 @@ describe('AuthenticationModule public dependency boundary', () => {
     ) as unknown[];
     const exports = Reflect.getMetadata(MODULE_METADATA.EXPORTS, AuthenticationModule) as unknown[];
     const contracts = [
+      LegacyAdminCatalogSessionAuthority,
       AdminSessionFacade,
       AdminSignInService,
       CredentialsService,

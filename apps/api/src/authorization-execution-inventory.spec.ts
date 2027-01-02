@@ -92,7 +92,7 @@ describe('AUTHZ09 explicit HTTP authorization execution inventory', () => {
     }
     expect(counts).toEqual({
       'local-guard': 6,
-      admin: 8,
+      admin: 11,
       'ordinary-strict': 73,
       'ordinary-owner': 33,
       'ordinary-actor': 4,
@@ -134,7 +134,7 @@ describe('AUTHZ09 explicit HTTP authorization execution inventory', () => {
         actual.push(method + ' /v1' + path);
       }
     }
-    expect(actual).toHaveLength(282);
+    expect(actual).toHaveLength(288);
     expect(new Set(actual).size).toBe(actual.length);
     expect(actual.sort()).toEqual(expected.sort());
   });

@@ -34,3 +34,5 @@ export type {
 // R4f: dormant Admin command admission contract; no runtime provider export.
 export { adminStepUpProofSchema } from './dto/auth.schemas.js';
 export type { PersistedAdminBrowserStepUpService } from './services/persisted-admin-browser-step-up.service.js';
+
+export { LegacyAdminCatalogSessionAuthority } from './services/legacy-admin-catalog-session-authority.service.js';

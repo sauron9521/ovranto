@@ -116,6 +116,8 @@ import { AdminAuditModule } from '../../../src/common/audit/admin-audit.module.j
 import { AdminAuditLogger } from '../../../src/common/audit/admin-audit.logger.js';
 import { RateLimitStorageModule } from '../../../src/common/rate-limit/rate-limit-storage.module.js';
 import { DistributedThrottlerStorage } from '../../../src/common/rate-limit/distributed-throttler.storage.js';
+import { AdminExercisesApiModule } from '../../../src/interfaces/admin/exercises/admin-exercises-api.module.js';
+import { AdminExercisesController } from '../../../src/interfaces/admin/exercises/controllers/admin-exercises.controller.js';
 import { AdminApiModule } from '../../../src/interfaces/admin/admin-api.module.js';
 import {
   TrainerApplicationsService,
@@ -350,6 +352,13 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
       SharedNotificationsApiModule,
       NotificationInboxService,
       [NotificationInboxController],
+    ],
+    [
+      ExercisesModule,
+      AdminApiModule,
+      AdminExercisesApiModule,
+      ExercisesService,
+      [AdminExercisesController],
     ],
     [
       NotificationsModule,
@@ -666,7 +675,7 @@ describe('Production AppModule composition (HTTP + PostgreSQL)', () => {
     }
     expect(counts).toEqual({
       'local-guard': 6,
-      admin: 8,
+      admin: 11,
       'ordinary-strict': 73,
       'ordinary-owner': 33,
       'ordinary-actor': 4,

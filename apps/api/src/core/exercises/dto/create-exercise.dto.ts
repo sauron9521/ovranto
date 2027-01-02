@@ -27,3 +27,10 @@ export const createExerciseSchema = z.strictObject({
 });
 
 export type CreateExerciseDto = z.infer<typeof createExerciseSchema>;
+
+/** GLOBAL catalog payload: no client-selectable scope or private visibility. */
+export const createGlobalExerciseSchema = createExerciseSchema.omit({
+  visibility: true,
+  creationScope: true,
+});
+export type CreateGlobalExerciseDto = z.infer<typeof createGlobalExerciseSchema>;

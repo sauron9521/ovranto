@@ -4,6 +4,7 @@ import { AdminAuthenticationApiModule } from './authentication/admin-authenticat
 import { AdminTrainerOnboardingApiModule } from './trainer-onboarding/admin-trainer-onboarding-api.module.js';
 import { AdminAccountsApiModule } from './accounts/admin-accounts-api.module.js';
 
+import { AdminExercisesApiModule } from './exercises/admin-exercises-api.module.js';
 import { AdminNotificationsApiModule } from './notifications/admin-notifications-api.module.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { AdminNotificationsApiModule } from './notifications/admin-notifications
     AdminAuthenticationApiModule,
     AdminTrainerOnboardingApiModule,
     AdminNotificationsApiModule,
+    AdminExercisesApiModule,
   ],
 })
 export class AdminApiModule {}
