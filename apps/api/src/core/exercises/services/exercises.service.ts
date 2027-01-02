@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { Prisma } from '#prisma/client';
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
 import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 
 import { ExercisesRepository } from '../repositories/exercises.repository.js';
@@ -96,6 +97,7 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
       if (currentSource !== source) {
         throw new ForbiddenException('Exercise creation scope changed. Retry the request');
       }
+      if (currentSource === 'GLOBAL') await this.assertGlobalCatalogPermission(tx, actor.id);
     });
   }
 
@@ -333,6 +335,14 @@ export class ExercisesService implements WorkoutExerciseReader, TrainingProgramE
     const current = await this.accountCapabilities.getAccountCapabilitiesForWrite(tx, actor.id);
     if (actor.role === 'ADMIN' ? !current.admin : !current.athlete || current.admin) {
       throw new ForbiddenException('Exercise management capability changed');
+    }
+    if (actor.role === 'ADMIN') await this.assertGlobalCatalogPermission(tx, actor.id);
+  }
+
+  /** The Accounts capability read already holds the current User lock. */
+  private async assertGlobalCatalogPermission(tx: Prisma.TransactionClient, actorId: string) {
+    if (!(await legacyMembershipPermitsLockedOwner(tx, actorId, 'admin.exercises.manage'))) {
+      throw new ForbiddenException('Insufficient administrative permissions');
     }
   }
 

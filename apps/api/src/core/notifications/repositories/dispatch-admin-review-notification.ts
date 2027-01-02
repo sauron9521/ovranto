@@ -1,4 +1,5 @@
 import { Prisma } from '#prisma/client';
+import { legacyMembershipPermissionFilter } from '#common/rbac/legacy-admin-membership.policy';
 import { reviewOperatorIds } from '../domain/admin-notification.policy.js';
 import { pendingReviewSource } from './admin-notification.query.js';
 import { adminReviewEventType, type ValidatedOutboxEvent } from '../domain/outbox-event.policy.js';
@@ -28,14 +29,29 @@ export async function dispatchAdminReviewNotification(
   }
   const candidates = reviewOperatorIds(config).filter((candidate) => candidate !== source.userId);
   if (!candidates.length) return { result: 'skipped', code: 'RECIPIENT_INELIGIBLE' } as const;
-  await tx.$queryRaw`SELECT id FROM users WHERE id IN (${Prisma.join([...candidates, source.userId].sort())}) ORDER BY id FOR SHARE`;
+  const lockedUsers = await tx.$queryRaw<
+    Array<{ id: string }>
+  >`SELECT id FROM users WHERE id IN (${Prisma.join([...candidates, source.userId].sort())}) ORDER BY id FOR SHARE`;
   const eligible = await tx.trainerApplication.findFirst({
     where: { id, ...pendingReviewSource },
     select: { id: true },
   });
   if (!eligible) return { result: 'skipped', code: 'SOURCE_INELIGIBLE' } as const;
+  // The sorted User locks above are held through fanout. The approved
+  // membership writer uses the same User-first fence, so the relation filter
+  // observes the committed membership before materializing any recipient.
+  // An allowlisted UUID absent from the locking statement must not become
+  // a recipient if its User appears before the subsequent read.
+  const lockedCandidates = lockedUsers.map(({ id }) => id).filter((id) => id !== source.userId);
+  if (!lockedCandidates.length) return { result: 'skipped', code: 'RECIPIENT_INELIGIBLE' } as const;
   const operators = await tx.user.findMany({
-    where: { id: { in: candidates }, role: 'ADMIN', status: 'ACTIVE', deletedAt: null },
+    where: {
+      id: { in: lockedCandidates },
+      role: 'ADMIN',
+      status: 'ACTIVE',
+      deletedAt: null,
+      ...legacyMembershipPermissionFilter('admin.accounts.manage'),
+    },
     select: { id: true },
   });
   if (!operators.length) return { result: 'skipped', code: 'RECIPIENT_INELIGIBLE' } as const;

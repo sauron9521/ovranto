@@ -1097,3 +1097,44 @@ The legacy Admin notification delivery worker is not migrated in this slice
 session provider activation, release compatibility, bootstrap lifecycle,
 audit reads/retention and real staging acceptance remain separate. No #352
 closure or beta approval follows.
+
+### R4g.3 — residual Admin privilege paths (BR50)
+
+Owner-approved negative-only compatibility follows the remaining live paths
+outside the dedicated Admin realm: GLOBAL exercise creation, update and
+archive through the existing ordinary authenticated API, and Admin review
+notification fanout inside the outbox worker. For GLOBAL writes the existing
+legacy current ADMIN capability remains mandatory. The locked owner check now
+also requires the membership permission `admin.exercises.manage`:
+missing/PENDING_REVIEW retains the legacy decision, ACTIVE intersects it
+with persisted permission, REVOKED denies. ACTIVE SUPER_ADMIN may retain
+this existing legacy exercise authority without a new allowlist grant;
+the dedicated Admin operator routes still require their existing allowlist.
+No user may gain GLOBAL management solely from persisted membership.
+
+The exercise management lookup, policy and conditional write are GLOBAL-only
+for ADMIN, even if an account previously owned a personal/trainer custom
+exercise. Such former CUSTOM identifiers now return the same 404 as an
+unknown ID. Public GLOBAL/taxonomy reads, ordinary session/bearer admission,
+Athlete/Trainer ownership and creation-scope behavior remain unchanged. The
+new permission is checked after the Accounts current User lock and before
+the actual INSERT/UPDATE/ARCHIVE in the existing transaction.
+
+The outbox recipient selection adds the same negative-only
+`admin.accounts.manage` membership relation predicate AFTER the existing
+sorted User locks; eligible active legacy role and configured operator list
+remain required. Only UUIDs actually returned by the locking statement are
+eligible; an allowlisted account inserted after that snapshot cannot bypass
+the lock. No recipient is granted solely by persisted membership.
+Denied recipients receive no new rows; an empty eligible set preserves
+RECIPIENT_INELIGIBLE. Existing rows and read state are not rewritten/deleted,
+and replay preserves existing uniqueness/retention semantics. These fences
+assume the approved User-first membership writer; mixed old binaries,
+out-of-protocol changes and already-completed operations still require
+rollout review. No worker enablement, email policy, route, schema, ordinary
+credential policy, deployment or infrastructure changes occur.
+
+The legacy ordinary credential transport for GLOBAL writes is not a
+persisted Admin-cookie/MFA cutover. That migration and final resource/realm
+acceptance, bootstrap lifecycle, authorized audit privacy/retention and
+real HTTPS staging proof remain separate #352 gates.

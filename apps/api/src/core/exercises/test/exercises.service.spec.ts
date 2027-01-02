@@ -106,6 +106,28 @@ describe('ExercisesService', () => {
     service = new ExercisesService(repository as unknown as ExercisesRepository, usersService);
   });
 
+  it.each(['create', 'update', 'archive'] as const)(
+    'rechecks persisted Admin permission before GLOBAL %s',
+    async (operation) => {
+      repository.findById.mockResolvedValue({ ...exercise, source: 'GLOBAL', createdById: null });
+      if (operation === 'create') await service.create(admin, input);
+      else if (operation === 'update')
+        await service.update(exercise.id, admin, { name: 'changed' });
+      else await service.archive(exercise.id, admin);
+      const authorize = repository[operation].mock.calls[0]?.[operation === 'update' ? 2 : 1];
+      const query = vi.fn().mockResolvedValue([{ status: 'ACTIVE', role: 'ADMIN' }]);
+      await expect(authorize({ $queryRaw: query })).rejects.toThrow(ForbiddenException);
+      expect(query.mock.calls[0]?.[0].join('?')).toContain('FOR SHARE');
+      expect(query.mock.calls[0]?.[1]).toBe(admin.id);
+      query.mockResolvedValueOnce([{ status: 'ACTIVE', role: 'SUPER_ADMIN' }]);
+      await expect(authorize({ $queryRaw: query })).resolves.toBeUndefined();
+      query.mockResolvedValueOnce([{ status: 'REVOKED', role: 'SUPER_ADMIN' }]);
+      await expect(authorize({ $queryRaw: query })).rejects.toThrow(ForbiddenException);
+      query.mockResolvedValueOnce([]);
+      await expect(authorize({ $queryRaw: query })).resolves.toBeUndefined();
+    },
+  );
+
   describe('public taxonomy', () => {
     it('delegates muscle and equipment reads with no ownership context', async () => {
       repository.listMuscleGroups.mockResolvedValue([{ slug: 'chest', name: 'Chest' }]);

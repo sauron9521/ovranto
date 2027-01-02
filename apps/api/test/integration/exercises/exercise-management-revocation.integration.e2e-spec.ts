@@ -136,4 +136,102 @@ describe('Exercise management revocation races (PostgreSQL)', () => {
     },
     20_000,
   );
+  it.each(['create', 'update', 'archive'] as const)(
+    'fences GLOBAL %s after a concurrent membership role restriction commits',
+    async (operation) => {
+      // Earlier legacy demotion cases deliberately leave the shared account
+      // non-Admin. This case must isolate membership restriction, not role loss.
+      await prisma.user.update({ where: { id: adminId }, data: { role: 'ADMIN' } });
+      expect((await users.getAccountCapabilities(adminId)).admin).toBe(true);
+      const grantor = await prisma.user.create({
+        data: {
+          email: `br50-exercise-grantor-${randomUUID()}@example.test`,
+          passwordHash: 'fixture-only',
+        },
+      });
+      const actor = { id: adminId, role: 'ADMIN' as const };
+      const exercise = await prisma.exercise.create({
+        data: {
+          name: `BR50 global ${operation} ${suffix}`,
+          source: 'GLOBAL',
+          exerciseType: 'STRENGTH',
+        },
+      });
+      exerciseIds.push(exercise.id);
+      await prisma.muscleGroup.upsert({
+        where: { slug: 'chest' },
+        update: {},
+        create: { slug: 'chest', name: 'Chest' },
+      });
+      await prisma.adminMembership.create({
+        data: {
+          userId: adminId,
+          status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: grantor.id,
+        },
+      });
+      const before = await prisma.exercise.count({ where: { createdById: adminId } });
+      let pending: Promise<unknown> | undefined;
+      let blocked = false;
+      try {
+        await prisma.$transaction(
+          async (tx) => {
+            const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid FROM "users" WHERE "id" = ${adminId} FOR UPDATE
+          `;
+            await tx.adminMembership.update({
+              where: { userId: adminId },
+              data: { role: 'ADMIN' },
+            });
+            const action =
+              operation === 'create'
+                ? exercises.create(actor, {
+                    name: 'BR50 denied create',
+                    muscleGroups: [{ slug: 'chest', role: 'PRIMARY' }],
+                    equipment: [],
+                  })
+                : operation === 'update'
+                  ? exercises.update(exercise.id, actor, { name: 'BR50 denied update' })
+                  : exercises.archive(exercise.id, actor);
+            pending = action.then(
+              (value) => value,
+              (error) => error,
+            );
+            for (let i = 0; i < 100; i++) {
+              const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+              SELECT EXISTS(SELECT 1 FROM pg_stat_activity a
+                WHERE a.datname=current_database() AND ${holder!.pid}=ANY(pg_blocking_pids(a.pid))) AS blocked
+            `;
+              if (state?.blocked) {
+                blocked = true;
+                break;
+              }
+              await new Promise<void>((resolve) => setTimeout(resolve, 25));
+            }
+          },
+          { timeout: 15_000 },
+        );
+        expect(blocked).toBe(true);
+        expect(await pending).toBeInstanceOf(ForbiddenException);
+        expect(await prisma.exercise.findUniqueOrThrow({ where: { id: exercise.id } })).toEqual(
+          exercise,
+        );
+        expect(await prisma.exercise.count({ where: { createdById: adminId } })).toBe(before);
+      } finally {
+        await pending;
+        // Preserve cleanup even if the regression discovers an unexpected create.
+        const unexpected = await prisma.exercise.findMany({
+          where: { createdById: adminId, name: 'BR50 denied create' },
+          select: { id: true },
+        });
+        exerciseIds.push(...unexpected.map((row) => row.id));
+        await prisma.adminMembership.deleteMany({ where: { userId: adminId } });
+        await prisma.user.delete({ where: { id: grantor.id } });
+      }
+    },
+    20_000,
+  );
 });

@@ -31,7 +31,7 @@ The `SUPERADMIN_USER_IDS` allowlist currently grants explicit elevated
 administrative permissions; it does not create a separate automatic
 `SUPERADMIN` role.
 
-### Admin compatibility overlay (BR48–BR49, 2027-01-02)
+### Admin compatibility overlay (BR48–BR50, 2027-01-02)
 
 For the dedicated Admin cookie realm and its existing privileged directory,
 dashboard, Trainer Review and Inbox operations, the legacy matrix below is an
@@ -40,8 +40,16 @@ ACTIVE intersects it with the explicit persisted role permission set; REVOKED
 denies. An active persisted role never confers legacy role or allowlist
 eligibility. The exact permitted role is also rechecked at the protected
 database operations. See [the transition plan](admin-capability-transition.md#r4g2--negative-only-active-membership-permission-intersection-br49).
-Ordinary credential and ordinary global-exercise resource policies are not
-changed by this slice and require separate context-specific cutover review.
+BR50 additionally intersects GLOBAL exercise creation/update/archive through
+ordinary authenticated routes with the locked `admin.exercises.manage`
+membership predicate. The current legacy ADMIN capability remains required;
+no new allowlist restriction is introduced on that legacy resource path.
+ADMIN cannot manage formerly owned CUSTOM exercises (404). Public catalog
+and taxonomy reads, ordinary credential/transport and Athlete/Trainer
+ownership remain unchanged. Admin notification fanout also intersects its
+existing operator/role filter with `admin.accounts.manage` under User locks.
+Ordinary GLOBAL-write transport is not yet migrated to the persisted Admin
+cookie/MFA realm. See [BR50](admin-capability-transition.md#r4g3--residual-admin-privilege-paths-br50).
 
 ## Endpoint x capability x ownership
 
