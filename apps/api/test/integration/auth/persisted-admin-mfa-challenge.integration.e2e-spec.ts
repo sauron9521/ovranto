@@ -22,6 +22,7 @@ import {
   UsersAuthFacade,
   type AdminMembershipReader,
 } from '../../../src/core/accounts/public-api.js';
+import { AdminAccountStatusService } from '../../../src/core/accounts/services/admin-account-status.service.js';
 import { AuthenticationModule } from '../../../src/core/authentication/authentication.module.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
@@ -32,6 +33,7 @@ import { PersistedAdminSessionAuthorityService } from '../../../src/core/authent
 import { PersistedAdminStepUpService } from '../../../src/core/authentication/services/persisted-admin-step-up.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
+import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma-token.store.js';
 import { PrismaService } from '../../../src/infra/database/index.js';
 import { AdminAuthenticationApiModule } from '../../../src/interfaces/admin/authentication/admin-authentication-api.module.js';
 import { AdminBrowserActivityEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-activity.endpoint.js';
@@ -699,6 +701,281 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     }
   });
 
+  it('binds cross-account step-up to both locked users and rolls back proof, revocation and audit together', async () => {
+    const owner = await enrolled();
+    const targetId = await account();
+    await prisma.user.update({ where: { id: targetId }, data: { role: 'ATHLETE' } });
+    const now = Date.now();
+    const required = ['admin.accounts.manage'] as const;
+    const browserStepUp = new PersistedAdminBrowserStepUpService(prisma, browser, stepUp);
+    const status = new AdminAccountStatusService(
+      prisma,
+      new ConfigService({ SUPERADMIN_USER_IDS: owner.userId }),
+    );
+    const targetSessionId = randomUUID();
+    const targetTokenId = randomBytes(32).toString('hex');
+    await app.get(PrismaSessionStore).createSession({
+      id: targetSessionId,
+      userId: targetId,
+      createdAt: new Date(now),
+      lastActiveAt: new Date(now),
+      expiresAt: new Date(now + 3_600_000),
+    });
+    await app.get(PrismaTokenStore).saveRefreshToken({
+      id: targetTokenId,
+      familyId: randomBytes(32).toString('hex'),
+      userId: targetId,
+      createdAt: new Date(now),
+      expiresAt: new Date(now + 3_600_000),
+      familyExpiresAt: new Date(now + 7 * 86_400_000),
+      claims: { amr: ['pwd'] },
+    });
+    const claim = () =>
+      prisma.mfaAuthenticator.findUniqueOrThrow({
+        where: { userId: owner.userId },
+        select: { lastUsedStep: true },
+      });
+    const targetState = () =>
+      prisma.user.findUniqueOrThrow({
+        where: { id: targetId },
+        select: { status: true, authInvalidatedAt: true },
+      });
+    const audit = () =>
+      prisma.adminAccountStatusAudit.findMany({
+        where: { actorId: owner.userId, targetId },
+      });
+    const activeCredentials = async () => ({
+      sessions: await prisma.session.count({ where: { userId: targetId } }),
+      tokens: await prisma.refreshToken.count({ where: { userId: targetId, revoked: false } }),
+      families: await prisma.refreshTokenFamily.count({
+        where: { userId: targetId, revokedAt: null },
+      }),
+    });
+    const denied = vi.fn(async () => 'unexpected');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const post = (token: string) => ({
+        method: 'POST',
+        headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` },
+      });
+      const signInCode = codeAt(owner.secret);
+      expect(
+        await browserStepUp.executeForTarget(
+          post(pending.token),
+          required,
+          targetId,
+          { password, code: signInCode },
+          denied,
+        ),
+      ).toBeNull();
+      const verified = (await service.complete(pending.token, signInCode))!;
+      const operator = { userId: owner.userId, sessionId: verified.session.id };
+      const initialClaim = await claim();
+      vi.setSystemTime(now + 30_000);
+      const proof = { password, code: codeAt(owner.secret) };
+      const request = post(verified.token);
+      expect(
+        await browserStepUp.executeForTarget(
+          request,
+          required,
+          owner.userId.toUpperCase(),
+          proof,
+          denied,
+        ),
+      ).toBeNull();
+      expect(
+        await browserStepUp.executeForTarget(
+          { ...request, headers: { ...request.headers, cookie: `__Host-sid=${verified.token}` } },
+          required,
+          targetId,
+          proof,
+          denied,
+        ),
+      ).toBeNull();
+      await expect(
+        browserStepUp.executeForTarget(
+          { ...request, headers: { ...request.headers, origin: 'https://foreign.example.test' } },
+          required,
+          targetId,
+          proof,
+          denied,
+        ),
+      ).rejects.toThrow('Administrative request origin not trusted');
+      expect(
+        await browserStepUp.executeForTarget(
+          request,
+          required,
+          targetId,
+          { ...proof, password: 'invalid password' },
+          denied,
+        ),
+      ).toBeNull();
+      expect(denied).not.toHaveBeenCalled();
+
+      const rollback = new Error('BR43 command rollback');
+      await expect(
+        browserStepUp.executeForTarget(
+          request,
+          required,
+          targetId,
+          proof,
+          async (tx, actor, lockedTarget) => {
+            expect(actor).toEqual(operator);
+            expect(lockedTarget).toBe(targetId);
+            // Separate connection: both active participant rows are locked
+            // before this callback, not acquired later by the status command.
+            expect(
+              await prisma.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "users"
+          WHERE "id" = ${owner.userId} OR "id" = ${lockedTarget}
+          FOR UPDATE SKIP LOCKED
+        `,
+            ).toEqual([]);
+            expect(
+              await status.transitionWithinTransaction(tx, actor.userId, {
+                targetId: lockedTarget,
+                action: 'SUSPEND',
+                expectedStatus: 'ACTIVE',
+                reasonCode: 'SECURITY',
+              }),
+            ).toEqual({ kind: 'changed', status: 'SUSPENDED' });
+            expect(await tx.adminAccountStatusAudit.count({ where: { targetId } })).toBe(1);
+            throw rollback;
+          },
+        ),
+      ).rejects.toBe(rollback);
+      expect(await claim()).toEqual(initialClaim);
+      expect(await targetState()).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+      expect(await activeCredentials()).toEqual({ sessions: 1, tokens: 1, families: 1 });
+      expect(await audit()).toEqual([]);
+
+      expect(
+        await browserStepUp.executeForTarget(
+          request,
+          required,
+          targetId.toUpperCase(),
+          proof,
+          (tx, actor, lockedTarget) =>
+            status.transitionWithinTransaction(tx, actor.userId, {
+              targetId: lockedTarget,
+              action: 'SUSPEND',
+              expectedStatus: 'ACTIVE',
+              reasonCode: 'SECURITY',
+            }),
+        ),
+      ).toEqual({ kind: 'changed', status: 'SUSPENDED' });
+      expect(await targetState()).toMatchObject({
+        status: 'SUSPENDED',
+        authInvalidatedAt: expect.any(Date),
+      });
+      expect(await activeCredentials()).toEqual({ sessions: 0, tokens: 0, families: 0 });
+      expect(await audit()).toEqual([
+        expect.objectContaining({
+          actorId: owner.userId,
+          targetId,
+          action: 'SUSPEND',
+          fromStatus: 'ACTIVE',
+          toStatus: 'SUSPENDED',
+          reasonCode: 'SECURITY',
+        }),
+      ]);
+      expect(
+        (await prisma.session.findUniqueOrThrow({ where: { id: operator.sessionId } })).userId,
+      ).toBe(owner.userId);
+      expect(
+        await browserStepUp.executeForTarget(request, required, targetId, proof, denied),
+      ).toBeNull();
+      expect(denied).not.toHaveBeenCalled();
+
+      vi.setSystemTime(now + 60_000);
+      expect(
+        await browserStepUp.executeForTarget(
+          request,
+          required,
+          targetId,
+          { password, code: codeAt(owner.secret) },
+          (tx, actor, lockedTarget) =>
+            status.transitionWithinTransaction(tx, actor.userId, {
+              targetId: lockedTarget,
+              action: 'REACTIVATE',
+              expectedStatus: 'SUSPENDED',
+              reasonCode: 'ERROR_CORRECTION',
+            }),
+        ),
+      ).toEqual({ kind: 'changed', status: 'ACTIVE' });
+      expect(await activeCredentials()).toEqual({ sessions: 0, tokens: 0, families: 0 });
+      expect(await audit()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
+  it.each(['membership', 'session'] as const)(
+    'denies cross-account step-up when %s is revoked after browser admission',
+    async (revoked) => {
+      const owner = await enrolled();
+      const targetId = await account();
+      const passwords = app.get(PasswordHasher);
+      const verify = passwords.verify.bind(passwords);
+      const now = Date.now();
+      const browserStepUp = new PersistedAdminBrowserStepUpService(prisma, browser, stepUp);
+      const command = vi.fn(async () => 'unexpected');
+      const claim = () =>
+        prisma.mfaAuthenticator.findUniqueOrThrow({
+          where: { userId: owner.userId },
+          select: { lastUsedStep: true },
+        });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(now);
+        const pending = (await service.begin(owner.userId, password))!;
+        const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+        const priorClaim = await claim();
+        const target = await prisma.user.findUniqueOrThrow({ where: { id: targetId } });
+        vi.setSystemTime(now + 30_000);
+        const verification = vi
+          .spyOn(passwords, 'verify')
+          .mockImplementationOnce(async (submitted, storedHash) => {
+            const matches = await verify(submitted, storedHash);
+            expect(matches).toBe(true);
+            if (revoked === 'membership') {
+              await prisma.adminMembership.update({
+                where: { userId: owner.userId },
+                data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantorId },
+              });
+            } else {
+              await prisma.session.delete({ where: { id: verified.session.id } });
+            }
+            return matches;
+          });
+        try {
+          expect(
+            await browserStepUp.executeForTarget(
+              {
+                method: 'POST',
+                headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${verified.token}` },
+              },
+              ['admin.accounts.manage'],
+              targetId,
+              { password, code: codeAt(owner.secret) },
+              command,
+            ),
+          ).toBeNull();
+          expect(verification).toHaveBeenCalledOnce();
+        } finally {
+          verification.mockRestore();
+        }
+        expect(command).not.toHaveBeenCalled();
+        expect(await claim()).toEqual(priorClaim);
+        expect(await prisma.user.findUniqueOrThrow({ where: { id: targetId } })).toEqual(target);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('rejects a password that changed between verification and the command transaction', async () => {
     const owner = await enrolled();
     const passwords = app.get(PasswordHasher);
@@ -744,48 +1021,66 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
     }
   });
 
-  it('rolls back the TOTP claim when the Admin session expires during step-up', async () => {
-    const owner = await enrolled();
-    const authority = app.get(PersistedAdminSessionAuthorityService);
-    const permits = authority.permits.bind(authority);
-    const now = Date.now();
-    const required = ['admin.accounts.manage'] as const;
-    const command = vi.fn(async () => 'unexpected');
-    const readClaim = () =>
-      prisma.mfaAuthenticator.findUniqueOrThrow({
-        where: { userId: owner.userId },
-        select: { lastUsedStep: true },
-      });
-
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      vi.setSystemTime(now);
-      const pending = (await service.begin(owner.userId, password))!;
-      const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
-      const actor = { userId: owner.userId, sessionId: verified.session.id };
-      const signInClaim = await readClaim();
-
-      vi.setSystemTime(now + 30_000);
-      const code = codeAt(owner.secret);
-      const authorityCheck = vi
-        .spyOn(authority, 'permits')
-        .mockImplementationOnce(permits)
-        .mockImplementationOnce((...args) => {
-          vi.setSystemTime(verified.session.lastActiveAt.getTime() + ADMIN_SESSION_IDLE_TTL_MS);
-          return permits(...args);
+  it.each(['owner', 'cross-account'] as const)(
+    'rolls back the TOTP claim when the Admin session expires during step-up (%s)',
+    async (scope) => {
+      const owner = await enrolled();
+      const targetId = await account();
+      const browserStepUp = new PersistedAdminBrowserStepUpService(prisma, browser, stepUp);
+      const authority = app.get(PersistedAdminSessionAuthorityService);
+      const permits = authority.permits.bind(authority);
+      const now = Date.now();
+      const required = ['admin.accounts.manage'] as const;
+      const command = vi.fn(async () => 'unexpected');
+      const readClaim = () =>
+        prisma.mfaAuthenticator.findUniqueOrThrow({
+          where: { userId: owner.userId },
+          select: { lastUsedStep: true },
         });
+
+      vi.useFakeTimers({ toFake: ['Date'] });
       try {
-        expect(await stepUp.execute(actor, required, { password, code }, command)).toBeNull();
-        expect(authorityCheck).toHaveBeenCalledTimes(2);
-        expect(command).not.toHaveBeenCalled();
-        expect(await readClaim()).toEqual(signInClaim);
+        vi.setSystemTime(now);
+        const pending = (await service.begin(owner.userId, password))!;
+        const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+        const actor = { userId: owner.userId, sessionId: verified.session.id };
+        const signInClaim = await readClaim();
+
+        vi.setSystemTime(now + 30_000);
+        const code = codeAt(owner.secret);
+        const authorityCheck = vi
+          .spyOn(authority, 'permits')
+          .mockImplementationOnce(permits)
+          .mockImplementationOnce((...args) => {
+            vi.setSystemTime(verified.session.lastActiveAt.getTime() + ADMIN_SESSION_IDLE_TTL_MS);
+            return permits(...args);
+          });
+        try {
+          const result =
+            scope === 'owner'
+              ? await stepUp.execute(actor, required, { password, code }, command)
+              : await browserStepUp.executeForTarget(
+                  {
+                    method: 'POST',
+                    headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${verified.token}` },
+                  },
+                  required,
+                  targetId,
+                  { password, code },
+                  command,
+                );
+          expect(result).toBeNull();
+          expect(authorityCheck).toHaveBeenCalledTimes(2);
+          expect(command).not.toHaveBeenCalled();
+          expect(await readClaim()).toEqual(signInClaim);
+        } finally {
+          authorityCheck.mockRestore();
+        }
       } finally {
-        authorityCheck.mockRestore();
+        vi.useRealTimers();
       }
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    },
+  );
 
   it.each(['revoked', 'expired'] as const)(
     'denies step-up for a pending or %s session',

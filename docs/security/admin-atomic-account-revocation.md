@@ -37,15 +37,22 @@ bound to the operator alone; target state and permission are not inferred
 from lock acquisition. Missing target rows are handled by the subsequent
 authorized command, not by this primitive.
 
-This is not yet wired into the persisted step-up service. Future composition
-must resolve the trusted browser principal, validate the command and verify
-authority before the lock transaction; recheck membership, session and
-credential state inside it; and run the status mutation, revocations and
-audit in that same transaction. Never nest the existing standalone status
-service transaction inside the MFA callback or acquire the target lock
-after membership/session/factor locks. Self-target commands and commands
-that modify the operator session require separate review. PostgreSQL
-concurrency and rollback evidence is required before any route is enabled.
+The dormant persisted browser and step-up services now expose an internal
+`executeForTarget` variant. The adapter must validate the entire command
+and supply its fixed required permissions. The entry point rejects invalid
+UUIDs, canonicalizes the target, resolves a verified Admin POST principal
+with the existing trusted-origin and cookie boundary, and rejects self-targets.
+Admission locks are released before password verification. The command
+transaction then locks both participants in stable order, rechecks persisted
+membership, the exact verified session and password hash, verifies fresh
+TOTP, and rechecks authority before invoking the callback with the same
+transaction and canonical target. A failed TOTP commits failure accounting;
+a command failure or authority loss after a successful claim rolls back
+that claim. Do not start a nested transaction or use another target ID.
+
+This is internal composition only: no production provider or HTTP command
+calls the new entry point. Commands that modify the operator session still
+require a separately reviewed write-lock path.
 
 ### Transaction-bound status execution
 
@@ -60,13 +67,16 @@ of previously held locks: callers must already have acquired both user
 locks before membership/session/factor locks. The caller must propagate
 failures out of the enclosing transaction to roll back all writes.
 
-No HTTP route or step-up caller uses this method yet. It does not verify
-MFA or persisted membership authority itself. Before composition, require
-the trusted principal, current session and membership checks, and the
-last-superadmin policy review. The existing legacy authorization is not
-a substitute for those checks. The PostgreSQL regression exercises
-rollback and commit with a synthetic factor-step claim; it is not proof of
-real password/TOTP or browser authorization.
+No HTTP route uses this method. It does not verify MFA or persisted membership
+authority itself. The PostgreSQL integration now composes the internal
+browser cross-account step-up with this method: real password/TOTP proof,
+both participant locks, suspension and reactivation, atomic credential
+revocation/audit/claim rollback, replay denial and membership/session
+revocation between admission and execution. The test callback is not a
+production provider. The legacy operator allowlist is still enforced;
+target persisted staff-membership/last-superadmin policy, command adapter
+validation, security review, and HTTPS staging acceptance remain required
+before any mutation is exposed.
 
 ## Stateless JWT fence
 
