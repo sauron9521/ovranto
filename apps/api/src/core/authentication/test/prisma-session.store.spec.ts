@@ -3,6 +3,7 @@ import type { AuthenticationStorage, MfaState } from '@nestjs/authentication';
 import { PrismaSessionStore } from '../stores/prisma-session.store.js';
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
+import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
 
 describe('PrismaSessionStore', () => {
@@ -10,6 +11,7 @@ describe('PrismaSessionStore', () => {
     user: { findUnique: vi.fn() },
     mfaAuthenticator: { findUnique: vi.fn() },
     session: {
+      findFirst: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(),
@@ -40,6 +42,8 @@ describe('PrismaSessionStore', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
+    prisma.user.findUnique.mockResolvedValue({ id: session.userId });
+    prisma.session.findFirst.mockResolvedValue(null);
     prisma.mfaAuthenticator.findUnique.mockResolvedValue(null);
     prisma.$transaction.mockImplementation(
       async (callback: (tx: typeof prisma) => Promise<unknown>) => callback(prisma),
@@ -103,6 +107,50 @@ describe('PrismaSessionStore', () => {
     expect(result).not.toHaveProperty('mfa');
     expect(result).not.toHaveProperty('metadata');
     expect(result).not.toHaveProperty('extra');
+  });
+
+  it('re-reads the exact current Admin row with the membership fence', async () => {
+    const admin = {
+      ...session,
+      mfa: null,
+      metadata: { purpose: 'admin' },
+      createdAt: new Date(),
+      lastActiveAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    prisma.session.findUnique.mockResolvedValue(admin);
+    await expect(store.getSession(admin.id)).resolves.toBeUndefined();
+    expect(prisma.session.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: admin.id,
+        userId: admin.userId,
+        metadata: { path: ['purpose'], equals: 'admin' },
+        user: {
+          deletedAt: null,
+          status: 'ACTIVE',
+          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED],
+        },
+      },
+      select: authSessionSelect,
+    });
+    prisma.session.findFirst.mockResolvedValue(admin);
+    await expect(store.getSession(admin.id)).resolves.toMatchObject({ id: admin.id });
+  });
+
+  it('denies Admin creation under the owner lock but leaves ordinary creation unchanged', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(
+      store.createSession({ ...session, metadata: { purpose: 'admin' } }),
+    ).rejects.toThrow('Invalid credentials');
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: session.userId, ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED },
+      select: { id: true },
+    });
+    expect(prisma.session.create).not.toHaveBeenCalled();
+    prisma.user.findUnique.mockClear();
+    await store.createSession({ ...session });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.session.create).toHaveBeenCalledOnce();
   });
 
   it('caps the admin session expiry in the same object used to issue the browser cookie', async () => {

@@ -97,6 +97,75 @@ describe('PrismaSessionStore integration (e2e)', () => {
     expect(result).toEqual(record);
   });
 
+  it('serializes Admin session creation behind a committed membership revocation', async () => {
+    const grantor = await prisma.user.create({
+      data: { email: `br48-grantor-${randomUUID()}@example.test`, passwordHash: 'fixture-only' },
+    });
+    await prisma.adminMembership.create({
+      data: {
+        userId,
+        origin: 'EXPLICIT_ASSIGNMENT',
+        status: 'ACTIVE',
+        grantedAt: new Date(),
+        grantedById: grantor.id,
+      },
+    });
+    let issuance: Promise<unknown> | undefined;
+    let blocked = false;
+    const now = new Date();
+    const record = {
+      id: randomUUID().replaceAll('-', '').repeat(2),
+      userId,
+      createdAt: now,
+      lastActiveAt: now,
+      expiresAt: new Date(now.getTime() + 60_000),
+      metadata: { purpose: 'admin' },
+    };
+    try {
+      await prisma.$transaction(
+        async (tx) => {
+          const [holder] = await tx.$queryRaw<Array<{ pid: number }>>`
+            SELECT pg_backend_pid() AS pid FROM "users" WHERE "id" = ${userId} FOR UPDATE
+          `;
+          issuance = store.createSession(record).then(
+            () => 'ISSUED',
+            (error: unknown) => error,
+          );
+          for (let attempt = 0; attempt < 40; attempt++) {
+            // A separate transaction observes new backends, not the holder's cached stats snapshot.
+            const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+              SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity AS activity
+                WHERE activity.datname = current_database()
+                  AND ${holder!.pid} = ANY(pg_blocking_pids(activity.pid))
+              ) AS blocked
+            `;
+            if (state?.blocked) {
+              blocked = true;
+              break;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 50));
+          }
+          await tx.adminMembership.update({
+            where: { userId },
+            data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantor.id },
+          });
+        },
+        { timeout: 15_000 },
+      );
+      expect(blocked).toBe(true);
+      expect(await issuance).toMatchObject({ message: 'Invalid credentials', status: 401 });
+      expect(await prisma.session.findUnique({ where: { id: record.id } })).toBeNull();
+      const ordinary = await createSession();
+      expect(await store.getSession(ordinary.id)).toEqual(ordinary);
+    } finally {
+      await issuance;
+      await prisma.session.deleteMany({ where: { id: record.id } });
+      await prisma.adminMembership.deleteMany({ where: { userId } });
+      await prisma.user.delete({ where: { id: grantor.id } });
+    }
+  }, 20_000);
+
   it('returns undefined for a missing session', async () => {
     await expect(
       store.getSession(randomUUID().replaceAll('-', '').repeat(2)),

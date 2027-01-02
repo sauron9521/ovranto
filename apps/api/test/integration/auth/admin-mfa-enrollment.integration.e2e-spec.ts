@@ -12,6 +12,7 @@ import { AdminMfaReplacementService } from '../../../src/core/authentication/ser
 import { AdminMfaRecoveryService } from '../../../src/core/authentication/services/admin-mfa-recovery.service.js';
 import { AdminMfaEnrollmentService } from '../../../src/core/authentication/services/admin-mfa-enrollment.service.js';
 import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-mfa.store.js';
+import { AdminMfaSessionReader } from '../../../src/core/authentication/stores/admin-mfa-session-reader.js';
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma-token.store.js';
 import { UsersAuthFacade } from '../../../src/core/accounts/services/users-auth.facade.js';
@@ -488,6 +489,51 @@ describe('Internal Admin MFA challenge (PostgreSQL)', () => {
         where: { userId: owner.userId, action: 'ADMIN_TOTP_CHALLENGE_VERIFIED' },
       }),
     ).toBe(1);
+  });
+
+  it('rejects issuance, rotation and stale MFA-cookie admission after explicit membership revocation', async () => {
+    const owner = await enrolled();
+    const grantor = await seed('ATHLETE');
+    const challenge = app.get(AdminMfaChallengeService);
+    const reader = app.get(AdminMfaSessionReader);
+    await prisma.adminMembership.create({
+      data: {
+        userId: owner.userId,
+        status: 'ACTIVE',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: grantor.userId,
+      },
+    });
+    try {
+      const pending = (await challenge.begin(owner.userId, password))!;
+      const toVerify = (await challenge.begin(owner.userId, password))!;
+      const verified = (await challenge.complete(toVerify.token, { code: codeAt(owner.secret) }))!;
+      expect(await reader.read(pending.session.id)).not.toBeNull();
+      expect(await reader.read(verified.session.id)).not.toBeNull();
+      await prisma.adminMembership.update({
+        where: { userId: owner.userId },
+        data: { status: 'REVOKED', revokedAt: new Date(), revokedById: grantor.userId },
+      });
+      const count = await prisma.session.count({ where: { userId: owner.userId } });
+      expect(await challenge.begin(owner.userId, password)).toBeNull();
+      expect(await reader.read(pending.session.id)).toBeNull();
+      expect(await reader.read(verified.session.id)).toBeNull();
+      // A fresh unused recovery proof must not be consumed by a revoked owner.
+      const recoveryCode = owner.recoveryCodes[0]!;
+      const before = await prisma.mfaRecoveryCode.count({ where: { userId: owner.userId } });
+      expect(await challenge.complete(pending.token, { recoveryCode })).toBeNull();
+      expect(await prisma.mfaRecoveryCode.count({ where: { userId: owner.userId } })).toBe(before);
+      expect(await prisma.session.count({ where: { userId: owner.userId } })).toBe(count);
+      expect(await prisma.session.findUnique({ where: { id: pending.session.id } })).not.toBeNull();
+      expect(
+        await prisma.mfaLifecycleAudit.count({
+          where: { userId: owner.userId, action: 'ADMIN_TOTP_CHALLENGE_VERIFIED' },
+        }),
+      ).toBe(1);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: owner.userId } });
+    }
   });
 
   it('accepts one TOTP step across concurrent distinct pending Admin sessions', async () => {

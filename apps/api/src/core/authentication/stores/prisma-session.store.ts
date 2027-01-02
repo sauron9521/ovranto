@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import {
   AuthenticationStorage,
   type SessionRecord,
@@ -14,6 +14,7 @@ import {
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
+import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
 import { PERSISTED_ADMIN_MFA_FLOW } from '../policies/persisted-admin-session.policy.js';
 import {
   assertPasswordOnlyCredentialOwner,
@@ -41,7 +42,27 @@ export class PrismaSessionStore implements SessionStore {
 
     const record = session ? toSessionRecord(session) : undefined;
     if (!record || isAdminSessionExpired(record, Date.now())) return undefined;
-    return record;
+    if (record.metadata?.purpose !== ADMIN_SESSION_PURPOSE) return record;
+
+    // Re-read the exact Admin session with its current membership predicate,
+    // not just a separate User check: revoke/regrant can delete the initial
+    // session between reads. Ordinary sessions retain their original query.
+    const current = await this.prisma.session.findFirst({
+      where: {
+        id,
+        userId: record.userId,
+        metadata: { path: ['purpose'], equals: ADMIN_SESSION_PURPOSE },
+        user: {
+          deletedAt: null,
+          status: 'ACTIVE',
+          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED],
+        },
+      },
+      select: authSessionSelect,
+    });
+    if (!current) return undefined;
+    const checked = toSessionRecord(current);
+    return isAdminSessionExpired(checked, Date.now()) ? undefined : checked;
   }
 
   async createSession(record: SessionRecord): Promise<void> {
@@ -60,6 +81,15 @@ export class PrismaSessionStore implements SessionStore {
 
     await this.prisma.$transaction(async (tx) => {
       await lockActiveCredentialOwner(tx, record.userId);
+      if (record.metadata?.purpose === ADMIN_SESSION_PURPOSE) {
+        // The same User-first lock is used by membership lifecycle writers.
+        // A denial cannot mint a legacy cookie after a concurrent revocation.
+        const eligible = await tx.user.findUnique({
+          where: { id: record.userId, ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED },
+          select: { id: true },
+        });
+        if (!eligible) throw new UnauthorizedException('Invalid credentials');
+      }
       await assertPasswordOnlyCredentialOwner(tx, record.userId);
       await tx.session.create({ data });
     });
