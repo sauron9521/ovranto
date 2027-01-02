@@ -74,6 +74,23 @@ describe('UsersService', () => {
     expect(repository.findCapabilitySnapshot).toHaveBeenNthCalledWith(2, 'user-1');
   });
 
+  it('derives capability from the provided read transaction and denies a missing snapshot', async () => {
+    const tx = { user: { findUnique: vi.fn() } };
+    repository.findCapabilitySnapshot
+      .mockResolvedValueOnce({ role: 'ADMIN', trainerProfile: null })
+      .mockResolvedValueOnce(null);
+    await expect(service.getAccountCapabilities('actor-1', tx)).resolves.toEqual({
+      athlete: false,
+      trainer: false,
+      admin: true,
+    });
+    await expect(service.getAccountCapabilities('actor-1', tx)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(repository.findCapabilitySnapshot).toHaveBeenNthCalledWith(1, 'actor-1', tx);
+    expect(repository.findCapabilitySnapshot).toHaveBeenNthCalledWith(2, 'actor-1', tx);
+  });
+
   it('fails closed for an inactive or deleted account', async () => {
     repository.findCapabilitySnapshot.mockResolvedValue(null);
     await expect(service.getAccountCapabilities('gone')).rejects.toThrow(NotFoundException);

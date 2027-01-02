@@ -72,6 +72,26 @@ describe('Template folder persistence guard', () => {
     await service.list(ownerId, { page: 1, limit: 20, status: 'archived' });
     expect(model.count).toHaveBeenLastCalledWith({ where: { ownerId, archivedAt: { not: null } } });
   });
+  it.each(['list', 'detail'] as const)(
+    'denies %s when the transaction snapshot denies capability',
+    async (operation) => {
+      caps.getAccountCapabilities.mockImplementation(async (_id, transaction) =>
+        transaction === tx ? { athlete: false, trainer: false, admin: true } : allowed,
+      );
+      await expect(
+        operation === 'list'
+          ? service.list(ownerId, { page: 1, limit: 20, status: 'active' })
+          : service.findOne(ownerId, 'a'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(caps.getAccountCapabilities).toHaveBeenCalledExactlyOnceWith(ownerId, tx);
+      expect(prisma.$transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      });
+      expect(model.count).not.toHaveBeenCalled();
+      expect(model.findMany).not.toHaveBeenCalled();
+      expect(model.findFirst).not.toHaveBeenCalled();
+    },
+  );
   it('fails closed on fresh read or locked write capability denial', async () => {
     caps.getAccountCapabilities.mockResolvedValue({ athlete: false, trainer: false, admin: true });
     caps.getAccountCapabilitiesForWrite.mockResolvedValue({

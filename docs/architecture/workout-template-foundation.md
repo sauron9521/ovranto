@@ -71,7 +71,9 @@ is bounded to 10,000. At most 100 active folders per owner. Archived rows
 remain readable and do not count toward that cap. Results expose no owner
 ID or private nested data. Reads are no-store; cookie and bearer clients
 use the same authenticated account. The repository checks current account
-capability on reads and inside the write transaction. All writes acquire
+capability and reads owner-scoped rows in one Repeatable Read snapshot,
+including pagination and detail. This is snapshot consistency, not a lock
+that prevents revocation after the snapshot is established. All writes acquire
 the existing Account lock before accessing folder rows; no user-supplied
 owner or role is accepted.
 
@@ -108,7 +110,9 @@ list is limited to 100 active templates. A template contains at most 40
 exercises, 50 sets per exercise and 200 sets total (the total is checked
 by the repository before nested writes). Empty prescriptions are allowed
 as drafts. List summaries exclude nested content; detail reads the
-canonical ordered snapshot under repeatable read.
+canonical ordered snapshot under repeatable read. Both listing and detail
+check current persisted account capability within that same snapshot before
+reading folder or template rows.
 
 Create and update accept catalog IDs, ordered sets and notes, not owner
 IDs, exercise snapshots, actual performance, positions or child IDs.

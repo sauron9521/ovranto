@@ -53,17 +53,18 @@ export class WorkoutTemplatesRepository {
     private readonly prisma: PrismaService,
     @Inject(ACCOUNT_CAPABILITIES_READER) private readonly capabilities: AccountCapabilitiesReader,
   ) {}
-  private async authorize(ownerId: string, tx?: Prisma.TransactionClient) {
-    const caps = tx
-      ? await this.capabilities.getAccountCapabilitiesForWrite(tx, ownerId)
-      : await this.capabilities.getAccountCapabilities(ownerId);
+  private async authorize(ownerId: string, tx: Prisma.TransactionClient, mode: 'read' | 'write') {
+    const caps =
+      mode === 'write'
+        ? await this.capabilities.getAccountCapabilitiesForWrite(tx, ownerId)
+        : await this.capabilities.getAccountCapabilities(ownerId, tx);
     if (!caps.athlete || caps.admin)
       throw new ForbiddenException('Workout template library is not available');
   }
   private async write<T>(ownerId: string, operation: (tx: Prisma.TransactionClient) => Promise<T>) {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await this.authorize(ownerId, tx);
+        await this.authorize(ownerId, tx, 'write');
         return operation(tx);
       });
     } catch (error) {
@@ -181,9 +182,9 @@ export class WorkoutTemplatesRepository {
     });
   }
   async list(ownerId: string, query: WorkoutTemplateListDto) {
-    await this.authorize(ownerId);
     return this.prisma.$transaction(
       async (tx) => {
+        await this.authorize(ownerId, tx, 'read');
         const folderId = query.folderId ?? null;
         await this.folder(tx, ownerId, folderId, false);
         const where: Prisma.WorkoutTemplateWhereInput = {
@@ -211,9 +212,11 @@ export class WorkoutTemplatesRepository {
     );
   }
   async findOne(ownerId: string, id: string) {
-    await this.authorize(ownerId);
     return this.prisma.$transaction(
-      async (tx) => templateSnapshot(await this.owned(tx, ownerId, id)),
+      async (tx) => {
+        await this.authorize(ownerId, tx, 'read');
+        return templateSnapshot(await this.owned(tx, ownerId, id));
+      },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }

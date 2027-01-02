@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import type { UpdateMyWorkoutPreferencesDto } from '../dto/update-my-workout-preferences.dto.js';
 import type { AdminUsersQuery } from '../dto/admin-users-query.dto.js';
-import type { AccountCapabilityTransaction } from '../types/account-capabilities.contract.js';
+import type {
+  AccountCapabilityReadTransaction,
+  AccountCapabilityTransaction,
+} from '../types/account-capabilities.contract.js';
 import { Prisma, type Role } from '#prisma/client';
 import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
@@ -150,8 +153,8 @@ export class UsersRepository {
   }
 
   /** Re-read persisted privilege state: sessions never decide capabilities. */
-  async findCapabilitySnapshot(id: string) {
-    return this.prisma.user.findUnique({
+  async findCapabilitySnapshot(id: string, tx?: AccountCapabilityReadTransaction) {
+    return (tx ?? this.prisma).user.findUnique({
       where: { id, deletedAt: null, status: 'ACTIVE' },
       select: {
         role: true,

@@ -57,8 +57,11 @@ export class TemplateFoldersRepository {
     private readonly prisma: PrismaService,
     @Inject(ACCOUNT_CAPABILITIES_READER) private readonly capabilities: AccountCapabilitiesReader,
   ) {}
-  private async readPrincipal(ownerId: string): Promise<TemplatePrincipal> {
-    const caps = await this.capabilities.getAccountCapabilities(ownerId);
+  private async readPrincipal(
+    ownerId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<TemplatePrincipal> {
+    const caps = await this.capabilities.getAccountCapabilities(ownerId, tx);
     const principal = { id: ownerId, canUseLibrary: caps.athlete && !caps.admin };
     if (!principal.canUseLibrary) enforce('forbidden');
     return principal;
@@ -81,7 +84,6 @@ export class TemplateFoldersRepository {
     }
   }
   async list(ownerId: string, query: TemplateFolderListDto) {
-    await this.readPrincipal(ownerId);
     const where: Prisma.TemplateFolderWhereInput = {
       ownerId,
       ...(query.status === 'all'
@@ -89,32 +91,38 @@ export class TemplateFoldersRepository {
         : { archivedAt: query.status === 'active' ? null : { not: null } }),
     };
     const skip = (query.page - 1) * query.limit;
-    const [total, data] = await this.prisma.$transaction(
-      [
-        this.prisma.templateFolder.count({ where }),
-        this.prisma.templateFolder.findMany({
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.readPrincipal(ownerId, tx);
+        const total = await tx.templateFolder.count({ where });
+        const data = await tx.templateFolder.findMany({
           where,
           orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           skip,
           take: query.limit,
           select: folderSelect,
-        }),
-      ],
+        });
+        return {
+          data,
+          meta: { total, skip, take: query.limit, totalPages: Math.ceil(total / query.limit) },
+        };
+      },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-    return {
-      data,
-      meta: { total, skip, take: query.limit, totalPages: Math.ceil(total / query.limit) },
-    };
   }
   async findOne(ownerId: string, id: string) {
-    const principal = await this.readPrincipal(ownerId);
-    const row = await this.prisma.templateFolder.findFirst({
-      where: { id, ownerId },
-      select: scopedSelect,
-    });
-    enforce(templateAccess(principal, row, 'read'));
-    return visible(row!);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const principal = await this.readPrincipal(ownerId, tx);
+        const row = await tx.templateFolder.findFirst({
+          where: { id, ownerId },
+          select: scopedSelect,
+        });
+        enforce(templateAccess(principal, row, 'read'));
+        return visible(row!);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
   create(ownerId: string, name: string) {
     return this.write(ownerId, async (tx) => {
