@@ -1,0 +1,31 @@
+// #294/#295 R4f: append-only history of successful membership mutations.
+// No User FKs: audit survives identity deletion; access and retention are separate gates.
+enum AdminMembershipAuditAction {
+  GRANT
+  CHANGE_ROLE
+  REVOKE
+}
+
+enum AdminMembershipAuditReason {
+  SECURITY
+  POLICY
+  USER_REQUEST
+  ERROR_CORRECTION
+}
+
+model AdminMembershipAudit {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId String @map("actor_id") @db.Uuid
+  targetId String @map("target_id") @db.Uuid
+  action AdminMembershipAuditAction
+  fromRole AdminStaffRole? @map("from_role")
+  fromStatus AdminMembershipStatus? @map("from_status")
+  toRole AdminStaffRole @map("to_role")
+  toStatus AdminMembershipStatus @map("to_status")
+  reasonCode AdminMembershipAuditReason @map("reason_code")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([targetId, occurredAt(sort: Desc), id])
+  @@index([actorId, occurredAt(sort: Desc), id])
+  @@map("admin_membership_audit")
+}

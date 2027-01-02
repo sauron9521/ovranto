@@ -23,6 +23,7 @@ export const subjectExportModelCoverage = {
   AccountDeletionRequest: 'projected',
   AdminAccountStatusAudit: 'pending-protected-inventory',
   AdminMembership: 'excluded-secret-or-internal',
+  AdminMembershipAudit: 'pending-protected-inventory',
   AdminMembershipBootstrapReceipt: 'excluded-secret-or-internal',
   BodyMeasurement: 'projected',
   EmailToken: 'excluded-secret-or-internal',
