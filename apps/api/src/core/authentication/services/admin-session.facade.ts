@@ -26,6 +26,14 @@ export class AdminSessionFacade {
     await this.cookies.signOut(request, response);
   }
 
+  completeTotp(
+    code: string,
+    request: Pick<Request, 'headers' | 'method'>,
+    response: Pick<Response, 'append'>,
+  ): Promise<{ mfaRequired: boolean } | null> {
+    return this.cookies.completeTotp(code, request, response);
+  }
+
   signOut(request: Pick<Request, 'headers' | 'method'>, response: Response): Promise<boolean> {
     return this.cookies.signOut(request, response);
   }

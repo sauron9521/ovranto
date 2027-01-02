@@ -97,7 +97,7 @@ describe('AUTHZ09 explicit HTTP authorization execution inventory', () => {
       'ordinary-owner': 33,
       'ordinary-actor': 4,
       optional: 4,
-      public: 15,
+      public: 16,
     });
     expect(new Set(controllers).size).toBe(controllers.length);
   });
@@ -128,13 +128,18 @@ describe('AUTHZ09 explicit HTTP authorization execution inventory', () => {
       }
       const versions = (Reflect.getMetadata(VERSION_METADATA, action) ??
         Reflect.getMetadata(VERSION_METADATA, controller)) as unknown;
+      if (path === '/auth/admin-mfa/totp' && method === 'POST') {
+        expect(versions).toBe('1');
+        actual.push(method + ' /v1' + path);
+        continue;
+      }
       actual.push(method + ' ' + path);
       if (versions !== undefined) {
         expect(versions).toEqual([VERSION_NEUTRAL, '1']);
         actual.push(method + ' /v1' + path);
       }
     }
-    expect(actual).toHaveLength(282);
+    expect(actual).toHaveLength(283);
     expect(new Set(actual).size).toBe(actual.length);
     expect(actual.sort()).toEqual(expected.sort());
   });

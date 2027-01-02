@@ -2,7 +2,7 @@
 
 Source: main `3cac0665d10d0237ca3c1daad80aa6701426d834` and this focused dual-suite extension. Related: [rollout acceptance plan](authorization-performance-rollout-plan.md), [migration inventory](authorization-migration-inventory.md).
 
-The live declaration metadata test `apps/api/src/authorization-execution-inventory.spec.ts` reconciles 143 handlers (142 neutral OpenAPI routes, 140 v1 aliases and one excluded metrics route). This ledger maps all 283 method/path entries to review sources; it is not an assertion of exhaustive behavioral parity. The documentation test checks exact route/alias/operation-ID completeness against the contract. The existing metadata test independently checks execution category, local guards and public/optional classification.
+The live declaration metadata test `apps/api/src/authorization-execution-inventory.spec.ts` reconciles 144 handlers (142 neutral OpenAPI routes, 140 v1 aliases, one version-only TOTP route and one excluded metrics route). This ledger maps all 284 method/path entries to review sources; it is not an assertion of exhaustive behavioral parity. The documentation test checks exact route/alias/operation-ID completeness against the contract. The existing metadata test independently checks execution category, local guards and public/optional classification.
 
 Evidence levels:
 
@@ -41,6 +41,7 @@ Paths below are relative to `apps/api/test`. Source references are checked by th
 | `GET /admin/users`                                                                                                    | `GET /v1/admin/users`                                                                                                    | `AdminUsersController_list`                                   | foundation       | dual-suite     |
 | `GET /admin/users/{userId}`                                                                                           | `GET /v1/admin/users/{userId}`                                                                                           | `AdminUsersController_detail`                                 | foundation       | dual-suite     |
 | `GET /admin/dashboard/metrics`                                                                                        | `GET /v1/admin/dashboard/metrics`                                                                                        | `AdminDashboardMetricsController_read`                        | foundation       | dual-suite     |
+| `POST /v1/auth/admin-mfa/totp`                                                                                        | —                                                                                                                        | `AdminMfaController_confirmTotp`                              | admin-entry      | dual-suite     |
 | `POST /auth/admin-login`                                                                                              | `POST /v1/auth/admin-login`                                                                                              | `AuthController_adminSignIn`                                  | admin-entry      | dual-suite     |
 | `GET /auth/admin-session`                                                                                             | `GET /v1/auth/admin-session`                                                                                             | `SessionsController_adminSession`                             | foundation       | dual-suite     |
 | `POST /auth/admin-sessions/revoke-all`                                                                                | `POST /v1/auth/admin-sessions/revoke-all`                                                                                | `SessionsController_revokeAdminSessions`                      | foundation       | dual-suite     |
@@ -182,6 +183,19 @@ Paths below are relative to `apps/api/test`. Source references are checked by th
 
 ## Remaining acceptance
 
-The ledger has 143 dual-suite, 0 selected-rehearsal and 0 baseline-reference handler rows. These are review classifications, not measured coverage percentages.
+The ledger has 144 dual-suite, 0 selected-rehearsal and 0 baseline-reference handler rows. These are review classifications, not measured coverage percentages.
 
-The four previously baseline-reference routes now have dual-mode HTTP evidence. All 143 handlers now map to relevant dual-mode HTTP suites; the final 14 Admin rows were reconciled against Admin directory/session/dashboard, Trainer Review, Admin Inbox and foundation evidence. Exact-head CI and final per-route evidence review remain necessary; this is not exhaustive differential parity. Preserve actual Admin session realm, origin and proof ordering. Recheck unsupported versions, guest and cross-realm denial, BOLA, current capability, denied-write preservation and concurrency where applicable. Do not activate dormant Admin authority. Swagger configuration-dependent endpoints, readiness dependency failure, Redis failure behavior, worker acceptance and signed staging/rollback are separate gates. The ledger is complete as a route map, but acceptance remains open. Cutover HOLD; AUTHZ10/Beta NO-GO.
+The four previously baseline-reference routes now have dual-mode HTTP evidence. All 144 handlers now map to relevant dual-mode HTTP suites; the final 14 Admin rows were reconciled against Admin directory/session/dashboard, Trainer Review, Admin Inbox and foundation evidence. Exact-head CI and final per-route evidence review remain necessary; this is not exhaustive differential parity. Preserve actual Admin session realm, origin and proof ordering. Recheck unsupported versions, guest and cross-realm denial, BOLA, current capability, denied-write preservation and concurrency where applicable. Do not activate dormant Admin authority. Swagger configuration-dependent endpoints, readiness dependency failure, Redis failure behavior, worker acceptance and signed staging/rollback are separate gates. The ledger is complete as a route map, but acceptance remains open. Cutover HOLD; AUTHZ10/Beta NO-GO.
+
+### BR52A — existing confirmed legacy Admin factors
+
+The version-only TOTP proof route is public pre-authentication, not an Admin
+principal admission route. Exact Admin Origin and a single canonical
+Admin cookie are required; the scoped challenge must be pending and is
+rotated transactionally only on a fresh TOTP. Existing password-only owners
+retain the previous compatibility behavior; the global session/token fence
+remains in place for confirmed factors. The dual-mode Admin entry HTTP suite
+uses an internally enrolled test factor, tests old-cookie denial, wrong realm,
+duplicate cookie, hostile/missing Origin, recovery payload denial, rotation,
+identity and logout. Public enrollment, recovery, persisted-only authority,
+and deployment remain separate gates. This is not Beta GO evidence.

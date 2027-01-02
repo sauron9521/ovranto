@@ -8,7 +8,7 @@ import type { Response } from 'express';
 
 describe('AdminSignInService', () => {
   const credentialsService = { verify: vi.fn() };
-  const adminCookieAuth = { signIn: vi.fn() };
+  const adminCookieAuth = { signInWithPassword: vi.fn() };
   const membershipShadow = { observe: vi.fn() };
   const adminRequest = { headers: {}, method: 'POST' };
   const adminResponse = { append: vi.fn() } as unknown as Response;
@@ -27,13 +27,14 @@ describe('AdminSignInService', () => {
         email: input.email,
         role: 'ADMIN',
       });
-      adminCookieAuth.signIn.mockResolvedValue({ session: { mfa: 'pending' } });
+      adminCookieAuth.signInWithPassword.mockResolvedValue({ session: { mfa: 'pending' } });
       await expect(service.signIn(input, adminRequest, adminResponse)).resolves.toEqual({
         mfaRequired: true,
       });
       expect(membershipShadow.observe).toHaveBeenCalledExactlyOnceWith('sign_in', 'operator-id');
-      expect(adminCookieAuth.signIn).toHaveBeenCalledExactlyOnceWith(
+      expect(adminCookieAuth.signInWithPassword).toHaveBeenCalledExactlyOnceWith(
         'operator-id',
+        input.password,
         adminRequest,
         adminResponse,
       );
@@ -50,7 +51,7 @@ describe('AdminSignInService', () => {
           UnauthorizedException,
         );
       }
-      expect(adminCookieAuth.signIn).not.toHaveBeenCalled();
+      expect(adminCookieAuth.signInWithPassword).not.toHaveBeenCalled();
       expect(membershipShadow.observe.mock.calls).toEqual([
         ['sign_in', 'athlete'],
         ['sign_in', 'trainer'],
@@ -61,7 +62,7 @@ describe('AdminSignInService', () => {
   it('propagates cookie issuance failure and does not claim successful login', async () => {
     credentialsService.verify.mockResolvedValue({ id: 'operator-id', role: 'ADMIN' });
     const failure = new Error('Session storage unavailable');
-    adminCookieAuth.signIn.mockRejectedValue(failure);
+    adminCookieAuth.signInWithPassword.mockRejectedValue(failure);
     await expect(
       service.signIn(
         { email: 'admin@example.test', password: 'StrongPassword123!' },

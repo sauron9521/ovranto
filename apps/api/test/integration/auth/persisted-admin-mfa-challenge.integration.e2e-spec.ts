@@ -49,7 +49,11 @@ import {
   ADMIN_BROWSER_SIGN_OUT,
   type AdminBrowserSignOut,
 } from '../../../src/interfaces/admin/authentication/admin-browser-sign-out.provider.js';
-import { AdminBrowserTotpEndpoint } from '../../../src/interfaces/admin/authentication/admin-browser-totp.endpoint.js';
+import { AdminMfaController } from '../../../src/interfaces/admin/authentication/controllers/admin-mfa.controller.js';
+import {
+  ADMIN_BROWSER_TOTP,
+  type AdminBrowserTotp,
+} from '../../../src/interfaces/admin/authentication/admin-browser-totp.provider.js';
 import { AdminAuthController } from '../../../src/interfaces/admin/authentication/controllers/admin-auth.controller.js';
 import { AdminSignOutController } from '../../../src/interfaces/admin/authentication/controllers/admin-sign-out.controller.js';
 import { launchAdminChromium } from '../../utility/admin-chromium.js';
@@ -172,12 +176,7 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         super((req) => prisma.$transaction((tx) => browser.recordActivity(tx, req)));
       }
     }
-    @Controller('auth')
-    class PersistedAdminTotpTestController extends AdminBrowserTotpEndpoint {
-      constructor() {
-        super((code, req, res) => browser.complete(code, req, res));
-      }
-    }
+    const totp: AdminBrowserTotp = (code, req, res) => browser.complete(code, req, res);
     @Controller('auth')
     class PersistedAdminSessionReadTestController extends AdminBrowserSessionReadEndpoint {
       constructor() {
@@ -200,13 +199,14 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
         AdminAuthController,
         AdminSignOutController,
         PersistedAdminActivityTestController,
-        PersistedAdminTotpTestController,
+        AdminMfaController,
         PersistedAdminSessionReadTestController,
         PersistedAdminRevocationTestController,
       ],
       providers: [
         { provide: ADMIN_BROWSER_SIGN_IN, useValue: signIn },
         { provide: ADMIN_BROWSER_SIGN_OUT, useValue: signOut },
+        { provide: ADMIN_BROWSER_TOTP, useValue: totp },
       ],
     })
     class PersistedAdminAuthenticationTestModule {}

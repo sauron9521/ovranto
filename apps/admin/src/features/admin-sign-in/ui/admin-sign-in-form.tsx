@@ -64,13 +64,12 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
     setError(message);
   }
 
-  async function openAdmin() {
-    const verified =
-      mode === 'persisted-totp'
-        ? await api.GET('/v1/auth/admin-session')
-        : await readCompatibleApiRoute('/v1/auth/admin-session', undefined, (versioned) =>
-            api.GET(versioned ? '/v1/auth/admin-session' : '/auth/admin-session'),
-          );
+  async function openAdmin(requireVerifiedIdentity = mode === 'persisted-totp') {
+    const verified = requireVerifiedIdentity
+      ? await api.GET('/v1/auth/admin-session')
+      : await readCompatibleApiRoute('/v1/auth/admin-session', undefined, (versioned) =>
+          api.GET(versioned ? '/v1/auth/admin-session' : '/auth/admin-session'),
+        );
     const identity = verified.data;
     const hasPersistedIdentity =
       typeof identity?.id === 'string' &&
@@ -78,7 +77,7 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
     if (
       verified.response.status !== 200 ||
       identity?.role !== 'ADMIN' ||
-      (mode === 'persisted-totp' && !hasPersistedIdentity)
+      (requireVerifiedIdentity && !hasPersistedIdentity)
     ) {
       await discardSession(admin('forbidden'));
       return;
@@ -117,8 +116,13 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
           setError(admin('signInFailed'));
           return;
         }
-        if (signedIn.data.mfaRequired) {
-          await discardSession(admin('mfaRequired'));
+        if (signedIn.data.mfaRequired === true) {
+          setPassword('');
+          setAwaitingTotp(true);
+          return;
+        }
+        if (signedIn.data.mfaRequired !== false) {
+          await discardSession(admin('signInUnavailable'));
           return;
         }
         await openAdmin();
@@ -142,7 +146,7 @@ export function AdminSignInForm({ mode = 'legacy' }: { mode?: SignInMode }) {
         const outcome = await verifyAdminTotp(code);
         switch (outcome) {
           case 'verified':
-            await openAdmin();
+            await openAdmin(true);
             return;
           case 'invalid':
             setError(admin('totpInvalid'));

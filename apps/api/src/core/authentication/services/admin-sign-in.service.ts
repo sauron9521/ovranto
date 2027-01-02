@@ -27,7 +27,12 @@ export class AdminSignInService {
     if (!user || user.role !== 'ADMIN') {
       throw new UnauthorizedException('Invalid credentials');
     }
-    const { session } = await this.cookies.signIn(user.id, request, response);
+    const { session } = await this.cookies.signInWithPassword(
+      user.id,
+      body.password,
+      request,
+      response,
+    );
     return { mfaRequired: session.mfa === 'pending' };
   }
 }

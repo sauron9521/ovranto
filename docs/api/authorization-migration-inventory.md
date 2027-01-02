@@ -69,7 +69,7 @@ Literal HTTP decorator counts and authentication markers are file-level observat
 | `interfaces/admin/authentication/admin-browser-activity.endpoint.ts`                                  |               1 | `Public` × 1                                 | `UseGuards`         |
 | `interfaces/admin/authentication/admin-browser-revoke-all.endpoint.ts`                                |               1 | `Public` × 1                                 | `UseGuards`         |
 | `interfaces/admin/authentication/admin-browser-session-read.endpoint.ts`                              |               1 | `Public` × 1                                 | `UseGuards`         |
-| `interfaces/admin/authentication/admin-browser-totp.endpoint.ts`                                      |               1 | `Public` × 1                                 | `UseGuards`         |
+| `interfaces/admin/authentication/controllers/admin-mfa.controller.ts`                                 |               1 | `Public` × 1                                 | `UseGuards`         |
 | `interfaces/admin/authentication/controllers/admin-auth.controller.ts`                                |               1 | `Public` × 1                                 | `UseGuards`         |
 | `interfaces/admin/authentication/controllers/admin-sessions.controller.ts`                            |               2 | `Authenticate` × 2, Admin provider reference | `UseGuards`         |
 | `interfaces/admin/authentication/controllers/admin-sign-out.controller.ts`                            |               1 | `Public` × 1                                 | `UseGuards`         |

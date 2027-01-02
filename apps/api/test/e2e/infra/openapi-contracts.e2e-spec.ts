@@ -230,10 +230,19 @@ describe('OpenAPI / HTTP contract regression (PostgreSQL)', () => {
     }
   }, 20_000);
 
-  it('keeps persisted Admin TOTP completion outside the standard API composition', async () => {
+  it('exposes only versioned Admin TOTP proof in the standard composition', async () => {
     const path = '/v1/auth/admin-mfa/totp';
-    expect(document.paths?.[path]).toBeUndefined();
-    await request(app!.getHttpServer()).post(path).send({ code: '000000' }).expect(404);
+    const operation = document.paths?.[path]?.post;
+    expect(operation?.operationId).toBe('AdminMfaController_confirmTotp');
+    expect(
+      operation?.requestBody?.content?.['application/json']?.schema?.properties?.code?.writeOnly,
+    ).toBe(true);
+    expect(document.paths?.['/auth/admin-mfa/totp']).toBeUndefined();
+    await request(app!.getHttpServer())
+      .post('/auth/admin-mfa/totp')
+      .send({ code: '000000' })
+      .expect(404);
+    await request(app!.getHttpServer()).post(path).send({ code: '000000' }).expect(403);
   });
 
   it('documents every existing non-204 success response with content or an intentional void description', () => {

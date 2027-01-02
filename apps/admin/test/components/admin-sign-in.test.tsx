@@ -98,10 +98,22 @@ describe('Admin sign-in with same-origin cookie session', () => {
     render(<AdminSignInPage />);
 
     submit();
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('admin.mfaRequired'));
+    const code = await screen.findByLabelText('admin.totpCode');
     expect(get).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith('/v1/auth/admin-sign-out');
+    expect(post).toHaveBeenCalledOnce();
     expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('auth.password')).toBeNull();
+    const fetchProof = vi.fn().mockResolvedValue(Response.json({ mfaRequired: false }));
+    vi.stubGlobal('fetch', fetchProof);
+    get.mockResolvedValue({
+      response: { status: 200 },
+      data: { role: 'ADMIN', id: '8cfde46e-9022-4220-a9a8-41754069e13a' },
+    });
+    fireEvent.change(code, { target: { value: '001234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'admin.totpVerify' }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/'));
+    expect(get).toHaveBeenCalledExactlyOnceWith('/v1/auth/admin-session');
+    expect(fetchProof).toHaveBeenCalledOnce();
   });
 
   it('handles rejected credentials without privileged navigation', async () => {
