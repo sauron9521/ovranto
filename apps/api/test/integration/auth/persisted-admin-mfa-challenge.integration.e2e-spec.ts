@@ -19,6 +19,7 @@ import type { AdminPermission } from '../../../src/common/rbac/admin-permissions
 import { enableUriVersioning } from '../../../src/common/http/uri-versioning.js';
 import {
   ADMIN_MEMBERSHIP_READER,
+  AdminMembershipMutationService,
   UsersAuthFacade,
   type AdminMembershipReader,
 } from '../../../src/core/accounts/public-api.js';
@@ -28,6 +29,7 @@ import { AdminMfaEnrollmentService } from '../../../src/core/authentication/serv
 import { AuthAccountThrottleService } from '../../../src/core/authentication/services/auth-account-throttle.service.js';
 import { PersistedAdminBrowserStepUpService } from '../../../src/core/authentication/services/persisted-admin-browser-step-up.service.js';
 import { PersistedAdminCookieAuthService } from '../../../src/core/authentication/services/persisted-admin-cookie-auth.service.js';
+import { PersistedAdminMembershipStepUpService } from '../../../src/interfaces/admin/accounts/admin-membership-step-up.service.js';
 import { PersistedAdminMfaChallengeService } from '../../../src/core/authentication/services/persisted-admin-mfa-challenge.service.js';
 import { PersistedAdminSessionAuthorityService } from '../../../src/core/authentication/services/persisted-admin-session-authority.service.js';
 import { PersistedAdminStepUpService } from '../../../src/core/authentication/services/persisted-admin-step-up.service.js';
@@ -911,6 +913,351 @@ describe('Persisted Admin MFA challenge (internal PostgreSQL)', () => {
       vi.useRealTimers();
     }
   }, 20_000);
+
+  function membershipStepUp(operatorIds: string) {
+    return new PersistedAdminMembershipStepUpService(
+      new PersistedAdminBrowserStepUpService(prisma, browser, stepUp),
+      new AdminMembershipMutationService(new ConfigService({ SUPERADMIN_USER_IDS: operatorIds })),
+    );
+  }
+
+  it('admits role mutation only from an exact verified Admin cookie and fresh proof, then denies replay', async () => {
+    const owner = await enrolled();
+    const targetId = await account();
+    const adapter = membershipStepUp(owner.userId);
+    const now = Date.now();
+    const grant = {
+      intent: {
+        targetId: targetId.toUpperCase(),
+        action: 'GRANT',
+        newRole: 'ADMIN',
+        expected: null,
+      },
+      reasonCode: 'POLICY',
+    };
+    const post = (token: string) => ({
+      method: 'POST',
+      headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${token}` },
+    });
+    const claim = () =>
+      prisma.mfaAuthenticator.findUniqueOrThrow({
+        where: { userId: owner.userId },
+        select: { lastUsedStep: true },
+      });
+    const audit = () => prisma.adminMembershipAudit.findMany({ where: { targetId } });
+    const targetSession = async (purpose: string) => {
+      const id = randomUUID();
+      await prisma.session.create({
+        data: {
+          id,
+          userId: targetId,
+          createdAt: new Date(now),
+          lastActiveAt: new Date(now),
+          expiresAt: new Date(now + 3_600_000),
+          metadata: { purpose },
+        },
+      });
+      return id;
+    };
+    const ordinarySession = await targetSession('user');
+    const adminSession = await targetSession('admin');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const signInCode = codeAt(owner.secret);
+      expect(
+        await adapter.execute(post(pending.token), {
+          command: grant,
+          proof: { password, code: signInCode },
+        }),
+      ).toBeNull();
+      const verified = (await service.complete(pending.token, signInCode))!;
+      const prior = await claim();
+      vi.setSystemTime(now + 30_000);
+      const proof = { password, code: codeAt(owner.secret) };
+      const req = post(verified.token);
+      const input = { command: grant, proof };
+      expect(await adapter.execute(req, { ...input, actorId: owner.userId })).toBeNull();
+      expect(
+        await adapter.execute(req, {
+          ...input,
+          command: { ...grant, intent: { ...grant.intent, targetId: owner.userId.toUpperCase() } },
+        }),
+      ).toBeNull();
+      expect(
+        await adapter.execute(
+          { ...req, headers: { ...req.headers, cookie: `__Host-sid=${verified.token}` } },
+          input,
+        ),
+      ).toBeNull();
+      await expect(
+        adapter.execute(
+          { ...req, headers: { ...req.headers, origin: 'https://foreign.example.test' } },
+          input,
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+      expect(
+        await adapter.execute(req, { ...input, proof: { ...proof, password: 'invalid password' } }),
+      ).toBeNull();
+      expect(
+        await adapter.execute(req, {
+          ...input,
+          proof: { ...proof, code: differentTotpCode(owner.secret) },
+        }),
+      ).toBeNull();
+      expect(await claim()).toEqual(prior);
+      expect(await audit()).toEqual([]);
+      expect(await prisma.adminMembership.findUnique({ where: { userId: targetId } })).toBeNull();
+      const result = await adapter.execute(req, input);
+      expect(result).toMatchObject({
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        auditId: expect.any(String),
+      });
+      expect(await audit()).toEqual([
+        expect.objectContaining({
+          id: result?.auditId,
+          actorId: owner.userId,
+          targetId,
+          action: 'GRANT',
+          fromRole: null,
+          fromStatus: null,
+          toRole: 'ADMIN',
+          toStatus: 'ACTIVE',
+          reasonCode: 'POLICY',
+        }),
+      ]);
+      expect(await claim()).not.toEqual(prior);
+      const current = await prisma.adminMembership.findUniqueOrThrow({
+        where: { userId: targetId },
+      });
+      expect(await prisma.session.findUnique({ where: { id: adminSession } })).toBeNull();
+      expect(await prisma.session.findUnique({ where: { id: ordinarySession } })).not.toBeNull();
+      expect(
+        await prisma.session.findUnique({ where: { id: verified.session.id } }),
+      ).not.toBeNull();
+      const revoke = {
+        intent: {
+          targetId,
+          action: 'REVOKE',
+          expectedRole: current.role,
+          expectedEpoch: current.sessionEpoch,
+        },
+        reasonCode: 'SECURITY',
+      };
+      // Same TOTP cannot be used for a different valid mutation either.
+      expect(await adapter.execute(req, { command: revoke, proof })).toBeNull();
+      expect(await audit()).toHaveLength(1);
+      vi.setSystemTime(now + 60_000);
+      expect(
+        await adapter.execute(req, {
+          command: revoke,
+          proof: { password, code: codeAt(owner.secret) },
+        }),
+      ).toMatchObject({ role: 'ADMIN', status: 'REVOKED' });
+      expect(await audit()).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
+  it('rolls back the actual fresh TOTP claim, membership and session deletion on a database audit failure', async () => {
+    const owner = await enrolled();
+    const targetId = await account();
+    const membership = await prisma.adminMembership.create({
+      data: {
+        userId: targetId,
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: grantorId,
+      },
+    });
+    const now = Date.now();
+    const sessionId = randomUUID();
+    await prisma.session.create({
+      data: {
+        id: sessionId,
+        userId: targetId,
+        createdAt: new Date(now),
+        lastActiveAt: new Date(now),
+        expiresAt: new Date(now + 3_600_000),
+        metadata: { purpose: 'admin' },
+      },
+    });
+    const adapter = membershipStepUp(owner.userId);
+    const claim = () =>
+      prisma.mfaAuthenticator.findUniqueOrThrow({
+        where: { userId: owner.userId },
+        select: { lastUsedStep: true },
+      });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+      const prior = await claim();
+      vi.setSystemTime(now + 30_000);
+      const req = {
+        method: 'POST',
+        headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${verified.token}` },
+      };
+      const input = {
+        command: {
+          intent: {
+            targetId,
+            action: 'REVOKE',
+            expectedRole: membership.role,
+            expectedEpoch: membership.sessionEpoch,
+          },
+          reasonCode: 'SECURITY',
+        },
+        proof: { password, code: codeAt(owner.secret) },
+      };
+
+      // Persisted authority alone is insufficient during compatibility.
+      await expect(membershipStepUp(grantorId).execute(req, input)).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(await claim()).toEqual(prior);
+      expect(await prisma.adminMembership.findUnique({ where: { userId: targetId } })).toEqual(
+        membership,
+      );
+      expect(await prisma.adminMembershipAudit.count({ where: { targetId } })).toBe(0);
+
+      // Disposable DB only: exercise a real INSERT failure, not a mock writer.
+      await prisma.$executeRaw`CREATE FUNCTION br47_test_reject_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture role audit rejection'; END; $$`;
+      try {
+        await prisma.$executeRaw`CREATE TRIGGER br47_test_reject_audit BEFORE INSERT ON admin_membership_audit FOR EACH ROW EXECUTE FUNCTION br47_test_reject_audit()`;
+        try {
+          await expect(adapter.execute(req, input)).rejects.toThrow();
+          expect(await claim()).toEqual(prior);
+          expect(await prisma.adminMembership.findUnique({ where: { userId: targetId } })).toEqual(
+            membership,
+          );
+          expect(await prisma.session.findUnique({ where: { id: sessionId } })).not.toBeNull();
+          expect(await prisma.adminMembershipAudit.count({ where: { targetId } })).toBe(0);
+        } finally {
+          await prisma.$executeRaw`DROP TRIGGER br47_test_reject_audit ON admin_membership_audit`;
+        }
+      } finally {
+        await prisma.$executeRaw`DROP FUNCTION br47_test_reject_audit()`;
+      }
+      // The same fresh code can now be used because the failed transaction was rolled back.
+      expect(await adapter.execute(req, input)).toMatchObject({ status: 'REVOKED', role: 'ADMIN' });
+      expect(await claim()).not.toEqual(prior);
+      expect(await prisma.session.findUnique({ where: { id: sessionId } })).toBeNull();
+      expect(await prisma.adminMembershipAudit.count({ where: { targetId } })).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
+  it('denies a verified Admin without persisted role-assignment permission before consuming proof', async () => {
+    const owner = await enrolled('ADMIN');
+    const targetId = await account();
+    const adapter = membershipStepUp(owner.userId);
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(now);
+      const pending = (await service.begin(owner.userId, password))!;
+      const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+      const claim = () =>
+        prisma.mfaAuthenticator.findUniqueOrThrow({
+          where: { userId: owner.userId },
+          select: { lastUsedStep: true },
+        });
+      const prior = await claim();
+      vi.setSystemTime(now + 30_000);
+      expect(
+        await adapter.execute(
+          {
+            method: 'POST',
+            headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${verified.token}` },
+          },
+          {
+            command: {
+              intent: { targetId, action: 'GRANT', newRole: 'SUPER_ADMIN', expected: null },
+              reasonCode: 'POLICY',
+            },
+            proof: { password, code: codeAt(owner.secret) },
+          },
+        ),
+      ).toBeNull();
+      expect(await claim()).toEqual(prior);
+      expect(await prisma.adminMembership.findUnique({ where: { userId: targetId } })).toBeNull();
+      expect(await prisma.adminMembershipAudit.count({ where: { targetId } })).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['membership', 'session'] as const)(
+    'does not run the role writer when %s authority disappears after admission',
+    async (revoked) => {
+      const owner = await enrolled();
+      const targetId = await account();
+      const adapter = membershipStepUp(owner.userId);
+      const passwords = app.get(PasswordHasher);
+      const verify = passwords.verify.bind(passwords);
+      const now = Date.now();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(now);
+        const pending = (await service.begin(owner.userId, password))!;
+        const verified = (await service.complete(pending.token, codeAt(owner.secret)))!;
+        const claim = () =>
+          prisma.mfaAuthenticator.findUniqueOrThrow({
+            where: { userId: owner.userId },
+            select: { lastUsedStep: true },
+          });
+        const prior = await claim();
+        vi.setSystemTime(now + 30_000);
+        const verification = vi
+          .spyOn(passwords, 'verify')
+          .mockImplementationOnce(async (submitted, storedHash) => {
+            const matches = await verify(submitted, storedHash);
+            if (revoked === 'membership') {
+              await prisma.adminMembership.update({
+                where: { userId: owner.userId },
+                data: { role: 'ADMIN' },
+              });
+            } else {
+              await prisma.session.delete({ where: { id: verified.session.id } });
+            }
+            return matches;
+          });
+        try {
+          expect(
+            await adapter.execute(
+              {
+                method: 'POST',
+                headers: { origin: adminOrigin, cookie: `__Host-admin-sid=${verified.token}` },
+              },
+              {
+                command: {
+                  intent: { targetId, action: 'GRANT', newRole: 'ADMIN', expected: null },
+                  reasonCode: 'POLICY',
+                },
+                proof: { password, code: codeAt(owner.secret) },
+              },
+            ),
+          ).toBeNull();
+          expect(verification).toHaveBeenCalledOnce();
+        } finally {
+          verification.mockRestore();
+        }
+        expect(await claim()).toEqual(prior);
+        expect(await prisma.adminMembership.findUnique({ where: { userId: targetId } })).toBeNull();
+        expect(await prisma.adminMembershipAudit.count({ where: { targetId } })).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it.each(['membership', 'session'] as const)(
     'denies cross-account step-up when %s is revoked after browser admission',

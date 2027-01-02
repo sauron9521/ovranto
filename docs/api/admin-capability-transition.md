@@ -1005,3 +1005,38 @@ The migration is safe to review independently as an expand-only change;
 versioned deployment, role mapping, bootstrap demotion/regrant, read surface,
 privacy retention and final Beta GO remain separate decisions. No #294/#295
 or #352 closure is implied.
+
+### R4f — dormant browser step-up membership composition (BR47)
+
+The internal Admin accounts interface composition now validates a strict
+`{ command, proof }` envelope before any asynchronous admission, snapshots
+the whole membership command and canonical target, and supplies only the
+fixed `admin.roles.assign` permission to the existing persisted Admin
+browser cross-account step-up. Identity and exact session come from the
+dedicated verified Admin cookie and trusted POST Origin, not request data.
+Password verification, current membership/session checks, TOTP claim and
+the same actor/target User locks follow the existing step-up path.
+The callback checks the locked target against the parsed command; the
+Accounts-owned narrow adapter reads operator configuration server-side and
+invokes the internal writer in the very same interactive transaction.
+No actor, permission, alternate target, config or transaction is accepted
+from the envelope. The interface composes the narrow Accounts and Authentication
+public-api contracts without adding an Authentication-to-Accounts dependency. There is no catch or retry of writer failures.
+
+The composed success commits the TOTP claim, conditional membership change,
+epoch rotation, target Admin-session deletion and immutable audit together.
+A denied legacy operator or audit INSERT failure rolls back a valid fresh
+TOTP claim as well as the membership and sessions. Invalid proof and missing
+persisted permission deny before mutation. An already-claimed TOTP cannot
+authorize another valid role command, even for the same target. Browser
+admission is not sufficient on its own: actor/session authority is re-read
+under the existing lock order before executing the writer.
+
+This adapter is constructed only in internal tests; it is not registered
+in a production module, HTTP interface or public route and does not change
+OpenAPI, cookies, quotas or persisted schema. PostgreSQL tests exercise the
+existing real browser-cookie/Origin service, password/TOTP, exact command,
+revocation and audit; no HTTP mutation endpoint is exercised or enabled.
+Legacy privilege-path cutover, bootstrap lifecycle, authorized audit reads,
+correlation, retention, actual HTTPS staging acceptance and #352 remain
+separate gates. No issue closure or release approval follows from this slice.
