@@ -1,14 +1,5 @@
-import type { Prisma } from '#prisma/client';
+import { legacyMembershipPermissionFilter } from '#common/rbac/legacy-admin-membership.policy';
 
-/**
- * Compatibility-stage negative fence, NOT persisted permission authority.
- * Preserve absent/pending/active membership behavior; explicit revocation
- * must never fall back to a legacy Admin cookie or credential issuance.
- * Apply only to the Admin realm, never ordinary session/token eligibility.
- */
-export const LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED = {
-  OR: [
-    { adminMembership: { is: null } },
-    { adminMembership: { is: { status: { in: ['PENDING_REVIEW', 'ACTIVE'] } } } },
-  ],
-} satisfies Prisma.UserWhereInput;
+/** Negative-only compatibility admission for the existing Admin console realm. */
+export const LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER =
+  legacyMembershipPermissionFilter('admin.console.read');

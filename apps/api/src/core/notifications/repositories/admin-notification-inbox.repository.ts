@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '#prisma/client';
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
 import { PrismaService } from '#infra/database/index';
 import { isAdminReviewOperator } from '../domain/admin-notification.policy.js';
 import { adminInboxWhere } from './admin-notification.query.js';
@@ -42,7 +43,8 @@ export class AdminNotificationInboxRepository {
       >`SELECT id FROM users WHERE id = ${recipientId} AND role = 'ADMIN' AND status = 'ACTIVE' AND deleted_at IS NULL FOR SHARE`;
       if (
         !users.length ||
-        !isAdminReviewOperator(this.config.get('SUPERADMIN_USER_IDS'), recipientId)
+        !isAdminReviewOperator(this.config.get('SUPERADMIN_USER_IDS'), recipientId) ||
+        !(await legacyMembershipPermitsLockedOwner(tx, recipientId, 'admin.accounts.manage'))
       )
         throw new ForbiddenException('Insufficient administrative permissions');
       const now = new Date();

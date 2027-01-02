@@ -491,6 +491,43 @@ describe('Internal Admin MFA challenge (PostgreSQL)', () => {
     ).toBe(1);
   });
 
+  it('denies legacy MFA console admission when an ACTIVE role loses console permission', async () => {
+    const owner = await enrolled();
+    const grantor = await seed('ATHLETE');
+    const challenge = app.get(AdminMfaChallengeService);
+    const reader = app.get(AdminMfaSessionReader);
+    await prisma.adminMembership.create({
+      data: {
+        userId: owner.userId,
+        status: 'ACTIVE',
+        role: 'ADMIN',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: grantor.userId,
+      },
+    });
+    try {
+      const pending = (await challenge.begin(owner.userId, password))!;
+      const second = (await challenge.begin(owner.userId, password))!;
+      const verified = (await challenge.complete(second.token, { code: codeAt(owner.secret) }))!;
+      expect(await reader.read(verified.session.id)).not.toBeNull();
+      await prisma.adminMembership.update({
+        where: { userId: owner.userId },
+        data: { role: 'MODERATOR' },
+      });
+      const before = await prisma.mfaRecoveryCode.count({ where: { userId: owner.userId } });
+      expect(await challenge.begin(owner.userId, password)).toBeNull();
+      expect(await reader.read(pending.session.id)).toBeNull();
+      expect(await reader.read(verified.session.id)).toBeNull();
+      expect(
+        await challenge.complete(pending.token, { recoveryCode: owner.recoveryCodes[0]! }),
+      ).toBeNull();
+      expect(await prisma.mfaRecoveryCode.count({ where: { userId: owner.userId } })).toBe(before);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: owner.userId } });
+    }
+  });
+
   it('rejects issuance, rotation and stale MFA-cookie admission after explicit membership revocation', async () => {
     const owner = await enrolled();
     const grantor = await seed('ATHLETE');

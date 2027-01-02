@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Prisma, type TrainerApplicationStatus } from '#prisma/client';
 import { publishOutboxEvent } from '#core/notifications/public-api';
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
 import { PrismaService } from '#infra/database/index';
 
 import { trainerApplicationAdminSelect } from '../selects/trainer-application.admin-select.js';
@@ -40,7 +41,10 @@ export class TrainerReviewRepository {
         AND deleted_at IS NULL
       FOR SHARE
     `;
-    return rows.length === 1;
+    return (
+      rows.length === 1 &&
+      (await legacyMembershipPermitsLockedOwner(tx, reviewerId, 'admin.accounts.manage'))
+    );
   }
 
   findPending(reviewerId: string) {

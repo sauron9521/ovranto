@@ -18,7 +18,7 @@ import {
 import type { AppConfigService } from '#common/config/app-config.types';
 import { createMfaEncryptionOptions } from '#common/config/mfa-keyring.config';
 import { PrismaService } from '#infra/database/index';
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
 import { recordMfaSecurityEvent } from './record-mfa-security-event.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
@@ -37,7 +37,7 @@ async function readAdmin(db: Prisma.TransactionClient, principal: AdminPrincipal
     where: {
       id: principal.sessionId,
       userId: principal.userId,
-      user: LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED,
+      user: LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER,
     },
     select: {
       ...authSessionSelect,

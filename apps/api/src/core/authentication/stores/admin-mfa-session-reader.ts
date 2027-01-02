@@ -7,7 +7,7 @@ import {
   isAdminSessionExpired,
 } from '#common/auth/admin-session-lifetime.policy';
 import { PrismaService } from '#infra/database/index';
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { toSessionRecord } from '../mappers/auth-session.mapper.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
 import { ADMIN_MFA_PENDING_TTL_MS } from './admin-mfa-transaction-session.store.js';
@@ -21,7 +21,7 @@ const enrolledAdmin = {
   role: 'ADMIN',
   status: 'ACTIVE',
   deletedAt: null,
-  ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED,
+  ...LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER,
   mfaAuthenticator: { is: { confirmed: true } },
 } as const;
 
