@@ -1,4 +1,4 @@
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AdminMfaSessionReader } from '../stores/admin-mfa-session-reader.js';
@@ -48,7 +48,7 @@ describe('AdminMfaSessionReader', () => {
           role: 'ADMIN',
           status: 'ACTIVE',
           deletedAt: null,
-          ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED,
+          ...LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER,
           mfaAuthenticator: { is: { confirmed: true } },
         },
       },

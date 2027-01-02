@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
 import { mutateAdminMembershipWithinTransaction } from '../../../src/core/accounts/repositories/admin-membership-mutation.js';
 import type { Prisma, AdminMembership } from '#prisma/client';
 import { PrismaModule, PrismaService } from '../../../src/infra/database/index.js';
@@ -287,6 +288,67 @@ describe('Internal audited membership writer (PostgreSQL)', () => {
     expect(await audit(second.userId)).toHaveLength(1);
     expect(await audit(first.userId)).toHaveLength(0);
   });
+
+  it('fences an older serializable snapshot across an absent-to-ACTIVE restrictive grant', async () => {
+    const actor = (await membership(await account())).userId;
+    const target = await account();
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: target } });
+    let pending: Promise<unknown> | undefined;
+    let blocked = false;
+    try {
+      await prisma.$transaction(
+        async (tx) => {
+          const [holder] = await tx.$queryRaw<
+            Array<{ pid: number }>
+          >`SELECT pg_backend_pid() AS pid`;
+          await mutateAdminMembershipWithinTransaction(
+            tx,
+            actor,
+            target,
+            { intent: grant(target), reasonCode: 'POLICY' },
+            actor,
+          );
+          pending = prisma
+            .$transaction(
+              async (reader) => {
+                await reader.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${target} FOR SHARE`;
+                return legacyMembershipPermitsLockedOwner(reader, target, 'admin.accounts.manage');
+              },
+              { isolationLevel: 'Serializable' },
+            )
+            .then(
+              (value) => value,
+              (error) => error,
+            );
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const [state] = await prisma.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS(SELECT 1 FROM pg_stat_activity a
+              WHERE a.datname=current_database() AND ${holder!.pid}=ANY(pg_blocking_pids(a.pid))) AS blocked
+          `;
+            if (state?.blocked) {
+              blocked = true;
+              break;
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 25));
+          }
+        },
+        { timeout: 15_000 },
+      );
+      expect(blocked).toBe(true);
+      expect(await pending).toMatchObject({
+        code: 'P2010',
+        meta: { driverAdapterError: { cause: { originalCode: '40001' } } },
+      });
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: target } })).toEqual(before);
+      const allowed = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${target} FOR SHARE`;
+        return legacyMembershipPermitsLockedOwner(tx, target, 'admin.accounts.manage');
+      });
+      expect(allowed).toBe(false);
+    } finally {
+      await pending;
+    }
+  }, 20_000);
 
   it('denies every bootstrap-target mutation while preserving the immutable receipt', async () => {
     const actor = (await membership(await account())).userId;

@@ -16,9 +16,13 @@ const start = new Date('2026-11-10T12:30:00.000Z');
 function setup() {
   const tx = {
     workout: { groupBy: vi.fn().mockResolvedValue([]), count: vi.fn() },
-    $queryRaw: vi
-      .fn()
-      .mockResolvedValue([{ completed: 0n, last24Hours: 0n, last7Days: 0n, last30Days: 0n }]),
+    $queryRaw: vi.fn((sql: TemplateStringsArray, ..._params: unknown[]) =>
+      Promise.resolve(
+        sql.join('?').includes('"admin_memberships"')
+          ? []
+          : [{ completed: 0n, last24Hours: 0n, last7Days: 0n, last30Days: 0n }],
+      ),
+    ),
   };
   const client = tx as unknown as Prisma.TransactionClient;
   const prisma = {

@@ -31,6 +31,18 @@ The `SUPERADMIN_USER_IDS` allowlist currently grants explicit elevated
 administrative permissions; it does not create a separate automatic
 `SUPERADMIN` role.
 
+### Admin compatibility overlay (BR48–BR49, 2027-01-02)
+
+For the dedicated Admin cookie realm and its existing privileged directory,
+dashboard, Trainer Review and Inbox operations, the legacy matrix below is an
+upper bound. Missing/PENDING_REVIEW membership preserves the legacy decision;
+ACTIVE intersects it with the explicit persisted role permission set; REVOKED
+denies. An active persisted role never confers legacy role or allowlist
+eligibility. The exact permitted role is also rechecked at the protected
+database operations. See [the transition plan](admin-capability-transition.md#r4g2--negative-only-active-membership-permission-intersection-br49).
+Ordinary credential and ordinary global-exercise resource policies are not
+changed by this slice and require separate context-specific cutover review.
+
 ## Endpoint x capability x ownership
 
 | Method / route group              | Permission / object predicate              | Enforcement                      |

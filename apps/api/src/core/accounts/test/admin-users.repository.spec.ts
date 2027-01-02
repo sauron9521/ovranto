@@ -10,7 +10,9 @@ const operatorId = 'operator-1';
 describe('UsersRepository privileged directory reads', () => {
   it('whitelists fields, excludes deleted rows, bounds result size and stabilizes page order', async () => {
     const tx = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: operatorId }]),
+      $queryRaw: vi.fn((sql: TemplateStringsArray) =>
+        Promise.resolve(sql.join('?').includes('"admin_memberships"') ? [] : [{ id: operatorId }]),
+      ),
       user: { findMany: vi.fn(), count: vi.fn() },
     };
     const prisma = {
@@ -60,7 +62,7 @@ describe('UsersRepository privileged directory reads', () => {
     });
     expect(tx.user.count).toHaveBeenCalledExactlyOnceWith({ where });
     expect(prisma.$transaction).toHaveBeenCalledOnce();
-    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     const sql = tx.$queryRaw.mock.calls[0]![0].join('?');
     expect(sql).toContain('FOR SHARE');
     expect(sql).toContain('"deleted_at" IS NULL');
@@ -113,7 +115,9 @@ describe('UsersRepository privileged directory reads', () => {
       status: 'SUSPENDED',
     };
     const tx = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: operatorId }]),
+      $queryRaw: vi.fn((sql: TemplateStringsArray) =>
+        Promise.resolve(sql.join('?').includes('"admin_memberships"') ? [] : [{ id: operatorId }]),
+      ),
       user: { findUnique: vi.fn().mockResolvedValue(account) },
     };
     const prisma = {
@@ -158,7 +162,9 @@ describe('UsersRepository bounded registration metrics', () => {
 
   function setup() {
     const tx = {
-      $queryRaw: vi.fn().mockResolvedValue([{ id: operatorId }]),
+      $queryRaw: vi.fn((sql: TemplateStringsArray) =>
+        Promise.resolve(sql.join('?').includes('"admin_memberships"') ? [] : [{ id: operatorId }]),
+      ),
       user: { groupBy: vi.fn().mockResolvedValue([]) },
     };
     const prisma = {

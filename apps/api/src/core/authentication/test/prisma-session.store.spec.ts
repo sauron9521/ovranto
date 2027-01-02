@@ -3,7 +3,7 @@ import type { AuthenticationStorage, MfaState } from '@nestjs/authentication';
 import { PrismaSessionStore } from '../stores/prisma-session.store.js';
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { authSessionSelect } from '../selects/auth-session.select.js';
 
 describe('PrismaSessionStore', () => {
@@ -128,7 +128,7 @@ describe('PrismaSessionStore', () => {
         user: {
           deletedAt: null,
           status: 'ACTIVE',
-          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED],
+          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER],
         },
       },
       select: authSessionSelect,
@@ -143,7 +143,7 @@ describe('PrismaSessionStore', () => {
       store.createSession({ ...session, metadata: { purpose: 'admin' } }),
     ).rejects.toThrow('Invalid credentials');
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id: session.userId, ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED },
+      where: { id: session.userId, ...LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER },
       select: { id: true },
     });
     expect(prisma.session.create).not.toHaveBeenCalled();

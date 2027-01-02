@@ -709,6 +709,7 @@ describe.each([
         where: { userId: operatorId },
         data: {
           status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
           origin: 'EXPLICIT_ASSIGNMENT',
           grantedAt: new Date(),
           grantedById: grantor.id,
@@ -747,6 +748,100 @@ describe.each([
       await loginOperator('/auth/login');
     } finally {
       await prisma.adminMembership.deleteMany({ where: { userId: operatorId } });
+    }
+  });
+
+  it('intersects active persisted permissions with existing legacy routes without granting new rights', async () => {
+    const grantor = await prisma.user.findUniqueOrThrow({
+      where: { email: `admin-list-athlete-${suffix}@example.test` },
+    });
+    const plain = await prisma.user.findUniqueOrThrow({
+      where: { email: `admin-list-plain-admin-${suffix}@example.test` },
+    });
+    const paths = [
+      '/admin/users',
+      `/admin/users/${grantor.id}`,
+      '/admin/dashboard/metrics',
+      '/admin/trainer-applications',
+      '/admin/notifications',
+      '/admin/notifications/unread-count',
+    ].flatMap((path) => [path, '/v1' + path]);
+    const operator = await loginOperator('/auth/admin-login');
+    const ordinary = await loginOperator('/auth/login');
+    await prisma.adminMembership.createMany({
+      data: [
+        {
+          userId: operatorId,
+          status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: grantor.id,
+        },
+        {
+          userId: plain.id,
+          status: 'ACTIVE',
+          role: 'SUPER_ADMIN',
+          origin: 'EXPLICIT_ASSIGNMENT',
+          grantedAt: new Date(),
+          grantedById: grantor.id,
+        },
+      ],
+    });
+    try {
+      for (const path of paths) {
+        await request(app.getHttpServer()).get(path).set('Cookie', operator.cookie).expect(200);
+        await request(app.getHttpServer())
+          .get(path)
+          .set('Cookie', cookies['plain-admin']!)
+          .expect(403);
+      }
+      // Leave the old cookie physically present, independent of writer cleanup.
+      await prisma.adminMembership.update({
+        where: { userId: operatorId },
+        data: { role: 'ADMIN' },
+      });
+      await request(app.getHttpServer())
+        .get('/auth/admin-session')
+        .set('Cookie', operator.cookie)
+        .expect(200);
+      await loginOperator('/auth/admin-login');
+      for (const path of paths) {
+        const denied = await request(app.getHttpServer())
+          .get(path)
+          .set('Cookie', operator.cookie)
+          .expect(403);
+        expect(denied.body).not.toHaveProperty('data');
+        expect(denied.body).not.toHaveProperty('count');
+        expect(denied.headers['cache-control']).toContain('no-store');
+      }
+      for (const path of ['/admin/notifications/read-all', '/v1/admin/notifications/read-all']) {
+        await request(app.getHttpServer()).post(path).set('Cookie', operator.cookie).expect(403);
+      }
+      await prisma.adminMembership.update({
+        where: { userId: operatorId },
+        data: { role: 'MODERATOR' },
+      });
+      const rejected = await request(app.getHttpServer())
+        .post('/auth/admin-login')
+        .send({
+          email: (await prisma.user.findUniqueOrThrow({ where: { id: operatorId } })).email,
+          password,
+        })
+        .expect(401);
+      expect(rejected.headers['set-cookie']).toBeUndefined();
+      await request(app.getHttpServer())
+        .get('/auth/admin-session')
+        .set('Cookie', operator.cookie)
+        .expect(401);
+      await request(app.getHttpServer())
+        .get('/users/me')
+        .set('Cookie', ordinary.cookie)
+        .expect(200);
+    } finally {
+      await prisma.adminMembership.deleteMany({
+        where: { userId: { in: [operatorId, plain.id] } },
+      });
     }
   });
 

@@ -13,6 +13,8 @@ import type {
 import { Prisma, type Role } from '#prisma/client';
 import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { PrismaService } from '#infra/database/index';
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
+import type { AdminPermission } from '#common/rbac/admin-permissions';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
 
 import {
@@ -36,7 +38,11 @@ export class UsersRepository {
    * suspension, deletion and role updates must serialize before or after it.
    * This read-only path never locks a target account.
    */
-  private async assertCurrentAdminReadOperator(tx: Prisma.TransactionClient, operatorId: string) {
+  private async assertCurrentAdminReadOperator(
+    tx: Prisma.TransactionClient,
+    operatorId: string,
+    permission: AdminPermission,
+  ) {
     const operators = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT "id"
       FROM "users"
@@ -46,7 +52,10 @@ export class UsersRepository {
         AND "role" = 'ADMIN'
       FOR SHARE
     `;
-    if (operators.length !== 1) {
+    if (
+      operators.length !== 1 ||
+      !(await legacyMembershipPermitsLockedOwner(tx, operatorId, permission))
+    ) {
       throw new ForbiddenException('Insufficient administrative permissions');
     }
   }
@@ -69,7 +78,7 @@ export class UsersRepository {
     };
     const skip = (query.page - 1) * query.limit;
     return this.prisma.$transaction(async (tx) => {
-      await this.assertCurrentAdminReadOperator(tx, operatorId);
+      await this.assertCurrentAdminReadOperator(tx, operatorId, 'admin.accounts.read');
       const data = await tx.user.findMany({
         where,
         skip,
@@ -94,7 +103,7 @@ export class UsersRepository {
   /** Explicitly allowlisted operator details; never select credentials or profile data. */
   async findForAdminDetails(id: string, operatorId: string) {
     return this.prisma.$transaction(async (tx) => {
-      await this.assertCurrentAdminReadOperator(tx, operatorId);
+      await this.assertCurrentAdminReadOperator(tx, operatorId, 'admin.accounts.read');
       return tx.user.findUnique({
         where: { id, deletedAt: null },
         select: adminUserDetailSelect,
@@ -115,7 +124,7 @@ export class UsersRepository {
     }
     return this.prisma.$transaction(
       async (tx) => {
-        await this.assertCurrentAdminReadOperator(tx, operatorId);
+        await this.assertCurrentAdminReadOperator(tx, operatorId, 'admin.metrics.read');
         const groups = await tx.user.groupBy({
           by: ['status'],
           where: { deletedAt: null, createdAt: { gte: start, lt: end } },

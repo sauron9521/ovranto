@@ -1060,3 +1060,40 @@ not enforce this rule, and already-admitted requests are not universally
 transactionally fenced. ACTIVE-role permission intersections, bootstrap
 lifecycle, mixed-version rollout acceptance and real staging evidence
 remain separate. No schema, HTTP contract or deployment change is included.
+
+### R4g.2 — negative-only ACTIVE membership permission intersection (BR49)
+
+The owner approved a compatibility-stage intersection, not persisted-only
+authority. Legacy role, operator allowlist, cookie realm and assurance remain
+mandatory. Missing inventory and PENDING_REVIEW preserve the current legacy
+decision. REVOKED denies, and ACTIVE authorizes only the intersection of legacy
+permissions and the explicit persisted permission registry. No role can gain
+a permission solely from membership; ACTIVE MODERATOR has no console access,
+ACTIVE ADMIN retains console-only, and ACTIVE SUPER_ADMIN still requires the
+legacy operator allowlist for privileged business operations.
+
+The password/MFA Admin session read/issue/challenge and proof paths use the
+same console predicate. Directory list/details, registration and workout
+metrics, trainer review queue/decisions and Admin Inbox reads/mark-read
+enforce the required permission again inside their existing transactions,
+after the current eligible User lock and before domain data access. The
+membership query locks the exact row regardless of status; a revoked row
+cannot look like missing inventory. Ordinary credential paths remain unchanged.
+
+The first audited grant also writes an unchanged User value under its already
+held owner lock, solely to advance PostgreSQL's row version. This prevents a
+waiting Serializable/RepeatableRead transaction with an older snapshot from
+treating a newly granted restrictive role as absent. The transaction retains
+the original User values, session invalidation scope and mandatory audit;
+no schema or ordinary credential update is added. Existing-row transitions
+serialize on the membership row. This guarantee assumes membership lifecycle
+writes use the approved writer/lock protocol; offline inventory/bootstrap or
+old binaries are not an authorized concurrent cutover.
+
+HTTP validation, 401/403 meanings, caller/target bindings and existing origin,
+throttle and MFA policies are unchanged except for the additional denials.
+The legacy Admin notification delivery worker is not migrated in this slice
+(no new read or write access is granted by queued inbox rows). Persisted
+session provider activation, release compatibility, bootstrap lifecycle,
+audit reads/retention and real staging acceptance remain separate. No #352
+closure or beta approval follows.

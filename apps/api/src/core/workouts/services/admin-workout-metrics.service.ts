@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nest
 import { ConfigService } from '@nestjs/config';
 
 import { Prisma } from '#prisma/client';
+import { legacyMembershipPermitsLockedOwner } from '#common/rbac/legacy-admin-membership.policy';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
 import {
@@ -39,7 +40,11 @@ export class AdminWorkoutMetricsService {
               throw new ForbiddenException('Insufficient administrative permissions');
             throw error;
           });
-        if (!current.admin) throw new ForbiddenException('Insufficient administrative permissions');
+        if (
+          !current.admin ||
+          !(await legacyMembershipPermitsLockedOwner(tx, operatorId, 'admin.metrics.read'))
+        )
+          throw new ForbiddenException('Insufficient administrative permissions');
         return this.repository.readAdminWorkoutMetrics(tx, asOf);
       },
       {

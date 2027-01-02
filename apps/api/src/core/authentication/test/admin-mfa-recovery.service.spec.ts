@@ -1,4 +1,4 @@
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { createHash } from 'node:crypto';
 
 import { InMemoryMfaStore, MfaService } from '@nestjs/authentication';
@@ -175,7 +175,7 @@ describe('AdminMfaRecoveryService', () => {
           role: 'ADMIN',
           status: 'ACTIVE',
           deletedAt: null,
-          ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED,
+          ...LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER,
           mfaAuthenticator: { is: { confirmed: true, pendingSecret: null } },
         },
       },

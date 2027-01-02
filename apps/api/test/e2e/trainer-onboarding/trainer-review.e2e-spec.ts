@@ -118,6 +118,45 @@ describe.each([
     }
   }, 20_000);
 
+  it('denies stale legacy review decisions for ACTIVE console-only membership before effects', async () => {
+    const application = await prisma.trainerApplication.findUniqueOrThrow({
+      where: { id: pendingId },
+    });
+    const events = await prisma.outboxEvent.count({ where: { actorUserId: operatorId } });
+    await prisma.adminMembership.create({
+      data: {
+        userId: operatorId,
+        status: 'ACTIVE',
+        role: 'ADMIN',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: application.userId,
+      },
+    });
+    try {
+      await request(app.getHttpServer())
+        .get('/admin/trainer-applications')
+        .set('Cookie', asUser('operator'))
+        .expect(403);
+      for (const action of ['approve', 'reject', 'revoke']) {
+        await request(app.getHttpServer())
+          .post('/v1' + url(pendingId, action))
+          .set('Cookie', asUser('operator'))
+          .send({ reason: 'Synthetic denied review fixture' })
+          .expect(403);
+      }
+      expect(
+        await prisma.trainerApplication.findUniqueOrThrow({ where: { id: pendingId } }),
+      ).toEqual(application);
+      expect(
+        await prisma.trainerProfile.findUnique({ where: { userId: application.userId } }),
+      ).toBeNull();
+      expect(await prisma.outboxEvent.count({ where: { actorUserId: operatorId } })).toBe(events);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: operatorId } });
+    }
+  });
+
   it('denies anonymous, regular admins and applicants from the review queue and decisions', async () => {
     const http = request(app.getHttpServer());
     const reason = { reason: 'Verified qualifications' };

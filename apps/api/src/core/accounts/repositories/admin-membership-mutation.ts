@@ -14,7 +14,10 @@ export const adminMembershipMutationCommandSchema = z.strictObject({
 });
 
 type MutationTransaction = AdminMembershipTransaction &
-  Pick<Prisma.TransactionClient, 'adminMembership' | 'adminMembershipAudit' | 'session'>;
+  Pick<
+    Prisma.TransactionClient,
+    'adminMembership' | 'adminMembershipAudit' | 'session' | '$executeRaw'
+  >;
 
 /**
  * Dormant internal primitive; do not expose until persisted Admin authority
@@ -46,6 +49,15 @@ export async function mutateAdminMembershipWithinTransaction(
   const role = intent.action === 'REVOKE' ? intent.expectedRole : intent.newRole;
   const status = intent.action === 'REVOKE' ? 'REVOKED' : 'ACTIVE';
   if (intent.action === 'GRANT' && before === null) {
+    // An absent row has no membership version to lock. Write an unchanged
+    // User value under the existing owner lock, so a waiter with an older
+    // Serializable/RepeatableRead snapshot cannot fall back to absent inventory
+    // after this first grant commits. No ordinary credential value changes.
+    const fenced = await tx.$executeRaw`
+      UPDATE "users" SET "auth_invalidated_at" = "auth_invalidated_at"
+      WHERE "id" = ${targetId}
+    `;
+    if (fenced !== 1) throw new ConflictException('Membership changed; refresh before retrying');
     await tx.adminMembership.create({
       data: {
         userId: targetId,

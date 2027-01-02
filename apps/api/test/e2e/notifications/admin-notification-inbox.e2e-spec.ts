@@ -180,6 +180,30 @@ describe.each([
     };
     expect((await get().expect(200)).body).toEqual({ data: [projection], nextCursor: null });
     expect((await get('operator', path + '/unread-count').expect(200)).body).toEqual({ count: 1 });
+    // An ACTIVE console-only membership cannot use the legacy allowlist to read
+    // or mark the existing notification, including the bulk mutation.
+    await prisma.adminMembership.create({
+      data: {
+        userId: operatorId,
+        status: 'ACTIVE',
+        role: 'ADMIN',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: secondOperator,
+      },
+    });
+    try {
+      for (const uri of [path, v1Path]) {
+        await get('operator', uri).expect(403);
+        await get('operator', uri + '/unread-count').expect(403);
+        await get('operator', uri + '/' + own.id).expect(403);
+        await mark(own.id, 'operator', uri).expect(403);
+        await markAll('operator', uri).expect(403);
+      }
+      expect(await prisma.notification.findUniqueOrThrow({ where: { id: own.id } })).toEqual(own);
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: operatorId } });
+    }
     await get('operator', path + '/' + other.id).expect(404);
     await get('second', path + '/' + own.id).expect(404);
     for (const [route, payload] of [

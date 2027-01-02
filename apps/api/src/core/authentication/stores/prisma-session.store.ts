@@ -14,7 +14,7 @@ import {
 import { PrismaService } from '#infra/database/index';
 import { PASSWORD_ONLY_OWNER_FILTER } from '#common/auth/password-only-owner.filter';
 import { ADMIN_SESSION_PURPOSE } from '#common/auth/admin-session-purpose.guard';
-import { LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED } from '../policies/legacy-admin-membership.filter.js';
+import { LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER } from '../policies/legacy-admin-membership.filter.js';
 import { PERSISTED_ADMIN_MFA_FLOW } from '../policies/persisted-admin-session.policy.js';
 import {
   assertPasswordOnlyCredentialOwner,
@@ -55,7 +55,7 @@ export class PrismaSessionStore implements SessionStore {
         user: {
           deletedAt: null,
           status: 'ACTIVE',
-          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED],
+          AND: [PASSWORD_ONLY_OWNER_FILTER, LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER],
         },
       },
       select: authSessionSelect,
@@ -85,7 +85,7 @@ export class PrismaSessionStore implements SessionStore {
         // The same User-first lock is used by membership lifecycle writers.
         // A denial cannot mint a legacy cookie after a concurrent revocation.
         const eligible = await tx.user.findUnique({
-          where: { id: record.userId, ...LEGACY_ADMIN_MEMBERSHIP_NOT_REVOKED },
+          where: { id: record.userId, ...LEGACY_ADMIN_CONSOLE_MEMBERSHIP_FILTER },
           select: { id: true },
         });
         if (!eligible) throw new UnauthorizedException('Invalid credentials');
