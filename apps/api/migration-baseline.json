@@ -30,6 +30,7 @@
   },
   "schema_files": [
     "admin-account-audit.prisma",
+    "admin-membership-audit.prisma",
     "admin-membership.prisma",
     "auth-token.prisma",
     "body-measurements.prisma",

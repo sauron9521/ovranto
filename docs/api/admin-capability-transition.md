@@ -945,3 +945,63 @@ epoch, revoke scoped Admin sessions and append durable role-change audit
 atomically. Audit taxonomy/schema, bootstrap-origin lifecycle, grant/regrant,
 retention and deployment require separate review. No role or session data is
 changed by this slice, and #294/#295 remain open.
+
+### R4f — additive membership audit and dormant transaction writer (BR46)
+
+Owner approved a forward-only additive role-audit schema and internal writer;
+no release, production/staging mutation, public contract or permission cutover
+is authorized. The migration creates only `admin_membership_audit`, two audit
+enums, two scoped indexes and immutable-row/no-truncate triggers; it neither
+rewrites applied migrations nor alters existing membership/session rows.
+There is no fabricated backfill of legacy grants. The old binary can ignore the
+new table; writer activation remains prohibited until old privilege paths are
+fenced and mixed-revision rollback is reviewed.
+
+| Intent      | Locked target precondition                            | Committed transition                                        |
+| ----------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| GRANT       | Active User; expected absence                         | New ACTIVE explicit grant with current grantor/time         |
+| GRANT       | Active User; exact PENDING_REVIEW or REVOKED snapshot | ACTIVE explicit grant; reset revoked fields                 |
+| CHANGE_ROLE | Active User; exact ACTIVE role/epoch; different role  | ACTIVE explicit grant of new role with current grantor/time |
+| REVOKE      | Non-deleted User; exact ACTIVE role/epoch             | REVOKED with same role and current revoker/time             |
+
+All require a distinct eligible persisted Super Admin who is also a configured
+legacy operator, stable User-first locks and an exact trusted step-up target.
+A conditional update binds target, role, status, epoch and origin; the absent
+row case uses the locked User/FK fence and unique membership key. Bootstrap
+memberships (active or revoked) are excluded from every target mutation:
+the original receipt and lifecycle constraint are unchanged. No User legacy
+role, allowlist, TrainerProfile or ordinary capability is changed. Revoking
+the membership is not proof that a legacy Admin cannot sign in again before
+the authority cutover.
+
+Within the caller's same interactive transaction, update/insert rotates the
+membership session epoch through the existing trigger, deletes **all
+Admin-purpose** sessions of the target (legacy, persisted and pending MFA),
+then appends the mandatory audit event. Ordinary sessions and mobile refresh
+tokens are untouched. A failed audit aborts membership and session changes;
+errors must escape the transaction. The internal writer is not a proof
+verifier, is not wired to a live provider or controller and must not be called
+outside exact actor/target-bound Admin browser step-up.
+
+The fixed audit record has event UUID, actor/target UUIDs (no User FKs),
+action, previous/new membership role and status, classified reason and
+database occurrence time. Nullable prior values are allowed only for initial
+grant; PostgreSQL checks direction and distinct actors. Row updates, deletes
+and TRUNCATE are rejected by triggers, not by a claim of privileged-owner
+tamper resistance. No free text, credential, session ID, membership epoch,
+IP, payload or personal profile data is persisted. The UUIDs are restricted
+security data: the ordinary subject-export rehearsal marks this model as
+pending protected inventory, not a disclosure exemption. Request correlation,
+authorized read/filter/pagination, retention/legal decisions, least-privilege
+DB grants, protected archives/integrity and restore evidence remain #295.
+
+Acceptance before enabling this writer: exact real PostgreSQL evidence for
+grant/regrant, epoch/replay, concurrent absent-row grants and last-Super-Admin
+transitions, scoped credential revocation, bootstrap denial, rollback on
+audit failure and database constraints; separately test exact browser
+step-up binding, failure/replay/CSRF, old binary compatibility, all legacy
+authorization paths, actual staged signed candidate, backups and restore.
+The migration is safe to review independently as an expand-only change;
+versioned deployment, role mapping, bootstrap demotion/regrant, read surface,
+privacy retention and final Beta GO remain separate decisions. No #294/#295
+or #352 closure is implied.

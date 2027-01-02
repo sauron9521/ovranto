@@ -36,8 +36,10 @@ revoked additive TrainerProfile. Its own onboarding and library metadata may
 be rehearsed without using the facet as a grant to someone else's records.
 The existing identity/role fence remains unchanged (legacy TRAINER and ADMIN
 roles are not eligible); trainer-side relationship/roster and assigned athlete
-records are never collected from trainer access. The 48-model inventory now
-has 19 limited projections; it is not a completeness measure.
+records are never collected from trainer access. The 49-model inventory now
+has 19 limited projections; it is not a completeness measure. The new administrative
+membership audit is classified as pending protected inventory, not projected
+into ordinary subject exports; access, retention and disclosure need review.
 
 | Source models                                              | Included limited data                                                                                          | Omitted pending separate review                                                                                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
