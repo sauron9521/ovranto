@@ -34,6 +34,9 @@ export const signInSchema = z.strictObject({
   password: signInPasswordSchema,
 });
 
+/** Internal cross-account target; UUIDs are canonicalized before lock ordering. */
+export const adminStepUpTargetSchema = z.uuid().transform((id) => id.toLowerCase());
+
 export const adminStepUpProofSchema = z.strictObject({
   password: signInPasswordSchema,
   code: z

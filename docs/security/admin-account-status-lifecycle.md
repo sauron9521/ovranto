@@ -1,6 +1,6 @@
 # Admin account suspension — gated rollout plan (#293)
 
-**Status: internal policy, persisted state, auth gates, atomic credential revocation and transactional account-status audit implemented.** No suspend/reactivate HTTP endpoint or write UI is enabled. Operational audit hardening, step-up and staging security gates remain outstanding.
+**Status: internal policy, persisted state, auth gates, atomic credential revocation and transactional account-status audit implemented.** No suspend/reactivate HTTP endpoint or write UI is enabled. Internal cross-account browser step-up composition is implemented; operational audit hardening, production command authorization and staging security gates remain outstanding.
 
 ## Current system and threat model
 
@@ -86,7 +86,7 @@ server-side mutation service. **Neither executes or exposes a mutation.**
 - CI verifies unit/type/lint/architecture gates and real PostgreSQL tests.
   The internal transaction now revokes credentials permanently and advances
   the JWT fence, **but no state-changing route or enabled Admin UI action exists yet**.
-  Required next: operational audit hardening, step-up, authorized HTTP contracts and staging browser security validation before enabling public administrative writes.
+  Internal browser cross-account password/TOTP admission and atomic command composition have PostgreSQL regression coverage. Required next: operational audit hardening, persisted target staff-role/last-superadmin policy, production command authorization, authorized HTTP contracts and staging browser security validation before enabling public administrative writes.
 
 This PR **does not close #293**. Each remaining gate is a separate, small,
 reviewed PR. The repository owner merges manually after CI is green.
