@@ -6,7 +6,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { Prisma, type AccountStatus, type Role } from '#prisma/client';
+import {
+  Prisma,
+  type AccountStatus,
+  type AdminMembershipStatus,
+  type AdminStaffRole,
+  type Role,
+} from '#prisma/client';
 import { hasPrismaErrorCode } from '#infra/database/prisma-errors';
 import { hasAdminPermission } from '#common/rbac/admin-permissions';
 import { parseOperatorSuperAdminIds } from '#common/rbac/operator-superadmin-allowlist';
@@ -14,6 +20,7 @@ import { PrismaService } from '#infra/database/index';
 
 import { adminAccountStatusCommandSchema } from '../dto/admin-account-status.dto.js';
 import {
+  assertLockedAccountStatusOperator,
   decideLockedAccountStatusTransition,
   type AccountStatusAction,
 } from '../policies/admin-account-status.policy.js';
@@ -80,7 +87,8 @@ export class AdminAccountStatusService {
    * Internal-only entry point for a future cross-account step-up command.
    * The caller must have resolved the trusted actor, acquired both user
    * locks in stable order, and verified membership, session and fresh proof
-   * in this same transaction. This method does not verify MFA or membership.
+   * in this same transaction. This method rechecks persisted membership
+   * and legacy authority but does not verify MFA or the session itself.
    * Keep the legacy operator restrictions until the policy migration is reviewed.
    * Do not catch command failures inside the enclosing transaction.
    */
@@ -149,12 +157,24 @@ export class AdminAccountStatusService {
     if (!actor || actor.deletedAt || actor.status !== 'ACTIVE' || actor.role !== 'ADMIN') {
       throw new ForbiddenException('Invalid operator');
     }
+    // Validate the persisted actor before disclosing even target existence.
+    const actorStaffRole = await this.readLockedStaffRole(tx, actorId);
+    const principal = { id: actor.id, role: actor.role, staffRole: actorStaffRole };
+    assertLockedAccountStatusOperator(principal, operators);
+
     const target = locked.get(targetId);
     if (!target || target.deletedAt) throw new NotFoundException('Account not found');
+    const targetStaffRole =
+      actorId === targetId ? actorStaffRole : await this.readLockedStaffRole(tx, targetId);
 
     const decision = decideLockedAccountStatusTransition({
-      actor: { id: actor.id, role: actor.role },
-      target: { id: target.id, role: target.role, status: target.status },
+      actor: principal,
+      target: {
+        id: target.id,
+        role: target.role,
+        status: target.status,
+        staffRole: targetStaffRole,
+      },
       action,
       expectedStatus,
       operatorIds: operators,
@@ -197,5 +217,25 @@ export class AdminAccountStatusService {
       },
     });
     return { kind: 'changed', status: decision.to };
+  }
+
+  /** Both participant User rows must already be locked FOR UPDATE.
+   * Lock a membership regardless of state so a pending/revoked row cannot
+   * become an active grant after the check; the User lock also fences a
+   * concurrent FK-backed membership insert. Never confuse contention with
+   * missing membership: NOWAIT errors propagate and roll back the command.
+   */
+  private async readLockedStaffRole(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<AdminStaffRole | null> {
+    const rows = await tx.$queryRaw<Array<{ role: AdminStaffRole; status: AdminMembershipStatus }>>`
+      SELECT "role", "status"
+      FROM "admin_memberships"
+      WHERE "user_id" = ${userId}
+      FOR SHARE NOWAIT
+    `;
+    const membership = rows[0];
+    return rows.length === 1 && membership?.status === 'ACTIVE' ? membership.role : null;
   }
 }

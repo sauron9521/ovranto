@@ -6,12 +6,32 @@ HTTP routes, UI actions, or externally usable mutation permissions. The subseque
 ## Transactional rules
 
 The AdminAccountStatusService locks the persisted operator and target account
-rows in stable UUID order, rechecks the current ADMIN role and trusted
-allowlist, and invokes the existing transition policy with the locked target
-snapshot. A missing/deleted target is 404; an unauthorized operator is
-rejected before target lookup; stale transitions conflict; idempotent retries
+rows in stable UUID order and requires the intersection of the trusted
+legacy allowlist/current ADMIN role and current ACTIVE persisted
+`admin.accounts.manage` membership. Neither source suffices alone, including
+for no-op commands. After both User locks, it locks the actor membership
+before returning any target-existence outcome and reads the target membership
+before applying the transition policy. A missing/deleted target is 404 only after operator authorization;
+stale transitions conflict; idempotent retries
 require the same authorization. No application role or client status is
 trusted without a fresh database read.
+
+The status command itself refuses SUSPEND of **every** configured operator
+and every ACTIVE persisted SUPER_ADMIN (even outside the allowlist, even
+with a non-ADMIN legacy role, including no-op retries). This deliberately
+stronger guard avoids a racy last-admin count. Ordinary reactivation retains
+the same authorization and credential-revocation fence; it does not grant
+or edit membership. Pending or revoked memberships do not confer privileges.
+
+Existing membership rows are locked with FOR SHARE NOWAIT regardless of
+lifecycle state. This prevents changes to a pending/revoked row from
+invalidating the decision; a newly inserted FK-backed membership must
+serialize with the held parent User FOR UPDATE lock. Contention is an error,
+not an absent membership, and rolls back the complete command. Future
+membership writers must acquire the participant User locks first and
+recheck eligibility under those locks; this status-command fence is not
+a global last-Super-Admin invariant for future grant/revoke, role changes,
+soft deletion, direct maintenance or recovery.
 
 Both SUSPEND and REACTIVATE update the persisted status and authentication
 revocation fence, delete all cookie sessions, mark refresh families revoked,
@@ -67,16 +87,20 @@ of previously held locks: callers must already have acquired both user
 locks before membership/session/factor locks. The caller must propagate
 failures out of the enclosing transaction to roll back all writes.
 
-No HTTP route uses this method. It does not verify MFA or persisted membership
-authority itself. The PostgreSQL integration now composes the internal
+No HTTP route uses this method. It does not verify MFA or the session itself; it rechecks current persisted
+manage authority and legacy restrictions inside the transaction. The PostgreSQL integration now composes the internal
 browser cross-account step-up with this method: real password/TOTP proof,
 both participant locks, suspension and reactivation, atomic credential
 revocation/audit/claim rollback, replay denial and membership/session
 revocation between admission and execution. The test callback is not a
-production provider. The legacy operator allowlist is still enforced;
-target persisted staff-membership/last-superadmin policy, command adapter
-validation, security review, and HTTPS staging acceptance remain required
-before any mutation is exposed.
+production provider. The legacy operator allowlist is still enforced alongside current
+persisted manage authority. Real PostgreSQL tests enforce the stronger
+status-command Super Admin guard, deny missing/pending/revoked or lower
+actor grants even on no-op, and fail closed against concurrent target
+promotion and operator revocation. The broader last-Super-Admin invariant
+for future membership mutations (#294), command adapter validation,
+security review, and HTTPS staging acceptance remain required before
+any mutation is exposed.
 
 ## Stateless JWT fence
 

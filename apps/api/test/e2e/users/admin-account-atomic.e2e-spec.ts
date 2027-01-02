@@ -18,6 +18,7 @@ import { PrismaMfaStore } from '../../../src/core/authentication/stores/prisma-m
 import { PrismaSessionStore } from '../../../src/core/authentication/stores/prisma-session.store.js';
 import { PrismaTokenStore } from '../../../src/core/authentication/stores/prisma-token.store.js';
 import { AdminAccountStatusService } from '../../../src/core/accounts/services/admin-account-status.service.js';
+import type { AdminStaffRole } from '#prisma/client';
 import { useTestDatabase } from '../../utility/test-db-helper.js';
 
 describe('internal atomic account status + revocation (real PostgreSQL)', () => {
@@ -41,6 +42,27 @@ describe('internal atomic account status + revocation (real PostgreSQL)', () => 
     });
     ownedIds.push(id);
     return { id, email };
+  }
+
+  function transactionGate() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  async function grantFixtureMembership(userId: string, role: AdminStaffRole = 'SUPER_ADMIN') {
+    return prisma.adminMembership.create({
+      data: {
+        userId,
+        role,
+        status: 'ACTIVE',
+        origin: 'EXPLICIT_ASSIGNMENT',
+        grantedAt: new Date(),
+        grantedById: plainAdminId,
+      },
+    });
   }
 
   async function assertDeniedAfterRevocation(
@@ -88,11 +110,14 @@ describe('internal atomic account status + revocation (real PostgreSQL)', () => 
     await seed('ADMIN', operatorId);
     await seed('ADMIN', backupOperatorId);
     await seed('ADMIN', plainAdminId);
+    await grantFixtureMembership(operatorId);
+    await grantFixtureMembership(backupOperatorId);
   }, 35_000);
 
   afterAll(async () => {
     try {
       if (prisma && ownedIds.length) {
+        await prisma.adminMembership.deleteMany({ where: { userId: { in: ownedIds } } });
         await prisma.user.deleteMany({ where: { id: { in: ownedIds } } });
       }
     } finally {
@@ -322,6 +347,210 @@ describe('internal atomic account status + revocation (real PostgreSQL)', () => 
     expect(user.authInvalidatedAt).toBeNull();
     expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(0);
   });
+
+  it('denies allowlisted actors without current persisted manage authority, before exposing target existence or no-op', async () => {
+    const target = await seed('ATHLETE');
+    const membership = () =>
+      prisma.adminMembership.findUniqueOrThrow({ where: { userId: backupOperatorId } });
+    const deny = async () => {
+      await expect(
+        statusService.transition(
+          backupOperatorId,
+          target.id,
+          'REACTIVATE',
+          'SUSPENDED',
+          'SECURITY',
+        ),
+      ).rejects.toThrow('Insufficient administrative permissions');
+      await expect(
+        statusService.transition(backupOperatorId, randomUUID(), 'SUSPEND', 'ACTIVE', 'SECURITY'),
+      ).rejects.toThrow('Insufficient administrative permissions');
+      await expect(
+        prisma.$transaction((tx) =>
+          statusService.transitionWithinTransaction(tx, backupOperatorId, {
+            targetId: target.id,
+            action: 'SUSPEND',
+            expectedStatus: 'ACTIVE',
+            reasonCode: 'SECURITY',
+          }),
+        ),
+      ).rejects.toThrow('Insufficient administrative permissions');
+    };
+    try {
+      await prisma.adminMembership.delete({ where: { userId: backupOperatorId } });
+      await deny();
+      await prisma.adminMembership.create({
+        data: {
+          userId: backupOperatorId,
+          role: 'ADMIN',
+          status: 'PENDING_REVIEW',
+          origin: 'LEGACY_ADMIN_INVENTORY',
+        },
+      });
+      await deny();
+      await prisma.adminMembership.delete({ where: { userId: backupOperatorId } });
+      await grantFixtureMembership(backupOperatorId, 'ADMIN');
+      await deny();
+      await prisma.adminMembership.update({
+        where: { userId: backupOperatorId },
+        data: { role: 'MODERATOR' },
+      });
+      await deny();
+      await prisma.adminMembership.update({
+        where: { userId: backupOperatorId },
+        data: {
+          role: 'SUPER_ADMIN',
+          status: 'REVOKED',
+          revokedAt: new Date(),
+          revokedById: plainAdminId,
+        },
+      });
+      await deny();
+      expect((await membership()).status).toBe('REVOKED');
+      expect(
+        await prisma.user.findUniqueOrThrow({
+          where: { id: target.id },
+          select: { status: true, authInvalidatedAt: true },
+        }),
+      ).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+      expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(
+        0,
+      );
+    } finally {
+      await prisma.adminMembership.deleteMany({ where: { userId: backupOperatorId } });
+      await grantFixtureMembership(backupOperatorId);
+    }
+  });
+
+  it('protects every active persisted SUPER_ADMIN beyond the allowlist under concurrent status commands', async () => {
+    // A persisted staff facet need not have the legacy ADMIN role.
+    const target = await seed('ATHLETE');
+    await grantFixtureMembership(target.id);
+    const now = new Date();
+    await sessionStore.createSession({
+      id: randomBytes(32).toString('hex'),
+      userId: target.id,
+      createdAt: now,
+      lastActiveAt: now,
+      expiresAt: new Date(now.getTime() + 3_600_000),
+    });
+    const results = await Promise.allSettled(
+      [operatorId, backupOperatorId].map((actorId) =>
+        statusService.transition(actorId, target.id, 'SUSPEND', 'ACTIVE', 'SECURITY'),
+      ),
+    );
+    expect(results).toEqual([
+      {
+        status: 'rejected',
+        reason: expect.objectContaining({ message: 'Suspending a Super Admin is not allowed' }),
+      },
+      {
+        status: 'rejected',
+        reason: expect.objectContaining({ message: 'Suspending a Super Admin is not allowed' }),
+      },
+    ]);
+    await expect(
+      prisma.$transaction((tx) =>
+        statusService.transitionWithinTransaction(tx, operatorId, {
+          targetId: target.id,
+          action: 'SUSPEND',
+          expectedStatus: 'ACTIVE',
+          reasonCode: 'SECURITY',
+        }),
+      ),
+    ).rejects.toThrow('Suspending a Super Admin is not allowed');
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: target.id },
+        select: { status: true, authInvalidatedAt: true },
+      }),
+    ).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+    expect(await prisma.session.count({ where: { userId: target.id } })).toBe(1);
+    expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(0);
+  });
+
+  it('fails closed while target membership promotion holds a row lock, then protects the committed role', async () => {
+    const target = await seed('ATHLETE');
+    await grantFixtureMembership(target.id, 'ADMIN');
+    const locked = transactionGate();
+    const release = transactionGate();
+    // Synthetic competing membership writer. No runtime grant endpoint exists.
+    const promotion = prisma.$transaction(
+      async (tx) => {
+        await tx.adminMembership.update({
+          where: { userId: target.id },
+          data: { role: 'SUPER_ADMIN' },
+        });
+        locked.resolve();
+        await release.promise;
+      },
+      { timeout: 10_000 },
+    );
+    try {
+      await Promise.race([locked.promise, promotion]);
+      await expect(
+        statusService.transition(operatorId, target.id, 'SUSPEND', 'ACTIVE', 'SECURITY'),
+      ).rejects.toThrow();
+    } finally {
+      release.resolve();
+      await promotion;
+    }
+    await expect(
+      statusService.transition(operatorId, target.id, 'SUSPEND', 'ACTIVE', 'SECURITY'),
+    ).rejects.toThrow('Suspending a Super Admin is not allowed');
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: target.id },
+        select: { status: true, authInvalidatedAt: true },
+      }),
+    ).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+    expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(0);
+  }, 20_000);
+
+  it('fails closed on contested operator membership and rechecks committed revocation', async () => {
+    const target = await seed('ATHLETE');
+    const locked = transactionGate();
+    const release = transactionGate();
+    const revocation = prisma.$transaction(
+      async (tx) => {
+        await tx.adminMembership.update({
+          where: { userId: backupOperatorId },
+          data: { status: 'REVOKED', revokedAt: new Date(), revokedById: plainAdminId },
+        });
+        locked.resolve();
+        await release.promise;
+      },
+      { timeout: 10_000 },
+    );
+    try {
+      try {
+        await Promise.race([locked.promise, revocation]);
+        await expect(
+          statusService.transition(backupOperatorId, target.id, 'SUSPEND', 'ACTIVE', 'SECURITY'),
+        ).rejects.toThrow();
+      } finally {
+        release.resolve();
+        await revocation;
+      }
+      await expect(
+        statusService.transition(backupOperatorId, target.id, 'SUSPEND', 'ACTIVE', 'SECURITY'),
+      ).rejects.toThrow('Insufficient administrative permissions');
+      expect(
+        await prisma.user.findUniqueOrThrow({
+          where: { id: target.id },
+          select: { status: true, authInvalidatedAt: true },
+        }),
+      ).toEqual({ status: 'ACTIVE', authInvalidatedAt: null });
+      expect(await prisma.adminAccountStatusAudit.count({ where: { targetId: target.id } })).toBe(
+        0,
+      );
+    } finally {
+      await prisma.adminMembership.update({
+        where: { userId: backupOperatorId },
+        data: { status: 'ACTIVE', revokedAt: null, revokedById: null },
+      });
+    }
+  }, 20_000);
 
   it('never revives lingering cookie/refresh credentials when reactivating a legacy suspended account', async () => {
     const target = await seed('ATHLETE');

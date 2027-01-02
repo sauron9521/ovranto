@@ -13,8 +13,8 @@ const operators = new Set([primary, backup]);
 
 function request(overrides: Partial<AccountStatusTransition> = {}): AccountStatusTransition {
   return {
-    actor: { id: primary, role: 'ADMIN' },
-    target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE' },
+    actor: { id: primary, role: 'ADMIN', staffRole: 'SUPER_ADMIN' },
+    target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE', staffRole: null },
     action: 'SUSPEND',
     expectedStatus: 'ACTIVE',
     operatorIds: operators,
@@ -25,16 +25,16 @@ function request(overrides: Partial<AccountStatusTransition> = {}): AccountStatu
 describe('locked account-status transition policy (no mutation endpoint)', () => {
   it('requires explicitly allowlisted, persisted ADMIN even for repeat/no-op commands', () => {
     for (const actor of [
-      { id: athlete, role: 'ADMIN' },
-      { id: primary, role: 'ATHLETE' },
-      { id: primary, role: 'TRAINER' },
+      { id: athlete, role: 'ADMIN', staffRole: 'SUPER_ADMIN' },
+      { id: primary, role: 'ATHLETE', staffRole: 'SUPER_ADMIN' },
+      { id: primary, role: 'TRAINER', staffRole: 'SUPER_ADMIN' },
     ] as const) {
       for (const status of ['ACTIVE', 'SUSPENDED'] as const) {
         expect(() =>
           decideLockedAccountStatusTransition(
             request({
               actor,
-              target: { id: athlete, role: 'ATHLETE', status },
+              target: { id: athlete, role: 'ATHLETE', status, staffRole: null },
             }),
           ),
         ).toThrow(ForbiddenException);
@@ -51,7 +51,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
         expect(() =>
           decideLockedAccountStatusTransition(
             request({
-              target: { id: targetId, role: 'ADMIN', status },
+              target: { id: targetId, role: 'ADMIN', status, staffRole: null },
             }),
           ),
         ).toThrow(ForbiddenException);
@@ -62,19 +62,47 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
       decideLockedAccountStatusTransition(
         request({
           operatorIds: new Set([primary]),
-          target: { id: primary, role: 'ADMIN', status: 'ACTIVE' },
+          target: { id: primary, role: 'ADMIN', status: 'ACTIVE', staffRole: null },
         }),
       ),
     ).toThrow(ForbiddenException);
     expect(() =>
       decideLockedAccountStatusTransition(
         request({
-          actor: { id: backup.toUpperCase(), role: 'ADMIN' },
-          target: { id: backup, role: 'ATHLETE', status: 'ACTIVE' },
+          actor: { id: backup.toUpperCase(), role: 'ADMIN', staffRole: 'SUPER_ADMIN' },
+          target: { id: backup, role: 'ATHLETE', status: 'ACTIVE', staffRole: null },
         }),
       ),
     ).toThrow(ForbiddenException);
   });
+
+  it.each([null, 'ADMIN', 'MODERATOR'] as const)(
+    'denies allowlisted legacy actor whose persisted active staff role is %s',
+    (staffRole) => {
+      const actor = { id: primary, role: 'ADMIN' as const, staffRole };
+      for (const status of ['ACTIVE', 'SUSPENDED'] as const) {
+        const target = { id: athlete, role: 'ATHLETE' as const, status, staffRole: null };
+        expect(() => decideLockedAccountStatusTransition(request({ actor, target }))).toThrow(
+          ForbiddenException,
+        );
+      }
+    },
+  );
+
+  it.each(['ACTIVE', 'SUSPENDED'] as const)(
+    'protects persisted SUPER_ADMIN outside the allowlist even when target is %s',
+    (status) => {
+      const target = {
+        id: athlete,
+        role: 'ATHLETE' as const,
+        status,
+        staffRole: 'SUPER_ADMIN' as const,
+      };
+      expect(() => decideLockedAccountStatusTransition(request({ target }))).toThrow(
+        ForbiddenException,
+      );
+    },
+  );
 
   it('plans ACTIVE -> SUSPENDED and SUSPENDED -> ACTIVE, without writing anything', () => {
     expect(decideLockedAccountStatusTransition(request())).toEqual({
@@ -86,7 +114,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
       decideLockedAccountStatusTransition(
         request({
           action: 'REACTIVATE',
-          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED' },
+          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED', staffRole: null },
           expectedStatus: 'SUSPENDED',
         }),
       ),
@@ -97,7 +125,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
     expect(
       decideLockedAccountStatusTransition(
         request({
-          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED' },
+          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED', staffRole: null },
         }),
       ),
     ).toEqual({ kind: 'unchanged', status: 'SUSPENDED' });
@@ -106,7 +134,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
         request({
           action: 'REACTIVATE',
           expectedStatus: 'SUSPENDED',
-          target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE' },
+          target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE', staffRole: null },
         }),
       ),
     ).toEqual({ kind: 'unchanged', status: 'ACTIVE' });
@@ -117,7 +145,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
       decideLockedAccountStatusTransition(
         request({
           action: 'REACTIVATE',
-          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED' },
+          target: { id: athlete, role: 'ATHLETE', status: 'SUSPENDED', staffRole: null },
           expectedStatus: 'ACTIVE',
         }),
       ),
@@ -126,7 +154,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
       decideLockedAccountStatusTransition(
         request({
           action: 'SUSPEND',
-          target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE' },
+          target: { id: athlete, role: 'ATHLETE', status: 'ACTIVE', staffRole: null },
           expectedStatus: 'SUSPENDED',
         }),
       ),
@@ -137,7 +165,7 @@ describe('locked account-status transition policy (no mutation endpoint)', () =>
     expect(() =>
       decideLockedAccountStatusTransition(
         request({
-          target: { id: athlete, role: 'ATHLETE', status: 'DELETED' as 'ACTIVE' },
+          target: { id: athlete, role: 'ATHLETE', status: 'DELETED' as 'ACTIVE', staffRole: null },
         }),
       ),
     ).toThrow(ConflictException);

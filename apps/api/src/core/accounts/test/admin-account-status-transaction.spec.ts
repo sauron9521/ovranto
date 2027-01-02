@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Prisma } from '#prisma/client';
+import type { AdminMembershipStatus, AdminStaffRole, Prisma } from '#prisma/client';
 import type { PrismaService } from '#infra/database/index';
 import { AdminAccountStatusService } from '../services/admin-account-status.service.js';
 
@@ -15,17 +15,28 @@ const command = {
   reasonCode: 'SECURITY',
 } as const;
 
-function setup(targetStatus: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE') {
+type MembershipRow = { role: AdminStaffRole; status: AdminMembershipStatus };
+
+function setup(
+  targetStatus: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE',
+  actorMembership: MembershipRow | null = { role: 'SUPER_ADMIN', status: 'ACTIVE' },
+  targetMembership: MembershipRow | null = null,
+) {
   const tx = {
-    $queryRaw: vi.fn((_sql: TemplateStringsArray, id: string, _lock: Prisma.Sql) =>
-      Promise.resolve([
-        {
-          id,
-          role: id === actorId || id === backupId ? 'ADMIN' : 'ATHLETE',
-          status: id === actorId || id === backupId ? 'ACTIVE' : targetStatus,
-          deletedAt: null,
-        },
-      ]),
+    $queryRaw: vi.fn(
+      (sql: TemplateStringsArray, id: string, _lock?: Prisma.Sql): Promise<unknown[]> =>
+        sql.join('').includes('"admin_memberships"')
+          ? Promise.resolve(
+              (id === actorId ? [actorMembership] : [targetMembership]).filter(Boolean),
+            )
+          : Promise.resolve([
+              {
+                id,
+                role: id === actorId || id === backupId ? 'ADMIN' : 'ATHLETE',
+                status: id === actorId || id === backupId ? 'ACTIVE' : targetStatus,
+                deletedAt: null,
+              },
+            ]),
     ),
     user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     session: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
@@ -59,8 +70,13 @@ describe('internal account status transaction composition', () => {
       }),
     ).toEqual({ kind: 'changed', status: after });
     expect(database.$transaction).not.toHaveBeenCalled();
-    expect(tx.$queryRaw.mock.calls.map(([, id]) => id)).toEqual([targetId, actorId]);
-    for (const [, , lock] of tx.$queryRaw.mock.calls) expect(lock.sql).toBe('FOR UPDATE NOWAIT');
+    const queries = tx.$queryRaw.mock.calls;
+    expect(queries.map(([, id]) => id)).toEqual([targetId, actorId, actorId, targetId]);
+    for (const [, , lock] of queries.slice(0, 2)) expect(lock?.sql).toBe('FOR UPDATE NOWAIT');
+    for (const [sql] of queries.slice(2)) {
+      expect(sql.join('')).toContain('FOR SHARE NOWAIT');
+      expect(sql.join('')).not.toMatch(/"status"\s*=/);
+    }
     expect(tx.user.updateMany).toHaveBeenCalledExactlyOnceWith({
       where: { id: targetId, deletedAt: null, status: before },
       data: { status: after, authInvalidatedAt: expect.any(Date) },
@@ -96,7 +112,8 @@ describe('internal account status transaction composition', () => {
       maxWait: 5000,
       timeout: 10000,
     });
-    for (const [, , lock] of tx.$queryRaw.mock.calls) expect(lock.sql).toBe('FOR UPDATE');
+    for (const [, , lock] of tx.$queryRaw.mock.calls.slice(0, 2))
+      expect(lock?.sql).toBe('FOR UPDATE');
     expect(tx.adminAccountStatusAudit.create).toHaveBeenCalledOnce();
   });
 
@@ -126,6 +143,68 @@ describe('internal account status transaction composition', () => {
     await expect(
       service.transitionWithinTransaction(client, actorId, { ...command, targetId: backupId }),
     ).rejects.toThrow('Suspending an operator or self is not allowed');
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.adminAccountStatusAudit.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null,
+    { role: 'ADMIN', status: 'PENDING_REVIEW' },
+    { role: 'SUPER_ADMIN', status: 'REVOKED' },
+    { role: 'ADMIN', status: 'ACTIVE' },
+    { role: 'MODERATOR', status: 'ACTIVE' },
+  ] satisfies Array<MembershipRow | null>)(
+    'denies actor membership %j before target membership and writes',
+    async (membership) => {
+      const { service, tx, client } = setup('SUSPENDED', membership);
+      await expect(service.transitionWithinTransaction(client, actorId, command)).rejects.toThrow(
+        'Insufficient administrative permissions',
+      );
+      expect(tx.$queryRaw.mock.calls.map(([, id]) => id)).toEqual([targetId, actorId, actorId]);
+      expect(tx.user.updateMany).not.toHaveBeenCalled();
+      expect(tx.session.deleteMany).not.toHaveBeenCalled();
+      expect(tx.adminAccountStatusAudit.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('denies suspension of persisted Super Admin even if already suspended', async () => {
+    const { service, tx, client } = setup('SUSPENDED', undefined, {
+      role: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+    });
+    await expect(service.transitionWithinTransaction(client, actorId, command)).rejects.toThrow(
+      'Suspending a Super Admin is not allowed',
+    );
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(tx.adminAccountStatusAudit.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['PENDING_REVIEW', 'REVOKED'] as const)(
+    'does not mistake %s target membership for current authority',
+    async (status) => {
+      const { service, tx, client } = setup('ACTIVE', undefined, {
+        role: status === 'PENDING_REVIEW' ? 'ADMIN' : 'SUPER_ADMIN',
+        status,
+      });
+      await expect(service.transitionWithinTransaction(client, actorId, command)).resolves.toEqual({
+        kind: 'changed',
+        status: 'SUSPENDED',
+      });
+      expect(tx.adminAccountStatusAudit.create).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('does not treat a contested target membership as absent', async () => {
+    const { service, tx, client } = setup();
+    const contested = new Error('fixture membership lock contention');
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: targetId, role: 'ATHLETE', status: 'ACTIVE', deletedAt: null }])
+      .mockResolvedValueOnce([{ id: actorId, role: 'ADMIN', status: 'ACTIVE', deletedAt: null }])
+      .mockResolvedValueOnce([{ role: 'SUPER_ADMIN', status: 'ACTIVE' }])
+      .mockRejectedValueOnce(contested);
+    await expect(service.transitionWithinTransaction(client, actorId, command)).rejects.toBe(
+      contested,
+    );
     expect(tx.user.updateMany).not.toHaveBeenCalled();
     expect(tx.adminAccountStatusAudit.create).not.toHaveBeenCalled();
   });
