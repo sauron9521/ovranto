@@ -123,6 +123,38 @@ const server = createServer(async (request, response) => {
 
   const token = cookie(request, adminCookie);
   const session = sessions.get(token);
+  // Deterministic fixture proof only; real cryptography is covered by PostgreSQL API tests.
+  if (request.method === 'POST' && path === '/v1/auth/admin-mfa/totp') {
+    if (request.headers.origin !== adminOrigin) {
+      return send(response, 403, { message: 'Untrusted origin' });
+    }
+    if (!session?.pending)
+      return send(response, 401, { message: 'Invalid administrative verification' });
+    let body;
+    try {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      return send(response, 400, { message: 'Invalid body' });
+    }
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Object.keys(body).length !== 1 ||
+      typeof body.code !== 'string' ||
+      !/^[0-9]{6}$/.test(body.code)
+    ) {
+      return send(response, 400, { message: 'Invalid body' });
+    }
+    if (body.code !== '001234')
+      return send(response, 401, { message: 'Invalid administrative verification' });
+    const rotated = randomUUID();
+    sessions.delete(token);
+    sessions.set(rotated, { ...session, pending: false });
+    return send(response, 200, { mfaRequired: false }, { 'set-cookie': setAdmin(rotated) });
+  }
+
   if (
     request.method === 'GET' &&
     (path === '/auth/admin-session' || path === '/v1/auth/admin-session')
