@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 
-import type { Role } from '#prisma/client';
-import { hasAdminPermission } from '#common/rbac/admin-permissions';
+import type { AdminStaffRole, Role } from '#prisma/client';
+import { hasAdminPermission, hasPersistedAdminPermission } from '#common/rbac/admin-permissions';
 
 export const ACCOUNT_STATUSES = ['ACTIVE', 'SUSPENDED'] as const;
 type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
@@ -9,9 +9,11 @@ type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 const ACCOUNT_STATUS_ACTIONS = ['SUSPEND', 'REACTIVATE'] as const;
 export type AccountStatusAction = (typeof ACCOUNT_STATUS_ACTIONS)[number];
 
+type LockedStaffIdentity = Readonly<{ id: string; role: Role; staffRole: AdminStaffRole | null }>;
+
 export type AccountStatusTransition = Readonly<{
-  actor: { id: string; role: Role };
-  target: { id: string; role: Role; status: AccountStatus };
+  actor: LockedStaffIdentity;
+  target: LockedStaffIdentity & { status: AccountStatus };
   action: AccountStatusAction;
   expectedStatus: AccountStatus;
   operatorIds: ReadonlySet<string>;
@@ -20,6 +22,19 @@ export type AccountStatusTransition = Readonly<{
 export type AccountStatusDecision =
   | { kind: 'unchanged'; status: AccountStatus }
   | { kind: 'change'; from: AccountStatus; to: AccountStatus };
+
+/** Compatibility-stage intersection: neither source alone grants a status mutation. */
+export function assertLockedAccountStatusOperator(
+  actor: LockedStaffIdentity,
+  operatorIds: ReadonlySet<string>,
+): void {
+  if (
+    !hasAdminPermission(actor.role, 'admin.accounts.manage', actor.id, operatorIds) ||
+    !hasPersistedAdminPermission(actor.staffRole, 'admin.accounts.manage')
+  ) {
+    throw new ForbiddenException('Insufficient administrative permissions');
+  }
+}
 
 /**
  * Policy for a future transactionally locked account-status command.
@@ -35,9 +50,7 @@ export function decideLockedAccountStatusTransition(
   const { actor, target, action, expectedStatus, operatorIds } = input;
 
   // All mutation attempts, including no-op retries, must be authorized first.
-  if (!hasAdminPermission(actor.role, 'admin.accounts.manage', actor.id, operatorIds)) {
-    throw new ForbiddenException('Insufficient administrative permissions');
-  }
+  assertLockedAccountStatusOperator(actor, operatorIds);
 
   if (!ACCOUNT_STATUSES.includes(target.status) || !ACCOUNT_STATUSES.includes(expectedStatus)) {
     throw new ConflictException('Unsupported account status');
@@ -47,14 +60,17 @@ export function decideLockedAccountStatusTransition(
   }
 
   if (action === 'SUSPEND') {
-    // Conservative bootstrap: *every* configured operator is protected, not
-    // just the currently last one. This makes last-operator lockout impossible
-    // until durable role/grant tracking is implemented.
+    // Protect every configured operator and every active persisted SUPER_ADMIN,
+    // even outside the legacy allowlist. Do not count eligible admins: a
+    // count alone would permit concurrent status changes to different users.
     if (
       actor.id.toLowerCase() === target.id.toLowerCase() ||
       operatorIds.has(target.id.toLowerCase())
     ) {
       throw new ForbiddenException('Suspending an operator or self is not allowed');
+    }
+    if (target.staffRole === 'SUPER_ADMIN') {
+      throw new ForbiddenException('Suspending a Super Admin is not allowed');
     }
   }
 
